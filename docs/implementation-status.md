@@ -2,6 +2,7 @@
 
 - 更新：2026-11-27
 - 当前阶段：**P0-A 证据登记与决策准备**
+- P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
 - 生产状态：仍使用 `pi-subagents@0.90.0`；本仓没有运行时代码，未替换生产。
 - 状态值：pending / running / blocked / passed。本文不把文档完成当作 gate 通过。
 
@@ -22,7 +23,7 @@
 
 | taskId | status | owner | baseline commit | implementation commit | evidence | actual test results | reviewer | limitation | next action |
 |---|---|---|---|---|---|---|---|---|---|
-| P0-01 | blocked | 主会话 | dotfiles `fa6604e6` | 本仓首次提交（见 `git log`） | `docs/compatibility.md`、`docs/evidence/p0-a/2026-11-27-p0-a-inventory.md` | 版本/哈希/导出/包元数据已采集；SDD workflow 14 pass | 未指定 | Pi 默认 PATH 为 1.6.0，基线为 1.6.1；Gate 0.2.0；A/B/C/D 隔离配置未建 | 固定 Pi 1.6.1 executable；补 A/C/D 基线与隔离配置 |
+| P0-01 | blocked | 主会话 | dotfiles `fa6604e6` | `e1e780d5` | `docs/compatibility.md`、`docs/evidence/p0-a/2026-11-27-p0-a-inventory.md` | 版本/哈希/导出/包元数据已采集；SDD workflow 14 pass | 未指定 | Pi 默认 PATH 为 1.6.0，基线为 1.6.1；Gate 0.2.0；A/B/C/D 隔离配置未建 | 固定 Pi 1.6.1 executable；补 A/C/D 基线与隔离配置 |
 | P0-02 | pending | 待派发 | — | — | — | 未执行 | — | SDK/资源/工具/pre-dispatch/resume/steer 全部未证 | P0-B |
 | P0-03 | pending | 待派发 | — | — | — | 未执行 | — | pack runner/loader/auth 未证 | P0-C |
 | P0-04 | pending | 待派发 | — | — | — | 未执行 | — | UDS/锁/claim/identity/父崩溃未证 | P0-C |
