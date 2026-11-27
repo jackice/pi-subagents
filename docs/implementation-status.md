@@ -41,7 +41,7 @@
 | 旧 native runtime 设计/计划归档 | 完成 | `archive/legacy-native-runtime/`，来自 dotfiles `c7fc5a11` |
 | 兼容性基线 | 完成（部分门禁） | `docs/compatibility.md` |
 | 10 overrides / 7 agents 有效配置 | 完成（静态） | `docs/migration-effective.json`、`docs/migration-report.md` |
-| SDD/workflow/chain 清单 | 完成（静态 + 14 测试） | `docs/migration-report.md` §5、`docs/evidence/p0-a/sdd-workflow-test-2026-11-27.txt` |
+| SDD/workflow/chain 清单 | 完成（静态 + 24 测试） | `docs/migration-report.md` §5、`docs/evidence/p0-a/sdd-*.txt` |
 | ADR-000 草案 | 完成（用户未决定） | `docs/adr/ADR-000-build-vs-adopt.md` |
 | 决策日志 U01–U08 | 完成（全部 pending） | `docs/decisions.md` |
 | 本机实际调用统计 | 完成 | `docs/evidence/p0-a/2026-11-27-p0-a-inventory.md` §5 |

@@ -124,6 +124,8 @@
 | 命令 | 结果 | 证据 |
 |---|---|---|
 | `node --test ~/.pi/agent/skills/subagent-driven-development/tests/workflow.test.mjs` | **14 pass / 0 fail**，37.66ms | `docs/evidence/p0-a/sdd-workflow-test-2026-11-27.txt` |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover ...` | **10 tests OK**，1.65s | `docs/evidence/p0-a/sdd-helper-unittest-2026-11-27.txt` |
+| `node ~/.pi/agent/skills/subagent-driven-development/scripts/check-config.mjs` | `scope: consistent`；10 个角色；提示受信项目 scope 可整体替换用户 scope | `docs/evidence/p0-a/sdd-check-config-2026-11-27.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |

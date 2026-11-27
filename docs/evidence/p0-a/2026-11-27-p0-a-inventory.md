@@ -55,6 +55,19 @@ node --test ~/.pi/agent/skills/subagent-driven-development/tests/workflow.test.m
 
 该测试只覆盖 `workflows/task.js` 的判定逻辑，不证明真实模型、SDK、工作树或 Gate 行为。
 
+## 4.1 SDD helper 单元测试与配置检查
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s pi/.pi/agent/skills/subagent-driven-development/tests -p 'test_*.py'
+node pi/.pi/agent/skills/subagent-driven-development/scripts/check-config.mjs
+```
+
+结果：
+
+- helper 单元测试 **10 tests OK**（1.65s），原始输出 `docs/evidence/p0-a/sdd-helper-unittest-2026-11-27.txt`。
+- `check-config.mjs` 输出 `scope: consistent`，识别 10 个角色；提示“受信项目 modelScope 可整体替换用户 scope，未列角色不受角色规则约束”。原始输出 `docs/evidence/p0-a/sdd-check-config-2026-11-27.txt`。
+- 本机 `python3` 包装器不接受 `-V`，因此解释器版本未记录；不伪造版本。
+
 ## 5. 真实 subagent 调用统计
 
 解析 `~/.pi/agent/sessions/**/*.jsonl`，只统计结构化 tool call（`name == "subagent"`），不统计引用文本：

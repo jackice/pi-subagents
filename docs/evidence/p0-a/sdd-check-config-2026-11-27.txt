@@ -1,0 +1,5 @@
+# command: node pi/.pi/agent/skills/subagent-driven-development/scripts/check-config.mjs
+# date: 2026-11-27T15:02:50Z
+# node: v25.9.0
+
+{"roles":["reviewer","evidence-auditor","oracle","architect","planner","worker","tester","spec-reviewer","quality-reviewer","integrator"],"scope":"consistent","boundary":"Trusted project modelScope replaces user scope; unlisted roles are not restricted by role rules."}

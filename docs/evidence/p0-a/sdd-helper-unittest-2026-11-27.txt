@@ -1,0 +1,9 @@
+# command: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s pi/.pi/agent/skills/subagent-driven-development/tests -p 'test_*.py'
+# date: 2026-11-27T15:03:20Z
+# note: local python3 wrapper rejects -V; interpreter version not recorded
+
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 1.652s
+
+OK
