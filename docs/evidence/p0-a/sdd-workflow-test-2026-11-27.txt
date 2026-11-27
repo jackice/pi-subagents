@@ -1,0 +1,26 @@
+# command: node --test /Users/jackice/.pi/agent/skills/subagent-driven-development/tests/workflow.test.mjs
+# date: 2026-11-27T15:00:28Z
+# node: v25.9.0
+
+✔ receipt does not complete the task (0.715875ms)
+✔ empty does not complete the task (0.053ms)
+✔ blocked does not complete the task (0.0375ms)
+✔ noFiles does not complete the task (0.036375ms)
+✔ testsFailed does not complete the task (0.033833ms)
+✔ stopped does not complete the task (0.031333ms)
+✔ detached does not complete the task (0.037541ms)
+✔ interrupted does not complete the task (0.027334ms)
+✔ budgetClaim does not complete the task (0.037541ms)
+✔ implementation requires parent verification even after success (0.083208ms)
+✔ review needs an evidence package before launching anything (0.195292ms)
+✔ one failed review blocks acceptance (0.074584ms)
+✔ clean reviews still require parent acceptance (0.044542ms)
+✔ reused runtime-replaced child still awaits parent verification (0.054459ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 36.67625

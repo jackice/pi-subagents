@@ -1,0 +1,138 @@
+# 兼容性与环境基线（P0-01）
+
+- 采集日期：2026-11-27
+- 采集主机：Darwin 25.6.0 / arm64
+- 文档状态：**P0-01 部分证据**。A/B/C/D 隔离配置、真实 SDK/PTY/pack 探针尚未执行；不构成任何 gate 通过。
+- 证据分类：S = v1.3 固定的上游源码快照；L = 本机静态读取；R = 本机实际命令执行。
+
+## 1. 运行时
+
+| 项 | 实际值 | 来源 |
+|---|---|---|
+| OS | Darwin 25.6.0 arm64 | R: `uname -ms` |
+| Node | v25.9.0 | R: `node -v` |
+| Bun | 1.3.14 | R: `bun -v` |
+| pnpm | `pnpm`/`pnx` 存在于 `~/.bun/bin` | L |
+| 用户 Pi agentDir | `/Users/jackice/.pi/agent` → realpath `/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent` | R: `realpath` |
+
+## 2. Pi 安装（存在两个版本，PATH 与实际基线不一致）
+
+| 安装 | 版本 | 入口 | 说明 |
+|---|---|---|---|
+| `/tmp/pi160` | **1.6.0** | `/tmp/pi160/node_modules/.bin/pi` | 当前 `which pi` 与 `$PATH` 首位解析到这里 |
+| Bun global | **1.6.1** | `/Users/jackice/.bun/bin/pi` | 与 v1.3 基线一致；`pi --version` = 1.6.1 |
+| npm registry | 1.6.1 | `dist-tags.latest` | `npm view @earendil-works/pi-coding-agent version` |
+
+哈希与包元数据：
+
+| 文件 | SHA256 |
+|---|---|
+| `/tmp/pi160/.../@earendil-works/pi-coding-agent/package.json` | `ea92c5541390fa391ed7157f153a44e931b4aef52f811ebf25cfb0bbafcdb9bb` |
+| `~/.bun/install/global/.../@earendil-works/pi-coding-agent/package.json` | `1b53052f582c9ce50fa7cc4869c1cd96efb6dcd3e311b8af43f49da54003a191` |
+| 两个安装的 `dist/bundle/cli.js` | `e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774`（相同） |
+| 1.6.1 `dist/index.d.ts` | `b896b72effa2ee729087181a294cf93c45abc323daad2aadbda5f449acafa54a` |
+
+1.6.1 SDK 包版本（`~/.bun/install/global/node_modules/@earendil-works/`）：`pi-agent-core`、`pi-ai`、`pi-codemode`、`pi-coding-agent`、`pi-mcp`、`pi-schema`、`pi-telemetry`、`pi-tui` 均为 1.6.1；另有 `chord` 1.1.0、`pi-client` 0.85.0、`pi-protocol` 0.85.0。
+
+**风险登记**：v1.3 的实测基线写 Pi 1.6.1，但默认 PATH 实际执行 1.6.0。P0-B/C/D/E 必须显式固定 executable（建议 `/Users/jackice/.bun/bin/pi` 或 1.6.1 包路径）并记录版本；若任一探针在 1.6.0 下执行，结论只对 1.6.0 有效。该差异在 P0-F 冻结前关闭。
+
+## 3. 当前生产 `pi-subagents@0.90.0`
+
+| 项 | 值 |
+|---|---|
+| 安装路径 | `/Users/jackice/.pi/agent/npm/node_modules/pi-subagents` |
+| realpath | `/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/npm/node_modules/pi-subagents` |
+| 版本 | 0.90.0 |
+| license | MIT（Copyright (c) 2026 Nico Bailon） |
+| repository | `git+https://github.com/nicobailon/pi-subagents.git` |
+| registry `gitHead` | `f8248a7d0851df3dec8313764bd0be89d261003d` |
+| registry integrity | `sha512-C8fc4uXluFCiE9GhTlepSeYPOCZ44v4DfUMa8KTy7DS/6YKGay+ap96d7BzenlkUlM17dnlLUtbB5DlDJOMJ5Q==` |
+| tarball | `https://registry.npmjs.org/pi-subagents/-/pi-subagents-0.90.0.tgz` |
+| `last-seen-version.json` | `{"version":"0.90.0"}` |
+| peerDependencies | `@earendil-works/pi-agent-core` `*`、`pi-ai` `>=1.2.0`、`pi-coding-agent` `*`、`pi-tui` `*`、`typebox` `*` |
+| dependencies | `@js-temporal/polyfill` 0.5.1、`acorn` 8.18.0、`jiti` 2.7.0、`undici` 8.12.4、`yaml` 2.8.3 |
+
+关键文件 SHA256：
+
+| 文件 | SHA256 |
+|---|---|
+| `package.json` | `7f9d3bc7d80a8d93a66ed871b3b55dcd59c0d0b707418a18853bb38771168f56` |
+| `index.js` | `ce413b7cb2e174f76d21a29a95704dcdfdbcb3c95049833dd4009d233e5f1b01` |
+| `index.d.ts` | `0bb6946cacf8169986e660aa618ee8c1d8309c0b5e024f4e40e096d35b9848a2` |
+| `LICENSE` | `2d20dfacd9742706e564470dc77438608a1e54b0ed46959f080709389209093c` |
+| `docs/agents.md` | `ab079fdac5e1c0c5f467592b6cee4df44e7ff27fd354e086bd90b4b34434f269` |
+| `docs/workflows.md` | `c873bd8285204307cbc967ffbe0485e6350dec99b0b8d4a192c60ba256cb0c3d` |
+| `docs/configuration.md` | `8cb01ecd6cc2bbffc113aa6ece3c09b43e88938cb47f9741778ff975da433627` |
+| `agents/reviewer.md` | `6cc1e874eebfb97d2273d9432aa84e8ecf10295d6002853c3a404e4c8959fd63` |
+| `agents/evidence-auditor.md` | `a57db5a6132ee006444b8baa6a06cbb4b0e2613a89f98550213fe4ae5c4a7c5c` |
+| `agents/oracle.md` | `3cd267c91f73e47f107d93d3fada29969b0140041d62a41f997b0854a126e09c` |
+
+包规模：`src/` 7.6 MiB、`bundle/` 4.1 MiB（`du -sh`）。源码与 bundle 同时发布；本机没有上游 Git checkout，registry `gitHead` 是唯一 commit 线索，标记为 **registry 元数据，未在本地核验**。
+
+### 3.1 实际根导出与子路径
+
+根入口 `index.js` 仅执行版本一致性检查并按环境加载扩展；`PI_SUBAGENT_CHILD=1` 时不注册。`index.d.ts` 只声明默认导出 `registerSubagentExtension(pi)`。
+
+`package.json.exports` 实际子路径：
+
+```text
+.  ./background-work  ./external-job-provider  ./external-runs  ./agents
+./inspectors  ./delegation  ./capability-ceiling  ./workflow-resources
+./required-child-extensions  ./preflight  ./control-channel  ./intercom-bridge
+./child-tool-plan  ./shared-types  ./project-panes
+```
+
+公开 API 的 `.d.ts` 导出覆盖：agent 运行时注册、background-work registry、capability ceiling、child tool plan、async stop、delegation 事件协议、external job/run provider、inspector 注册、intercom bridge、launch preflight、project panes、required child extensions、shared DTO、workflow resource 注册。完整签名以安装包 `.d.ts` 为准，本文件不复制全部类型。
+
+## 4. 生态包实际版本（与计划基线差异）
+
+| 包 | 实际 | v1.3 计划基线 | 影响 |
+|---|---|---|---|
+| `@jackice/pi-ui` | 0.5.0 | 0.5.1（§1.1 固定源码） | 需重开 G4-UI/§7 快照核对 |
+| `@jackice/pi-session-todo` | 0.1.2 | §1.1 写 0.1.1，§1.3 报告 0.1.2 | 以 0.1.2 为准，记录版本漂移 |
+| `@jackice/pi-approval-gate` | **0.2.0** | 0.1.6 | 必须重开 G0-Bash/G4-Bash；安全报告仍指向固定 46520e8 版本，需核对 0.2.0 差异 |
+| `@jackice/pi-tool-ui` | 1.2.3 | 未固定（L 基线） | 以 1.2.3 固定 |
+| `@jackice/hashline` | 0.1.2 | 0.1.2 | 一致 |
+| `@jackice/pi-prompt` | 0.2.1 | 未固定 | 记录 |
+| `@jackice/pi-memory-rust` | 0.1.19 | 未固定 | 记录 |
+| `surf-cli` | 2.26.0 | 未固定 | 提供 web 工具来源，P0-A 迁移需确认 |
+
+所有包 license 均为 MIT（`package.json` 读取）。
+
+### 4.1 pi-ui 导出快照（0.5.0）
+
+子路径：`. /diff /views/approval /views/edit /views/todo`。
+
+根导出：`displayWidth, middleTruncate, normalizeWidth, pad, sanitizeLine, sanitizeText, truncate, wrap`；`fromPiTheme, plainTheme, TONE_TO_TOKEN`；`BORDERS, fitLine, joinSides, renderChildLines, rule`；`Panel, StatusLine, layoutSegmentBar, SegmentBar, renderSeparator, separatorText, InlineGauge, CodeFrame, TreeList`；`adaptHashlineDetails` 与 diff 类型；`EditView, TodoView, ApprovalView`。
+
+结论：**ToolCard / OutputBlock 不存在**；`CodeFrame`、`EditView`、`SegmentBar`、`InlineGauge` 已存在。Subagents 卡片必须自行组合，不能强依赖未交付组件（与 v1.3 §7.1 一致）。
+
+## 5. 本机实际配置与资源
+
+| 项 | 值 |
+|---|---|
+| `settings.json` SHA256 | `1dce064d5b0a63fb128502ba89d4c8069c5a524b48198359391c93f704ce26e3` |
+| dotfiles HEAD | `fa6604e6`（分支 `feat/refactor-pi`） |
+| 用户 agents | 7 个文件，哈希见 `migration-report.md` |
+| `agentOverrides` | 10 个角色（见 `migration-effective.json`） |
+| `packages` | 14 个 package 条目，含 `npm:pi-subagents` 与 `npm:@jackice/pi-tool-ui@1.2.3` |
+| `approvalGate` | `{"guard":"uv"}` |
+| `toolUi` | 启用 edit/hashline/bash/write/read，layout 均为 `omp` |
+
+## 6. 已执行测试与命令
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| `node --test ~/.pi/agent/skills/subagent-driven-development/tests/workflow.test.mjs` | **14 pass / 0 fail**，37.66ms | `docs/evidence/p0-a/sdd-workflow-test-2026-11-27.txt` |
+| `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
+| `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
+| `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
+| `shasum -a 256` 各文件 | 见上表 | R |
+
+未执行：`createAgentSession` 真实探针、`pack` 安装、PTY、Gate headless、前台/后台最小执行、A/C/D 性能基线。这些属于 P0-B 及之后，当前不得标记通过。
+
+## 7. 结论
+
+- V1.3 的核心版本基线在本机**部分成立**：Pi 1.6.1 存在但不是默认 PATH；Gate 实际 0.2.0 而非 0.1.6；pi-ui 0.5.0 而非 0.5.1。
+- 所有依赖真实 SDK/PTY/pack 的 gate 仍为 pending。
+- 在 P0-F 冻结前必须：固定 Pi executable 与版本、重新核对 Gate 0.2.0 安全边界、以 0.5.0 为实际 UI 基线。

@@ -1,0 +1,431 @@
+{
+  "schema": "pi-subagents/migration-effective@0.1.0",
+  "generatedAt": "2026-11-27",
+  "status": "P0-A inventory; not a frozen canonical contract",
+  "redaction": {
+    "paths": "absolute home paths retained for reproducibility; no credentials or tokens read",
+    "removed": ["auth.json", "env values", "session transcript bodies"]
+  },
+  "sources": {
+    "piVersion": {
+      "defaultPathExecutable": "/tmp/pi160/node_modules/.bin/pi",
+      "defaultPathVersion": "1.6.0",
+      "baselineExecutable": "/Users/jackice/.bun/bin/pi",
+      "baselineVersion": "1.6.1"
+    },
+    "settings": {
+      "path": "/Users/jackice/.pi/agent/settings.json",
+      "sha256": "1dce064d5b0a63fb128502ba89d4c8069c5a524b48198359391c93f704ce26e3"
+    },
+    "installedPackage": {
+      "name": "pi-subagents",
+      "version": "0.90.0",
+      "path": "/Users/jackice/.pi/agent/npm/node_modules/pi-subagents",
+      "gitHead": "f8248a7d0851df3dec8313764bd0be89d261003d",
+      "license": "MIT"
+    },
+    "userAgentDir": "/Users/jackice/.pi/agent/agents"
+  },
+  "global": {
+    "defaultModel": "openai-codex/gpt-6-luna",
+    "defaultThinking": "medium",
+    "asyncByDefault": {
+      "configured": false,
+      "upstreamEffective": true
+    },
+    "defaultSubagentContext": {
+      "configured": false,
+      "upstreamDefault": "fresh"
+    },
+    "defaultInheritGlobalContext": {
+      "configured": false,
+      "upstreamEffective": false
+    },
+    "modelScope": {
+      "enforce": true,
+      "strict": true,
+      "allow": null,
+      "agents": {
+        "reviewer": ["openai-codex/gpt-6-luna"],
+        "evidence-auditor": ["openai-codex/gpt-6-luna"],
+        "oracle": ["openai-codex/gpt-6.1-sol"],
+        "architect": ["openai-codex/gpt-6.1-sol"],
+        "planner": ["openai-codex/gpt-6.1-sol"],
+        "worker": ["openai-codex/gpt-6-luna"],
+        "tester": ["openai-codex/gpt-6-luna"],
+        "spec-reviewer": ["openai-codex/gpt-6.1-sol"],
+        "quality-reviewer": ["openai-codex/gpt-6.1-sol"],
+        "integrator": ["openai-codex/gpt-6-luna"]
+      }
+    },
+    "extensionsDefault": {
+      "configured": false,
+      "upstreamBackground": "inherits ambient extensions",
+      "upstreamForeground": "no ambient extensions"
+    },
+    "approvalGate": {
+      "guard": "uv",
+      "packageVersion": "0.2.0"
+    },
+    "installedPackages": [
+      "npm:pi-subagents",
+      "npm:pi-design-deck",
+      "npm:pi-interactive-shell",
+      "npm:pi-interview",
+      "npm:@jackice/pi-annotate",
+      "npm:@jackice/hashline",
+      "npm:@jackice/pi-session-todo",
+      "npm:@jackice/pi-prompt",
+      "npm:glimpseui",
+      "npm:@jackice/pi-handoff",
+      "npm:@jackice/pi-memory-rust",
+      "npm:surf-cli",
+      "npm:@jackice/pi-approval-gate",
+      "npm:@jackice/pi-tool-ui@1.2.3"
+    ]
+  },
+  "roles": [
+    {
+      "id": "reviewer",
+      "source": {
+        "kind": "builtin",
+        "path": "/Users/jackice/.pi/agent/npm/node_modules/pi-subagents/agents/reviewer.md",
+        "sha256": "6cc1e874eebfb97d2273d9432aa84e8ecf10295d6002853c3a404e4c8959fd63"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "high"
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "high",
+        "tools": ["read", "grep", "find", "ls", "watchdog_diff", "contact_supervisor"],
+        "promptMode": "replace",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": false,
+        "inheritSkills": false,
+        "skills": [],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "tools watchdog_diff and contact_supervisor are not in the v1 native whitelist and have no v1 provider",
+          "old background children inherit ambient extensions; v1 defaults to none"
+        ],
+        "notes": ["reviewer prose itself stays as Markdown instructions"]
+      }
+    },
+    {
+      "id": "evidence-auditor",
+      "source": {
+        "kind": "builtin",
+        "path": "/Users/jackice/.pi/agent/npm/node_modules/pi-subagents/agents/evidence-auditor.md",
+        "sha256": "a57db5a6132ee006444b8baa6a06cbb4b0e2613a89f98550213fe4ae5c4a7c5c"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "high"
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "high",
+        "tools": ["read", "web_search", "fetch_content", "get_search_content", "source_check"],
+        "promptMode": "replace",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": false,
+        "inheritSkills": false,
+        "skills": [],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "web_search, fetch_content, get_search_content and source_check are extension tools with no v1 trusted provider contract",
+          "old background children inherit ambient extensions; v1 defaults to none"
+        ],
+        "notes": []
+      }
+    },
+    {
+      "id": "oracle",
+      "source": {
+        "kind": "builtin",
+        "path": "/Users/jackice/.pi/agent/npm/node_modules/pi-subagents/agents/oracle.md",
+        "sha256": "3cd267c91f73e47f107d93d3fada29969b0140041d62a41f997b0854a126e09c"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high"
+      },
+      "effective": {
+        "aliases": ["advisor"],
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "tools": ["read", "grep", "find", "ls", "bash"],
+        "promptMode": "replace",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": false,
+        "inheritSkills": false,
+        "skills": [],
+        "defaultContext": "fork"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "defaultContext fork is not representable in AgentDefinitionV1 (fresh only)",
+          "bash requires explicit allowBash and the Gate headless path"
+        ],
+        "notes": ["alias advisor must be resolved or explicitly dropped"]
+      }
+    },
+    {
+      "id": "architect",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/architect.md",
+        "sha256": "8291ea818a789504c76a08ac76843db46035ae53218a1719102ed8ebb5391b5f"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["brainstorming"]
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "tools": ["read", "grep", "find", "ls", "bash"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["brainstorming"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "bash requires explicit allowBash and the Gate headless path"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    },
+    {
+      "id": "planner",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/planner.md",
+        "sha256": "f383fbc3a6535cf2f96b5bf19469cb9be5e9ebdddcce8606cb46abb19103c04c"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["writing-plans"]
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "tools": ["read", "grep", "find", "ls", "bash"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["writing-plans"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "bash requires explicit allowBash and the Gate headless path"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    },
+    {
+      "id": "worker",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/worker.md",
+        "sha256": "23f42ab1f7c778dfd429dcc71eaab206328f2c1c2733ab274eeeef8412532a0a"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "low",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["test-driven-development", "systematic-debugging", "verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "low",
+        "tools": ["read", "grep", "find", "ls", "bash", "edit", "write"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["test-driven-development", "systematic-debugging", "verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "write/edit/bash require explicit allowWrites/allowBash and the Gate headless path"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    },
+    {
+      "id": "tester",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/tester.md",
+        "sha256": "1fa32e72c687bf8b83ad00ccc6d00434dd97ed8522c5d570ff1ac415655b540e"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "low",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["test-driven-development", "systematic-debugging", "verification-before-completion"]
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "low",
+        "tools": ["read", "grep", "find", "ls", "bash", "edit", "write"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["test-driven-development", "systematic-debugging", "verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "write/edit/bash require explicit allowWrites/allowBash and the Gate headless path"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    },
+    {
+      "id": "spec-reviewer",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/spec-reviewer.md",
+        "sha256": "a46626ab093be18b62de2b118ae2d7d13c844b8a11eab054260dce7faaa9f6b8"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "medium",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "medium",
+        "tools": ["read", "grep", "find", "ls", "bash"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "bash is granted in the old effective config even though the role is described as read-only"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    },
+    {
+      "id": "quality-reviewer",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/quality-reviewer.md",
+        "sha256": "2f68d07ff1fd558bb25da249f57031f129f65c5ddda0e0fd4dd079c8e0d33819"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["systematic-debugging", "verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6.1-sol",
+        "thinking": "high",
+        "tools": ["read", "grep", "find", "ls", "bash"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["systematic-debugging", "verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "bash is granted in the old effective config even though the role is described as read-only"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    },
+    {
+      "id": "integrator",
+      "source": {
+        "kind": "user",
+        "path": "/Users/jackice/.pi/agent/agents/integrator.md",
+        "sha256": "9661e61b0f358a48d0b40c519453a3aa3be2d8325077583f03a877dd5f20ec24"
+      },
+      "override": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "low",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["verification-before-completion"]
+      },
+      "effective": {
+        "model": "openai-codex/gpt-6-luna",
+        "thinking": "low",
+        "tools": ["read", "grep", "find", "ls", "bash"],
+        "promptMode": "append",
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false,
+        "skills": ["verification-before-completion"],
+        "defaultContext": "fresh"
+      },
+      "migration": {
+        "status": "blocked_pending_user_decision",
+        "blockers": [
+          "systemPromptMode append is not part of AgentDefinitionV1",
+          "bash requires explicit allowBash and the Gate headless path"
+        ],
+        "notes": ["skills maps to optional pending user confirmation of required vs optional"]
+      }
+    }
+  ]
+}

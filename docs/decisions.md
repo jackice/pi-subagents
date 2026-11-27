@@ -1,0 +1,105 @@
+# 决策日志
+
+- 日期：2026-11-27
+- 说明：`用户决定` 为空表示尚未取得用户明确签收；未关闭的决定不得被实现层默认值替代。
+- 字段：ID / 备选 / 证据 / 推荐 / 用户决定 / 日期 / 影响 gate。
+
+## U01 — Build vs. Fork vs. Adopt
+
+- 备选：A 薄封装 0.90.0；B Fork；C 独立实现。
+- 证据：`docs/adr/ADR-000-build-vs-adopt.md`；0.90.0 有 16 个公开子路径、13 个内置角色、7.6 MiB src / 4.1 MiB bundle；pi-ui 卡片无公开组合接缝。
+- 推荐：C 独立实现，条件是 P0-B–E 通过预算内硬门禁；失败切回 A/B，不强行重写。
+- 用户决定：**pending**
+- 影响：P0-F、P1 冻结、所有后续模块边界。
+
+## U02 — SDD / chain 迁移与写落点
+
+- 备选：B 独立 Git worktree（v1.3 默认）；A 父 cwd（需策略变更 ADR 与实测）；重写 Skill vs 最小兼容 adapter。
+- 证据：`docs/migration-report.md` §5；`task.js` 使用 `runs.run`/`runs.all`、`context:"fresh"`、`worktree:false`、固定 outputSchema；`references/execution.md` 依赖 resume/`reuseFrom`；workflow 测试 14/14。
+- 推荐：写落点 B；优先改写 Skill 使用受信窄入口；`validate`/`chain` 仅在 P0-E 证明后启用；固定角色 schema + 受信恢复。
+- 用户决定：**pending**
+- 影响：P1 生产契约、P5-04、F36/F42–F45、R1。
+
+## U03 — 技能来源
+
+- 备选：仅现有用户移植 Skill；复制第二套 Superpowers。
+- 证据：7 个技能路径与 SHA256 已登记；`systematic-debugging` 仍有 `superpowers:*` 名称引用；`using-superpowers` 已有 SUBAGENT-STOP 适配。
+- 推荐：仅现有移植资源；P5 做名称/依赖适配，不复制第二套。
+- 用户决定：**pending**
+- 影响：P5-01、G5、F04。
+
+## U04 — fork context / MCP / nested / external CLI
+
+- 备选：逐项纳入或明确降级。
+- 证据：`oracle` 实际 `defaultContext=fork`；reviewer 使用 `watchdog_diff`/`contact_supervisor`；evidence-auditor 使用 4 个 web 工具；后台子会话旧行为继承 ambient extensions；未发现实际 chain 调用。
+- 推荐：v1 不做 MCP/nested/external CLI；fork 仅在用户要求 oracle 等价时纳入 P0-B 探针；ambient 扩展改为显式受信 provider 或签收降级。
+- 用户决定：**pending**
+- 影响：P1-03、P4-04、P6、F02–F04、F22。
+
+## U05 — auto-wake / auto-worktree / 跨退出队列
+
+- 备选：默认不做；按实际依赖升级。
+- 证据：上游 `autoResume` 默认 true；用户未显式配置；SDD 恢复依赖 resume/`reuseFrom`；实际会话 `resume` 25 次。
+- 推荐：不做 auto-wake、不做 auto-worktree、不做跨退出队列；resume 必须用户明确触发。
+- 用户决定：**pending**
+- 影响：P3-04、P5-04、F23/F28。
+
+## U06 — 付费测试
+
+- 备选：禁用（默认）；授权固定任务数与额度。
+- 证据：P0 默认确定性本地 provider；当前没有付费授权。
+- 推荐：P0 全程禁用；真实模型配对在用户单独授权后执行。
+- 用户决定：**pending（默认禁用）**
+- 影响：P6-02、F22、R1 签收。
+
+## U07 — 后端与容量/性能预算
+
+- 备选：混合（foreground in-process + background detached）；统一 detached。
+- 证据：尚未执行 P0-C/D；当前不能冻结。
+- 推荐：P0-F 按真实探针与 §12.2 预算决定；任何方案缺 detached 不得进 R1。
+- 用户决定：**pending**
+- 影响：P2、P3、P6、G0-Detached、G6。
+
+## U08 — R1a/R1b 交互与迁移差异
+
+- 备选：两者均必需；额外依赖逐项确认。
+- 证据：实际调用含 44 workflow、36 status、25 resume、13 steer、30 worktree；后台与实时控制均被使用。
+- 推荐：R1a/R1b 都必须通过；前台 Esc 和后台 Inspector/stop/steer 分别取 PTY 证据。
+- 用户决定：**pending**
+- 影响：P0-06、P4-03、F40、G4/G6。
+
+## BUDGET-01 — P0 子门禁额度
+
+- 备选：A/B/C/D/E/F = 2/4/8/6/4/4 小时（合计 28 小时，按 probe 分配）；或用户另行指定。
+- 证据：v1.3 §11。
+- 推荐：接受 28 小时上限；超出暂停并提交失败证据。
+- 用户决定：**pending**
+- 影响：P0-A 启动后的实际投入控制。
+
+## OBS-01 — Pi executable 与版本
+
+- 事实：`which pi` = 1.6.0（`/tmp/pi160`）；Bun global = 1.6.1（`~/.bun/bin/pi`）；registry latest 1.6.1。
+- 推荐：P0-B–E 固定 `/Users/jackice/.bun/bin/pi`（1.6.1）；1.6.0 结果单独标注，不得混用。
+- 用户决定：**pending（技术冻结建议）**
+- 影响：所有真实 SDK/PTY/pack gate。
+
+## OBS-02 — Gate 版本
+
+- 事实：实际 `@jackice/pi-approval-gate@0.2.0`，v1.3 基线 0.1.6。
+- 推荐：以 0.2.0 重跑 G0-Bash/G4-Bash；安全报告继续指向固定 46520e8，但需核对 0.2.0 行为差异。
+- 用户决定：**pending**
+- 影响：G0-Write/Bash、G4-Bash、F09/F10/F41。
+
+## OBS-03 — pi-ui / TODO 版本
+
+- 事实：pi-ui 0.5.0（计划 0.5.1）；pi-session-todo 0.1.2（§1.1 写 0.1.1，§1.3 写 0.1.2）。
+- 推荐：以实际 0.5.0 / 0.1.2 固定 UI 基线；ToolCard/OutputBlock 不存在，CodeFrame/EditView/SegmentBar 可用。
+- 用户决定：**pending**
+- 影响：G4-UI、F15/F17。
+
+## OBS-04 — 目标仓库与 npm 名称
+
+- 事实：GitHub `jackice/pi-subagents` 已存在，为 `nicobailon/pi-subagents` 的公开 fork（0.83.0）；npm `@jackice/pi-subagents` 未占用。
+- 推荐：新独立仓库不复用该 fork；本地目录 `pi-subagents`，远端名称待定；npm 名 `@jackice/pi-subagents`。
+- 用户决定：**pending**
+- 影响：P0-A 提交、P6-03 pack/发布。
