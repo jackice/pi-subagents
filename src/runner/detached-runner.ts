@@ -1,0 +1,158 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { createUdsServer } from '../transport/uds.ts';
+import { assertLease, type LeaseRecord } from '../runtime/lease.ts';
+import { LaunchStore } from '../runtime/launch.ts';
+import { CommandJournal } from '../runtime/command-journal.ts';
+import { EventJournal } from '../runtime/event-journal.ts';
+import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
+
+interface DetachedManifest {
+  runId: string;
+  attemptId: string;
+  agent: {
+    id: string;
+    description: string;
+    instructions: string;
+    tools: readonly string[];
+    model?: string;
+    thinking?: string;
+    sourcePath: string;
+  };
+  task: string;
+  cwd: string;
+  agentDir: string;
+  sessionPath?: string;
+  model: { provider: string; id: string };
+  thinkingLevel: string;
+  socketPath: string;
+  readyPath: string;
+  identityPath: string;
+  resultPath: string;
+  eventsPath: string;
+  commandsPath: string;
+  launchDir: string;
+  leasePath: string;
+  nonce: string;
+}
+
+async function writeAtomic(file: string, value: unknown): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(tmp, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 });
+  await import('node:fs/promises').then(({ rename }) => rename(tmp, file));
+}
+
+const manifestPath = process.argv[2];
+if (manifestPath === undefined) {
+  console.error('usage: detached-runner <manifest.json>');
+  process.exit(2);
+}
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
+const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8' }).trim();
+const launchStore = new LaunchStore(manifest.launchDir);
+launchStore.claim({ pid: process.pid, start, nonce: manifest.nonce });
+const eventJournal = new EventJournal(manifest.eventsPath);
+const commandJournal = new CommandJournal(manifest.commandsPath);
+let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' = 'starting';
+
+async function main(): Promise<void> {
+  const runtime = await ModelRuntime.create({
+    authPath: path.join(manifest.agentDir, 'auth.json'),
+    ...(existsSync(path.join(manifest.agentDir, 'models.json')) ? { modelsPath: path.join(manifest.agentDir, 'models.json') } : {}),
+  });
+  const providerModule = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  if (providerModule !== undefined) {
+    const module = await import(pathToFileURL(providerModule).href) as { register(runtime: ModelRuntime, manifest: DetachedManifest): Promise<void> | void };
+    await module.register(runtime, manifest);
+  }
+  const model = runtime.getModel(manifest.model.provider, manifest.model.id);
+  if (model === undefined) throw new Error(`model not found: ${manifest.model.provider}/${manifest.model.id}`);
+  const registry = new ModelRegistry(runtime);
+  const ctx = {
+    model,
+    modelRegistry: registry,
+    thinkingLevel: manifest.thinkingLevel,
+    cwd: manifest.cwd,
+    isProjectTrusted: () => false,
+  } as never as ExtensionContext;
+  const sdk = createSdkRunBackend({ modelRuntime: runtime });
+  sdk.register(manifest.runId, ctx, manifest.agentDir);
+  let sequence = 0;
+  const handle = await sdk.backend.startInline({
+    runId: manifest.runId,
+    attemptId: manifest.attemptId,
+    agent: manifest.agent,
+    task: manifest.task,
+    mode: 'background',
+    cwd: manifest.cwd,
+    ...(manifest.sessionPath === undefined ? {} : { sessionPath: manifest.sessionPath }),
+    onTool: (toolName, phase, isError) => {
+      sequence += 1;
+      try {
+        eventJournal.append({
+          runId: manifest.runId,
+          attemptId: manifest.attemptId,
+          sequence,
+          event: { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) },
+        });
+      } catch {
+        // Event evidence failure must not stop the child run.
+      }
+    },
+  });
+  state = 'running';
+  const server = await createUdsServer(manifest.socketPath, async (request) => {
+    assertLease(request.auth, lease);
+    if (request.method === 'status') return { state, runId: manifest.runId, attemptId: manifest.attemptId };
+    if (request.method === 'steer') {
+      const params = request.params as { message?: unknown; commandId?: unknown } | undefined;
+      if (typeof params?.message !== 'string' || typeof params.commandId !== 'string') throw new Error('message and commandId are required');
+      const existing = commandJournal.get(params.commandId);
+      if (existing?.state === 'completed') return existing.result ?? 'queued';
+      commandJournal.append({ commandId: params.commandId, kind: 'steer', payload: params.message, state: 'accepted', timestamp: Date.now() });
+      await handle.steer(params.message);
+      commandJournal.append({ commandId: params.commandId, kind: 'steer', payload: params.message, state: 'completed', result: 'queued', timestamp: Date.now() });
+      return 'queued';
+    }
+    if (request.method === 'cancel') {
+      const params = request.params as { commandId?: unknown } | undefined;
+      const commandId = typeof params?.commandId === 'string' ? params.commandId : randomUUID();
+      const existing = commandJournal.get(commandId);
+      if (existing?.state === 'completed') return existing.result ?? 'cancelled';
+      commandJournal.append({ commandId, kind: 'cancel', payload: '', state: 'accepted', timestamp: Date.now() });
+      state = 'cancelling';
+      await handle.abort();
+      commandJournal.append({ commandId, kind: 'cancel', payload: '', state: 'completed', result: 'cancelled', timestamp: Date.now() });
+      return 'cancelled';
+    }
+    throw new Error(`unknown method: ${request.method}`);
+  });
+  launchStore.markReady(process.pid, start);
+  await writeAtomic(manifest.identityPath, { runId: manifest.runId, attemptId: manifest.attemptId, pid: process.pid, start, nonce: manifest.nonce });
+  await writeAtomic(manifest.readyPath, { pid: process.pid });
+  const result = await handle.result;
+  state = result.error === undefined ? 'succeeded' : 'failed';
+  await writeAtomic(manifest.resultPath, {
+    ...result,
+    sessionPath: result.sessionPath ?? manifest.sessionPath,
+    usage: result.usage ?? { completeness: 'unknown' },
+  });
+  await server.close();
+  process.exit(0);
+}
+
+main().catch(async (error) => {
+  try {
+    await writeAtomic(manifest.resultPath, { error: error instanceof Error ? error.message : String(error), usage: { completeness: 'unknown' } });
+  } finally {
+    process.exit(1);
+  }
+});

@@ -3,6 +3,7 @@
 - 日期：2026-11-28
 - 范围：agent 定义、foreground/background 子会话、队列、取消/steer、快照持久化
 - 状态：核心可用；不是完整 v1.3 runtime
+- 后续：detached/resume 见 `2026-11-28-detached-resume.md`
 
 ## 实现
 
@@ -35,8 +36,7 @@
 
 ## 限制
 
-- background 是进程内执行；父 Pi 退出后不保证继续。
-- 不支持 detached runner 恢复、resume/follow-up/reuse、parallel batch。
+- 不支持 reattach/follow-up/reuse、parallel batch（detached 与 resume 已由后续实现补充）。
 - 不支持 model profile、skills/context 继承、扩展白名单、项目级权限模型。
 - 只有旧 frontmatter 子集；canonical v1 schema、MCP/custom tools、UI/审批转发未实现。
 - Bash 安全性依赖已安装 Gate 通过加载与 source 检查；不宣称 OS sandbox。

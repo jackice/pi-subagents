@@ -13,6 +13,7 @@ const ACTION = Type.Union([
   Type.Literal('wait'),
   Type.Literal('cancel'),
   Type.Literal('steer'),
+  Type.Literal('resume'),
 ]);
 
 const schema = Type.Object({
@@ -25,7 +26,7 @@ const schema = Type.Object({
 });
 
 type Params = {
-  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer';
+  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer' | 'resume';
   agent?: string;
   task?: string;
   mode?: RunMode;
@@ -58,6 +59,8 @@ function formatRun(run: AgentRun): string {
     state: run.state,
     output: run.output,
     error: run.error,
+    sessionPath: run.sessionPath,
+    parentRunId: run.parentRunId,
     usage: run.usage,
     cleanup: run.cleanup,
   }, null, 2);
@@ -101,6 +104,27 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (raw.runId !== undefined && run === undefined) return text(`run not found: ${raw.runId}`, null, true);
           const runs = run === undefined ? deps.service.list() : [run];
           return text(JSON.stringify(runs, null, 2), { runs });
+        }
+        if (raw.action === 'resume') {
+          if (raw.runId === undefined || raw.task === undefined || raw.task.trim().length === 0) {
+            return text('runId and task are required for resume', null, true);
+          }
+          const previous = deps.service.get(raw.runId);
+          if (previous === undefined) return text(`run not found: ${raw.runId}`, null, true);
+          if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(previous.state)) {
+            return text(`run is not resumable in state ${previous.state}`, null, true);
+          }
+          if (previous.sessionPath === undefined) return text('run has no resumable session', null, true);
+          const agent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
+          if (agent === undefined) return text(`agent not found: ${previous.agentId}`, null, true);
+          const mode = raw.mode ?? previous.mode;
+          const created = deps.service.create(
+            { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId },
+            (run) => deps.sdk.register(run.runId, ctx, agentDir()),
+          );
+          onUpdate?.(text(`resume ${created.runId} ${created.state}`, created));
+          const run = mode === 'foreground' ? await deps.service.wait(created.runId) : created;
+          return text(formatRun(run), run, run.state === 'failed');
         }
         if (raw.runId === undefined) return text('runId is required', null, true);
         if (raw.action === 'wait') {

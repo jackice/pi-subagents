@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { startDetachedRun } from '../../src/runtime/detached-backend.ts';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
+
+const agent = parseAgentMarkdown('---\nname: detached\ndescription: Detached\ntools: read\n---\nRun detached.\n', '/agents/detached.md');
+
+test('detached backend spawns a separate process and reads its result', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-backend-'));
+  try {
+    const stub = path.join(root, 'stub-runner.mjs');
+    await writeFile(stub, [
+      "import { readFileSync, writeFileSync } from 'node:fs';",
+      "const m = JSON.parse(readFileSync(process.argv[2], 'utf8'));",
+      "writeFileSync(m.readyPath, JSON.stringify({ pid: process.pid }));",
+      "setTimeout(() => writeFileSync(m.resultPath, JSON.stringify({ output: 'DETACHED_STUB', sessionPath: '/tmp/session.jsonl', usage: { completeness: 'partial', modelRequests: 1 } })), 50);",
+    ].join('\n'), 'utf8');
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const ctx = { model: { provider: 'faux', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const handle = await startDetachedRun({
+      runId: 'run-detached',
+      attemptId: 'attempt-detached',
+      agent,
+      task: 'do it',
+      mode: 'background',
+      cwd,
+    }, ctx, agentDir, stub);
+    const result = await handle.result;
+    assert.equal(result.output, 'DETACHED_STUB');
+    assert.equal(result.sessionPath, '/tmp/session.jsonl');
+    assert.equal(result.usage?.modelRequests, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('real detached runner executes a child session', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-real-'));
+  const previous = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  try {
+    process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const ctx = { model: { provider: 'faux-detached-real', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const handle = await startDetachedRun({
+      runId: 'run-real-detached',
+      attemptId: 'attempt-real-detached',
+      agent,
+      task: 'run detached',
+      mode: 'background',
+      cwd,
+    }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
+    const result = await handle.result;
+    assert.equal(result.error, undefined);
+    assert.equal(result.output, 'DETACHED_REAL_DONE');
+    assert.ok(result.sessionPath);
+    process.env.PI_SUBAGENTS_TEST_OUTPUT = 'DETACHED_RESUME_DONE';
+    const resumed = await startDetachedRun({
+      runId: 'run-real-resume',
+      attemptId: 'attempt-real-resume',
+      agent,
+      task: 'continue detached',
+      mode: 'background',
+      cwd,
+      sessionPath: result.sessionPath,
+    }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
+    const resumedResult = await resumed.result;
+    assert.equal(resumedResult.error, undefined);
+    assert.equal(resumedResult.output, 'DETACHED_RESUME_DONE');
+    assert.equal(resumedResult.sessionPath, result.sessionPath);
+
+    process.env.PI_SUBAGENTS_TEST_SLOW = '1';
+    const slow = await startDetachedRun({
+      runId: 'run-real-cancel',
+      attemptId: 'attempt-real-cancel',
+      agent,
+      task: 'slow detached',
+      mode: 'background',
+      cwd,
+    }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
+    await slow.abort();
+    const cancelled = await slow.result;
+    assert.equal(cancelled.error, 'cancelled');
+    delete process.env.PI_SUBAGENTS_TEST_SLOW;
+  } finally {
+    if (previous === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+    else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previous;
+    delete process.env.PI_SUBAGENTS_TEST_OUTPUT;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('detached child survives the parent process exit', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-survive-'));
+  const previous = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  try {
+    process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
+    const parent = spawn(process.execPath, [path.resolve('tests/fixtures/start-detached-parent.mjs'), root], {
+      cwd: path.resolve('.'),
+      env: process.env,
+      stdio: 'ignore',
+    });
+    const exitCode = await new Promise<number | null>((resolve) => parent.once('exit', resolve));
+    assert.equal(exitCode, 0);
+    const resultPath = path.join(root, 'agent', 'subagents', 'runs', 'run-survive', 'attempts', 'attempt-survive', 'result.json');
+    const started = Date.now();
+    while (!existsSync(resultPath)) {
+      if (Date.now() - started > 15_000) throw new Error('detached result missing');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(result.output, 'DETACHED_REAL_DONE');
+  } finally {
+    if (previous === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+    else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previous;
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -44,7 +44,25 @@ test('SDK backend runs a real child session with an exact read tool', async () =
     assert.equal(result.error, undefined);
     assert.equal(result.output, 'SDK_BACKEND_DONE');
     assert.deepEqual(tools, ['read:start', 'read:end']);
+    assert.ok(result.sessionPath);
     sdk.release('run-1');
+
+    faux.setResponses([fauxAssistantMessage('SDK_RESUME_DONE')]);
+    sdk.register('run-2', ctx, agentDir);
+    const resumed = await sdk.backend.start({
+      runId: 'run-2',
+      attemptId: 'attempt-2',
+      agent,
+      task: 'Continue the previous session and answer SDK_RESUME_DONE.',
+      mode: 'foreground',
+      cwd,
+      sessionPath: result.sessionPath,
+    });
+    const resumedResult = await resumed.result;
+    assert.equal(resumedResult.error, undefined);
+    assert.equal(resumedResult.output, 'SDK_RESUME_DONE');
+    assert.equal(resumedResult.sessionPath, result.sessionPath);
+    sdk.release('run-2');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -2,6 +2,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AgentRun } from '../runtime/subagent-service.ts';
+import type { BackendResult } from '../runtime/subagent-service.ts';
 
 export class RunStore {
   readonly file: string;
@@ -20,6 +21,31 @@ export class RunStore {
     } catch {
       // A corrupt snapshot is ignored; live runs still work.
     }
+    this.adoptDetachedResults(agentDir);
+  }
+
+  private adoptDetachedResults(agentDir: string): void {
+    let changed = false;
+    for (const run of this.runs.values()) {
+      if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) continue;
+      const resultPath = path.join(agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
+      if (!existsSync(resultPath)) continue;
+      try {
+        const result = JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult;
+        run.state = result.error === undefined ? 'succeeded' : 'failed';
+        run.output = result.output;
+        run.error = result.error;
+        run.sessionPath = result.sessionPath;
+        run.usage = { completeness: 'partial', ...result.usage };
+        run.cleanup = result.error === undefined ? 'confirmed' : 'unknown';
+        run.endedAt = Date.now();
+        run.revision += 1;
+        changed = true;
+      } catch {
+        // Leave the run running; service.restore will mark it interrupted.
+      }
+    }
+    if (changed) this.save([...this.runs.values()][0] as AgentRun);
   }
 
   list(): AgentRun[] {

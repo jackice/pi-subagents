@@ -37,6 +37,8 @@ export interface AgentRun {
   endedAt?: number;
   output?: string;
   error?: string;
+  sessionPath?: string;
+  parentRunId?: string;
   usage: RunUsage;
   cleanup: RunCleanup;
   revision: number;
@@ -46,6 +48,7 @@ export interface BackendResult {
   output?: string;
   error?: string;
   usage?: Partial<RunUsage>;
+  sessionPath?: string;
 }
 
 export interface BackendHandle {
@@ -59,7 +62,9 @@ export interface BackendInput {
   attemptId: string;
   agent: AgentDefinition;
   task: string;
+  mode: RunMode;
   cwd: string;
+  sessionPath?: string;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
 }
 
@@ -115,7 +120,7 @@ export class SubagentService {
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const now = Date.now();
     const run: AgentRun = {
@@ -128,6 +133,8 @@ export class SubagentService {
       cwd: input.cwd,
       tools: input.agent.tools,
       queuedAt: now,
+      ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
+      ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',
       revision: 1,
@@ -159,7 +166,7 @@ export class SubagentService {
     }
   }
 
-  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string }): Promise<AgentRun> {
+  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }): Promise<AgentRun> {
     const run = this.create(input);
     return this.wait(run.runId);
   }
@@ -209,7 +216,10 @@ export class SubagentService {
   }
 
   async dispose(): Promise<void> {
-    await Promise.all([...this.jobs.values()].map((job) => this.cancel(job.run.runId).catch(() => undefined)));
+    await Promise.all([...this.jobs.values()].map((job) => {
+      if (job.run.mode === 'background' && (job.run.state === 'starting' || job.run.state === 'running')) return Promise.resolve();
+      return this.cancel(job.run.runId).catch(() => undefined);
+    }));
   }
 
   private pump(): void {
@@ -235,7 +245,9 @@ export class SubagentService {
         attemptId: job.run.attemptId,
         agent: job.agent,
         task: job.run.task,
+        mode: job.run.mode,
         cwd: job.run.cwd,
+        ...(job.run.sessionPath === undefined ? {} : { sessionPath: job.run.sessionPath }),
         onTool: () => this.emit(job),
       });
       job.handle = handle;
@@ -254,6 +266,7 @@ export class SubagentService {
         return;
       }
       job.run.output = result.output;
+      if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
       this.terminal(job, 'succeeded');
     } catch (error) {

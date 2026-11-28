@@ -18,16 +18,31 @@ interface ChildContext {
   agentDir: string;
 }
 
+export type DetachedStarter = (input: BackendInput, ctx: ExtensionContext, agentDir: string, runnerPath: string) => Promise<BackendHandle>;
+
 export class SdkRunBackend implements RunBackend {
   private readonly contexts = new Map<string, ChildContext>();
   private readonly modelRuntime?: ModelRuntime;
+  private readonly runnerPath?: string;
+  private readonly detachedStarter?: DetachedStarter;
 
-  constructor(contexts: Map<string, ChildContext>, options: { modelRuntime?: ModelRuntime } = {}) {
+  constructor(contexts: Map<string, ChildContext>, options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter } = {}) {
     this.contexts = contexts;
     this.modelRuntime = options.modelRuntime;
+    this.runnerPath = options.runnerPath;
+    this.detachedStarter = options.detachedStarter;
   }
 
   async start(input: BackendInput): Promise<BackendHandle> {
+    const context = this.contexts.get(input.runId);
+    if (context === undefined) throw new Error('child context not registered');
+    if (input.mode === 'background' && this.runnerPath !== undefined && this.detachedStarter !== undefined) {
+      return this.detachedStarter(input, context.ctx, context.agentDir, this.runnerPath);
+    }
+    return this.startInline(input);
+  }
+
+  async startInline(input: BackendInput): Promise<BackendHandle> {
     const context = this.contexts.get(input.runId);
     if (context === undefined) throw new Error('child context not registered');
     const { ctx, agentDir } = context;
@@ -47,6 +62,10 @@ export class SdkRunBackend implements RunBackend {
       ...(gatePath === undefined ? {} : { additionalExtensionPaths: [gatePath] }),
     });
     await loader.reload();
+    const sessionDir = path.join(agentDir, 'subagents', 'sessions');
+    const sessionManager = input.sessionPath === undefined
+      ? SessionManager.create(input.cwd, sessionDir)
+      : SessionManager.open(input.sessionPath, sessionDir, input.cwd);
     const created = await createAgentSession({
       cwd: input.cwd,
       agentDir,
@@ -55,7 +74,7 @@ export class SdkRunBackend implements RunBackend {
       tools: [...input.agent.tools],
       ...(this.modelRuntime === undefined ? {} : { modelRuntime: this.modelRuntime }),
       resourceLoader: loader,
-      sessionManager: SessionManager.inMemory(),
+      sessionManager,
       settingsManager: SettingsManager.inMemory({}),
     });
     const { session, extensionsResult } = created;
@@ -90,8 +109,12 @@ export class SdkRunBackend implements RunBackend {
       try {
         await session.prompt(input.task, { expandPromptTemplates: false });
         await session.waitForIdle();
+        if (abortRequested) {
+          resolve({ error: 'cancelled' });
+          return;
+        }
         const output = finalAssistantText(session.state.messages);
-        resolve({ output, usage: usageFrom(session.state.messages) });
+        resolve({ output, usage: usageFrom(session.state.messages), ...(sessionManager.getSessionFile() === undefined ? {} : { sessionPath: sessionManager.getSessionFile() }) });
       } catch (error) {
         resolve({ error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error) });
       } finally {
@@ -110,13 +133,17 @@ export class SdkRunBackend implements RunBackend {
   }
 }
 
-export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {
+export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {
   const contexts = new Map<string, ChildContext>();
   return {
     backend: new SdkRunBackend(contexts, options),
     register: (runId, ctx, agentDir) => { contexts.set(runId, { ctx, agentDir }); },
     release: (runId) => { contexts.delete(runId); },
   };
+}
+
+export function resolveModelForDetached(ctx: ExtensionContext, agent: AgentDefinition) {
+  return resolveModel(ctx, agent);
 }
 
 function resolveModel(ctx: ExtensionContext, agent: AgentDefinition) {
@@ -130,6 +157,10 @@ function resolveModel(ctx: ExtensionContext, agent: AgentDefinition) {
   const model = ctx.modelRegistry.find(agent.model.slice(0, slash), agent.model.slice(slash + 1));
   if (model === undefined) throw new Error(`model not found: ${agent.model}`);
   return model;
+}
+
+export function resolveThinkingForDetached(agent: AgentDefinition, ctx: ExtensionContext) {
+  return resolveThinking(agent, ctx);
 }
 
 function resolveThinking(agent: AgentDefinition, ctx: ExtensionContext) {

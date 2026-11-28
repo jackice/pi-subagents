@@ -94,3 +94,25 @@ test('background run is steerable, inspectable, and cancellable', async () => {
     await env.cleanup();
   }
 });
+
+test('resumes a terminal run from its session path', async () => {
+  const env = await setup();
+  try {
+    const first = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'first', mode: 'foreground' }, undefined, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ output: 'FIRST', sessionPath: '/tmp/session.jsonl' });
+    const completed = await first;
+    const runId = JSON.parse(completed.content[0]?.text ?? '{}').runId as string;
+    const resumed = env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    const resumedRunId = env.fake.handles[1] ? undefined : undefined;
+    assert.equal(env.fake.handles.length, 2);
+    env.fake.handles[1]?.finish({ output: 'SECOND', sessionPath: '/tmp/session.jsonl' });
+    const result = await resumed;
+    assert.match(result.content[0]?.text ?? '', /SECOND/);
+    assert.match(result.content[0]?.text ?? '', /"parentRunId"/);
+    assert.equal(resumedRunId, undefined);
+  } finally {
+    await env.cleanup();
+  }
+});

@@ -1,10 +1,13 @@
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
 import { SubagentService } from './src/runtime/subagent-service.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
+import { startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
@@ -395,7 +398,13 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
 }
 
 export default function subagentsExtension(pi: ExtensionAPI): void {
-  const sdk = createSdkRunBackend();
+  const detachedRunner = [
+    fileURLToPath(new URL('./detached-runner.js', import.meta.url)),
+    fileURLToPath(new URL('./src/runner/detached-runner.ts', import.meta.url)),
+  ].find((candidate) => existsSync(candidate));
+  const sdk = createSdkRunBackend({
+    ...(detachedRunner === undefined ? {} : { runnerPath: detachedRunner, detachedStarter: startDetachedRun }),
+  });
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
   const service = new SubagentService({
     backend: sdk.backend,
