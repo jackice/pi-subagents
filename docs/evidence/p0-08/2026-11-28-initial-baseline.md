@@ -13,7 +13,7 @@
 |---|---|
 | A | 备份的 `pi-subagents@0.90.0` bundle（`/tmp/upstream-subagents-090`，依赖已安装） |
 | B | 当前候选 `pi-subagents-0.0.0-p0.1` bundle |
-| C | OMP 独立宿主：**未采样** |
+| C | OMP 19.1.1 独立宿主：**暂定采样，未 clean exit** |
 | D | Pi 1.6.1，无 subagent 扩展 |
 
 ## 2. 方法
@@ -55,16 +55,42 @@ A 首次冷启动单样本（前一扩展缓存未热）：
 - 这些是**初测**，不能据此判定 G6 性能失败，也不能据此冻结预算；
 - P0-08 计划要求 A/C/D 采样、≥20 对、随机交替、B 最小 probe、用户与 Reviewer 冻结 `performance-budget.json`；本次均未满足。
 
-## 5. 未完成
+## 5. C（OMP）暂定采样
 
-- C（OMP）未采样；OMP 宿主/认证/TUI 不同，需要单独方法。
+OMP 19.1.1，`omp --cwd <temp>`，120x40，3 次：
+
+| 指标 | 值 |
+|---|---:|
+| 首次输出 | 282 / 293 / 300ms |
+| idle RSS 中位数 | 368,096–375,504 KiB |
+| 退出 | Ctrl-C 后仍需 SIGKILL，exit_status=9 |
+
+OMP 是不同宿主、不同 TUI/认证/模型选择，绝对值和 Pi A/B/D 不可直接比较；只作为独立宿主规模参考，不能据此冻结预算。
+
+## 6. 未完成
+
+- C 只有暂定采样，未 clean exit；OMP 宿主/认证/TUI 不同，需要单独方法。
 - 未做 20 对、随机交替、冷/热 cache 分层。
 - 未测 render P95（card 2ms / 100 行 inspector 15ms）。
 - 未测 1/2/4 并发、cleanup 后 10s/60s 资源计数、detached 启动。
 - 未测 token 额外开销。
 - 无 Reviewer verdict，未写 `performance-budget.json`。
 
-## 6. 结论
+## 5.1 空 store 与最小扩展诊断
+
+为排除 `runs.json`/恢复开销，使用空 `agentDir`（只 symlink auth/models/settings）：
+
+| 组 | ready 中位数 | RSS 中位数 |
+|---|---:|---:|
+| D 空 store | ~206ms | 130,864 KiB |
+| B 空 store | ~402ms | 203,248 KiB |
+| 最小扩展 | ~206ms | 134,448 KiB |
+| SDK + 最小工具 | ~220ms | 140,000 KiB |
+| TypeBox Value | ~217ms | 135,312 KiB |
+
+结论：B 的额外 ~200ms / ~70MiB 不来自 store 恢复或最小 SDK/工具注册；主要来自候选扩展自身加载/初始化，需在预算冻结前定位和优化。
+
+## 7. 结论
 
 初测显示候选 B 的启动与 idle RSS 明显高于上游 A 和 D；在预算冻结前不能宣称性能通过。下一步必须先由用户/Reviewer 确定预算和采样方法，再补 C 与正式 20 对。
 
