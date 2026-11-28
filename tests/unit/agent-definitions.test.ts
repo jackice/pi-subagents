@@ -114,3 +114,34 @@ test('rejects a missing required skill', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('inherits global/project context and skill catalog only when enabled and trusted', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-context-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    const cwd = path.join(root, 'work');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+    await mkdir(path.join(agentDir, 'skills', 'catalog'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(agentDir, 'AGENTS.md'), 'GLOBAL_CONTEXT\n', 'utf8');
+    await writeFile(path.join(root, 'AGENTS.md'), 'PROJECT_CONTEXT\n', 'utf8');
+    await writeFile(path.join(agentDir, 'skills', 'catalog', 'SKILL.md'), '---\nname: catalog-skill\ndescription: Catalog description\n---\nBody\n', 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({
+      subagents: { agentOverrides: { worker: {
+        inheritProjectContext: true,
+        inheritGlobalContext: true,
+        inheritSkills: true,
+      } } },
+    }), 'utf8');
+    const trusted = loadAgentDefinitions({ agentDir, cwd, projectTrusted: true }).find((item) => item.id === 'worker');
+    assert.match(trusted?.contextInstructions ?? '', /GLOBAL_CONTEXT/);
+    assert.match(trusted?.contextInstructions ?? '', /PROJECT_CONTEXT/);
+    assert.match(trusted?.inheritedSkills ?? '', /catalog-skill: Catalog description/);
+    const untrusted = loadAgentDefinitions({ agentDir, cwd, projectTrusted: false }).find((item) => item.id === 'worker');
+    assert.match(untrusted?.contextInstructions ?? '', /GLOBAL_CONTEXT/);
+    assert.doesNotMatch(untrusted?.contextInstructions ?? '', /PROJECT_CONTEXT/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

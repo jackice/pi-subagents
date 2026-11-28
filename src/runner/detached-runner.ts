@@ -23,6 +23,13 @@ interface DetachedManifest {
     tools: readonly string[];
     skills: readonly string[];
     skillInstructions?: string;
+    contextInstructions?: string;
+    inheritedSkills?: string;
+    context: {
+      inheritProjectContext: boolean;
+      inheritGlobalContext: boolean;
+      inheritSkills: boolean;
+    };
     model?: string;
     thinking?: string;
     sourcePath: string;

@@ -10,6 +10,13 @@ export interface AgentDefinition {
   thinking?: string;
   skills: readonly string[];
   skillInstructions?: string;
+  context: {
+    inheritProjectContext: boolean;
+    inheritGlobalContext: boolean;
+    inheritSkills: boolean;
+  };
+  contextInstructions?: string;
+  inheritedSkills?: string;
   sourcePath: string;
 }
 
@@ -77,6 +84,7 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
     instructions: body.trim(),
     tools,
     skills,
+    context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
     ...(model === undefined || model.length === 0 ? {} : { model }),
     ...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
     sourcePath: file,
@@ -140,6 +148,80 @@ function skillTexts(agentDir: string, cwd: string, projectTrusted: boolean, name
   return sections.join('\n\n');
 }
 
+function contextFileFor(directory: string): string | undefined {
+  for (const name of ['AGENTS.override.md', 'AGENTS.md', 'AGENTS.MD', 'CLAUDE.md', 'CLAUDE.MD']) {
+    const file = path.join(directory, name);
+    if (!existsSync(file)) continue;
+    if (lstatSync(file).isSymbolicLink()) throw new AgentDefinitionError(`context file must not be a symlink: ${file}`, 'UNSAFE_PATH');
+    return file;
+  }
+  return undefined;
+}
+
+function contextInstructions(agentDir: string, cwd: string, projectTrusted: boolean, context: AgentDefinition['context']): string | undefined {
+  const files: string[] = [];
+  if (context.inheritGlobalContext) {
+    const global = contextFileFor(agentDir);
+    if (global !== undefined) files.push(global);
+  }
+  if (context.inheritProjectContext && projectTrusted) {
+    const chain: string[] = [];
+    let current = path.resolve(cwd);
+    for (;;) {
+      chain.push(current);
+      const parent = path.dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+    for (const directory of chain.reverse()) {
+      const file = contextFileFor(directory);
+      if (file !== undefined) files.push(file);
+    }
+  }
+  if (files.length === 0) return undefined;
+  let total = 0;
+  const sections: string[] = [];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    if (Buffer.byteLength(text, 'utf8') > 64 * 1024) throw new AgentDefinitionError(`context file exceeds 64 KiB: ${file}`, 'CONTEXT_TOO_LARGE', file);
+    total += Buffer.byteLength(text, 'utf8');
+    if (total > 128 * 1024) throw new AgentDefinitionError('inherited context exceeds 128 KiB', 'CONTEXT_TOO_LARGE');
+    sections.push(`## Context: ${file}\n\n${text.trim()}`);
+  }
+  return sections.join('\n\n');
+}
+
+function skillCatalog(agentDir: string, cwd: string, projectTrusted: boolean): string | undefined {
+  const byName = new Map<string, string>();
+  const roots = [path.join(agentDir, 'skills')];
+  if (projectTrusted) roots.push(path.join(cwd, '.pi', 'skills'));
+  for (const root of roots) {
+    if (!existsSync(root) || lstatSync(root).isSymbolicLink()) continue;
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const file = path.join(root, entry.name, 'SKILL.md');
+      if (!existsSync(file) || lstatSync(file).isSymbolicLink()) continue;
+      const text = readFileSync(file, 'utf8');
+      const frontmatter = text.match(/^---\n([\s\S]*?)\n---/);
+      let name = entry.name;
+      let description = '';
+      if (frontmatter !== null) {
+        for (const line of frontmatter[1].split('\n')) {
+          const colon = line.indexOf(':');
+          if (colon <= 0) continue;
+          const key = line.slice(0, colon).trim();
+          const value = line.slice(colon + 1).trim();
+          if (key === 'name' && value.length > 0) name = value;
+          if (key === 'description') description = value;
+        }
+      }
+      byName.set(name, `- ${name}: ${description}${description.length === 0 ? '' : ' '}(${file})`);
+    }
+  }
+  if (byName.size === 0) return undefined;
+  return `## Inherited skill catalog\n\n${[...byName.values()].sort().join('\n')}`;
+}
+
 function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: string, projectTrusted: boolean): AgentDefinition[] {
   const settings = readSubagentSettings(agentDir);
   return definitions.map((original) => {
@@ -157,11 +239,18 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       if (tools !== undefined) definition.tools = tools;
       const skills = stringList(record.skills);
       if (skills !== undefined) definition.skills = skills;
+      if (typeof record.inheritProjectContext === 'boolean') definition.context = { ...definition.context, inheritProjectContext: record.inheritProjectContext };
+      if (typeof record.inheritGlobalContext === 'boolean') definition.context = { ...definition.context, inheritGlobalContext: record.inheritGlobalContext };
+      if (typeof record.inheritSkills === 'boolean') definition.context = { ...definition.context, inheritSkills: record.inheritSkills };
     }
     const instructions = skillTexts(agentDir, cwd, projectTrusted, definition.skills);
+    const context = contextInstructions(agentDir, cwd, projectTrusted, definition.context);
+    const catalog = definition.context.inheritSkills ? skillCatalog(agentDir, cwd, projectTrusted) : undefined;
     return {
       ...definition,
       ...(instructions === undefined ? {} : { skillInstructions: instructions }),
+      ...(context === undefined ? {} : { contextInstructions: context }),
+      ...(catalog === undefined ? {} : { inheritedSkills: catalog }),
     };
   });
 }

@@ -8,14 +8,14 @@ delegation.
 > installed and its `subagent` tool is active. Background runs use detached child
 > processes, terminal runs can resume from native sessions, and a restarted parent
 > can reattach to a live detached runner, follow up, reuse results, and run
-> read-only parallel batches. Structured output schemas, optional skills/context inheritance, and full UI remain incomplete.
+> read-only parallel batches. Structured output schemas, optional skills, and full UI remain incomplete.
 
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
 - Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; structured output, optional skills/context, and UI are incomplete.
+- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; structured output, optional skills, and UI are incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -47,12 +47,12 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 
 - Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2` and `maxQueued=8`.
 - Agents load from `<agentDir>/agents` and, only when trusted, `<cwd>/.pi/agents`; higher-priority roots override by id.
-- Child sessions get the agent's exact tool allowlist. `<agentDir>/settings.json` `subagents.agentOverrides` applies model/thinking/tools/skills. Required skills are preloaded from `<agentDir>/skills` (and trusted project skills). Agents with `bash` are rejected unless the approval gate loads and is verified.
+- Child sessions get the agent's exact tool allowlist. `<agentDir>/settings.json` `subagents.agentOverrides` applies model/thinking/tools/skills and inheritance flags. Required skills are preloaded; global/project context and a skill catalog can be inherited. Project context is only included when the project is trusted. Agents with `bash` are rejected unless the approval gate loads and is verified.
 - Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; completed detached results are adopted after restart. Live detached runners are reattached by PID/start/lease/UDS; missing runners become `interrupted`.
 - `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt.
 - `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
 - `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`, but `bash` is not sandboxed.
-- Not implemented: model profiles, optional/inherited skills or context, structured output schemas, and a full run UI.
+- Not implemented: model profiles, optional skills, structured output schemas, and a full run UI.
 
 ## Development pack
 
@@ -92,6 +92,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-follow-up-reuse.md](docs/evidence/p0-runtime/2026-11-28-follow-up-reuse.md) | Follow-up and reuse evidence |
 | [docs/evidence/p0-runtime/2026-11-28-parallel.md](docs/evidence/p0-runtime/2026-11-28-parallel.md) | Parallel read-only batch evidence |
 | [docs/evidence/p0-runtime/2026-11-28-overrides-skills.md](docs/evidence/p0-runtime/2026-11-28-overrides-skills.md) | Agent overrides and required skills evidence |
+| [docs/evidence/p0-runtime/2026-11-28-inherit-context.md](docs/evidence/p0-runtime/2026-11-28-inherit-context.md) | Context and skill inheritance evidence |
 
 ## Non-goals at this stage
 

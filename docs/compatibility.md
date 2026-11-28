@@ -193,6 +193,9 @@
 | 全量 `node --test`（overrides/skills） | **95/95 pass** | `docs/evidence/p0-runtime/overrides-skills-tests-2026-11-28.txt` |
 | 生产 `/subagents list`（overrides） | **PASS**：显示实际 model/thinking | `docs/evidence/p0-pack/2026-11-28-overrides-skills-install-pty.json` |
 | 生产 pack（overrides/skills） | **PASS**：33.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-overrides-skills-install.md` |
+| `node --test tests/unit/agent-definitions.test.ts`（inherit） | **7/7 pass**：global/project context、trust gating、skill catalog | `docs/evidence/p0-runtime/inherit-context-tests-2026-11-28.txt` |
+| 全量 `node --test`（inherit） | **96/96 pass** | `docs/evidence/p0-runtime/inherit-context-tests-2026-11-28.txt` |
+| 生产 pack（inherit） | **PASS**：34.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-inherit-context-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |
