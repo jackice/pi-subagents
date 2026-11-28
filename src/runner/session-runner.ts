@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -183,7 +183,8 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
   };
 
   const authorize = (request: UdsRequest): void => {
-    assertLease(request.auth, lease);
+    const current = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+    assertLease(request.auth, current);
   };
 
   const server = await createUdsServer(manifest.socketPath, async (request, context: UdsRequestContext) => {

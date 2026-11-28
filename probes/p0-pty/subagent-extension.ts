@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createControlRuntime } from '../../src/runtime/control.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
-import { ControllerLeaseStore, type LeaseRecord } from '../../src/runtime/lease.ts';
+import { ControllerLeaseStore, startLeaseRenewal, type LeaseRecord } from '../../src/runtime/lease.ts';
 import { RemoteControlExecutor, UdsClient, type UdsEventFrame } from '../../src/transport/uds.ts';
 
 const canary = process.env.P0_SUBAGENT_CANARY;
@@ -34,6 +34,7 @@ const run = {
   runner: null,
   leaseStore: null,
   lease: null,
+  renewal: null,
   done: null,
 };
 
@@ -237,9 +238,17 @@ async function executeChild(ctx) {
     epoch: 1,
     sessionId: run.runId,
     nonce: 'pty-controller',
-  });
+  }, { ttlMs: 60_000 });
   run.leaseStore = leaseStore;
   run.lease = lease;
+  run.renewal = startLeaseRenewal(leaseStore, lease, {
+    ttlMs: 60_000,
+    intervalMs: 20_000,
+    onError: (error) => {
+      appendTranscript(`[lease] renewal failed ${String(error)}`);
+      writeCanary('lease-renewal-failed', String(error));
+    },
+  });
   await writeFile(manifestPath, JSON.stringify({
     socketPath,
     readyPath,
@@ -328,6 +337,8 @@ async function executeChild(ctx) {
       run.runner.kill('SIGKILL');
     }
     run.runner = null;
+    run.renewal?.stop();
+    run.renewal = null;
     if (run.leaseStore !== null && run.lease !== null) run.leaseStore.release(run.lease.leaseId);
     rmSync(socketPath, { force: true });
     run.leaseStore = null;
@@ -408,6 +419,8 @@ export default function p0SubagentProbe(pi) {
     if (run.runner !== null && run.runner.exitCode === null && run.runner.signalCode === null) {
       run.runner.kill('SIGKILL');
     }
+    run.renewal?.stop();
+    run.renewal = null;
     if (run.leaseStore !== null && run.lease !== null) run.leaseStore.release(run.lease.leaseId);
     writeCanary('shutdown');
   });

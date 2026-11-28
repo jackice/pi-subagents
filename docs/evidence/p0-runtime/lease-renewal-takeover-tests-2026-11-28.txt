@@ -1,0 +1,35 @@
+# command: node --test tests/unit/control.test.ts tests/unit/journal.test.ts tests/unit/lease.test.ts tests/integration/durable-uds.test.ts tests/integration/real-runner-lease.test.ts
+# date: 2026-11-28T02:53:52Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (272.739291ms)
+✔ real child session runs in a UDS process under a controller lease (373.882458ms)
+✔ lease renewal keeps control; takeover epoch invalidates the old controller (332.642959ms)
+✔ spawn exposes a running snapshot (0.693959ms)
+✔ cancel is accepted, then delivered and terminal (0.33ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.102667ms)
+✔ stale attempt and command-id conflict are rejected (0.104792ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.33975ms)
+✔ steer after terminal is rejected (0.061708ms)
+✔ abort failure becomes unknown and interrupted (0.081042ms)
+✔ complete marks success and emits terminal (0.052042ms)
+✔ complete succeeds is rejected while cancelling (0.209667ms)
+✔ a throwing subscriber does not block later subscribers (0.123417ms)
+✔ durable journal restores terminal state and receipts after restart (130.429667ms)
+✔ journal persists snapshots and append-only command receipts (83.33425ms)
+✔ journal rejects an invalid run id and a symlink root (16.670291ms)
+✔ journal reports corrupt controls instead of replaying them (44.357042ms)
+✔ journal files are private (33.187375ms)
+✔ controller lease validates exact lease and epoch (35.017916ms)
+✔ higher epoch requires takeover; release allows a new controller (66.747959ms)
+✔ lease root rejects a symlink (4.230958ms)
+✔ renew extends expiry and expired leases are rejected (50.294292ms)
+✔ controller takeover with a higher epoch invalidates old credentials (35.614834ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 774.131

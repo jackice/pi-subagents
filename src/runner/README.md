@@ -48,7 +48,9 @@ the recovery source.
 
 ## Limits
 
-- Single child per runner process; no admission/queue/lease renewal.
+- Single child per runner process; no admission/queue/GC.
+- Controller-side lease renewal and explicit epoch takeover are supported; the
+  runner re-reads the lease on every request. It does not renew leases itself.
 - UDS has no encryption/peer-credential check; controller identity is the lease
   record, not OS authentication.
 - No launch-gap recovery, PID-reuse kill proof, or result chunking.

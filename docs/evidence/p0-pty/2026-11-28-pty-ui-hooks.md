@@ -102,7 +102,7 @@
 PTY 扩展现在：
 
 - 在 `P0_JOURNAL_ROOT` 下写 durable journal；
-- 通过 `ControllerLeaseStore` 获取 epoch=1 controller lease；
+- 通过 `ControllerLeaseStore` 获取 controller lease，TTL 60s，20s 续期；
 - spawn 独立 `src/runner/runner-main.ts` 进程承载真实 child session；
 - 通过 `UdsClient.onEvent` 订阅 runner 的 `tool_start/tool_end/assistant/steer_delivered/state` 事件，更新 HUD/Inspector；
 - 通过 `RemoteControlExecutor` 把 stop/steer 发到 runner。
@@ -120,11 +120,11 @@ Inspector 运行中/完成后均在 UDS runner 模式下通过。
 
 跨进程 UDS runner 已在 `tests/integration/durable-uds.test.ts` 与 `tests/integration/real-runner-lease.test.ts` 通过：真实 child session、lease/epoch、steer/cancel、journal restore。
 
-限制：lease 仍是 epoch=1 最小获取；无 renewal/OS peer 认证；PTY 的 Inspector 事件只来自语义事件，不是完整 transcript；resume/follow-up 未完成。
+限制：lease renewal/takeover 已有 runner integration 覆盖；PTY UI 下 takeover 未跑；无 OS peer 认证；Inspector 事件只来自语义事件，不是完整 transcript；resume/follow-up 未完成。
 
 ## 2. 未验证 / 限制
 
-- 未验证后台 stop/steer 的 controller 接管/lease renewal；当前 lease 为 epoch=1 单次获取。
+- 未验证 PTY UI 下的 controller takeover；integration 已覆盖旧客户端 STALE、新客户端继续控制。
 - 未验证 resume/follow-up。
 - 子会话事件通过 runner 语义事件展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与完整 transcript 一致性。
 - 未验证 switch/fork/tree/reload 后的 epoch/HUD 清理。

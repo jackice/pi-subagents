@@ -58,8 +58,8 @@ Runner 每个 `hello/snapshot/steer/cancel` 请求都校验 `request.auth`；UDS
 
 ## 5. 未完成
 
-- lease 只做 epoch=1 最小获取；无 renewal、OS peer 认证、只读 observer、live reconnect、launch gap、PID reuse、TERM/KILL 后代清理。
+- lease renewal/takeover 已有控制器侧与 runner 每请求重读；仍缺 OS peer 认证、只读 observer、live reconnect、launch gap、PID reuse、TERM/KILL 后代清理。
 - runner 单 child、无 admission/queue/GC；result 无分片；事件推送是 best-effort，snapshot/result 才是恢复源。
 - journal I/O 同步；锁/事务仍是最小切片。
-- resume/follow-up 与 controller 接管未完成。
+- resume/follow-up 与断线后 controller 接管未完成。
 

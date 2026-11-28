@@ -109,3 +109,54 @@ test('real child session runs in a UDS process under a controller lease', async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('lease renewal keeps control; takeover epoch invalidates the old controller', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'lease-takeover-'));
+  const socketPath = path.join(root, 'runner.sock');
+  const readyPath = path.join(root, 'ready.json');
+  const resultPath = path.join(root, 'result.json');
+  const manifestPath = path.join(root, 'manifest.json');
+  const leaseRoot = path.join(root, 'lease');
+  const leases = new ControllerLeaseStore(leaseRoot);
+  const first = leases.acquire({ leaseId: 'lease-1', epoch: 1, sessionId: 's', nonce: 'n' }, { ttlMs: 60_000 });
+  await writeFile(manifestPath, JSON.stringify({
+    socketPath,
+    readyPath,
+    identityPath: path.join(root, 'identity.json'),
+    resultPath,
+    leasePath: path.join(leaseRoot, 'controller.json'),
+    cwd: path.join(root, 'work'),
+    agentDir: path.join(root, 'agent'),
+    prompt: 'Run the slow child tool.',
+    slowMs: 400,
+  }), 'utf8');
+
+  const runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+  try {
+    await waitForFile(readyPath);
+    const oldClient = new UdsClient(socketPath);
+    const oldExecutor = new RemoteControlExecutor(oldClient, { leaseId: first.leaseId, epoch: first.epoch });
+    assert.equal(await oldExecutor.steer('OLD_CONTROLLER'), 'queued');
+
+    leases.renew({ leaseId: first.leaseId, epoch: first.epoch }, 60_000);
+    assert.equal(await oldExecutor.steer('AFTER_RENEW'), 'queued');
+
+    const takeover = leases.acquire({ leaseId: 'lease-2', epoch: 2, sessionId: 's', nonce: 'n' }, { takeover: true, ttlMs: 60_000 });
+    await assert.rejects(() => oldExecutor.abort(), (error: unknown) => String(error).includes('stale') || String(error).includes('STALE'));
+    oldExecutor.close();
+
+    const newClient = new UdsClient(socketPath);
+    const newExecutor = new RemoteControlExecutor(newClient, { leaseId: takeover.leaseId, epoch: takeover.epoch });
+    assert.equal(await newExecutor.steer('NEW_CONTROLLER'), 'queued');
+    await newExecutor.abort();
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(result.state, 'cancelled');
+    assert.ok(result.steers.includes('OLD_CONTROLLER'));
+    assert.ok(result.steers.includes('AFTER_RENEW'));
+    assert.ok(result.steers.includes('NEW_CONTROLLER'));
+    newExecutor.close();
+  } finally {
+    kill(runner);
+    await rm(root, { recursive: true, force: true });
+  }
+});
