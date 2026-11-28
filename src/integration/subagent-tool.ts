@@ -5,6 +5,7 @@ import { defineTool } from '@earendil-works/pi-coding-agent';
 import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
 import type { AgentRun, RunMode, SubagentService } from '../runtime/subagent-service.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
+import { createTextComponent, toolCardLines } from '../ui/tool-card.ts';
 
 const ACTION = Type.Union([
   Type.Literal('list'),
@@ -92,6 +93,8 @@ export function createSubagentTool(deps: SubagentToolDeps) {
     description: 'List agent definitions and run, inspect, wait for, cancel, or steer subagent runs.',
     parameters: schema,
     promptSnippet: 'subagent: delegate a task to a configured agent',
+    renderCall: (args) => createTextComponent([`subagent ${args.action}${args.agent === undefined ? '' : ` ${args.agent}`}`]),
+    renderResult: (result, options) => createTextComponent(toolCardLines(result, options.expanded)),
     execute: async (_toolCallId, raw: Params, _signal, onUpdate, ctx) => {
       try {
         if (raw.action === 'list') {

@@ -3,7 +3,7 @@
 - 更新：2026-11-28
 - 当前阶段：**P0 证据与最小产品 shell；完整 runtime 未实现**
 - P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
-- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD 可用；Inspector/tool-card UI 未完成。
+- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card 可用；live-refresh/rich UI 未完成。
 - 状态值：pending / running / blocked / passed。本文不把文档完成当作 gate 通过。
 
 ## 1. 门禁总览
@@ -80,6 +80,7 @@
 | structured output | 可用（严格 JSON + schema） | `docs/evidence/p0-runtime/2026-11-28-structured-output.md` |
 | optional skills | 可用（metadata-only，需 read） | `docs/evidence/p0-runtime/2026-11-28-optional-skills.md` |
 | HUD | 可用（active runs） | `docs/evidence/p0-runtime/2026-11-28-ui-hud.md` |
-| Inspector/tool-card UI | 未实现 | 同上 |
+| Inspector/tool-card | 可用 | `docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md` |
+| live-refresh/rich UI | 未实现 | 同上 |
 | resume | 可用（native session 新 attempt） | 同上 |
-| 全量测试 | 104/104 pass | `docs/evidence/p0-runtime/ui-hud-tests-2026-11-28.txt` |
+| 全量测试 | 108/108 pass | `docs/evidence/p0-runtime/inspector-tool-card-tests-2026-11-28.txt` |

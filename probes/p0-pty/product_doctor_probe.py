@@ -114,7 +114,7 @@ while time.time() - started < 40:
         ready_text = "status=pending"
     if sent["command"] and not sent["close"] and ready_text in text:
         time.sleep(0.2)
-        send_once("close", b"\r")
+        send_once("close", b"\x1b" if MODE == "inspect" else b"\r")
     if sent["close"] and not sent["quit"]:
         time.sleep(0.3)
         send_once("quit", b"/quit\r")

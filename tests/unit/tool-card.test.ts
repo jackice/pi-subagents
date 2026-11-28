@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { toolCardLines } from '../../src/ui/tool-card.ts';
+import type { AgentRun } from '../../src/runtime/subagent-service.ts';
+
+const run: AgentRun = {
+  runId: '12345678-abcd', attemptId: 'a', agentId: 'worker', task: 'task', mode: 'foreground',
+  state: 'succeeded', cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'partial' },
+  cleanup: 'confirmed', revision: 1, output: 'line1\nline2\nline3', lastTool: 'read',
+};
+
+test('renders compact and expanded run cards', () => {
+  const compact = toolCardLines({ details: run }, false);
+  assert.match(compact[0] ?? '', /subagent worker · succeeded · 12345678/);
+  assert.match(compact.join('\n'), /tool: read/);
+  assert.match(compact.join('\n'), /line1/);
+  assert.doesNotMatch(compact.join('\n'), /line3/);
+  const expanded = toolCardLines({ details: run }, true);
+  assert.match(expanded.join('\n'), /line3/);
+});
+
+test('renders batch and text fallbacks', () => {
+  const batch = toolCardLines({ details: { runs: [run, { ...run, runId: '87654321', agentId: 'planner' }] } }, false);
+  assert.match(batch[0] ?? '', /2 runs/);
+  const text = toolCardLines({ content: [{ type: 'text', text: 'hello\nworld' }] }, false);
+  assert.deepEqual(text, ['hello', 'world']);
+});

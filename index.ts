@@ -11,6 +11,7 @@ import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-ba
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
+import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import {
   DOCTOR_USAGE,
@@ -365,34 +366,61 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
     ctx.ui.notify(INSPECT_USAGE, 'info');
     return;
   }
-  let launchDir: string;
   try {
     if (parsed.launchDir !== undefined) {
       assertLaunchDir(parsed.launchDir);
-      launchDir = parsed.launchDir;
-    } else if (parsed.runId !== undefined) {
-      launchDir = findLaunchByRunId(parsed.runId);
-    } else {
-      const statuses = collectRunStatuses();
-      if (statuses.length === 0) {
-        ctx.ui.notify('no runs found', 'info');
+      const result = inspectLaunch(parsed.launchDir, parsed.events);
+      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines);
+      return;
+    }
+    if (parsed.runId !== undefined) {
+      const runtime = service.get(parsed.runId);
+      if (runtime !== undefined) {
+        await showInspector(ctx.ui, `${runtime.runId.slice(0, 8)} · ${runtime.agentId} · ${runtime.state}`, formatRuntimeInspection(runtime));
         return;
       }
-      const labels = statuses.map((run) => `${run.runId ?? 'unknown'}  [${run.status}]  ${run.launchDir}`);
-      const selected = await ctx.ui.select('Select run to inspect', labels);
-      if (selected === undefined) {
-        ctx.ui.notify('inspect cancelled', 'info');
-        return;
-      }
-      const run = statuses[labels.indexOf(selected)];
+      const launchDir = findLaunchByRunId(parsed.runId);
+      const result = inspectLaunch(launchDir, parsed.events);
+      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines);
+      return;
+    }
+    const runtimeRuns = service.list();
+    let launchRuns: ReturnType<typeof collectRunStatuses> = [];
+    try {
+      launchRuns = collectRunStatuses();
+    } catch {
+      launchRuns = [];
+    }
+    if (runtimeRuns.length === 0 && launchRuns.length === 0) {
+      ctx.ui.notify('no runs found', 'info');
+      return;
+    }
+    const labels = [
+      ...runtimeRuns.map((run) => `runtime ${run.runId} [${run.agentId}/${run.state}]`),
+      ...launchRuns.map((run) => `launch  ${run.runId ?? 'unknown'} [${run.status}] ${run.launchDir}`),
+    ];
+    const selected = await ctx.ui.select('Select run to inspect', labels);
+    if (selected === undefined) {
+      ctx.ui.notify('inspect cancelled', 'info');
+      return;
+    }
+    const index = labels.indexOf(selected);
+    if (index < runtimeRuns.length) {
+      const run = runtimeRuns[index];
       if (run === undefined) {
         ctx.ui.notify('selected run not found', 'error');
         return;
       }
-      launchDir = run.launchDir;
+      await showInspector(ctx.ui, `${run.runId.slice(0, 8)} · ${run.agentId} · ${run.state}`, formatRuntimeInspection(run));
+      return;
     }
-    const result = inspectLaunch(launchDir, parsed.events);
-    await ctx.ui.select(`${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}\n\n${result.lines.join('\n')}`, ['Close']);
+    const launch = launchRuns[index - runtimeRuns.length];
+    if (launch === undefined) {
+      ctx.ui.notify('selected run not found', 'error');
+      return;
+    }
+    const result = inspectLaunch(launch.launchDir, parsed.events);
+    await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines);
   } catch (error) {
     notifyError(ctx, error);
   }
