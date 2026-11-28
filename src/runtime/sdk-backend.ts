@@ -111,7 +111,8 @@ export class SdkRunBackend implements RunBackend {
         await session.prompt(input.task, { expandPromptTemplates: false });
         await session.waitForIdle();
         if (abortRequested) {
-          resolve({ error: 'cancelled' });
+          const sessionPath = sessionManager.getSessionFile();
+          resolve({ error: 'cancelled', ...(sessionPath === undefined ? {} : { sessionPath }) });
           return;
         }
         const output = finalAssistantText(session.state.messages);
@@ -140,7 +141,11 @@ export class SdkRunBackend implements RunBackend {
         }
         resolve({ ...base, structured });
       } catch (error) {
-        resolve({ error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error) });
+        const sessionPath = sessionManager.getSessionFile();
+        resolve({
+          error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
+          ...(sessionPath === undefined ? {} : { sessionPath }),
+        });
       } finally {
         session.dispose();
       }

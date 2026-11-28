@@ -173,6 +173,7 @@ export class SubagentService {
     void (async () => {
       try {
         const result = await handle.result;
+        if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         if (job.run.state === 'cancelling') {
           this.terminal(job, 'cancelled');
           return;
@@ -332,7 +333,8 @@ export class SubagentService {
     this.emit(job);
     if (job.handle !== undefined) {
       await job.handle.abort();
-      await job.handle.result.catch(() => undefined);
+      const result = await job.handle.result.catch(() => undefined);
+      if (result?.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
     }
     if (!this.isTerminal(job)) this.terminal(job, 'cancelled');
     return copyRun(job.run);

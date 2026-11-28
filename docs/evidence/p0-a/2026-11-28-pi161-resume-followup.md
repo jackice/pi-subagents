@@ -33,5 +33,5 @@
 
 ## 3. 限制
 
-- 取消的 run `4f7416b9-708d-48f0-800e-a0f862950d4b` 的 `sessionPath=null`，`resume` 返回 `run has no resumable session`。取消路径没有保留可恢复 session；需要后续修复或在文档中标记不可恢复。
+- 早期取消 run `4f7416b9-708d-48f0-800e-a0f862950d4b` 的 `sessionPath=null`；已修复并新增 `2026-11-28-pi161-cancel-resume.md` 验证。
 - 未测并发 resume/follow-up、父 run 关联、迁移旧 session。

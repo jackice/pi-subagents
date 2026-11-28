@@ -106,6 +106,7 @@ test('real detached runner executes a child session', async () => {
     await slow.abort();
     const cancelled = await slow.result;
     assert.equal(cancelled.error, 'cancelled');
+    assert.ok(cancelled.sessionPath, 'cancelled run must keep its resumable session');
     delete process.env.PI_SUBAGENTS_TEST_SLOW;
   } finally {
     if (previous === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
@@ -181,6 +182,7 @@ test('reattaches to a running detached runner and cancels it', async () => {
     await attachment.handle.abort();
     const result = await attachment.handle.result;
     assert.equal(result.error, 'cancelled');
+    assert.ok(result.sessionPath, 'reattached cancelled run must keep its session');
     await original.result.catch(() => undefined);
   } finally {
     if (previousProvider === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;

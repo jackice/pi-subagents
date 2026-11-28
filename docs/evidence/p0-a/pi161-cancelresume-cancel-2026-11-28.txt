@@ -1,0 +1,12 @@
+{
+  "runId": "bda0f932-87fe-4048-bffb-9ed4cb6a0830",
+  "attemptId": "cbf74a90-f7b3-4662-b910-283173b92663",
+  "agent": "integrator",
+  "mode": "background",
+  "state": "cancelled",
+  "sessionPath": "/Users/jackice/.pi/agent/subagents/sessions/2026-11-28T15-03-51-223Z_01a222af-1cb7-7729-9b5b-8d79a0b4a13a.jsonl",
+  "usage": {
+    "completeness": "unknown"
+  },
+  "cleanup": "unknown"
+}

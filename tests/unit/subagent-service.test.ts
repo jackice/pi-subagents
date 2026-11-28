@@ -148,3 +148,18 @@ test('createMany is atomic and preserves capacity checks', async () => {
   fake.handles[0]?.finish({ output: 'A' });
   await service.wait(runs[0]?.runId as string);
 });
+
+test('reattached cancellation preserves the session path', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  const { promise, resolve } = Promise.withResolvers<BackendResult>();
+  service.reattach({
+    runId: 'cancel-session', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'running',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+  }, { steer: async () => undefined, abort: async () => undefined, result: promise });
+  const cancelling = service.cancel('cancel-session');
+  resolve({ error: 'cancelled', sessionPath: '/tmp/kept.jsonl' });
+  const run = await cancelling;
+  assert.equal(run.state, 'cancelled');
+  assert.equal(run.sessionPath, '/tmp/kept.jsonl');
+});
