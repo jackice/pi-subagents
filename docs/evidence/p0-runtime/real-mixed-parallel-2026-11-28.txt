@@ -1,0 +1,4 @@
+Both subagents succeeded:
+
+**ds-reader** (runId `ab48416f…`): `DEEPSEEK_TOKEN_35`
+**integrator** (runId `eb0c640e…`): `DEEPSEEK_TOKEN_35`
