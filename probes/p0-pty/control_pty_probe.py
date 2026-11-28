@@ -142,6 +142,9 @@ result = {
             "started", "done", "tool-start-slow_probe", "tool-end-slow_probe", "tool-aborted",
             "stop-request-shortcut", "cancelled-shortcut", "stop-request-escape", "cancelled-escape",
             "steer-queued", "steer-delivered", "inspector-open", "inspector-esc", "shutdown",
+            "runtime-terminal", "receipt-accepted", "receipt-queued", "receipt-delivered",
+            "cancel-receipt-accepted", "cancel-receipt-delivered", "cancel-receipt-unknown",
+            "steer-receipt-accepted", "steer-receipt-queued", "steer-receipt-delivered",
         )
     },
     "sent": sent,

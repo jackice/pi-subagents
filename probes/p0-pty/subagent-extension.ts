@@ -11,6 +11,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 import { Type } from 'typebox';
+import { createControlRuntime } from '../../src/runtime/control.ts';
 
 const canary = process.env.P0_SUBAGENT_CANARY;
 const childRoot = process.env.P0_SUBAGENT_ROOT;
@@ -27,6 +28,11 @@ const run = {
   steers: 0,
   inspectorOpen: false,
   inputUnsubscribe: null,
+  runtime: null,
+  handle: null,
+  commandSeq: 0,
+  lastSteerCommandId: null,
+  receipts: [],
 };
 
 function writeCanary(name, content = name) {
@@ -72,27 +78,41 @@ async function requestStop(ctx, reason) {
   renderHud(ctx);
   writeCanary(`stop-request-${reason}`);
   try {
-    await run.session?.abort();
+    if (run.runtime !== null && run.handle !== null) {
+      const commandId = `cancel-${reason}-${++run.commandSeq}`;
+      const receipt = await run.runtime.cancel(run.handle, commandId);
+      run.receipts.push(receipt);
+      writeCanary(`cancel-receipt-${receipt.state}`, receipt.reason ?? '');
+      const snapshot = await run.runtime.waitForTerminal(run.handle);
+      writeCanary(`cancel-receipt-${receipt.state}`, receipt.reason ?? '');
+      run.state = snapshot.state === 'interrupted' ? 'interrupted' : 'cancelled';
+    } else {
+      await run.session?.abort();
+      run.state = 'cancelled';
+    }
   } catch (error) {
-    appendTranscript(`[stop] abort error ${String(error)}`);
+    appendTranscript(`[stop] error ${String(error)}`);
     writeCanary('abort-error', String(error));
+    run.state = 'interrupted';
   }
-  run.state = 'cancelled';
-  appendTranscript(`[stop] cancelled by ${reason}`);
+  appendTranscript(`[stop] ${run.state} by ${reason}`);
   renderHud(ctx);
   writeCanary(`cancelled-${reason}`);
 }
 
 async function steer(ctx) {
-  if (run.state !== 'running' || run.session === null) {
+  if (run.state !== 'running' || run.session === null || run.runtime === null || run.handle === null) {
     writeCanary('steer-rejected', run.state);
     return;
   }
-  const receipt = await run.session.steer('P0_STEER_MESSAGE');
+  const commandId = `steer-${++run.commandSeq}`;
+  const receipt = await run.runtime.steer(run.handle, commandId, 'P0_STEER_MESSAGE');
   run.steers += 1;
-  appendTranscript(`[steer] ${receipt}`);
+  run.lastSteerCommandId = commandId;
+  run.receipts.push(receipt);
+  appendTranscript(`[steer] ${receipt.commandId}:${receipt.state}`);
   renderHud(ctx);
-  writeCanary(`steer-${receipt}`);
+  writeCanary(`steer-receipt-${receipt.state}`, receipt.reason ?? '');
 }
 
 async function executeChild(ctx) {
@@ -104,6 +124,11 @@ async function executeChild(ctx) {
   run.finalText = null;
   run.stopped = false;
   run.steers = 0;
+  run.runtime = null;
+  run.handle = null;
+  run.commandSeq = 0;
+  run.lastSteerCommandId = null;
+  run.receipts = [];
   renderHud(ctx);
   writeCanary('started', run.runId);
   armEscape(ctx);
@@ -165,6 +190,36 @@ async function executeChild(ctx) {
   const session = created.session;
   run.session = session;
   await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
+
+  const controlRuntime = createControlRuntime();
+  run.runtime = controlRuntime;
+  run.handle = controlRuntime.spawn({
+    task: 'P0 child session',
+    executor: {
+      abort: () => session.abort(),
+      steer: async (message) => {
+        const result = await session.steer(message);
+        return result === 'delivered' ? 'delivered' : 'queued';
+      },
+    },
+  });
+  controlRuntime.subscribe((event) => {
+    if (event.snapshot !== undefined) {
+      run.state = event.snapshot.state === 'succeeded'
+        ? 'done'
+        : event.snapshot.state === 'failed'
+          ? 'error'
+          : event.snapshot.state;
+      renderHud(ctx);
+    }
+    if (event.type === 'control' && event.receipt !== undefined) {
+      run.receipts.push(event.receipt);
+      appendTranscript(`[control] ${event.receipt.commandId}:${event.receipt.state}`);
+      writeCanary(`receipt-${event.receipt.state}`, event.receipt.reason ?? '');
+      renderHud(ctx);
+    }
+    if (event.type === 'terminal') writeCanary('runtime-terminal');
+  });
   session.subscribe((event) => {
     if (event.type === 'tool_execution_start') {
       run.tools.push({ name: event.toolName, phase: 'start' });
@@ -185,6 +240,9 @@ async function executeChild(ctx) {
       if (text === 'P0_STEER_MESSAGE') {
         appendTranscript('[steer] delivered');
         writeCanary('steer-delivered');
+        if (run.runtime !== null && run.handle !== null && run.lastSteerCommandId !== null) {
+          run.runtime.noteSteerDelivered(run.handle, run.lastSteerCommandId);
+        }
       }
     }
   });
@@ -193,10 +251,12 @@ async function executeChild(ctx) {
     fauxAssistantMessage([fauxToolCall('slow_probe', {})], { stopReason: 'toolUse' }),
     fauxAssistantMessage('P0_STEER_ACK'),
   ]);
+  let promptFailed = false;
   try {
     await session.prompt('Run the slow child tool.', { expandPromptTemplates: false });
     await session.waitForIdle();
   } catch (error) {
+    promptFailed = true;
     appendTranscript(`[error] ${String(error)}`);
     writeCanary('prompt-error', String(error));
   } finally {
@@ -205,16 +265,35 @@ async function executeChild(ctx) {
       .map((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))
       .at(-1);
     if (run.stopped) {
-      run.state = 'cancelled';
-      appendTranscript('[result] cancelled');
+      const snapshot = run.runtime !== null && run.handle !== null
+        ? run.runtime.inspect(run.handle.runId)
+        : undefined;
+      run.state = snapshot?.state === 'interrupted' ? 'interrupted' : 'cancelled';
+      appendTranscript(`[result] ${run.state}`);
       writeCanary('cancelled');
     } else {
-      appendTranscript(`[result] ${run.finalText}`);
-      run.state = 'done';
-      writeCanary('done', run.finalText ?? '');
+      if (run.runtime !== null && run.handle !== null) {
+        try {
+          run.runtime.complete(run.handle, promptFailed ? 'failed' : 'succeeded');
+        } catch (error) {
+          appendTranscript(`[complete] ${String(error)}`);
+        }
+      }
+      if (promptFailed) {
+        run.state = 'error';
+        appendTranscript('[result] failed');
+        writeCanary('failed', run.finalText ?? '');
+      } else {
+        run.state = 'done';
+        appendTranscript(`[result] ${run.finalText}`);
+        writeCanary('done', run.finalText ?? '');
+      }
     }
     renderHud(ctx);
     disarmEscape();
+    run.runtime?.dispose();
+    run.runtime = null;
+    run.handle = null;
     session.dispose();
     run.session = null;
   }
@@ -262,6 +341,7 @@ export default function p0SubagentProbe(pi) {
               const lines = [
                 'P0_SUBAGENT_INSPECTOR',
                 `run=${run.runId ?? 'none'} state=${run.state} tools=${run.tools.length} steers=${run.steers}`,
+                ...run.receipts.slice(-4).map((receipt) => `control ${receipt.commandId}: ${receipt.state}`),
                 ...run.tools.map((tool) => `tool ${tool.name}: ${tool.phase}`),
                 '--- transcript ---',
                 ...run.transcript.slice(-12),

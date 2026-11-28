@@ -44,4 +44,8 @@ The slow tool is cooperative: it listens to the abort signal so stop/Esc can
 verify `tool-aborted` and no `done` canary. `inspector-esc` verifies that Esc
 closes the Inspector without cancelling the run.
 
+`subagent-extension.ts` sends stop/steer through `src/runtime/control.ts`; the
+PTY evidence records `cancel-receipt-*`, `steer-receipt-*`, `receipt-*` and
+`runtime-terminal` canaries.
+
 

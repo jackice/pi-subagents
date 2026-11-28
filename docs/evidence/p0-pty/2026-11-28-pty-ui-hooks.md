@@ -87,9 +87,32 @@
 
 
 
+### 1.8 正式 control facade 接入
+
+新增 `src/runtime/control.ts`，PTY 扩展不再直接调用 `session.abort()/steer()`，而是通过 facade：
+
+- `spawn` 创建 `RunHandle`/`RunSnapshot`，状态 `running`；
+- `cancel(handle, commandId)`：同 commandId 幂等，不同 payload/kind 冲突拒绝；accepted → executor.abort → delivered/unknown；终态 `cancelled`/`interrupted`；终态后新命令 rejected；
+- `steer(handle, commandId, message)`：accepted → queued/delivered；`noteSteerDelivered` 把 queued 提升为 delivered；终态/空消息/容量/过期 attempt 拒绝；
+- `complete(handle, state)`：成功/失败走同一终态提交，禁止 cancelling 时提交 succeeded；
+- `waitForTerminal`、`subscribe`、`inspect`。
+
+单元测试：`tests/unit/control.test.ts`，10/10 pass。
+
+PTY 证据（120×40）：
+
+| 模式 | facade 证据 |
+|---|---|
+| steer | `steer-receipt-queued`；`receipt-accepted/queued/delivered`；`runtime-terminal`；done `P0_STEER_ACK` |
+| stop | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0 |
+| escape | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0 |
+| inspector-esc | 无 cancel receipt；`runtime-terminal`；运行继续到 done |
+
+限制：facade 目前是进程内、内存 journal；durable journal、跨进程 UDS/lease、旧 attempt/epoch 拒绝仍属于 P2/P3。
+
 ## 2. 未验证 / 限制
 
-- 未验证后台（非前台）stop/steer 的跨进程控制与 receipt；本探针是进程内 child session。
+- 未验证后台（非前台）stop/steer 的跨进程控制与 durable receipt；本探针是进程内 child session。
 - 未验证 resume/follow-up。
 - 子会话事件通过父 widget 展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与模型历史是否一致。
 - 未验证 switch/fork/tree/reload 后的 epoch/HUD 清理。
