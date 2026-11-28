@@ -144,7 +144,8 @@
 | `node --test tests/unit/journal.test.ts` | **4/4 pass**：原子 snapshot、append receipts、坏 JSON、0700/0600、symlink 拒绝 | `tests/unit/journal.test.ts` |
 | `node --test tests/integration/durable-uds.test.ts` | **PASS**：跨进程 UDS steer/cancel、journal restore、重复 cancel 幂等 | `docs/evidence/p0-runtime/runtime-tests-2026-11-28.txt` |
 | `node --test tests/unit/lease.test.ts` | **5/5 pass**：lease 精确匹配、stale/held/release、renew、expiry、takeover、symlink | `tests/unit/lease.test.ts` |
-| `node --test tests/integration/real-runner-lease.test.ts` | **2/2 pass**：真实 runner steer/cancel、stale/missing lease、renewal、takeover、restore | `docs/evidence/p0-runtime/lease-renewal-takeover-tests-2026-11-28.txt` |
+| `node --test tests/integration/real-runner-lease.test.ts` | **3/3 pass**：真实 runner、renewal/takeover、断线后 takeover | `docs/evidence/p0-runtime/peer-auth-takeover-tests-2026-11-28.txt` |
+| `node --test tests/unit/uds-auth.test.ts` | **PASS**：socket 0600、owner UID、宽权限客户端拒绝 | `docs/evidence/p0-runtime/peer-auth-takeover-tests-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py <mode>`（Pi 1.6.1） | **PASS**：PTY child 在 UDS runner；事件订阅；stop/steer/Esc；journal_runs=1 | `docs/evidence/p0-pty/control-runner-*-2026-11-28.txt` |
 | `node probes/p0-api/event-bus.mjs`（Pi 1.6.1） | **PASS**：双扩展 request/reply、session 隔离、抛错 subscriber 隔离 | `docs/evidence/p0-api/event-bus-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |

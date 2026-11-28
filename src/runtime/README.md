@@ -25,10 +25,11 @@ P0-06 PTY probe. It is a real module, not a probe global.
 
 ## Limits
 
-- The journal is durable per attempt, but there is no admission lock, controller
-  authentication, read-only observer, or restart controller takeover.
+- The journal is durable per attempt, but there is no admission lock, kernel
+  peer authentication, read-only observer, or restart controller takeover.
 - Lease renewal and explicit epoch takeover are implemented in
-  `ControllerLeaseStore`; runner re-reads the lease per request.
+  `ControllerLeaseStore`; runner re-reads the lease per request. UDS sockets are
+  `0600` + owner-checked, but this is not kernel peer-credential auth.
 - Journal I/O is synchronous; do not treat this as the final performance shape.
 - The real child runner is in `src/runner/session-runner.ts`; PTY spawns it and
   subscribes to runner events.

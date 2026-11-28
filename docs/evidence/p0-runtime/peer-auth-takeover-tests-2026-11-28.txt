@@ -1,0 +1,37 @@
+# command: node --test tests/unit/control.test.ts tests/unit/journal.test.ts tests/unit/lease.test.ts tests/unit/uds-auth.test.ts tests/integration/durable-uds.test.ts tests/integration/real-runner-lease.test.ts
+# date: 2026-11-28T02:57:27Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (271.511375ms)
+✔ real child session runs in a UDS process under a controller lease (407.88325ms)
+✔ lease renewal keeps control; takeover epoch invalidates the old controller (309.608833ms)
+✔ controller disconnect does not stop the runner; a new epoch takes over (306.951416ms)
+✔ spawn exposes a running snapshot (0.680125ms)
+✔ cancel is accepted, then delivered and terminal (0.364375ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.117792ms)
+✔ stale attempt and command-id conflict are rejected (0.113541ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.418791ms)
+✔ steer after terminal is rejected (0.083583ms)
+✔ abort failure becomes unknown and interrupted (0.097666ms)
+✔ complete marks success and emits terminal (0.075166ms)
+✔ complete succeeds is rejected while cancelling (0.241667ms)
+✔ a throwing subscriber does not block later subscribers (0.154208ms)
+✔ durable journal restores terminal state and receipts after restart (150.861875ms)
+✔ journal persists snapshots and append-only command receipts (69.0375ms)
+✔ journal rejects an invalid run id and a symlink root (9.913333ms)
+✔ journal reports corrupt controls instead of replaying them (69.149208ms)
+✔ journal files are private (26.382292ms)
+✔ controller lease validates exact lease and epoch (44.666958ms)
+✔ higher epoch requires takeover; release allows a new controller (56.552958ms)
+✔ lease root rejects a symlink (7.010542ms)
+✔ renew extends expiry and expired leases are rejected (49.18925ms)
+✔ controller takeover with a higher epoch invalidates old credentials (29.839042ms)
+✔ server creates an owner-only socket and client rejects widened permissions (6.91075ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1096.364875

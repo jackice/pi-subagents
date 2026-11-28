@@ -27,6 +27,19 @@ function kill(child: ChildProcess): void {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 }
 
+async function waitForRunnerEvent(client: UdsClient, auth: { leaseId: string; epoch: number }): Promise<void> {
+  // Integration test: poll the runner's observable event count; no fake clock can drive it.
+  const started = Date.now();
+  for (;;) {
+    const snapshot = await client.request('snapshot', undefined, 5000, auth);
+    if (snapshot !== null && typeof snapshot === 'object' && 'events' in snapshot && typeof snapshot.events === 'number' && snapshot.events > 0) return;
+    if (Date.now() - started > 5000) throw new Error('timeout waiting for runner event');
+    const { promise, resolve } = Promise.withResolvers();
+    setTimeout(resolve, 20);
+    await promise;
+  }
+}
+
 test('real child session runs in a UDS process under a controller lease', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'real-runner-'));
   const socketPath = path.join(root, 'runner.sock');
@@ -66,6 +79,7 @@ test('real child session runs in a UDS process under a controller lease', async 
 
     const steer = await runtime.steer(handle, 'steer-1', 'P0_REAL_STEER');
     assert.equal(steer.state, 'queued');
+    await waitForRunnerEvent(client, { leaseId: lease.leaseId, epoch: lease.epoch });
     const cancel = await runtime.cancel(handle, 'cancel-1');
     assert.equal(cancel.state, 'accepted');
     const terminal = await runtime.waitForTerminal(handle);
@@ -155,6 +169,64 @@ test('lease renewal keeps control; takeover epoch invalidates the old controller
     assert.ok(result.steers.includes('AFTER_RENEW'));
     assert.ok(result.steers.includes('NEW_CONTROLLER'));
     newExecutor.close();
+  } finally {
+    kill(runner);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('controller disconnect does not stop the runner; a new epoch takes over', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'disconnect-takeover-'));
+  const socketPath = path.join(root, 'runner.sock');
+  const readyPath = path.join(root, 'ready.json');
+  const resultPath = path.join(root, 'result.json');
+  const manifestPath = path.join(root, 'manifest.json');
+  const leaseRoot = path.join(root, 'lease');
+  const leases = new ControllerLeaseStore(leaseRoot);
+  const first = leases.acquire({ leaseId: 'lease-1', epoch: 1, sessionId: 's', nonce: 'n' }, { ttlMs: 60_000 });
+  await writeFile(manifestPath, JSON.stringify({
+    socketPath,
+    readyPath,
+    identityPath: path.join(root, 'identity.json'),
+    resultPath,
+    leasePath: path.join(leaseRoot, 'controller.json'),
+    cwd: path.join(root, 'work'),
+    agentDir: path.join(root, 'agent'),
+    prompt: 'Run the slow child tool.',
+    slowMs: 1000,
+  }), 'utf8');
+
+  const runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+  try {
+    await waitForFile(readyPath);
+    const oldClient = new UdsClient(socketPath);
+    const oldExecutor = new RemoteControlExecutor(oldClient, { leaseId: first.leaseId, epoch: first.epoch });
+    assert.equal(await oldExecutor.steer('BEFORE_DISCONNECT'), 'queued');
+    oldClient.close();
+
+    const sameLeaseClient = new UdsClient(socketPath);
+    const snapshot = await sameLeaseClient.request('snapshot', undefined, 5000, { leaseId: first.leaseId, epoch: first.epoch });
+    assert.equal(typeof snapshot, 'object');
+    assert.equal('state' in (snapshot as object) ? (snapshot as { state: string }).state : undefined, 'running');
+    sameLeaseClient.close();
+
+    const takeover = leases.acquire({ leaseId: 'lease-2', epoch: 2, sessionId: 's', nonce: 'n' }, { takeover: true, ttlMs: 60_000 });
+    const staleClient = new UdsClient(socketPath);
+    await assert.rejects(
+      () => staleClient.request('snapshot', undefined, 5000, { leaseId: first.leaseId, epoch: first.epoch }),
+      (error: unknown) => String(error).includes('stale') || String(error).includes('STALE'),
+    );
+    staleClient.close();
+
+    const newClient = new UdsClient(socketPath);
+    const newExecutor = new RemoteControlExecutor(newClient, { leaseId: takeover.leaseId, epoch: takeover.epoch });
+    assert.equal(await newExecutor.steer('AFTER_TAKEOVER'), 'queued');
+    await newExecutor.abort();
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(result.state, 'cancelled');
+    assert.ok(result.steers.includes('BEFORE_DISCONNECT'));
+    assert.ok(result.steers.includes('AFTER_TAKEOVER'));
+    newClient.close();
   } finally {
     kill(runner);
     await rm(root, { recursive: true, force: true });

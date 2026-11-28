@@ -1,9 +1,10 @@
 import { createConnection, createServer, type Socket } from 'node:net';
-import { lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ControlExecutor } from '../runtime/control.ts';
 import type { LeaseCredentials } from '../runtime/lease.ts';
+import { assertPrivateSocket } from './peer-auth.ts';
 
 const MAX_FRAME_BYTES = 128 * 1024;
 
@@ -134,6 +135,14 @@ export function createUdsServer(
   netServer.listen(socketPath);
   const { promise, resolve, reject } = Promise.withResolvers<UdsServer>();
   netServer.once('listening', () => {
+    try {
+      chmodSync(socketPath, 0o600);
+      assertPrivateSocket(socketPath);
+    } catch (error) {
+      netServer.close();
+      reject(error);
+      return;
+    }
     resolve({
       path: socketPath,
       close: () => new Promise<void>((done) => {
@@ -175,6 +184,7 @@ export class UdsClient {
 
   constructor(socketPath: string) {
     this.socketPath = socketPath;
+    assertPrivateSocket(socketPath);
     this.socket = createConnection(socketPath);
     this.socket.on('data', (chunk) => this.onData(chunk));
     this.socket.on('error', (error) => this.failAll(error));
