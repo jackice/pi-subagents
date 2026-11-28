@@ -25,6 +25,7 @@ interface DetachedManifest {
     skillInstructions?: string;
     contextInstructions?: string;
     inheritedSkills?: string;
+    allowedModels?: readonly string[];
     context: {
       inheritProjectContext: boolean;
       inheritGlobalContext: boolean;

@@ -145,3 +145,24 @@ test('inherits global/project context and skill catalog only when enabled and tr
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('resolves model profiles and attaches modelScope allow lists', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-profile-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({
+      subagents: {
+        modelProfiles: { fast: 'provider/fast-model' },
+        modelScope: { agents: { worker: { allow: ['provider/fast-model'] } } },
+        agentOverrides: { worker: { model: '@fast' } },
+      },
+    }), 'utf8');
+    const agent = loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }).find((item) => item.id === 'worker');
+    assert.equal(agent?.model, 'provider/fast-model');
+    assert.deepEqual(agent?.allowedModels, ['provider/fast-model']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

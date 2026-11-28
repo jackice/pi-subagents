@@ -47,12 +47,12 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 
 - Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2` and `maxQueued=8`.
 - Agents load from `<agentDir>/agents` and, only when trusted, `<cwd>/.pi/agents`; higher-priority roots override by id.
-- Child sessions get the agent's exact tool allowlist. `<agentDir>/settings.json` `subagents.agentOverrides` applies model/thinking/tools/skills and inheritance flags. Required skills are preloaded; global/project context and a skill catalog can be inherited. Project context is only included when the project is trusted. Agents with `bash` are rejected unless the approval gate loads and is verified.
+- Child sessions get the agent's exact tool allowlist. `<agentDir>/settings.json` `subagents.agentOverrides` applies model/thinking/tools/skills and inheritance flags; `modelProfiles` expands `@name`, and `modelScope` allow lists are enforced before spawn. Required skills are preloaded; global/project context and a skill catalog can be inherited. Project context is only included when the project is trusted. Agents with `bash` are rejected unless the approval gate loads and is verified.
 - Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; completed detached results are adopted after restart. Live detached runners are reattached by PID/start/lease/UDS; missing runners become `interrupted`.
 - `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt.
 - `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
 - `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`, but `bash` is not sandboxed.
-- Not implemented: model profiles, optional skills, structured output schemas, and a full run UI.
+- Not implemented: optional skills, structured output schemas, and a full run UI.
 
 ## Development pack
 
@@ -93,6 +93,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-parallel.md](docs/evidence/p0-runtime/2026-11-28-parallel.md) | Parallel read-only batch evidence |
 | [docs/evidence/p0-runtime/2026-11-28-overrides-skills.md](docs/evidence/p0-runtime/2026-11-28-overrides-skills.md) | Agent overrides and required skills evidence |
 | [docs/evidence/p0-runtime/2026-11-28-inherit-context.md](docs/evidence/p0-runtime/2026-11-28-inherit-context.md) | Context and skill inheritance evidence |
+| [docs/evidence/p0-runtime/2026-11-28-model-profiles-scope.md](docs/evidence/p0-runtime/2026-11-28-model-profiles-scope.md) | Model profiles and scope evidence |
 
 ## Non-goals at this stage
 

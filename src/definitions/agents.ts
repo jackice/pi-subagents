@@ -17,6 +17,7 @@ export interface AgentDefinition {
   };
   contextInstructions?: string;
   inheritedSkills?: string;
+  allowedModels?: readonly string[];
   sourcePath: string;
 }
 
@@ -95,6 +96,8 @@ interface SubagentSettings {
   defaultModel?: unknown;
   defaultThinking?: unknown;
   agentOverrides?: unknown;
+  modelProfiles?: unknown;
+  modelScope?: unknown;
 }
 
 function readJson(file: string): unknown {
@@ -222,8 +225,43 @@ function skillCatalog(agentDir: string, cwd: string, projectTrusted: boolean): s
   return `## Inherited skill catalog\n\n${[...byName.values()].sort().join('\n')}`;
 }
 
+function modelProfiles(settings: readonly SubagentSettings[]): Map<string, string> {
+  const profiles = new Map<string, string>();
+  for (const setting of settings) {
+    if (setting.modelProfiles === null || typeof setting.modelProfiles !== 'object') continue;
+    for (const [name, value] of Object.entries(setting.modelProfiles as Record<string, unknown>)) {
+      if (typeof value === 'string') profiles.set(name, value);
+      else if (value !== null && typeof value === 'object' && typeof (value as Record<string, unknown>).model === 'string') {
+        profiles.set(name, (value as Record<string, unknown>).model as string);
+      }
+    }
+  }
+  return profiles;
+}
+
+function allowedModels(settings: readonly SubagentSettings[], agentId: string): string[] | undefined {
+  let global: string[] | undefined;
+  let local: string[] | undefined;
+  for (const setting of settings) {
+    if (setting.modelScope === null || typeof setting.modelScope !== 'object') continue;
+    const scope = setting.modelScope as Record<string, unknown>;
+    if (Array.isArray(scope.allowedModels)) global = scope.allowedModels.filter((item): item is string => typeof item === 'string');
+    if (scope.agents !== null && typeof scope.agents === 'object') {
+      const entry = (scope.agents as Record<string, unknown>)[agentId];
+      if (entry !== null && typeof entry === 'object' && Array.isArray((entry as Record<string, unknown>).allow)) {
+        local = ((entry as Record<string, unknown>).allow as unknown[]).filter((item): item is string => typeof item === 'string');
+      }
+    }
+  }
+  if (global === undefined && local === undefined) return undefined;
+  if (global === undefined) return local;
+  if (local === undefined) return global;
+  return local.filter((model) => global.includes(model));
+}
+
 function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: string, projectTrusted: boolean): AgentDefinition[] {
   const settings = readSubagentSettings(agentDir);
+  const profiles = modelProfiles(settings);
   return definitions.map((original) => {
     let definition = { ...original, tools: [...original.tools], skills: [...original.skills] };
     for (const setting of settings) {
@@ -243,11 +281,18 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       if (typeof record.inheritGlobalContext === 'boolean') definition.context = { ...definition.context, inheritGlobalContext: record.inheritGlobalContext };
       if (typeof record.inheritSkills === 'boolean') definition.context = { ...definition.context, inheritSkills: record.inheritSkills };
     }
+    if (definition.model !== undefined && definition.model.startsWith('@')) {
+      const profile = profiles.get(definition.model.slice(1));
+      if (profile === undefined) throw new AgentDefinitionError(`unknown model profile: ${definition.model}`, 'UNKNOWN_PROFILE');
+      definition.model = profile;
+    }
+    const models = allowedModels(settings, definition.id);
     const instructions = skillTexts(agentDir, cwd, projectTrusted, definition.skills);
     const context = contextInstructions(agentDir, cwd, projectTrusted, definition.context);
     const catalog = definition.context.inheritSkills ? skillCatalog(agentDir, cwd, projectTrusted) : undefined;
     return {
       ...definition,
+      ...(models === undefined ? {} : { allowedModels: models }),
       ...(instructions === undefined ? {} : { skillInstructions: instructions }),
       ...(context === undefined ? {} : { contextInstructions: context }),
       ...(catalog === undefined ? {} : { inheritedSkills: catalog }),

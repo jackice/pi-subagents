@@ -146,16 +146,24 @@ export function resolveModelForDetached(ctx: ExtensionContext, agent: AgentDefin
   return resolveModel(ctx, agent);
 }
 
+function checkModelScope(agent: AgentDefinition, model: { provider: string; id: string }): void {
+  if (agent.allowedModels === undefined) return;
+  const id = `${model.provider}/${model.id}`;
+  if (!agent.allowedModels.includes(id)) throw new Error(`model is outside the configured scope: ${id}`);
+}
+
 function resolveModel(ctx: ExtensionContext, agent: AgentDefinition) {
   if (agent.model === undefined || agent.model === 'inherit') {
     if (ctx.model === undefined) throw new Error('parent model is unavailable');
+    checkModelScope(agent, ctx.model);
     return ctx.model;
   }
-  if (agent.model.startsWith('@')) throw new Error('model profiles are not implemented');
+  if (agent.model.startsWith('@')) throw new Error('model profile was not resolved');
   const slash = agent.model.indexOf('/');
   if (slash <= 0 || slash === agent.model.length - 1) throw new Error(`invalid model id: ${agent.model}`);
   const model = ctx.modelRegistry.find(agent.model.slice(0, slash), agent.model.slice(slash + 1));
   if (model === undefined) throw new Error(`model not found: ${agent.model}`);
+  checkModelScope(agent, model);
   return model;
 }
 
