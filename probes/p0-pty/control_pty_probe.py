@@ -18,7 +18,7 @@ EXT = str(HERE / "subagent-extension.ts")
 MODE = sys.argv[1] if len(sys.argv) > 1 else "steer"
 WIDTH = int(sys.argv[2]) if len(sys.argv) > 2 else 120
 HEIGHT = int(sys.argv[3]) if len(sys.argv) > 3 else 40
-SLOW_MS = {"steer": 1500, "stop": 5000, "escape": 5000, "inspector-esc": 1500, "reconnect": 3000}.get(MODE, 1500)
+SLOW_MS = {"steer": 1500, "stop": 5000, "escape": 5000, "inspector-esc": 1500, "reconnect": 3000, "reconcile": 3000}.get(MODE, 1500)
 
 ROOT = Path(tempfile.mkdtemp(prefix=f"p0ctl-{MODE}-"))
 WORK = ROOT / "work"
@@ -43,6 +43,7 @@ env.update({
     "P0_SLOW_MS": str(SLOW_MS),
     "PI_OFFLINE": "1",
     "TERM": "xterm-256color",
+    **({"P0_ACCEPTED_ONLY": "1"} if MODE == "reconcile" else {}),
 })
 argv = [
     PI, "--no-extensions", "-e", EXT,
@@ -59,7 +60,7 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", HEIGHT, WIDTH, 0, 0))
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-Za-z]")
 raw = bytearray()
 started = time.time()
-sent = {"run": False, "action": False, "escape": False, "cancel": False, "quit": False}
+sent = {"run": False, "action": False, "escape": False, "cancel": False, "confirm": False, "quit": False}
 exit_status = None
 markers = []
 
@@ -98,10 +99,15 @@ while time.time() - started < 40:
             send_once("action", b"\x1bOR")  # F3
         elif MODE == "reconnect":
             send_once("action", b"\x1b[21~")  # F10 drop transport
+        elif MODE == "reconcile":
+            send_once("action", b"\x1b[23~")  # F11 reconcile accepted-only
         sent["action"] = True
     if MODE == "inspector-esc" and sent["action"] and not sent["escape"] and "P0_SUBAGENT_INSPECTOR" in text:
         send_once("escape", b"\x1b")
         sent["escape"] = True
+    if MODE == "reconcile" and sent["action"] and not sent["confirm"] and "P0_RECONCILE" in text:
+        send_once("confirm", b"y")
+        sent["confirm"] = True
     if MODE == "reconnect" and sent["action"] and not sent["cancel"] and canary("transport-drop").exists():
         send_once("cancel", b"\x1b[15~")  # F5 after reconnect
         sent["cancel"] = True
@@ -111,6 +117,9 @@ while time.time() - started < 40:
         "escape": canary("cancelled-escape").exists(),
         "inspector-esc": canary("inspector-esc").exists() and canary("done").exists(),
         "reconnect": canary("cancelled-shortcut").exists(),
+        "reconcile": canary("reconcile-confirmed").exists()
+        and (canary("reconcile-runner-denied").exists() or canary("reconcile-runner-unexpected").exists())
+        and canary("done").exists(),
     }[MODE]
     if sent["action"] and finished and not sent["quit"]:
         time.sleep(0.3)
@@ -156,6 +165,8 @@ result = {
             "cancel-receipt-accepted", "cancel-receipt-delivered", "cancel-receipt-unknown",
             "steer-receipt-accepted", "steer-receipt-queued", "steer-receipt-delivered",
             "transport-drop", "event-reconnect",
+            "reconcile-confirmed", "reconcile-cancelled", "reconcile-none",
+            "reconcile-runner-denied", "reconcile-runner-unexpected",
         )
     },
     "sent": sent,

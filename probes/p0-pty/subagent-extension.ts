@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createControlRuntime } from '../../src/runtime/control.ts';
+import { CommandJournal } from '../../src/runtime/command-journal.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
 import { ControllerLeaseStore, startLeaseRenewal, type LeaseRecord } from '../../src/runtime/lease.ts';
 import { LaunchStore } from '../../src/runtime/launch.ts';
@@ -46,6 +47,7 @@ const run = {
   resultPath: null,
   eventsPath: null,
   socketPath: null,
+  commandsPath: null,
   lastDoctor: null,
   dropped: false,
 };
@@ -324,6 +326,42 @@ async function cleanupLaunch(ctx) {
   renderHud(ctx);
 }
 
+async function reconcileAcceptedCommand(ctx) {
+  if (run.commandsPath === null) {
+    writeCanary('reconcile-rejected', 'missing commands path');
+    return;
+  }
+  const journal = new CommandJournal(run.commandsPath);
+  const target = [...journal.load().values()].find((record) => record.state === 'accepted' && journal.reconciliation(record.commandId) === undefined);
+  if (target === undefined) {
+    writeCanary('reconcile-none');
+    appendTranscript('[reconcile] no accepted-only command');
+    renderHud(ctx);
+    return;
+  }
+  const approved = await confirmAction(ctx, `P0_RECONCILE ${target.commandId}`, [
+    `Command ${target.commandId} was accepted but has no terminal result.`,
+    'Confirm abandon; no automatic retry. A new commandId is required.',
+  ]);
+  if (approved !== true) {
+    writeCanary('reconcile-cancelled', target.commandId);
+    return;
+  }
+  const record = journal.reconcile(target.commandId, 'abandon', 'pty-user', 'pty-reviewed');
+  appendTranscript(`[reconcile] ${record.commandId} ${record.decision}`);
+  writeCanary('reconcile-confirmed', record.commandId);
+  if (run.client !== null && run.lease !== null) {
+    const executor = new RemoteControlExecutor(run.client, { leaseId: run.lease.leaseId, epoch: run.lease.epoch });
+    try {
+      await executor.steer(target.payload, target.commandId);
+      writeCanary('reconcile-runner-unexpected');
+    } catch (error) {
+      writeCanary('reconcile-runner-denied', String(error));
+    }
+  }
+  renderHud(ctx);
+}
+
 async function takeoverController(ctx) {
   if (run.runtime === null || run.handle === null || run.lease === null || run.leaseStore === null || run.socketPath === null) {
     writeCanary('takeover-rejected', run.state);
@@ -410,6 +448,8 @@ async function executeChild(ctx) {
   const identityPath = path.join(base, 'identity.json');
   const resultPath = path.join(base, 'result.json');
   const manifestPath = path.join(base, 'manifest.json');
+  const commandsPath = path.join(base, 'commands.jsonl');
+  run.commandsPath = commandsPath;
   const attemptId = randomUUID();
   const nonce = randomUUID();
   run.attemptId = attemptId;
@@ -438,6 +478,15 @@ async function executeChild(ctx) {
       writeCanary('lease-renewal-failed', String(error));
     },
   });
+  if (process.env.P0_ACCEPTED_ONLY === '1') {
+    new CommandJournal(commandsPath).append({
+      commandId: 'pty-accepted-only',
+      kind: 'steer',
+      payload: 'P0_NOT_EXECUTED',
+      state: 'accepted',
+      timestamp: Date.now(),
+    });
+  }
   await writeFile(manifestPath, JSON.stringify({
     socketPath,
     readyPath,
@@ -449,7 +498,7 @@ async function executeChild(ctx) {
     prompt: 'Run the slow child tool.',
     slowMs,
     eventsPath: path.join(base, 'events.jsonl'),
-    commandsPath: path.join(base, 'commands.jsonl'),
+    commandsPath,
     launchDir: path.join(base, 'launch'),
     runId: run.runId,
     attemptId,
@@ -568,7 +617,7 @@ export default function p0SubagentProbe(pi) {
   pi.on('session_start', (_event, ctx) => {
     run.state = 'idle';
     run.transcript = ['[run] idle'];
-    ctx.ui.setWidget('p0-subagent', ['P0_SUBAGENT_IDLE', 'F4 run · F5 stop · F6 steer · F3 inspector']);
+    ctx.ui.setWidget('p0-subagent', ['P0_SUBAGENT_IDLE', 'F4 run · F5 stop · F6 steer · F11 reconcile · F3 inspector']);
   });
 
   pi.registerShortcut('f4', {
@@ -607,6 +656,11 @@ export default function p0SubagentProbe(pi) {
   pi.registerShortcut('f9', {
     description: 'P0 controller takeover',
     handler: async (ctx) => { await takeoverController(ctx); },
+  });
+
+  pi.registerShortcut('f11', {
+    description: 'P0 reconcile accepted-only command',
+    handler: async (ctx) => { await reconcileAcceptedCommand(ctx); },
   });
 
   pi.registerShortcut('f10', {

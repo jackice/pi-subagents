@@ -63,7 +63,7 @@ node src/runner/reconcile-main.ts <commands.jsonl> <commandId> <abandon|unknown>
 
 ## 6. 未完成
 
-- accepted-only 仍需用户显式 reconciliation；无 PTY 专用入口，当前用 CLI/模块。
+- accepted-only 仍需用户显式 reconciliation；PTY 探针用 F11，产品 UI 未提供。
 - journal command cache 最多 128 条；超限删除最旧内存 cache，但磁盘保留（trim 时压缩）。
 - command payload 明文保存（不含 secret；调用方不得放 token）。
 - 无跨 host/网络文件系统支持；journal 同步 I/O。
