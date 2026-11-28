@@ -1,6 +1,16 @@
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import {
+  DOCTOR_USAGE,
+  DoctorCommandError,
+  assertLaunchDir,
+  discoverLaunchDirs,
+  formatDoctorReport,
+  parseDoctorArgs,
+  type ParsedDoctorArgs,
+  readDoctorReport,
+} from './src/integration/doctor-command.ts';
+import {
   RECONCILE_USAGE,
   ReconcileCommandError,
   type ParsedReconcileArgs,
@@ -12,7 +22,7 @@ import {
 } from './src/integration/reconcile-command.ts';
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
-  if (error instanceof ReconcileCommandError) {
+  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError) {
     ctx.ui.notify(error.message, 'error');
     return;
   }
@@ -124,9 +134,66 @@ async function reconcile(args: string, ctx: ExtensionCommandContext): Promise<vo
   await confirmAndExecute(request, journalPath, ctx);
 }
 
-export default function subagentsReconcileExtension(pi: ExtensionAPI): void {
+async function doctor(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('doctor requires an interactive Pi TUI', 'error');
+    return;
+  }
+  let parsed: ParsedDoctorArgs;
+  try {
+    parsed = parseDoctorArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(DOCTOR_USAGE, 'info');
+    return;
+  }
+  if (parsed.kind === 'help') {
+    ctx.ui.notify(DOCTOR_USAGE, 'info');
+    return;
+  }
+  let launchDir: string;
+  try {
+    if (parsed.launchDir !== undefined) {
+      assertLaunchDir(parsed.launchDir);
+      launchDir = parsed.launchDir;
+    } else {
+      const discovered = discoverLaunchDirs();
+      if (discovered.length === 0) {
+        ctx.ui.notify('no launch directories found', 'info');
+        return;
+      }
+      if (discovered.length === 1) {
+        launchDir = discovered[0] as string;
+      } else {
+        const selected = await ctx.ui.select('Select launch to inspect', discovered);
+        if (selected === undefined) {
+          ctx.ui.notify('doctor cancelled', 'info');
+          return;
+        }
+        launchDir = selected;
+      }
+    }
+    const report = readDoctorReport(launchDir);
+    await ctx.ui.select(`${launchDir}\n\n${formatDoctorReport(report)}`, ['Close']);
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
+export default function subagentsExtension(pi: ExtensionAPI): void {
   pi.registerCommand('subagents', {
-    description: 'Reconcile accepted-only subagent commands',
-    handler: async (args, ctx) => { await reconcile(args, ctx); },
+    description: 'Reconcile accepted-only commands and inspect launch doctor',
+    handler: async (args, ctx) => {
+      const trimmed = args.trim();
+      if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}`, 'info');
+        return;
+      }
+      if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
+        await doctor(trimmed.slice('doctor'.length), ctx);
+        return;
+      }
+      await reconcile(args, ctx);
+    },
   });
 }

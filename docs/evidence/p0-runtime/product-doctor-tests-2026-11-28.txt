@@ -1,0 +1,68 @@
+# command: node --test tests/unit/*.test.ts tests/integration/*.test.ts
+# date: 2026-11-28T03:54:27Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (440.45575ms)
+✔ event stream reconnects and replays missed events; history gap resyncs (108.585333ms)
+✔ launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist (882.624792ms)
+✔ real child session runs in a UDS process under a controller lease (551.462166ms)
+✔ lease renewal keeps control; takeover epoch invalidates the old controller (345.337833ms)
+✔ controller disconnect does not stop the runner; a new epoch takes over (325.415041ms)
+✔ control request retries after disconnect and command ids are idempotent (387.182541ms)
+✔ command id dedupe survives runner restart (621.451875ms)
+✔ accepted-only command is refused as unknown after restart (322.195ms)
+✔ command journal keeps the last state per command id (88.274291ms)
+✔ command journal rejects corrupt lines (44.498333ms)
+✔ reconciliation records accepted-only commands and is idempotent (86.135792ms)
+✔ spawn exposes a running snapshot (0.725458ms)
+✔ cancel is accepted, then delivered and terminal (0.351ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.123041ms)
+✔ stale attempt and command-id conflict are rejected (0.115291ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.396209ms)
+✔ steer after terminal is rejected (0.087916ms)
+✔ abort failure becomes unknown and interrupted (0.098417ms)
+✔ complete marks success and emits terminal (0.065666ms)
+✔ complete succeeds is rejected while cancelling (0.211625ms)
+✔ a throwing subscriber does not block later subscribers (0.14375ms)
+✔ durable journal restores terminal state and receipts after restart (256.37575ms)
+✔ rebindExecutor routes subsequent control to the new controller (0.226833ms)
+✔ parses doctor defaults, launch, and usage errors (0.723459ms)
+✔ discovers launch directories under agentDir/subagents (118.200625ms)
+✔ reads a pending report and formats findings without claiming safety (72.58325ms)
+✔ product command opens doctor report and writes nothing (76.105583ms)
+✔ doctor reports intent without claim as pending and never safe to relaunch (81.79075ms)
+✔ doctor distinguishes claimed, ready, terminal, interrupted and PID reuse (212.095583ms)
+✔ doctor reports cleaned after explicit cleanup confirmation (63.069125ms)
+✔ event journal persists, replays after a sequence and keeps private files (66.037333ms)
+✔ event journal trims the file when it exceeds the byte budget (562.739958ms)
+✔ event journal rejects corrupt lines (1.275625ms)
+✔ journal persists snapshots and append-only command receipts (211.028292ms)
+✔ journal rejects an invalid run id and a symlink root (35.880625ms)
+✔ journal reports corrupt controls instead of replaying them (72.732958ms)
+✔ journal files are private (71.868459ms)
+✔ launch intent without a claim is unknown, never relaunchable (71.538958ms)
+✔ claim is single-writer; ready and dead classification are distinct (159.770292ms)
+✔ launch root rejects symlink (19.915709ms)
+✔ cleanup records explicit user confirmation and is idempotent (48.874542ms)
+✔ controller lease validates exact lease and epoch (87.78225ms)
+✔ higher epoch requires takeover; release allows a new controller (127.75475ms)
+✔ lease root rejects a symlink (23.954791ms)
+✔ renew extends expiry and expired leases are rejected (79.599917ms)
+✔ controller takeover with a higher epoch invalidates old credentials (84.163042ms)
+✔ parses reconcile defaults, flags, and usage errors (1.301916ms)
+✔ resolves explicit journals and discovers one nested journal (93.865125ms)
+✔ lists only unreconciled accepted commands, newest first (91.872792ms)
+✔ refuses ambiguous journals and completed commands (98.136834ms)
+✔ execute reconciles accepted-only and is idempotent (46.710667ms)
+✔ product command confirms before writing and reports already reconciled (46.122666ms)
+✔ product command lists candidates and reconciles the selection (40.662792ms)
+✔ product command writes nothing when cancelled or without UI (17.733292ms)
+✔ server creates an owner-only socket and client rejects widened permissions (64.717417ms)
+ℹ tests 56
+ℹ suites 0
+ℹ pass 56
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2671.416417

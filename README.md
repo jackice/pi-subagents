@@ -12,6 +12,7 @@ delegation.
 
 ```text
 /subagents reconcile [<commandId> | --list] [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]
+/subagents doctor [--launch <launchDir>]
 ```
 
 - Requires an interactive TUI and explicit confirmation.
@@ -20,6 +21,7 @@ delegation.
   refuses ambiguous matches.
 - Writes `commands.jsonl.reconciliations.jsonl`; the runner then refuses the
   command ID with `COMMAND_ABANDONED` or `COMMAND_RECONCILED_UNKNOWN`.
+- `/subagents doctor` is read-only: status, findings and actions for a launch; it never signals or cleans processes.
 - Does not replace the current package; both cannot own `/subagents` at once.
 
 ## Documents
@@ -36,6 +38,7 @@ delegation.
 | [docs/pi-subagents/archive/](docs/pi-subagents/archive/) | Superseded plans, absent-file registry, legacy native runtime docs |
 | [docs/evidence/p0-a/](docs/evidence/p0-a/) | Raw P0-A evidence |
 | [docs/evidence/p0-pty/2026-11-28-product-reconcile.md](docs/evidence/p0-pty/2026-11-28-product-reconcile.md) | Product `/subagents reconcile` PTY evidence |
+| [docs/evidence/p0-pty/2026-11-28-product-doctor.md](docs/evidence/p0-pty/2026-11-28-product-doctor.md) | Product `/subagents doctor` PTY evidence |
 
 ## Non-goals at this stage
 
