@@ -29,6 +29,19 @@ P0_INSPECT_LIVE=1 python3 subagent_pty_probe.py 120 40
 `subagent-extension.ts` runs a real `createAgentSession` child with a slow tool,
 feeds its real `tool_execution_start/end` events into the parent widget, and
 opens an Inspector overlay with F3. F4 starts the run; Escape closes the
-Inspector. The default mode opens Inspector after completion; `P0_INSPECT_LIVE=1`
-opens it while the tool is still running.
+Inspector (and only cancels when no overlay is focused). F5 stops, F6 steers.
+
+## Stop / steer / Escape
+
+```bash
+python3 control_pty_probe.py steer 120 40
+python3 control_pty_probe.py stop 120 40
+python3 control_pty_probe.py escape 120 40
+python3 control_pty_probe.py inspector-esc 120 40
+```
+
+The slow tool is cooperative: it listens to the abort signal so stop/Esc can
+verify `tool-aborted` and no `done` canary. `inspector-esc` verifies that Esc
+closes the Inspector without cancelling the run.
+
 

@@ -67,19 +67,41 @@
 
 
 
+### 1.7 stop / steer / 前台 Esc
+
+使用 `control_pty_probe.py` 的四个场景（均 120×40）：
+
+| 模式 | 结果 |
+|---|---|
+| `steer` | 工具执行中 F6；`steer-queued`/`steer-delivered` canary；done 文本 `P0_STEER_ACK`；exit 0 |
+| `stop` | 工具执行中 F5；`P0_SUBAGENT_CANCELLING` → `CANCELLED`；`tool-aborted`/`stop-request-shortcut`/`cancelled-shortcut`；无 done；exit 0 |
+| `escape` | 工具执行中前台 Esc；`stop-request-escape`/`cancelled-escape`；`tool-aborted`；无 done；exit 0 |
+| `inspector-esc` | F3 打开 Inspector 后 Esc；只触发 `inspector-esc`，运行继续到 done；无 stop/cancel canary；exit 0 |
+
+关键语义：
+
+- 前台 Esc 只在 run running 且 Inspector 未打开时被扩展消费；Inspector 打开时 Esc 优先关闭 overlay。
+- Stop/Esc 会调用 `session.abort()`；本探针的 slow tool 监听 abort signal，因此 `tool-aborted` 后没有继续写入副作用。
+- 停止后 HUD 显示 `CANCELLED`；不会写 `done`。
+- Steer 在工具执行期间注入，子会话收到 `P0_STEER_MESSAGE` 并产生新 assistant 文本。
+
+
+
 ## 2. 未验证 / 限制
 
-- 未验证后台 stop/steer、前台 Esc 取消、resume/follow-up。
+- 未验证后台（非前台）stop/steer 的跨进程控制与 receipt；本探针是进程内 child session。
+- 未验证 resume/follow-up。
 - 子会话事件通过父 widget 展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与模型历史是否一致。
 - 未验证 switch/fork/tree/reload 后的 epoch/HUD 清理。
 - 未验证 TODO、Prompt、Tool UI、Hashline 组合；未验证焦点冲突与 Ctrl+O。
 - 未验证窄宽 0/1/2 列的 host 行为与安全降级。
 - 未验证 ANSI/OSC52/bidi/Unicode 宽度；本探针只搜索纯文本。
 - 未验证真实模型流式期间的重绘频率与合并预算。
+- 探针的 stop/steer 是 shortcut 直接调用，不是模型 `subagent` 工具 action；正式 action 路由仍需 P1/P4 验证。
 
 ## 3. 后续
 
-1. 增加后台 stop/steer 与前台 Esc 取消的真实 PTY 用例。
-2. 把 Inspector 接到正式 runtime 快照与 tool frame，而不是探针全局变量。
+1. 把 stop/steer/Esc 接到正式 runtime 控制 API 与 durable receipt，而不是探针全局变量。
+2. 增加后台跨进程 stop/steer、resume/follow-up。
 3. 在 10 列以下明确 host 最小宽度或降级策略；不能宣称已支持 0/1/2。
 4. 与 TODO/Prompt/Tool UI 实际安装组合做回归。

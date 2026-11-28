@@ -14,6 +14,7 @@ import { Type } from 'typebox';
 
 const canary = process.env.P0_SUBAGENT_CANARY;
 const childRoot = process.env.P0_SUBAGENT_ROOT;
+const slowMs = Number(process.env.P0_SLOW_MS ?? 600);
 
 const run = {
   runId: null,
@@ -22,6 +23,10 @@ const run = {
   transcript: [],
   finalText: null,
   session: null,
+  stopped: false,
+  steers: 0,
+  inspectorOpen: false,
+  inputUnsubscribe: null,
 };
 
 function writeCanary(name, content = name) {
@@ -31,7 +36,7 @@ function writeCanary(name, content = name) {
 function renderHud(ctx) {
   const lines = [
     `P0_SUBAGENT_${run.state.toUpperCase()}`,
-    `run=${run.runId ?? 'none'} tools=${run.tools.length}`,
+    `run=${run.runId ?? 'none'} tools=${run.tools.length} steers=${run.steers}`,
   ];
   for (const tool of run.tools.slice(-2)) lines.push(`tool=${tool.name}:${tool.phase}`);
   ctx.ui.setWidget('p0-subagent', lines);
@@ -39,18 +44,69 @@ function renderHud(ctx) {
 
 function appendTranscript(line) {
   run.transcript.push(line);
-  if (run.transcript.length > 40) run.transcript.splice(0, run.transcript.length - 40);
+  if (run.transcript.length > 60) run.transcript.splice(0, run.transcript.length - 60);
+}
+
+function disarmEscape() {
+  run.inputUnsubscribe?.();
+  run.inputUnsubscribe = null;
+}
+
+function armEscape(ctx) {
+  disarmEscape();
+  run.inputUnsubscribe = ctx.ui.onTerminalInput((data) => {
+    if (data === '\x1b' && run.state === 'running' && !run.inspectorOpen) {
+      void requestStop(ctx, 'escape');
+      return { consume: true };
+    }
+    return undefined;
+  });
+}
+
+async function requestStop(ctx, reason) {
+  if (run.state !== 'running' && run.state !== 'cancelling') return;
+  if (run.stopped) return;
+  run.stopped = true;
+  run.state = 'cancelling';
+  appendTranscript(`[stop] requested by ${reason}`);
+  renderHud(ctx);
+  writeCanary(`stop-request-${reason}`);
+  try {
+    await run.session?.abort();
+  } catch (error) {
+    appendTranscript(`[stop] abort error ${String(error)}`);
+    writeCanary('abort-error', String(error));
+  }
+  run.state = 'cancelled';
+  appendTranscript(`[stop] cancelled by ${reason}`);
+  renderHud(ctx);
+  writeCanary(`cancelled-${reason}`);
+}
+
+async function steer(ctx) {
+  if (run.state !== 'running' || run.session === null) {
+    writeCanary('steer-rejected', run.state);
+    return;
+  }
+  const receipt = await run.session.steer('P0_STEER_MESSAGE');
+  run.steers += 1;
+  appendTranscript(`[steer] ${receipt}`);
+  renderHud(ctx);
+  writeCanary(`steer-${receipt}`);
 }
 
 async function executeChild(ctx) {
-  if (run.state === 'running') return;
+  if (run.state === 'running' || run.state === 'cancelling') return;
   run.runId = randomUUID();
   run.state = 'running';
   run.tools = [];
   run.transcript = [`[run] ${run.runId}`];
   run.finalText = null;
+  run.stopped = false;
+  run.steers = 0;
   renderHud(ctx);
   writeCanary('started', run.runId);
+  armEscape(ctx);
 
   const base = path.join(childRoot, run.runId);
   const cwd = path.join(base, 'work');
@@ -77,12 +133,20 @@ async function executeChild(ctx) {
   const slowTool = defineTool({
     name: 'slow_probe',
     label: 'Slow probe',
-    description: 'Slow deterministic child tool used by the PTY inspector probe.',
+    description: 'Cooperative slow child tool used by the PTY stop/steer probe.',
     parameters: Type.Object({}),
-    execute: async () => {
+    execute: async (_toolCallId, _params, signal) => {
       const { promise, resolve } = Promise.withResolvers();
-      setTimeout(resolve, 600);
+      const timer = setTimeout(resolve, slowMs);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        writeCanary('tool-aborted');
+        resolve();
+      }, { once: true });
       await promise;
+      if (signal?.aborted) {
+        return { content: [{ type: 'text', text: 'P0_SUBAGENT_SLOW_TOOL_ABORTED' }], details: null };
+      }
       return { content: [{ type: 'text', text: 'P0_SUBAGENT_SLOW_TOOL_DONE' }], details: null };
     },
   });
@@ -115,35 +179,52 @@ async function executeChild(ctx) {
       writeCanary(`tool-end-${event.toolName}`);
     } else if (event.type === 'message_end' && event.message?.role === 'assistant') {
       const text = event.message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
-      if (text) {
-        appendTranscript(`[assistant] ${text}`);
+      if (text) appendTranscript(`[assistant] ${text}`);
+    } else if (event.type === 'message_end' && event.message?.role === 'user') {
+      const text = event.message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
+      if (text === 'P0_STEER_MESSAGE') {
+        appendTranscript('[steer] delivered');
+        writeCanary('steer-delivered');
       }
     }
   });
 
   faux.setResponses([
     fauxAssistantMessage([fauxToolCall('slow_probe', {})], { stopReason: 'toolUse' }),
-    fauxAssistantMessage('P0_SUBAGENT_FINAL'),
+    fauxAssistantMessage('P0_STEER_ACK'),
   ]);
-  await session.prompt('Run the slow child tool.', { expandPromptTemplates: false });
-  await session.waitForIdle();
-  run.finalText = session.state.messages
-    .filter((message) => message.role === 'assistant')
-    .map((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))
-    .at(-1);
-  appendTranscript(`[result] ${run.finalText}`);
-  run.state = 'done';
-  renderHud(ctx);
-  writeCanary('done', run.finalText ?? '');
-  session.dispose();
-  run.session = null;
+  try {
+    await session.prompt('Run the slow child tool.', { expandPromptTemplates: false });
+    await session.waitForIdle();
+  } catch (error) {
+    appendTranscript(`[error] ${String(error)}`);
+    writeCanary('prompt-error', String(error));
+  } finally {
+    run.finalText = session.state.messages
+      .filter((message) => message.role === 'assistant')
+      .map((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))
+      .at(-1);
+    if (run.stopped) {
+      run.state = 'cancelled';
+      appendTranscript('[result] cancelled');
+      writeCanary('cancelled');
+    } else {
+      appendTranscript(`[result] ${run.finalText}`);
+      run.state = 'done';
+      writeCanary('done', run.finalText ?? '');
+    }
+    renderHud(ctx);
+    disarmEscape();
+    session.dispose();
+    run.session = null;
+  }
 }
 
 export default function p0SubagentProbe(pi) {
   pi.on('session_start', (_event, ctx) => {
     run.state = 'idle';
     run.transcript = ['[run] idle'];
-    ctx.ui.setWidget('p0-subagent', ['P0_SUBAGENT_IDLE', 'F4 run · F3 inspector']);
+    ctx.ui.setWidget('p0-subagent', ['P0_SUBAGENT_IDLE', 'F4 run · F5 stop · F6 steer · F3 inspector']);
   });
 
   pi.registerShortcut('f4', {
@@ -154,41 +235,58 @@ export default function p0SubagentProbe(pi) {
         appendTranscript(`[error] ${String(error)}`);
         renderHud(ctx);
         writeCanary('error', String(error));
+        disarmEscape();
       });
     },
+  });
+
+  pi.registerShortcut('f5', {
+    description: 'P0 stop child session',
+    handler: async (ctx) => { await requestStop(ctx, 'shortcut'); },
+  });
+
+  pi.registerShortcut('f6', {
+    description: 'P0 steer child session',
+    handler: async (ctx) => { await steer(ctx); },
   });
 
   pi.registerShortcut('f3', {
     description: 'P0 subagent inspector',
     handler: async (ctx) => {
+      run.inspectorOpen = true;
       writeCanary('inspector-open');
-      await ctx.ui.custom(
-        (_tui, _theme, _keybindings, done) => ({
-          render: (width) => {
-            const lines = [
-              'P0_SUBAGENT_INSPECTOR',
-              `run=${run.runId ?? 'none'} state=${run.state} tools=${run.tools.length}`,
-              ...run.tools.map((tool) => `tool ${tool.name}: ${tool.phase}`),
-              '--- transcript ---',
-              ...run.transcript.slice(-12),
-            ];
-            const limit = Math.max(1, width);
-            return lines.map((line) => line.slice(0, limit));
-          },
-          invalidate: () => {},
-          handleInput: (data) => {
-            if (data === '\x1b' || data === 'escape') {
-              writeCanary('inspector-esc');
-              done('closed');
-            }
-          },
-        }),
-        { overlay: true },
-      );
+      try {
+        await ctx.ui.custom(
+          (_tui, _theme, _keybindings, done) => ({
+            render: (width) => {
+              const lines = [
+                'P0_SUBAGENT_INSPECTOR',
+                `run=${run.runId ?? 'none'} state=${run.state} tools=${run.tools.length} steers=${run.steers}`,
+                ...run.tools.map((tool) => `tool ${tool.name}: ${tool.phase}`),
+                '--- transcript ---',
+                ...run.transcript.slice(-12),
+              ];
+              const limit = Math.max(1, width);
+              return lines.map((line) => line.slice(0, limit));
+            },
+            invalidate: () => {},
+            handleInput: (data) => {
+              if (data === '\x1b' || data === 'escape') {
+                writeCanary('inspector-esc');
+                done('closed');
+              }
+            },
+          }),
+          { overlay: true },
+        );
+      } finally {
+        run.inspectorOpen = false;
+      }
     },
   });
 
   pi.on('session_shutdown', () => {
+    disarmEscape();
     run.session?.dispose();
     writeCanary('shutdown');
   });
