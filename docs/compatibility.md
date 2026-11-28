@@ -282,6 +282,9 @@
 | 1.6.1 真实付费 orphan finish | **PASS**：succeeded 后 500ms 内死亡 | `docs/evidence/p0-a/2026-11-28-pi161-paid-orphan.md` |
 | 1.6.1 真实付费 orphan cancel | **PASS**：cancelled 后 500ms 内死亡 | 同上 |
 | 1.6.1 PTY 20x2 / 30x10 | **PASS**；10x2 上游启动布局限制 | `docs/evidence/p0-a/2026-11-28-pi161-narrow-pty.md` |
+| 1.6.1 follow-up | **PASS**：`FOLLOW_OK`、同 session、cleanup confirmed | `docs/evidence/p0-a/2026-11-28-pi161-resume-followup.md` |
+| 1.6.1 resume | **PASS**：failed 源 run resume 为 `RESUME_OK` | 同上 |
+| 1.6.1 cancelled → resume | **FAIL**：`sessionPath=null`，无 resumable session | 同上 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
 | `shasum -a 256` 各文件 | 见上表 | R |
 

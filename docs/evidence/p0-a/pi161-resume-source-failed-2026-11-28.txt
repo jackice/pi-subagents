@@ -1,0 +1,29 @@
+{
+  "runId": "62d7af14-823a-4646-be9b-febd63ab9f00",
+  "attemptId": "6cf0079e-1d14-4ba2-a4e1-248125224831",
+  "agent": "integrator",
+  "mode": "foreground",
+  "state": "failed",
+  "output": "NOT_JSON",
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "x": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "x"
+    ],
+    "additionalProperties": false
+  },
+  "error": "structured output is not valid JSON",
+  "sessionPath": "/Users/jackice/.pi/agent/subagents/sessions/2026-11-28T14-54-38-462Z_01a222a6-ad7e-7345-9cf2-9e370c958e84.jsonl",
+  "usage": {
+    "completeness": "unknown"
+  },
+  "cleanup": "unknown"
+}
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down

@@ -1,0 +1,21 @@
+{
+  "runId": "0542230d-a6dd-48d9-ab2d-cee79a229d67",
+  "attemptId": "8c6453b8-2756-4495-92dd-b92d52d14000",
+  "agent": "integrator",
+  "mode": "foreground",
+  "state": "succeeded",
+  "output": "FOLLOW_OK",
+  "sessionPath": "/Users/jackice/.pi/agent/subagents/sessions/2026-11-28T14-47-07-814Z_01a2229f-cd26-70ca-8be3-4a6812302297.jsonl",
+  "parentRunId": "b5689e4b-09a8-4ce7-805c-3d284eb6d30e",
+  "usage": {
+    "completeness": "partial",
+    "modelRequests": 3,
+    "input": 3764,
+    "output": 71,
+    "cacheRead": 6144
+  },
+  "cleanup": "confirmed"
+}
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down

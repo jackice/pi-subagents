@@ -1,0 +1,33 @@
+{
+  "runId": "8802119e-bf60-4a50-873c-b6399d1aa8d2",
+  "attemptId": "3e0321fc-aa5e-4971-9735-55118cae586c",
+  "agent": "integrator",
+  "mode": "foreground",
+  "state": "succeeded",
+  "output": "{\"x\":\"RESUME_OK\"}",
+  "structured": {
+    "x": "RESUME_OK"
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "x": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "x"
+    ],
+    "additionalProperties": false
+  },
+  "sessionPath": "/Users/jackice/.pi/agent/subagents/sessions/2026-11-28T14-54-38-462Z_01a222a6-ad7e-7345-9cf2-9e370c958e84.jsonl",
+  "parentRunId": "62d7af14-823a-4646-be9b-febd63ab9f00",
+  "usage": {
+    "completeness": "partial",
+    "modelRequests": 2,
+    "input": 277,
+    "output": 17,
+    "cacheRead": 6144
+  },
+  "cleanup": "confirmed"
+}
