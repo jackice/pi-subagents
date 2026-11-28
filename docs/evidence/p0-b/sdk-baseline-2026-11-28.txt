@@ -1,0 +1,139 @@
+# probe: sdk-baseline.mjs
+# date: 2026-11-28T01:41:13Z
+# pi: 1.6.1
+# node: v25.9.0
+
+{
+  "piVersion": "1.6.1",
+  "isolatedRoots": {
+    "cwd": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0b-GpLfmw/work",
+    "agentDir": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0b-GpLfmw/agent",
+    "sessionsDir": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0b-GpLfmw/sessions"
+  },
+  "checks": {
+    "loader": {
+      "extensions": 0,
+      "skills": 0,
+      "prompts": 0,
+      "themes": 0,
+      "agentsFiles": 0,
+      "systemPrompt": "DETERMINISTIC_PROBE_SYSTEM_PROMPT"
+    },
+    "createAgentSession": {
+      "hasSession": true,
+      "extensionCount": 0,
+      "extensionErrors": [],
+      "modelFallbackMessage": null
+    },
+    "toolsBeforePrompt": {
+      "active": [
+        "read",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "callable": [
+        "read",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "all": [
+        {
+          "name": "read",
+          "source": "builtin"
+        },
+        {
+          "name": "grep",
+          "source": "builtin"
+        },
+        {
+          "name": "find",
+          "source": "builtin"
+        },
+        {
+          "name": "ls",
+          "source": "builtin"
+        }
+      ]
+    }
+  },
+  "events": {
+    "counts": {
+      "agent_start": 1,
+      "turn_start": 2,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 11,
+      "tool_execution_start": 1,
+      "tool_execution_end": 1,
+      "turn_end": 2,
+      "agent_end": 1,
+      "agent_settled": 1
+    },
+    "toolEvents": [
+      {
+        "type": "tool_execution_start",
+        "toolName": null,
+        "isError": null
+      },
+      {
+        "type": "tool_execution_end",
+        "toolName": null,
+        "isError": false
+      }
+    ]
+  },
+  "errors": [],
+  "model": {
+    "provider": "faux",
+    "id": "faux-1",
+    "api": "faux"
+  },
+  "messages": {
+    "roles": [
+      "system",
+      "user",
+      "assistant",
+      "toolResult",
+      "assistant"
+    ],
+    "assistantTexts": [
+      "",
+      "P0B_DONE"
+    ],
+    "toolResultCount": 1,
+    "toolResultText": "P0B_FIXTURE_CONTENT\n",
+    "usage": [
+      {
+        "input": 0,
+        "output": 23,
+        "cacheRead": 0,
+        "cacheWrite": 767,
+        "totalTokens": 790,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      },
+      {
+        "input": 0,
+        "output": 2,
+        "cacheRead": 767,
+        "cacheWrite": 35,
+        "totalTokens": 804,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      }
+    ]
+  },
+  "status": "PASS"
+}

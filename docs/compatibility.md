@@ -128,6 +128,8 @@
 | `node --test ~/.pi/agent/skills/subagent-driven-development/tests/workflow.test.mjs` | **14 pass / 0 fail**，37.66ms | `docs/evidence/p0-a/sdd-workflow-test-2026-11-27.txt` |
 | `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover ...` | **10 tests OK**，1.65s | `docs/evidence/p0-a/sdd-helper-unittest-2026-11-27.txt` |
 | `node ~/.pi/agent/skills/subagent-driven-development/scripts/check-config.mjs` | `scope: consistent`；10 个角色；提示受信项目 scope 可整体替换用户 scope | `docs/evidence/p0-a/sdd-check-config-2026-11-27.txt` |
+| `node probes/p0-b/sdk-baseline.mjs`（Pi 1.6.1） | **PASS**：createAgentSession、隔离 loader、精确工具、原生 read、usage | `docs/evidence/p0-b/sdk-baseline-2026-11-28.txt` |
+| `node probes/p0-b/control-and-isolation.mjs`（Pi 1.6.1） | **PASS**：ambient 隔离/对照、pre-dispatch write block、reopen 不重放、steer、双会话并发 | `docs/evidence/p0-b/control-and-isolation-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
