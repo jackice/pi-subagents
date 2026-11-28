@@ -16,7 +16,16 @@ export interface DashboardUi {
   }, options?: { overlay?: boolean; overlayOptions?: { maxHeight?: string; width?: string } }): Promise<unknown>;
 }
 
+export interface DashboardActions {
+  onCancel?: (runId: string) => Promise<string>;
+  onSteer?: (runId: string, message: string) => Promise<string>;
+}
+
 type Focus = 'runs' | 'details';
+type Mode = 'browse' | 'search' | 'confirm-cancel' | 'steer';
+
+const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
+const STEERABLE = new Set(['starting', 'running']);
 
 function statusIcon(state: string): string {
   if (state === 'succeeded') return '✓';
@@ -32,13 +41,17 @@ export async function showDashboard(
   ui: DashboardUi,
   title: string,
   loadRuns: () => readonly AgentRun[],
+  actions: DashboardActions = {},
 ): Promise<void> {
   await ui.custom((tui, theme, _keybindings, done) => {
     let selected = 0;
     let detailScroll = 0;
     let focus: Focus = 'runs';
+    let mode: Mode = 'browse';
     let query = '';
-    let searching = false;
+    let actionInput = '';
+    let actionMessage = '';
+    let actionBusy = false;
     let closed = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const stop = () => {
@@ -66,10 +79,38 @@ export async function showDashboard(
       if (runs.length === 0) selected = 0;
       else selected = Math.max(0, Math.min(selected, runs.length - 1));
     };
+    const performCancel = async (run: AgentRun) => {
+      if (actions.onCancel === undefined) { actionMessage = 'cancel is unavailable'; return; }
+      actionBusy = true;
+      actionMessage = `cancelling ${run.runId.slice(0, 8)}…`;
+      tui.requestRender();
+      try {
+        actionMessage = `cancel: ${await actions.onCancel(run.runId)}`;
+      } catch (error) {
+        actionMessage = `cancel failed: ${error instanceof Error ? error.message : String(error)}`;
+      } finally {
+        actionBusy = false;
+        tui.requestRender();
+      }
+    };
+    const performSteer = async (run: AgentRun, message: string) => {
+      if (actions.onSteer === undefined) { actionMessage = 'steer is unavailable'; return; }
+      actionBusy = true;
+      actionMessage = `steering ${run.runId.slice(0, 8)}…`;
+      tui.requestRender();
+      try {
+        actionMessage = `steer: ${await actions.onSteer(run.runId, message)}`;
+      } catch (error) {
+        actionMessage = `steer failed: ${error instanceof Error ? error.message : String(error)}`;
+      } finally {
+        actionBusy = false;
+        tui.requestRender();
+      }
+    };
     const renderPane = (width: number): string[] => {
       const runs = filtered();
       clamp();
-      const rows = Math.max(4, (tui.terminal?.rows ?? 30) - 6);
+      const rows = Math.max(4, (tui.terminal?.rows ?? 30) - 7);
       const listWidth = Math.max(20, Math.min(42, Math.floor(width * 0.32)));
       const detailWidth = Math.max(10, width - listWidth - 3);
       const listStart = Math.max(0, selected - rows + 1);
@@ -92,30 +133,71 @@ export async function showDashboard(
         paneLines.push(`${runLines[index] ?? ' '.repeat(listWidth)} │ ${visibleDetails[index] ?? ''}`);
       }
       const header = `${bold(theme as UiTheme ?? {}, title)}  ${runs.length} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
-      const footer = searching
+      const selectedRun = runs[selected];
+      const hints = mode === 'search'
         ? `Filter: ${query}_  Enter apply · Esc clear`
-        : '↑/↓ select/scroll · Tab pane · PgUp/PgDn details · / filter · q close · live';
-      return [header, '─'.repeat(Math.max(1, width)), ...paneLines, muted(theme as UiTheme ?? {}, footer)];
+        : mode === 'confirm-cancel'
+          ? `Cancel ${selectedRun?.runId.slice(0, 8) ?? '?'}?  y confirm · n/Esc cancel`
+          : mode === 'steer'
+            ? `Steer ${selectedRun?.runId.slice(0, 8) ?? '?'}: ${actionInput}_  Enter send · Esc cancel`
+            : '↑/↓ select/scroll · Tab pane · PgUp/PgDn details · / filter · c cancel · s steer · q close · live';
+      const lines = [header, '─'.repeat(Math.max(1, width)), ...paneLines, muted(theme as UiTheme ?? {}, hints)];
+      if (actionMessage.length > 0) lines.push(muted(theme as UiTheme ?? {}, actionMessage));
+      return lines;
     };
     return {
       render: renderPane,
       invalidate: () => {},
       handleInput: (data) => {
-        if (searching) {
-          if (data === '\x1b') { searching = false; query = ''; selected = 0; detailScroll = 0; return; }
-          if (data === '\r' || data === '\n') { searching = false; return; }
+        if (mode === 'search') {
+          if (data === '\x1b') { mode = 'browse'; query = ''; selected = 0; detailScroll = 0; return; }
+          if (data === '\r' || data === '\n') { mode = 'browse'; return; }
           if (data === '\x7f') { query = query.slice(0, -1); selected = 0; detailScroll = 0; return; }
           if (!data.startsWith('\x1b') && data >= ' ') { query += data; selected = 0; detailScroll = 0; }
+          return;
+        }
+        if (mode === 'confirm-cancel') {
+          if (data === 'y' || data === 'Y') {
+            mode = 'browse';
+            const run = filtered()[selected];
+            if (run !== undefined && !TERMINAL.has(run.state) && !actionBusy) void performCancel(run);
+            return;
+          }
+          if (data === 'n' || data === 'N' || data === '\x1b' || data === 'escape') { mode = 'browse'; return; }
+          return;
+        }
+        if (mode === 'steer') {
+          if (data === '\x1b' || data === 'escape') { mode = 'browse'; actionInput = ''; return; }
+          if (data === '\r' || data === '\n') {
+            const run = filtered()[selected];
+            const message = actionInput.trim();
+            mode = 'browse';
+            actionInput = '';
+            if (run !== undefined && message.length > 0 && STEERABLE.has(run.state) && !actionBusy) void performSteer(run, message);
+            return;
+          }
+          if (data === '\x7f') { actionInput = actionInput.slice(0, -1); return; }
+          if (!data.startsWith('\x1b') && data >= ' ') { actionInput += data; }
           return;
         }
         if (data.startsWith('\x1b\x1b')) { close('closed'); return; }
         if (data === 'q' || data === '\x03' || data === '\x1b' || data === 'escape') {
           if (query.length > 0) { query = ''; selected = 0; detailScroll = 0; return; }
-          if (data === '\x1b' || data === 'escape') { close('closed'); return; }
-          if (data === 'q' || data === '\x03') { close('closed'); return; }
+          close('closed');
+          return;
         }
         if (data === '\t') { focus = focus === 'runs' ? 'details' : 'runs'; return; }
-        if (data === '/') { searching = true; query = ''; selected = 0; detailScroll = 0; return; }
+        if (data === '/') { mode = 'search'; query = ''; selected = 0; detailScroll = 0; return; }
+        if ((data === 'c' || data === 'C') && !actionBusy) {
+          const run = filtered()[selected];
+          if (run !== undefined && !TERMINAL.has(run.state)) mode = 'confirm-cancel';
+          return;
+        }
+        if ((data === 's' || data === 'S') && !actionBusy) {
+          const run = filtered()[selected];
+          if (run !== undefined && STEERABLE.has(run.state)) { mode = 'steer'; actionInput = ''; }
+          return;
+        }
         if (focus === 'runs') {
           if (data === '\x1b[A' || data === 'k') { selected = Math.max(0, selected - 1); detailScroll = 0; }
           else if (data === '\x1b[B' || data === 'j') { selected += 1; detailScroll = 0; }

@@ -439,7 +439,16 @@ async function dashboard(service: SubagentService, ctx: ExtensionCommandContext)
     ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
     return;
   }
-  await showDashboard(ctx.ui, 'Subagents dashboard', () => service.list());
+  await showDashboard(ctx.ui, 'Subagents dashboard', () => service.list(), {
+    onCancel: async (runId) => {
+      const run = await service.cancel(runId);
+      return run.state;
+    },
+    onSteer: async (runId, message) => {
+      await service.steer(runId, message);
+      return 'steered';
+    },
+  });
 }
 
 async function history(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {

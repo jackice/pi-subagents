@@ -12,7 +12,7 @@ delegation.
 > detached, resume, reattach, follow-up, reuse, structured output, parallel, and
 > real TUI HUD/Inspector. Also validated deepseek-flash, mixed-model parallel, and
 > real steer/cancel commands, rich tool cards, and a two-pane dashboard.
-> Configurable highlighting remains incomplete.
+> Configurable highlighting and richer dashboard controls remain incomplete.
 
 ## Production state
 
@@ -48,7 +48,7 @@ delegation.
 - `/subagents status` lists discovered runs with doctor status and event count; read-only.
 - `/subagents inspect` shows doctor status, result state/length, and redacted event summaries; it never prints result text or tool payloads.
 - `/subagents list` shows configured agents and whether the `subagent` tool is active.
-- `/subagents dashboard` opens a two-pane run list/detail dashboard; `/subagents history` opens terminal-run history; `cancel`/`steer` target a specific runId with TUI confirmation where destructive.
+- `/subagents dashboard` opens a two-pane run list/detail dashboard with inline cancel (`c` + confirm) and steer (`s` + Enter); `/subagents history` opens terminal-run history; `cancel`/`steer` target a specific runId with TUI confirmation where destructive.
 
 ## Runtime
 
@@ -116,7 +116,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md](docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md) | Inspector search highlighting evidence |
 | [docs/evidence/p0-runtime/2026-11-28-rich-ui.md](docs/evidence/p0-runtime/2026-11-28-rich-ui.md) | Rich Inspector/tool-card evidence |
 | [docs/evidence/p0-runtime/2026-11-28-run-commands.md](docs/evidence/p0-runtime/2026-11-28-run-commands.md) | Run history/cancel/steer evidence |
-| [docs/evidence/p0-runtime/2026-11-28-dashboard.md](docs/evidence/p0-runtime/2026-11-28-dashboard.md) | Two-pane dashboard evidence |
+| [docs/evidence/p0-runtime/2026-11-28-dashboard.md](docs/evidence/p0-runtime/2026-11-28-dashboard.md) | Two-pane dashboard and inline control evidence |
 | [docs/evidence/p0-runtime/2026-11-28-real-paid.md](docs/evidence/p0-runtime/2026-11-28-real-paid.md) | Real paid model validation |
 
 ## Non-goals at this stage

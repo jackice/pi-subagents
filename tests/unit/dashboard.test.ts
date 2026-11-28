@@ -47,3 +47,33 @@ test('dashboard handles empty runs', async () => {
   assert.match(component?.render(80).join('\n') ?? '', /No runs/);
   component?.dispose?.();
 });
+
+test('dashboard confirms cancel and sends steer', async () => {
+  let component: { render(width: number): readonly string[]; handleInput?(data: string): void; dispose?(): void } | undefined;
+  const cancelled: string[] = [];
+  const steered: Array<{ runId: string; message: string }> = [];
+  const running = { ...base, state: 'running' as const, endedAt: undefined, output: undefined };
+  await showDashboard({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 16 } }, undefined, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Actions', () => [running], {
+    onCancel: async (runId) => { cancelled.push(runId); return 'cancelled'; },
+    onSteer: async (runId, message) => { steered.push({ runId, message }); return 'steered'; },
+  });
+  component?.handleInput?.('c');
+  assert.match(component?.render(100).join('\n') ?? '', /y confirm/);
+  component?.handleInput?.('y');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(cancelled, [running.runId]);
+  assert.match(component?.render(100).join('\n') ?? '', /cancel: cancelled/);
+
+  component?.handleInput?.('s');
+  for (const char of 'hurry') component?.handleInput?.(char);
+  component?.handleInput?.('\r');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(steered, [{ runId: running.runId, message: 'hurry' }]);
+  assert.match(component?.render(100).join('\n') ?? '', /steer: steered/);
+  component?.dispose?.();
+});
