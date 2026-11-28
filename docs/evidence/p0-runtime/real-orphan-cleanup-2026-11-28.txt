@@ -1,0 +1,41 @@
+# date: 2026-11-28
+# model: openai-codex/gpt-6-luna
+# product: ~/.pi/agent/packages/pi-subagents-0.0.0-p0.1
+# runId: 6b9b04b8-024e-487c-af6d-313096f99179
+# orphan pid: 63962
+
+# 1. start output
+6b9b04b8-024e-487c-af6d-313096f99179
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+
+# 2. before cancel
+pid=63962
+$ (ps -o pid=,ppid=,pgid=,command= -p 63962)
+63962 63961 63961 sleep 300
+
+$ jq -r '.[] | select(.runId=="6b9b04b8-024e-487c-af6d-313096f99179") | {runId,state,startedAt,endedAt}' ~/.pi/agent/subagents/runtime/runs.json
+{
+  "runId": "6b9b04b8-024e-487c-af6d-313096f99179",
+  "state": "running",
+  "startedAt": 1795874654975,
+  "endedAt": null
+}
+
+# 3. cancel output
+cancelled
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+
+# 4. after cancel
+$ for i in 1..20; do kill -0 63962 || break; sleep 0.5; done
+dead_after_ms=500
+DEAD
+$ jq -r '.[] | select(.runId=="6b9b04b8-024e-487c-af6d-313096f99179") | {state,endedAt,error}' ~/.pi/agent/subagents/runtime/runs.json
+{
+  "state": "cancelled",
+  "endedAt": 1795874670195,
+  "error": null
+}

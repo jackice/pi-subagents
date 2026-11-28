@@ -251,6 +251,7 @@
 | detached/lease 回归 | **11/11 pass** | 同上 |
 | 全量 `node --test`（process tree） | **122/122 pass** | 同上 |
 | 生产 pack（process tree） | **PASS**：45.3 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-process-tree-install.md` |
+| 真实付费 orphan cleanup | **PASS**：luna run 取消后 500ms 内 `sleep 300` 孤儿死亡 | `docs/evidence/p0-runtime/real-orphan-cleanup-2026-11-28.txt` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

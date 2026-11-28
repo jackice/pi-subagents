@@ -3,7 +3,7 @@
 - 更新：2026-11-28
 - 当前阶段：**P0 证据与最小产品 shell；完整 runtime 未实现**
 - P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
-- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；搜索高亮与 dashboard 颜色/排序可配置；进程树清理可用；真实付费 smoke 已通过 foreground/detached/follow-up/reuse/structured/parallel/resume/reattach/HUD/Inspector/steer/cancel/tool-card；deepseek-flash 与混合模型 parallel 通过。
+- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；搜索高亮与 dashboard 颜色/排序可配置；进程树清理可用；真实付费 smoke 已通过 foreground/detached/follow-up/reuse/structured/parallel/resume/reattach/HUD/Inspector/steer/cancel/tool-card/孤儿进程清理；deepseek-flash 与混合模型 parallel 通过。
 - 状态值：pending / running / blocked / passed。本文不把文档完成当作 gate 通过。
 
 ## 1. 门禁总览

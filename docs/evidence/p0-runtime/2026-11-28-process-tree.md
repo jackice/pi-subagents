@@ -51,9 +51,19 @@ sh -c 'trap "" TERM; sleep 30 & sleep 30 & wait'
 - `process-tree-tests-2026-11-28.txt`
 - `../p0-pack/2026-11-28-process-tree-install-pty.json`
 
-## 3. 未完成
+## 3. 真实付费孤儿进程
 
-- 未在真实付费 child bash 场景制造孤儿进程并取消；当前证明是真实进程树工具 + runner 回归。
+2026-11-28 用 `openai-codex/gpt-6-luna` 启动 integrator background run：
+
+- 子 agent 执行 `nohup sleep 300 & echo $! > orphan.pid; sleep 300`；
+- 记录 orphan PID `63962`，PPID `63961`，state `running`；
+- 通过 `subagent` 工具 `action=cancel` 取消 run；
+- cancel 后 500ms 内 `kill -0 63962` 失败，state `cancelled`。
+
+证据：`real-orphan-cleanup-2026-11-28.txt`、`real-orphan-start-2026-11-28.txt`、`real-orphan-cancel-2026-11-28.txt`。
+
+## 4. 未完成
+
 - `pgrep` 依赖本机进程工具；不是内核 process group。
 - 清理窗口内快速 reparent 的后代可能漏掉；grace 只有 500ms。
 - 无 PTY 层 cancel 孤儿进程端到端证明。
