@@ -55,4 +55,7 @@ old. Event delivery is best-effort; `snapshot`/`result` remain authoritative.
   stop the child; a new epoch or the same valid lease can reattach.
 - UDS socket is `0600` and owner-checked; this is not kernel peer-credential
   authentication.
-- No launch-gap recovery, PID-reuse kill proof, or result chunking.
+- Event history is persisted to `events.jsonl` (4 MiB) and launch
+  intent/claim/ready is single-writer; duplicate spawn exits 3.
+- No launch-gap recovery beyond classification, PID-reuse kill proof, or result
+  chunking.

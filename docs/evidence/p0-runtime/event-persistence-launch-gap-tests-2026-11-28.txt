@@ -1,0 +1,45 @@
+# command: node --test tests/unit/*.test.ts tests/integration/*.test.ts
+# date: 2026-11-28T03:07:27Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (337.807709ms)
+✔ event stream reconnects and replays missed events; history gap resyncs (119.838042ms)
+✔ launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist (841.111625ms)
+✔ real child session runs in a UDS process under a controller lease (499.035625ms)
+✔ lease renewal keeps control; takeover epoch invalidates the old controller (342.263375ms)
+✔ controller disconnect does not stop the runner; a new epoch takes over (317.70375ms)
+✔ spawn exposes a running snapshot (0.666875ms)
+✔ cancel is accepted, then delivered and terminal (0.331125ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.121125ms)
+✔ stale attempt and command-id conflict are rejected (0.133917ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.426ms)
+✔ steer after terminal is rejected (0.091583ms)
+✔ abort failure becomes unknown and interrupted (0.118458ms)
+✔ complete marks success and emits terminal (1.800584ms)
+✔ complete succeeds is rejected while cancelling (0.256458ms)
+✔ a throwing subscriber does not block later subscribers (0.142875ms)
+✔ durable journal restores terminal state and receipts after restart (201.91375ms)
+✔ event journal persists, replays after a sequence and keeps private files (59.069ms)
+✔ event journal trims the file when it exceeds the byte budget (471.407375ms)
+✔ event journal rejects corrupt lines (1.157875ms)
+✔ journal persists snapshots and append-only command receipts (144.93225ms)
+✔ journal rejects an invalid run id and a symlink root (12.790834ms)
+✔ journal reports corrupt controls instead of replaying them (70.163542ms)
+✔ journal files are private (28.730625ms)
+✔ launch intent without a claim is unknown, never relaunchable (37.709083ms)
+✔ claim is single-writer; ready and dead classification are distinct (127.020084ms)
+✔ launch root rejects symlink (18.466167ms)
+✔ controller lease validates exact lease and epoch (46.879ms)
+✔ higher epoch requires takeover; release allows a new controller (107.833917ms)
+✔ lease root rejects a symlink (14.949125ms)
+✔ renew extends expiry and expired leases are rejected (58.711584ms)
+✔ controller takeover with a higher epoch invalidates old credentials (47.074167ms)
+✔ server creates an owner-only socket and client rejects widened permissions (30.537875ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1234.545958

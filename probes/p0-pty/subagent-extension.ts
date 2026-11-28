@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createControlRuntime } from '../../src/runtime/control.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
 import { ControllerLeaseStore, startLeaseRenewal, type LeaseRecord } from '../../src/runtime/lease.ts';
+import { LaunchStore } from '../../src/runtime/launch.ts';
 import { RemoteControlExecutor, UdsClient, type UdsEventFrame } from '../../src/transport/uds.ts';
 import { UdsEventStream } from '../../src/transport/event-stream.ts';
 
@@ -18,6 +19,7 @@ const runnerMain = fileURLToPath(new URL('../../src/runner/runner-main.ts', impo
 
 const run = {
   runId: null,
+  attemptId: null,
   state: 'idle',
   tools: [],
   transcript: [],
@@ -233,6 +235,11 @@ async function executeChild(ctx) {
   const identityPath = path.join(base, 'identity.json');
   const resultPath = path.join(base, 'result.json');
   const manifestPath = path.join(base, 'manifest.json');
+  const attemptId = randomUUID();
+  const nonce = randomUUID();
+  run.attemptId = attemptId;
+  const launchStore = new LaunchStore(path.join(base, 'launch'));
+  launchStore.createIntent({ runId: run.runId, attemptId, nonce, manifestPath });
 
   const leaseStore = new ControllerLeaseStore(path.join(base, 'lease'));
   const lease: LeaseRecord = leaseStore.acquire({
@@ -261,6 +268,11 @@ async function executeChild(ctx) {
     agentDir,
     prompt: 'Run the slow child tool.',
     slowMs,
+    eventsPath: path.join(base, 'events.jsonl'),
+    launchDir: path.join(base, 'launch'),
+    runId: run.runId,
+    attemptId,
+    nonce,
   }, null, 2), 'utf8');
 
   const child = spawn(process.execPath, [runnerMain, manifestPath], {

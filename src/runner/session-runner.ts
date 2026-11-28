@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -14,6 +15,8 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-work
 import { Type } from 'typebox';
 import { createUdsServer, type UdsRequest, type UdsRequestContext } from '../transport/uds.ts';
 import { assertLease, LeaseError, type LeaseRecord } from '../runtime/lease.ts';
+import { EventJournal } from '../runtime/event-journal.ts';
+import { LaunchStore } from '../runtime/launch.ts';
 
 export interface SessionRunnerManifest {
   socketPath: string;
@@ -25,6 +28,11 @@ export interface SessionRunnerManifest {
   agentDir: string;
   prompt: string;
   slowMs: number;
+  eventsPath?: string;
+  launchDir?: string;
+  runId?: string;
+  attemptId?: string;
+  nonce?: string;
 }
 
 interface RunnerState {
@@ -47,9 +55,23 @@ async function writeAtomic(file: string, value: unknown): Promise<void> {
 export async function runSessionRunner(manifestPath: string): Promise<void> {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as SessionRunnerManifest;
   const lease = JSON.parse(await readFile(manifest.leasePath, 'utf8')) as LeaseRecord;
+  let launchStore: LaunchStore | undefined;
+  let launchStart: string | undefined;
+  if (manifest.launchDir !== undefined && manifest.nonce !== undefined) {
+    launchStore = new LaunchStore(manifest.launchDir);
+    launchStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8' }).trim();
+    try {
+      launchStore.claim({ pid: process.pid, start: launchStart, nonce: manifest.nonce });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'LAUNCH_CLAIMED') process.exit(3);
+      throw error;
+    }
+  }
+  const eventJournal = manifest.eventsPath === undefined ? undefined : new EventJournal(manifest.eventsPath);
+  const persisted = eventJournal?.load() ?? [];
   const state: RunnerState = {
-    runId: randomUUID(),
-    attemptId: randomUUID(),
+    runId: manifest.runId ?? randomUUID(),
+    attemptId: manifest.attemptId ?? randomUUID(),
     state: 'starting',
     events: [],
     steers: [],
@@ -125,13 +147,18 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
   await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
 
   const subscribers = new Set<(value: unknown) => void>();
-  const history: Array<{ sequence: number; event: unknown }> = [];
+  const history: Array<{ sequence: number; event: unknown }> = persisted.slice(-256).map((item) => ({ sequence: item.sequence, event: item.event }));
   const MAX_HISTORY = 256;
-  let sequence = 0;
+  let sequence = persisted.at(-1)?.sequence ?? 0;
   const publish = (event: unknown): void => {
     sequence += 1;
     history.push({ sequence, event });
     if (history.length > MAX_HISTORY) history.shift();
+    try {
+      eventJournal?.append({ runId: state.runId, attemptId: state.attemptId, sequence, event });
+    } catch (error) {
+      state.error = `event journal: ${String(error)}`;
+    }
     const frame = {
       v: 1,
       type: 'event',
@@ -289,6 +316,9 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     runId: state.runId,
     attemptId: state.attemptId,
   }), 'utf8');
+  if (launchStore !== undefined && launchStart !== undefined) {
+    launchStore.markReady(process.pid, launchStart);
+  }
   writeFileSync(manifest.identityPath, JSON.stringify({
     pid: process.pid,
     nonce: randomUUID(),

@@ -30,6 +30,9 @@ P0-06 PTY probe. It is a real module, not a probe global.
 - Lease renewal and explicit epoch takeover are implemented in
   `ControllerLeaseStore`; runner re-reads the lease per request. UDS sockets are
   `0600` + owner-checked, but this is not kernel peer-credential auth.
+- `EventJournal` persists semantic events (4 MiB, append-only); launch
+  intent/claim/ready classification is in `LaunchStore`. Unknown launch gaps
+  are reported, never auto-relaunched.
 - Journal I/O is synchronous; do not treat this as the final performance shape.
 - The real child runner is in `src/runner/session-runner.ts`; PTY spawns it and
   subscribes to runner events.
