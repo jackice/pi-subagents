@@ -255,6 +255,10 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
         throw new LeaseError('command id conflict', 'COMMAND_CONFLICT');
       }
       if (persisted.state === 'completed' && persisted.result !== undefined) return persisted.result;
+      const reconciliation = commandJournal?.reconciliation(commandId);
+      if (reconciliation !== undefined) {
+        throw new LeaseError('command was reconciled; create a new command id', 'COMMAND_ABANDONED');
+      }
       throw new LeaseError('command outcome is unknown; reconcile before retry', 'COMMAND_UNKNOWN');
     }
     commandJournal?.append({ commandId, kind, payload, state: 'accepted', timestamp: Date.now() });

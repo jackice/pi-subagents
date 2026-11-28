@@ -41,6 +41,7 @@ P0-06 PTY probe. It is a real module, not a probe global.
   a running facade to a takeover controller.
 - `CommandJournal` persists accepted/completed/unknown command IDs; runner restart
   reuses completed results and refuses accepted-only commands as unknown.
+  `reconcile` records user-confirmed abandon/unknown without overwriting evidence.
 - Journal I/O is synchronous; do not treat this as the final performance shape.
 - The real child runner is in `src/runner/session-runner.ts`; PTY spawns it and
   subscribes to runner events.

@@ -3,6 +3,15 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export type CommandState = 'accepted' | 'completed' | 'unknown';
+export type ReconciliationDecision = 'abandon' | 'unknown';
+
+export interface ReconciliationRecord {
+  commandId: string;
+  decision: ReconciliationDecision;
+  confirmedBy: string;
+  reason: string;
+  timestamp: number;
+}
 
 export interface CommandRecord {
   commandId: string;
@@ -77,6 +86,50 @@ export class CommandJournal {
 
   get(commandId: string): CommandRecord | undefined {
     return this.load().get(commandId);
+  }
+
+  get reconciliationPath(): string {
+    return `${this.file}.reconciliations.jsonl`;
+  }
+
+  readReconciliations(): Map<string, ReconciliationRecord> {
+    const result = new Map<string, ReconciliationRecord>();
+    if (!existsSync(this.reconciliationPath)) return result;
+    const lines = readFileSync(this.reconciliationPath, 'utf8').split('\n');
+    for (const [index, line] of lines.entries()) {
+      if (line.length === 0) continue;
+      let record: ReconciliationRecord;
+      try {
+        record = JSON.parse(line) as ReconciliationRecord;
+      } catch (error) {
+        throw new CommandJournalError(`corrupt reconciliation line ${index + 1}: ${String(error)}`, 'CORRUPT_RECONCILIATION');
+      }
+      result.set(record.commandId, record);
+    }
+    return result;
+  }
+
+  reconciliation(commandId: string): ReconciliationRecord | undefined {
+    return this.readReconciliations().get(commandId);
+  }
+
+  reconcile(commandId: string, decision: ReconciliationDecision, confirmedBy: string, reason: string): ReconciliationRecord {
+    const command = this.get(commandId);
+    if (command === undefined) throw new CommandJournalError('command not found', 'COMMAND_NOT_FOUND');
+    if (command.state === 'completed') throw new CommandJournalError('completed command cannot be reconciled', 'COMMAND_COMPLETED');
+    const existing = this.reconciliation(commandId);
+    if (existing !== undefined) return existing;
+    const record: ReconciliationRecord = { commandId, decision, confirmedBy, reason, timestamp: Date.now() };
+    mkdirSync(path.dirname(this.reconciliationPath), { recursive: true, mode: 0o700 });
+    const fd = openSync(this.reconciliationPath, 'a', 0o600);
+    try {
+      writeSync(fd, `${JSON.stringify(record)}\n`, undefined, 'utf8');
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    fsyncDir(path.dirname(this.reconciliationPath));
+    return record;
   }
 
   private trim(): void {

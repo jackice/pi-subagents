@@ -62,5 +62,7 @@ old. Event delivery is best-effort; `snapshot`/`result` remain authoritative.
   controller takeover uses a higher lease epoch and `rebindExecutor`.
 - Command IDs are persisted in `commands.jsonl`; completed results survive
   restart, accepted-only commands stay `COMMAND_UNKNOWN`.
+- `reconcile-main.ts` records user-confirmed abandon/unknown; runner then returns
+  `COMMAND_ABANDONED` and requires a new commandId.
 - No launch-gap recovery beyond classification, PID-reuse kill proof, or result
   chunking.

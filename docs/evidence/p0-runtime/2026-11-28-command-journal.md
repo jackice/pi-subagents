@@ -46,9 +46,24 @@
 - 预置 `accepted` command 后重启：同 commandId 返回 `COMMAND_UNKNOWN`，runner 不执行、`result.steers` 为空。
 - 全量测试：**43/43 pass**。
 
-## 5. 未完成
+## 5. accepted-only reconciliation
 
-- accepted-only 崩溃仍为 unknown；无自动 reconciliation/用户确认界面。
+- `commands.jsonl.reconciliations.jsonl` 记录 `commandId`、`abandon|unknown`、`confirmedBy`、`reason`、时间；0600/fsync。
+- `CommandJournal.reconcile`：仅 accepted/unknown 可确认；completed 拒绝；同 commandId 幂等。
+- runner 启动/请求时发现 accepted command 有 reconciliation → `COMMAND_ABANDONED`，不执行，要求新 commandId。
+- CLI：
+
+```bash
+node src/runner/reconcile-main.ts <commands.jsonl> <commandId> <abandon|unknown> <confirmedBy> <reason>
+```
+
+- 原 command 记录不覆盖；reconciliation 是独立证据。
+- 实测：accepted-only → `COMMAND_UNKNOWN`；确认 abandon → `COMMAND_ABANDONED`；`result.steers` 仍为空。
+- 全量测试：**44/44 pass**。
+
+## 6. 未完成
+
+- accepted-only 仍需用户显式 reconciliation；无 PTY 专用入口，当前用 CLI/模块。
 - journal command cache 最多 128 条；超限删除最旧内存 cache，但磁盘保留（trim 时压缩）。
 - command payload 明文保存（不含 secret；调用方不得放 token）。
 - 无跨 host/网络文件系统支持；journal 同步 I/O。

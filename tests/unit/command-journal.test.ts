@@ -28,3 +28,17 @@ test('command journal rejects corrupt lines', async () => {
   assert.throws(() => new CommandJournal(file).load(), /corrupt command/);
   await rm(root, { recursive: true, force: true });
 });
+
+test('reconciliation records accepted-only commands and is idempotent', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'command-journal-'));
+  const file = path.join(root, 'commands.jsonl');
+  const journal = new CommandJournal(file);
+  journal.append({ commandId: 'c1', kind: 'steer', payload: 'hi', state: 'accepted', timestamp: 1 });
+  const record = journal.reconcile('c1', 'abandon', 'user', 'verified unknown');
+  assert.equal(record.decision, 'abandon');
+  assert.equal(journal.reconciliation('c1')?.confirmedBy, 'user');
+  assert.deepEqual(journal.reconcile('c1', 'unknown', 'other', 'again'), record);
+  journal.append({ commandId: 'c2', kind: 'steer', payload: 'hi', state: 'completed', result: 'queued', timestamp: 2 });
+  assert.throws(() => journal.reconcile('c2', 'abandon', 'user', 'done'), /completed/);
+  await rm(root, { recursive: true, force: true });
+});
