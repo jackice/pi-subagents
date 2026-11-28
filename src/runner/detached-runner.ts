@@ -22,7 +22,9 @@ interface DetachedManifest {
     instructions: string;
     tools: readonly string[];
     skills: readonly string[];
+    optionalSkills: readonly string[];
     skillInstructions?: string;
+    optionalSkillInstructions?: string;
     contextInstructions?: string;
     inheritedSkills?: string;
     allowedModels?: readonly string[];

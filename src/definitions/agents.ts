@@ -9,7 +9,9 @@ export interface AgentDefinition {
   model?: string;
   thinking?: string;
   skills: readonly string[];
+  optionalSkills: readonly string[];
   skillInstructions?: string;
+  optionalSkillInstructions?: string;
   context: {
     inheritProjectContext: boolean;
     inheritGlobalContext: boolean;
@@ -85,6 +87,7 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
     instructions: body.trim(),
     tools,
     skills,
+    optionalSkills: [],
     context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
     ...(model === undefined || model.length === 0 ? {} : { model }),
     ...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
@@ -194,6 +197,35 @@ function contextInstructions(agentDir: string, cwd: string, projectTrusted: bool
   return sections.join('\n\n');
 }
 
+function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[], tools: readonly string[]): string | undefined {
+  if (names.length === 0) return undefined;
+  if (!tools.includes('read')) throw new AgentDefinitionError('optional skills require the read tool', 'OPTIONAL_SKILLS_NEED_READ');
+  const roots = [path.join(agentDir, 'skills')];
+  if (projectTrusted) roots.push(path.join(cwd, '.pi', 'skills'));
+  const lines: string[] = [];
+  for (const name of names) {
+    if (!/^[a-z0-9-]{1,64}$/.test(name)) throw new AgentDefinitionError(`invalid optional skill name: ${name}`, 'INVALID_SKILL');
+    let found: string | undefined;
+    for (const root of roots) {
+      const candidate = path.join(root, name, 'SKILL.md');
+      if (existsSync(candidate)) found = candidate;
+    }
+    if (found === undefined) throw new AgentDefinitionError(`optional skill not found: ${name}`, 'SKILL_NOT_FOUND');
+    if (lstatSync(found).isSymbolicLink()) throw new AgentDefinitionError(`skill must not be a symlink: ${found}`, 'UNSAFE_PATH');
+    const text = readFileSync(found, 'utf8');
+    const frontmatter = text.match(/^---\n([\s\S]*?)\n---/);
+    let description = '';
+    if (frontmatter !== null) {
+      for (const line of frontmatter[1].split('\n')) {
+        const colon = line.indexOf(':');
+        if (colon > 0 && line.slice(0, colon).trim() === 'description') description = line.slice(colon + 1).trim();
+      }
+    }
+    lines.push(`- ${name}: ${description}${description.length === 0 ? '' : ' '}(${found})`);
+  }
+  return `## Optional skills\n\n${lines.join('\n')}`;
+}
+
 function skillCatalog(agentDir: string, cwd: string, projectTrusted: boolean): string | undefined {
   const byName = new Map<string, string>();
   const roots = [path.join(agentDir, 'skills')];
@@ -263,7 +295,7 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
   const settings = readSubagentSettings(agentDir);
   const profiles = modelProfiles(settings);
   return definitions.map((original) => {
-    let definition = { ...original, tools: [...original.tools], skills: [...original.skills] };
+    let definition = { ...original, tools: [...original.tools], skills: [...original.skills], optionalSkills: [...original.optionalSkills] };
     for (const setting of settings) {
       if (typeof setting.defaultModel === 'string' && definition.model === undefined) definition.model = setting.defaultModel;
       if (typeof setting.defaultThinking === 'string' && definition.thinking === undefined) definition.thinking = setting.defaultThinking;
@@ -275,8 +307,18 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       if (typeof record.thinking === 'string') definition.thinking = record.thinking;
       const tools = stringList(record.tools);
       if (tools !== undefined) definition.tools = tools;
-      const skills = stringList(record.skills);
-      if (skills !== undefined) definition.skills = skills;
+      if (record.skills !== null && typeof record.skills === 'object' && !Array.isArray(record.skills)) {
+        const groups = record.skills as Record<string, unknown>;
+        const required = stringList(groups.required);
+        const optional = stringList(groups.optional);
+        if (required !== undefined) definition.skills = required;
+        if (optional !== undefined) definition.optionalSkills = optional;
+      } else {
+        const skills = stringList(record.skills);
+        if (skills !== undefined) definition.skills = skills;
+      }
+      const optionalSkills = stringList(record.optionalSkills);
+      if (optionalSkills !== undefined) definition.optionalSkills = optionalSkills;
       if (typeof record.inheritProjectContext === 'boolean') definition.context = { ...definition.context, inheritProjectContext: record.inheritProjectContext };
       if (typeof record.inheritGlobalContext === 'boolean') definition.context = { ...definition.context, inheritGlobalContext: record.inheritGlobalContext };
       if (typeof record.inheritSkills === 'boolean') definition.context = { ...definition.context, inheritSkills: record.inheritSkills };
@@ -286,14 +328,19 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       if (profile === undefined) throw new AgentDefinitionError(`unknown model profile: ${definition.model}`, 'UNKNOWN_PROFILE');
       definition.model = profile;
     }
+    if (definition.optionalSkills.some((name) => definition.skills.includes(name))) {
+      throw new AgentDefinitionError('required and optional skills must not overlap', 'SKILL_OVERLAP');
+    }
     const models = allowedModels(settings, definition.id);
     const instructions = skillTexts(agentDir, cwd, projectTrusted, definition.skills);
+    const optional = optionalSkillInstructions(agentDir, cwd, projectTrusted, definition.optionalSkills, definition.tools);
     const context = contextInstructions(agentDir, cwd, projectTrusted, definition.context);
     const catalog = definition.context.inheritSkills ? skillCatalog(agentDir, cwd, projectTrusted) : undefined;
     return {
       ...definition,
       ...(models === undefined ? {} : { allowedModels: models }),
       ...(instructions === undefined ? {} : { skillInstructions: instructions }),
+      ...(optional === undefined ? {} : { optionalSkillInstructions: optional }),
       ...(context === undefined ? {} : { contextInstructions: context }),
       ...(catalog === undefined ? {} : { inheritedSkills: catalog }),
     };

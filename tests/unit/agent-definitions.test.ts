@@ -166,3 +166,28 @@ test('resolves model profiles and attaches modelScope allow lists', async () => 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('lists optional skills as metadata and requires read', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-optional-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await mkdir(path.join(agentDir, 'skills', 'optional-skill'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(agentDir, 'skills', 'optional-skill', 'SKILL.md'), '---\nname: optional-skill\ndescription: Optional desc\n---\nFULL_BODY_MUST_NOT_LOAD\n', 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({
+      subagents: { agentOverrides: { worker: { skills: { required: [], optional: ['optional-skill'] } } } },
+    }), 'utf8');
+    const agent = loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }).find((item) => item.id === 'worker');
+    assert.match(agent?.optionalSkillInstructions ?? '', /optional-skill: Optional desc/);
+    assert.doesNotMatch(agent?.optionalSkillInstructions ?? '', /FULL_BODY_MUST_NOT_LOAD/);
+
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID.replace('tools: read, grep, edit', 'tools: grep'), 'utf8');
+    assert.throws(
+      () => loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }),
+      /optional skills require the read tool/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
