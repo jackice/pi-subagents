@@ -1,5 +1,5 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { bold, muted, statusColor, wrapLines, type UiTheme } from './format.ts';
+import { bold, highlightText, muted, statusColor, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
 
 export function formatRuntimeInspection(run: AgentRun): string[] {
   return [
@@ -28,9 +28,9 @@ export interface InspectorTui {
   terminal?: { rows: number };
 }
 
-function highlight(line: string, query: string, theme: UiTheme | undefined): string {
+function highlight(line: string, query: string, theme: UiTheme | undefined, mode: HighlightMode): string {
   if (query.length === 0) return line;
-  const wrap = (text: string) => theme?.inverse?.(text) ?? `\x1b[7m${text}\x1b[0m`;
+  const wrap = (text: string) => highlightText(theme, mode, text);
   const lower = line.toLowerCase();
   const needle = query.toLowerCase();
   let result = '';
@@ -55,10 +55,15 @@ export interface InspectorUi {
   }, options?: { overlay?: boolean; overlayOptions?: { maxHeight?: string; width?: string } }): Promise<unknown>;
 }
 
+export interface InspectorOptions {
+  highlight?: HighlightMode;
+}
+
 export async function showInspector(
   ui: InspectorUi,
   title: string,
   lines: readonly string[] | (() => readonly string[]),
+  options: InspectorOptions = {},
 ): Promise<void> {
   await ui.custom((tui, theme, _keybindings, done) => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -95,7 +100,7 @@ export async function showInspector(
             const styled = match === null || match[1] === undefined
               ? line
               : line.replace(match[1], statusColor(theme ?? {}, match[1], match[1]));
-            return highlight(styled, query, theme as UiTheme | undefined);
+            return highlight(styled, query, theme as UiTheme | undefined, options.highlight ?? 'inverse');
           });
         return [header, '', ...body, '', muted(theme ?? {}, footer)];
       },

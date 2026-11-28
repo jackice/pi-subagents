@@ -1,7 +1,16 @@
+export type HighlightMode = 'inverse' | 'bold' | 'underline';
+
 export interface UiTheme {
   fg?(color: string, text: string): string;
   bold?(text: string): string;
   inverse?(text: string): string;
+  underline?(text: string): string;
+}
+
+export function highlightText(theme: UiTheme | undefined, mode: HighlightMode, text: string): string {
+  if (mode === 'bold') return theme?.bold?.(text) ?? `\x1b[1m${text}\x1b[0m`;
+  if (mode === 'underline') return theme?.underline?.(text) ?? `\x1b[4m${text}\x1b[0m`;
+  return theme?.inverse?.(text) ?? `\x1b[7m${text}\x1b[0m`;
 }
 
 export function wrapText(text: string, width: number): string[] {

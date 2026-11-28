@@ -15,6 +15,7 @@ import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistor
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
+import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import {
   DOCTOR_USAGE,
   DoctorCommandError,
@@ -59,6 +60,10 @@ import {
   parseReconcileArgs,
   resolveCommandJournal,
 } from './src/integration/reconcile-command.ts';
+
+function inspectorOptions(): { highlight: 'inverse' | 'bold' | 'underline' } {
+  return { highlight: loadUiSettings().highlight };
+}
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
   if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError || error instanceof InspectCommandError || error instanceof RunCommandError) {
@@ -372,7 +377,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
     if (parsed.launchDir !== undefined) {
       assertLaunchDir(parsed.launchDir);
       const result = inspectLaunch(parsed.launchDir, parsed.events);
-      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(parsed.launchDir, parsed.events).lines);
+      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(parsed.launchDir, parsed.events).lines, inspectorOptions());
       return;
     }
     if (parsed.runId !== undefined) {
@@ -381,12 +386,12 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
         await showInspector(ctx.ui, `${runtime.runId.slice(0, 8)} · ${runtime.agentId} · ${runtime.state}`, () => {
           const current = service.get(runtime.runId);
           return current === undefined ? ['run unavailable'] : formatRuntimeInspection(current);
-        });
+        }, inspectorOptions());
         return;
       }
       const launchDir = findLaunchByRunId(parsed.runId);
       const result = inspectLaunch(launchDir, parsed.events);
-      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines);
+      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
       return;
     }
     const runtimeRuns = service.list();
@@ -419,7 +424,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
       await showInspector(ctx.ui, `${run.runId.slice(0, 8)} · ${run.agentId} · ${run.state}`, () => {
         const current = service.get(run.runId);
         return current === undefined ? ['run unavailable'] : formatRuntimeInspection(current);
-      });
+      }, inspectorOptions());
       return;
     }
     const launch = launchRuns[index - runtimeRuns.length];
@@ -428,7 +433,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
       return;
     }
     const result = inspectLaunch(launch.launchDir, parsed.events);
-    await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launch.launchDir, parsed.events).lines);
+    await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launch.launchDir, parsed.events).lines, inspectorOptions());
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -456,7 +461,7 @@ async function history(service: SubagentService, ctx: ExtensionCommandContext): 
     ctx.ui.notify('history requires an interactive Pi TUI', 'error');
     return;
   }
-  await showInspector(ctx.ui, 'Run history', () => formatHistory(service.list()));
+  await showInspector(ctx.ui, 'Run history', () => formatHistory(service.list()), inspectorOptions());
 }
 
 async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {

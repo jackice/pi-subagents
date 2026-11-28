@@ -238,6 +238,10 @@
 | 真实 `/subagents dashboard` PTY | **PASS**：两栏渲染、q 关闭 | `docs/evidence/p0-runtime/real-dashboard-pty-2026-11-28.json` |
 | 全量 `node --test`（dashboard） | **118/118 pass** | 同上 |
 | 生产 pack（dashboard） | **PASS**：43.8 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-dashboard-install.md` |
+| `node --test tests/unit/ui-settings.test.ts` | **1/1 pass**：global/canonical/invalid 回退 | `docs/evidence/p0-runtime/configurable-highlight-tests-2026-11-28.txt` |
+| `node --test tests/unit/inspector-ui.test.ts`（bold） | **6/6 pass**：inverse/bold 高亮 | 同上 |
+| 全量 `node --test`（highlight config） | **120/120 pass** | 同上 |
+| 生产 pack（highlight config） | **PASS**：44.3 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-configurable-highlight-install.md` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

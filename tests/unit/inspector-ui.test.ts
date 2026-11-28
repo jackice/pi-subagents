@@ -86,3 +86,18 @@ test('highlights all search matches', async () => {
   const rendered = component?.render(80).join('\n') ?? '';
   assert.match(rendered, /<<alpha>> beta <<alpha>>/);
 });
+
+test('supports configured bold highlight', async () => {
+  let component: { render(width: number): readonly string[]; handleInput?(data: string): void; dispose?(): void } | undefined;
+  await showInspector({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 20 } }, { bold: (text: string) => `**${text}**`, inverse: (text: string) => `<<${text}>>` }, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Bold', ['alpha beta'], { highlight: 'bold' });
+  component?.handleInput?.('/');
+  for (const char of 'alpha') component?.handleInput?.(char);
+  component?.handleInput?.('\r');
+  assert.match(component?.render(80).join('\n') ?? '', /\*\*alpha\*\* beta/);
+  component?.dispose?.();
+});
