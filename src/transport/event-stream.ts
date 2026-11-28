@@ -7,6 +7,7 @@ export interface UdsEventStreamOptions {
   onEvent: (frame: UdsEventFrame) => void;
   onSnapshot?: (frame: UdsEventFrame) => void;
   onGap?: (frame: UdsEventFrame) => void;
+  onReconnect?: () => void;
   reconnectDelayMs?: number;
 }
 
@@ -22,10 +23,12 @@ export class UdsEventStream {
   private readonly onEvent: (frame: UdsEventFrame) => void;
   private readonly onSnapshot?: (frame: UdsEventFrame) => void;
   private readonly onGap?: (frame: UdsEventFrame) => void;
+  private readonly onReconnect?: () => void;
   private readonly reconnectDelayMs: number;
   private watermark = 0;
   private stopped = true;
   private connecting = false;
+  private connectedOnce = false;
   private gap = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private unsubscribeClose: (() => void) | undefined;
@@ -36,6 +39,7 @@ export class UdsEventStream {
     this.onEvent = options.onEvent;
     this.onSnapshot = options.onSnapshot;
     this.onGap = options.onGap;
+    this.onReconnect = options.onReconnect;
     this.reconnectDelayMs = options.reconnectDelayMs ?? 100;
   }
 
@@ -75,6 +79,8 @@ export class UdsEventStream {
     try {
       this.client.reconnect();
       await this.client.request('subscribe', { afterSequence: this.watermark }, 5000, this.auth);
+      if (this.connectedOnce) this.onReconnect?.();
+      else this.connectedOnce = true;
     } catch {
       this.scheduleReconnect();
     } finally {

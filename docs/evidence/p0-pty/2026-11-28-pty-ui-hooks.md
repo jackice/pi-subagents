@@ -131,12 +131,13 @@ Inspector 运行中/完成后均在 UDS runner 模式下通过。
   - `takeover`：`takeover-confirmed`、`cancel-receipt-delivered`、`runtime-terminal`，exit 0。
   - `cleanup`：runner 被杀死后 F7 得 `doctor-interrupted`，Esc 关闭，F8 确认后 `cleanup-confirmed`，exit 0。
 - 证据：`governance-takeover-120x40-2026-11-28.txt`、`governance-cleanup-120x40-2026-11-28.txt`。
+- `F10` 模拟 transport drop：`event-reconnect` canary 出现后 F5 取消成功；`transport-drop`/`event-reconnect`/`cancel-receipt-delivered`/`runtime-terminal` 均验证。
 
 
 
 ## 2. 未验证 / 限制
 
-- 未验证 PTY 强制断线/重连 UI；协议层已覆盖 watermark/gap。
+- PTY 强制断线/重连 UI 已通过；剩余断线期间控制请求不自动重试。
 - 无内核 peer credential；cleanup 由用户确认，不自动清理。
 - 未验证 resume/follow-up。
 - 子会话事件通过 runner 语义事件展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与完整 transcript 一致性。

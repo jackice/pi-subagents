@@ -153,7 +153,7 @@
 | `node --test tests/unit/doctor.test.ts` | **3/3 pass**：pending/claimed/ready/terminal/interrupted/PID reuse/cleaned | `docs/evidence/p0-runtime/launch-doctor-tests-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
-| `python3 probes/p0-pty/control_pty_probe.py <mode>`（Pi 1.6.1） | **PASS**：PTY child 在 UDS runner；事件订阅；stop/steer/Esc；journal_runs=1 | `docs/evidence/p0-pty/control-runner-*-2026-11-28.txt` |
+| `python3 probes/p0-pty/control_pty_probe.py <mode>`（Pi 1.6.1） | **PASS**：stop/steer/Esc、强制 drop 后 `event-reconnect` 再取消 | `docs/evidence/p0-pty/control-reconnect-120x40-2026-11-28.txt` |
 | `node probes/p0-api/event-bus.mjs`（Pi 1.6.1） | **PASS**：双扩展 request/reply、session 隔离、抛错 subscriber 隔离 | `docs/evidence/p0-api/event-bus-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |

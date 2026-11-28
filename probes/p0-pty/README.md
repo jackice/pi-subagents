@@ -52,6 +52,8 @@ closes the Inspector without cancelling the run.
   runner.
 - `F9`: confirm controller takeover; acquires epoch+1, reconnects the event
   stream and rebinds the facade executor.
+- `F10`: simulate a transport drop; the event stream reconnects from its
+  watermark and emits `event-reconnect`.
 
 `subagent-extension.ts` sends stop/steer through `src/runtime/control.ts`; the
 PTY evidence records `cancel-receipt-*`, `steer-receipt-*`, `receipt-*` and

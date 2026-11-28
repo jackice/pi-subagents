@@ -47,6 +47,7 @@ const run = {
   eventsPath: null,
   socketPath: null,
   lastDoctor: null,
+  dropped: false,
 };
 
 function writeCanary(name, content = name) {
@@ -111,6 +112,15 @@ async function completeRuntime(state) {
   } catch {
     // The run may already be terminal from a cancel.
   }
+}
+
+function handleRunnerSnapshot(frame: UdsEventFrame, ctx) {
+  if (run.dropped) {
+    run.dropped = false;
+    appendTranscript('[event] reconnected');
+    writeCanary('event-reconnect');
+  }
+  handleRunnerEvent(frame, ctx);
 }
 
 function handleRunnerEvent(frame: UdsEventFrame, ctx) {
@@ -344,10 +354,16 @@ async function takeoverController(ctx) {
     client,
     auth: { leaseId: nextLease.leaseId, epoch: nextLease.epoch },
     onEvent: (frame) => handleRunnerEvent(frame, ctx),
-    onSnapshot: (frame) => handleRunnerEvent(frame, ctx),
+    onSnapshot: (frame) => handleRunnerSnapshot(frame, ctx),
     onGap: (frame) => {
       appendTranscript(`[event] gap ${JSON.stringify(frame.event)}`);
       writeCanary('event-gap');
+    },
+    onReconnect: () => {
+      run.dropped = false;
+      appendTranscript('[event] reconnected');
+      writeCanary('event-reconnect');
+      renderHud(ctx);
     },
   });
   run.stream = stream;
@@ -379,6 +395,7 @@ async function executeChild(ctx) {
   run.commandSeq = 0;
   run.lastSteerCommandId = null;
   run.receipts = [];
+  run.dropped = false;
   renderHud(ctx);
   writeCanary('started', run.runId);
   armEscape(ctx);
@@ -465,10 +482,16 @@ async function executeChild(ctx) {
       client,
       auth: { leaseId: lease.leaseId, epoch: lease.epoch },
       onEvent: (frame) => handleRunnerEvent(frame, ctx),
-      onSnapshot: (frame) => handleRunnerEvent(frame, ctx),
+      onSnapshot: (frame) => handleRunnerSnapshot(frame, ctx),
       onGap: (frame) => {
         appendTranscript(`[event] gap ${JSON.stringify(frame.event)}`);
         writeCanary('event-gap');
+      },
+      onReconnect: () => {
+        run.dropped = false;
+        appendTranscript('[event] reconnected');
+        writeCanary('event-reconnect');
+        renderHud(ctx);
       },
     });
     run.stream = stream;
@@ -583,6 +606,17 @@ export default function p0SubagentProbe(pi) {
   pi.registerShortcut('f9', {
     description: 'P0 controller takeover',
     handler: async (ctx) => { await takeoverController(ctx); },
+  });
+
+  pi.registerShortcut('f10', {
+    description: 'P0 simulate transport drop',
+    handler: async (ctx) => {
+      run.dropped = true;
+      run.client?.drop();
+      appendTranscript('[event] transport dropped');
+      writeCanary('transport-drop');
+      renderHud(ctx);
+    },
   });
 
   pi.registerShortcut('f3', {

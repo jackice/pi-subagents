@@ -1,0 +1,50 @@
+# command: node --test tests/unit/*.test.ts tests/integration/*.test.ts
+# date: 2026-11-28T03:20:45Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (347.304917ms)
+✔ event stream reconnects and replays missed events; history gap resyncs (119.003791ms)
+✔ launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist (877.915625ms)
+✔ real child session runs in a UDS process under a controller lease (536.835667ms)
+✔ lease renewal keeps control; takeover epoch invalidates the old controller (352.696834ms)
+✔ controller disconnect does not stop the runner; a new epoch takes over (327.33125ms)
+✔ spawn exposes a running snapshot (0.727708ms)
+✔ cancel is accepted, then delivered and terminal (0.37925ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.128542ms)
+✔ stale attempt and command-id conflict are rejected (0.144542ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.402417ms)
+✔ steer after terminal is rejected (0.098459ms)
+✔ abort failure becomes unknown and interrupted (0.107042ms)
+✔ complete marks success and emits terminal (0.073791ms)
+✔ complete succeeds is rejected while cancelling (0.239542ms)
+✔ a throwing subscriber does not block later subscribers (0.174375ms)
+✔ durable journal restores terminal state and receipts after restart (180.727042ms)
+✔ rebindExecutor routes subsequent control to the new controller (0.171875ms)
+✔ doctor reports intent without claim as pending and never safe to relaunch (66.487625ms)
+✔ doctor distinguishes claimed, ready, terminal, interrupted and PID reuse (155.739792ms)
+✔ doctor reports cleaned after explicit cleanup confirmation (75.910875ms)
+✔ event journal persists, replays after a sequence and keeps private files (61.471375ms)
+✔ event journal trims the file when it exceeds the byte budget (556.714292ms)
+✔ event journal rejects corrupt lines (1.127708ms)
+✔ journal persists snapshots and append-only command receipts (148.006583ms)
+✔ journal rejects an invalid run id and a symlink root (21.551334ms)
+✔ journal reports corrupt controls instead of replaying them (75.90475ms)
+✔ journal files are private (57.038416ms)
+✔ launch intent without a claim is unknown, never relaunchable (41.430417ms)
+✔ claim is single-writer; ready and dead classification are distinct (126.83675ms)
+✔ launch root rejects symlink (15.860542ms)
+✔ cleanup records explicit user confirmation and is idempotent (59.987916ms)
+✔ controller lease validates exact lease and epoch (63.337542ms)
+✔ higher epoch requires takeover; release allows a new controller (118.283916ms)
+✔ lease root rejects a symlink (23.213584ms)
+✔ renew extends expiry and expired leases are rejected (71.739291ms)
+✔ controller takeover with a higher epoch invalidates old credentials (64.345166ms)
+✔ server creates an owner-only socket and client rejects widened permissions (21.93875ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1317.882334
