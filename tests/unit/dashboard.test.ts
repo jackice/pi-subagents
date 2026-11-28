@@ -101,3 +101,21 @@ test('dashboard applies configured colors and sort', async () => {
   assert.ok(second.indexOf('worker') < second.indexOf('runner'));
   component?.dispose?.();
 });
+
+test('dashboard falls back to a single pane on narrow terminals', async () => {
+  let component: { render(width: number): readonly string[]; handleInput?(data: string): void; dispose?(): void } | undefined;
+  await showDashboard({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 20 } }, { bold: (text: string) => text, fg: (_c: string, text: string) => text }, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Narrow', () => [base]);
+  const list = component?.render(20) ?? [];
+  assert.ok(list.every((line) => line.length <= 20));
+  assert.match(list.join('\n'), /worker/);
+  component?.handleInput?.('\t');
+  const details = component?.render(20).join('\n') ?? '';
+  assert.match(details, /state: succeeded/);
+  assert.ok(!details.includes(' │ '));
+  component?.dispose?.();
+});

@@ -286,6 +286,7 @@
 | 1.6.1 follow-up | **PASS**：`FOLLOW_OK`、同 session、cleanup confirmed | `docs/evidence/p0-a/2026-11-28-pi161-resume-followup.md` |
 | 1.6.1 resume | **PASS**：failed 源 run resume 为 `RESUME_OK` | 同上 |
 | 1.6.1 cancelled → resume | **PASS**：取消保留 sessionPath，resume 输出 `RESUME_AFTER_CANCEL` | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
+| 1.6.1 dashboard 20x40 | **PASS**：单栏 fallback、打开/关闭/退出 0 | `docs/evidence/p0-runtime/2026-11-28-pi161-narrow-dashboard.md` |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
 | `shasum -a 256` 各文件 | 见上表 | R |
 

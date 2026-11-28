@@ -1,0 +1,16 @@
+{
+  "width": 20,
+  "height": 40,
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-real-dashboard-i48ivby_",
+  "exit_status": 0,
+  "markers": [
+    "↑/↓"
+  ],
+  "sent": {
+    "inspect": true,
+    "select": true,
+    "close": true,
+    "quit": true
+  },
+  "text_tail": "\u001b[>7u\r\r\n Error: Failed to   \r\r\n load theme         \r\r\n \"catppuccin-mocha\" \r\r\n : Theme not found: \r\r\n catppuccin-mocha   \r\r\n Fell back to the   \r\r\n system theme.      \r\r\n\r\r\n────────────────────\r\r\n                    \r\r\n────────────────────\r\r\n/private/var/fold...\r\r\n$0.000 (sub) 0.0%...\r Error: Failed to   \r\r\n load theme         \r\r\n \"catppuccin-mocha\" \r\r\n : Theme not found: \r\r\n catppuccin-mocha   \r\r\n Fell back to the   \r\r\n system theme.      \r\r\n\r\r\n────────────────────\r\r\n                    \r\r\n────────────────────\r Subagents dashboar \r\r\n ────────────────── \r\r\n > d4294ac          \r\r\n   bda0f93          \r\r\n   38e92f6          \r\r\n   8802119          \r\r\n   62d7af1          \r\r\n─  0542230         ─\r\r\n   4f7416b          \r\r\n─  b5689e4         ─\r\r\n/  2b2cbc4         .\r\r\n$  1a7ab76         .\r\r\n   53200ea          \r\r\n   b762254          \r\r\n   8197b10          \r\r\n   6b9b04b          \r\r\n   dab623d          \r\r\n   d476643          \r\r\n   c3a66bd          \r\r\n   1e979eb          \r\r\n   4920e58          \r\r\n   2d7597a          \r\r\n   ab48416          \r\r\n   eb0c640          \r\r\n   ac04326          \r\r\n   2904133          \r\r\n   6de6a63          \r\r\n   e0d6b28          \r\r\n   7c2f83b          \r\r\n   657dd5b          \r\r\n   e9d7e1c          \r\r\n   64d529c          \r\r\n   0f00d4d          \r\r\n   7b6e1b9          \r\r\n   ab9377f          \r\r\n ↑/↓ selec          \r\r\n\r\r\n\r runId:             \r\r\n d4294ac7-90f2-47a2 \r\r\n -a2c4-023bc2c76c71 \r\r\n attemptId:         \r\r\n 1b50b8cd-ff6c-4420 \r\r\n─-bcff-79f19f588535─\r\r\n agent: integrator  \r\r\n─mode: foreground  ─\r\r\n/state: succeeded  .\r\r\n$cwd:              .\r\r\n /private/tmp/pi-su \r\r\n bagent-161-cancelr \r\r\n esume2.QU6anS      \r\r\n tools: read, grep, \r\r\n find, ls, bash     \r\r\n task: Reply        \r\r\n exactly            \r\r\n RESUME_AFTER_CANCE \r\r\n L and nothing      \r\r\n else.              \r\r\n usage:             \r\r\n {\"completeness\":\"p \r\r\n artial\",\"modelRequ \r\r\n ests\":3,\"input\":33 \r\r\n 83,\"output\":32,\"ca \r\r\n cheRead\":3072}     \r\r\n cleanup: confirmed \r\r\n sessionPath:       \r\r\n /Users/jackice/.pi \r\r\n /agent/subagents/s \r\r\n essions/2026-11-28 \r\r\n T15-03-51-223Z_01a \r\r\n 222af-1cb7-7729-9b \u001b[<u\r load theme         \r\r\n \"catppuccin-mocha\" \r\r\n : Theme not found: \r\r\n catppuccin-mocha   \r\r\n Fell back to the   \r\r\n system theme.      \r\r\n\r\r\n────────────────────\r\r\n                    \r\r\n────────────────────\r\r\n/private/var/fold...\r\r\n$0.000 (sub) 0.0%...\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n \r\r\n"
+}

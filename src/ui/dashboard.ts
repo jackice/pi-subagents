@@ -136,8 +136,9 @@ export async function showDashboard(
       const runs = ordered();
       clamp();
       const rows = Math.max(4, (tui.terminal?.rows ?? 30) - 7);
-      const listWidth = Math.max(20, Math.min(42, Math.floor(width * 0.32)));
-      const detailWidth = Math.max(10, width - listWidth - 3);
+      const narrow = width < 64;
+      const listWidth = narrow ? Math.max(1, Math.min(width, 42)) : Math.max(20, Math.min(42, Math.floor(width * 0.32)));
+      const detailWidth = narrow ? Math.max(1, width) : Math.max(10, width - listWidth - 3);
       const listStart = Math.max(0, selected - rows + 1);
       const runLines = runs.slice(listStart, listStart + rows).map((run, offset) => {
         const index = listStart + offset;
@@ -156,10 +157,16 @@ export async function showDashboard(
       if (detailScroll > maxDetail) detailScroll = maxDetail;
       const visibleDetails = detailLines.slice(detailScroll, detailScroll + rows);
       const paneLines: string[] = [];
-      for (let index = 0; index < rows; index += 1) {
-        paneLines.push(`${runLines[index] ?? ' '.repeat(listWidth)} │ ${visibleDetails[index] ?? ''}`);
+      if (narrow) {
+        const visible = focus === 'details' ? visibleDetails : runLines;
+        for (let index = 0; index < rows; index += 1) paneLines.push((visible[index] ?? '').slice(0, width));
+      } else {
+        for (let index = 0; index < rows; index += 1) {
+          paneLines.push(`${runLines[index] ?? ' '.repeat(listWidth)} │ ${visibleDetails[index] ?? ''}`);
+        }
       }
-      const header = `${bold(theme as UiTheme ?? {}, title)}  ${runs.length} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
+      const titleText = narrow ? `${title} ${runs.length} ${focus}` : `${bold(theme as UiTheme ?? {}, title)}  ${runs.length} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
+      const header = titleText.slice(0, width);
       const selectedRun = runs[selected];
       const hints = mode === 'search'
         ? `Filter: ${query}_  Enter apply · Esc clear`
@@ -170,7 +177,7 @@ export async function showDashboard(
             : `↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (${sort}) · / filter · c cancel · s steer · q close · live`;
       const lines = [header, '─'.repeat(Math.max(1, width)), ...paneLines, muted(theme as UiTheme ?? {}, hints)];
       if (actionMessage.length > 0) lines.push(muted(theme as UiTheme ?? {}, actionMessage));
-      return lines;
+      return narrow ? lines.map((line) => line.slice(0, width)) : lines;
     };
     return {
       render: renderPane,

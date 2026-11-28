@@ -70,16 +70,17 @@ while time.time() - started < 60:
         if chunk:
             raw.extend(chunk)
     text = text_now()
-    for marker in ("Subagents dashboard", "Subagents dashboard", "Esc close"):
+    for marker in ("Subagents dashboard", "Subagents dashboard", "Esc close", "↑/↓"):
         if marker in text and marker not in markers:
             markers.append(marker)
-    if not sent["inspect"] and "gpt-6-luna" in text and "Startup is still in progress" not in text:
+    dashboard_open = "Subagents dashboard" in text or "↑/↓" in text
+    if not sent["inspect"] and ("gpt-6-luna" in text or "v1.6.1" in text or time.time() - started > 6) and "Startup is still in progress" not in text:
         time.sleep(0.5)
         send_once("inspect", b"/subagents dashboard\r")
-    if sent["inspect"] and not sent["select"] and "Subagents dashboard" in text:
+    if sent["inspect"] and not sent["select"] and dashboard_open:
         time.sleep(0.3)
         send_once("select", b"\r")
-    if sent["select"] and not sent["close"] and "Subagents dashboard" in text:
+    if sent["select"] and not sent["close"] and dashboard_open:
         time.sleep(0.5)
         send_once("close", b"q")
     if sent["close"] and not sent["quit"]:
