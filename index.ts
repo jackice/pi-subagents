@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
+import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
 import {
   DOCTOR_USAGE,
   DoctorCommandError,
@@ -10,6 +11,14 @@ import {
   type ParsedDoctorArgs,
   readDoctorReport,
 } from './src/integration/doctor-command.ts';
+import {
+  CLEANUP_ELIGIBLE,
+  CLEANUP_USAGE,
+  CleanupCommandError,
+  confirmCleanupProduct,
+  parseCleanupArgs,
+  type ParsedCleanupArgs,
+} from './src/integration/cleanup-command.ts';
 import {
   RECONCILE_USAGE,
   ReconcileCommandError,
@@ -22,7 +31,7 @@ import {
 } from './src/integration/reconcile-command.ts';
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
-  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError) {
+  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError) {
     ctx.ui.notify(error.message, 'error');
     return;
   }
@@ -180,17 +189,100 @@ async function doctor(args: string, ctx: ExtensionCommandContext): Promise<void>
   }
 }
 
+async function cleanup(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('cleanup requires an interactive Pi TUI', 'error');
+    return;
+  }
+  let parsed: ParsedCleanupArgs;
+  try {
+    parsed = parseCleanupArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(CLEANUP_USAGE, 'info');
+    return;
+  }
+  if (parsed.kind === 'help') {
+    ctx.ui.notify(CLEANUP_USAGE, 'info');
+    return;
+  }
+  let launchDir: string;
+  try {
+    if (parsed.launchDir !== undefined) {
+      assertLaunchDir(parsed.launchDir);
+      launchDir = parsed.launchDir;
+    } else {
+      const discovered = discoverLaunchDirs();
+      if (discovered.length === 0) {
+        ctx.ui.notify('no launch directories found', 'info');
+        return;
+      }
+      if (discovered.length === 1) {
+        launchDir = discovered[0] as string;
+      } else {
+        const selected = await ctx.ui.select('Select launch to clean up', discovered);
+        if (selected === undefined) {
+          ctx.ui.notify('cleanup cancelled', 'info');
+          return;
+        }
+        launchDir = selected;
+      }
+    }
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
+  let report: LaunchDoctorReport;
+  try {
+    report = readDoctorReport(launchDir);
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
+  if (report.status === 'cleaned') {
+    ctx.ui.notify('cleanup already confirmed', 'warning');
+    return;
+  }
+  if (!CLEANUP_ELIGIBLE.includes(report.status)) {
+    ctx.ui.notify(`cleanup is not eligible for status=${report.status}`, 'error');
+    return;
+  }
+  const approved = await ctx.ui.confirm(
+    'Confirm launch cleanup',
+    [
+      `Launch: ${launchDir}`,
+      `Status: ${report.status}`,
+      'Confirm the process is dead and workspace side effects are understood.',
+      'This records cleanup and releases a stale controller lease; it does not kill or delete evidence.',
+    ].join('\n'),
+  );
+  if (!approved) {
+    ctx.ui.notify('cleanup cancelled', 'info');
+    return;
+  }
+  try {
+    const result = confirmCleanupProduct({ launchDir, reason: parsed.reason, confirmedBy: 'pi-user' });
+    ctx.ui.notify(`cleanup confirmed status=${result.report.status}`, 'info');
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
 export default function subagentsExtension(pi: ExtensionAPI): void {
   pi.registerCommand('subagents', {
-    description: 'Reconcile accepted-only commands and inspect launch doctor',
+    description: 'Reconcile commands, inspect launches, and confirm cleanup',
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
         await doctor(trimmed.slice('doctor'.length), ctx);
+        return;
+      }
+      if (trimmed === 'cleanup' || trimmed.startsWith('cleanup ')) {
+        await cleanup(trimmed.slice('cleanup'.length), ctx);
         return;
       }
       await reconcile(args, ctx);

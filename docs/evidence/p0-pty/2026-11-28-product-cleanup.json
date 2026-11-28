@@ -1,0 +1,24 @@
+{
+  "width": 120,
+  "height": 40,
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs",
+  "launch_dir": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/agent/subagents/run/launch",
+  "exit_status": 0,
+  "markers": [
+    "Confirm launch cleanup",
+    "cleanup confirmed status=pending"
+  ],
+  "sent": {
+    "command": true,
+    "confirm": true,
+    "quit": true
+  },
+  "cleanup": {
+    "confirmedBy": "pi-user",
+    "reason": "pty-product",
+    "confirmedAt": 1795838296568,
+    "launchState": "intent"
+  },
+  "lease_exists": false,
+  "text_tail": "─────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r Warning: No models available. Use /login to log into a provider via OAuth or API key. See:                             \r\r\n   /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/providers.md                    \r\r\n   /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/models.md                       \r\r\n\r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n\r\r\n Confirm launch cleanup                                                                                                 \r\r\n Launch: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/agent/subagents/run/launch        \r\r\n Status: pending                                                                                                        \r\r\n Confirm the process is dead and workspace side effects are understood.                                                 \r\r\n This records cleanup and releases a stale controller lease; it does not kill or delete evidence.                       \r\r\n\r\r\n → Yes                                                                                                                  \r\r\n   No                                                                                                                   \r\r\n\r\r\n ↑↓ navigate  enter select  escape/ctrl+c cancel                                                                        \r\r\n\r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r cleanup confirmed status=pending                                                                                       \r\r\n\r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-cleanup-qugkdmcs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\u001b[<u \r\r\n"
+}

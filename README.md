@@ -13,6 +13,7 @@ delegation.
 ```text
 /subagents reconcile [<commandId> | --list] [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]
 /subagents doctor [--launch <launchDir>]
+/subagents cleanup [--launch <launchDir>] [--reason <text>]
 ```
 
 - Requires an interactive TUI and explicit confirmation.
@@ -22,6 +23,7 @@ delegation.
 - Writes `commands.jsonl.reconciliations.jsonl`; the runner then refuses the
   command ID with `COMMAND_ABANDONED` or `COMMAND_RECONCILED_UNKNOWN`.
 - `/subagents doctor` is read-only: status, findings and actions for a launch; it never signals or cleans processes.
+- `/subagents cleanup` requires explicit confirmation, records cleanup for pending/interrupted/unknown launches, and releases a stale controller lease. It does not kill processes or delete evidence.
 - Does not replace the current package; both cannot own `/subagents` at once.
 
 ## Documents
@@ -39,6 +41,7 @@ delegation.
 | [docs/evidence/p0-a/](docs/evidence/p0-a/) | Raw P0-A evidence |
 | [docs/evidence/p0-pty/2026-11-28-product-reconcile.md](docs/evidence/p0-pty/2026-11-28-product-reconcile.md) | Product `/subagents reconcile` PTY evidence |
 | [docs/evidence/p0-pty/2026-11-28-product-doctor.md](docs/evidence/p0-pty/2026-11-28-product-doctor.md) | Product `/subagents doctor` PTY evidence |
+| [docs/evidence/p0-pty/2026-11-28-product-cleanup.md](docs/evidence/p0-pty/2026-11-28-product-cleanup.md) | Product `/subagents cleanup` PTY evidence |
 
 ## Non-goals at this stage
 
