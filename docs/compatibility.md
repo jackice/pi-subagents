@@ -137,6 +137,7 @@
 | `node probes/p0-d/claim-ipc.mjs` | **PASS**：claim EEXIST、PID+start stale、UDS framing/reconnect/oversize close | `docs/evidence/p0-d/claim-ipc-2026-11-28.txt` |
 | `node probes/p0-d/kill-scenarios.mjs` | **PASS**：父 SIGKILL 后 runner 完成；runner SIGKILL 无结果；重复 claim exit 3 | `docs/evidence/p0-d/kill-scenarios-2026-11-28.txt` |
 | `node probes/p0-gate/headless.mjs`（Pi 1.6.1） | **PASS**：Gate 0.2.0 显式加载；strict 下 printf 执行、rm -rf deny、pip 被 uv guard 阻断；无挂起 | `docs/evidence/p0-gate/gate-headless-2026-11-28.txt` |
+| Gate 0.2.0 + Pi 1.6.1 headless | **PASS**：独立 1.6.1 + npm Gate 0.2.0；safe/deny/uv 全部通过；R2/R3 仍开 | `docs/evidence/p0-gate/2026-11-28-gate161-headless.md` |
 | `python3 probes/p0-pty/pty_probe.py <w> <h>`（Pi 1.6.1） | 20/30/40/120/240 通过 HUD/update/F2/Esc/quit；10/2 未进入 UI | `docs/evidence/p0-pty/pty-*-2026-11-28.txt` |
 | `python3 probes/p0-pty/subagent_pty_probe.py 120 40`（Pi 1.6.1） | **PASS**：真实子会话事件驱动 HUD；运行中/完成后 Inspector；Esc 关闭；shutdown | `docs/evidence/p0-pty/subagent-*-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py <mode>`（Pi 1.6.1） | **PASS**：steer 投递、stop 取消、前台 Esc 取消、Inspector Esc 优先关闭 | `docs/evidence/p0-pty/control-*-2026-11-28.txt` |
