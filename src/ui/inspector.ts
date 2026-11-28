@@ -23,19 +23,47 @@ export function formatRuntimeInspection(run: AgentRun): string[] {
 }
 
 export interface InspectorUi {
-  custom(factory: (tui: unknown, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => {
+  custom(factory: (tui: { requestRender(force?: boolean): void }, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => {
     render(width: number): readonly string[];
     invalidate(): void;
     handleInput?(data: string): void;
+    dispose?(): void;
   }, options?: { overlay?: boolean }): Promise<unknown>;
 }
 
-export async function showInspector(ui: InspectorUi, title: string, lines: readonly string[]): Promise<void> {
-  await ui.custom((_tui, _theme, _keybindings, done) => ({
-    render: (width) => [title, '', ...lines, '', 'Esc close'].map((line) => line.slice(0, Math.max(1, width))),
-    invalidate: () => {},
-    handleInput: (data) => {
-      if (data === '\x1b' || data === 'escape') done('closed');
-    },
-  }), { overlay: true });
+export async function showInspector(
+  ui: InspectorUi,
+  title: string,
+  lines: readonly string[] | (() => readonly string[]),
+): Promise<void> {
+  await ui.custom((tui, _theme, _keybindings, done) => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let closed = false;
+    const close = (value: unknown) => {
+      if (closed) return;
+      closed = true;
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+      done(value);
+    };
+    timer = setInterval(() => {
+      if (!closed) tui.requestRender();
+    }, 1000);
+    timer.unref?.();
+    return {
+      render: (width) => {
+        const current = typeof lines === 'function' ? lines() : lines;
+        return [title, '', ...current, '', 'Esc close · live'].map((line) => line.slice(0, Math.max(1, width)));
+      },
+      invalidate: () => {},
+      handleInput: (data) => {
+        if (data === '\x1b' || data === 'escape') close('closed');
+      },
+      dispose: () => {
+        if (timer !== undefined) clearInterval(timer);
+        timer = undefined;
+        closed = true;
+      },
+    };
+  }, { overlay: true });
 }

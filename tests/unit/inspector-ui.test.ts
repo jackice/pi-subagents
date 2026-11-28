@@ -20,12 +20,27 @@ test('inspector renders title, lines, and Esc hint', async () => {
   let rendered: readonly string[] = [];
   await showInspector({
     custom: async (factory) => {
-      const component = factory(undefined, undefined, undefined, () => undefined);
+      const component = factory({ requestRender: () => undefined }, undefined, undefined, () => undefined);
       rendered = component.render(80);
+      component.dispose?.();
       return 'closed';
     },
   }, 'Inspector title', ['line one']);
   assert.match(rendered[0] ?? '', /Inspector title/);
   assert.ok(rendered.some((line) => line === 'line one'));
-  assert.ok(rendered.some((line) => line.includes('Esc close')));
+  assert.ok(rendered.some((line) => line.includes('Esc close · live')));
+});
+
+test('inspector re-reads lines on each render', async () => {
+  let lines = ['first'];
+  let component: { render(width: number): readonly string[] } | undefined;
+  await showInspector({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined }, undefined, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Live', () => lines);
+  assert.ok(component?.render(80).some((line) => line === 'first'));
+  lines = ['second'];
+  assert.ok(component?.render(80).some((line) => line === 'second'));
 });

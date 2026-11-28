@@ -8,14 +8,14 @@ delegation.
 > installed and its `subagent` tool is active. Background runs use detached child
 > processes, terminal runs can resume from native sessions, and a restarted parent
 > can reattach to a live detached runner, follow up, reuse results, and run
-> read-only parallel batches. Live-refreshing and richer run UI remain incomplete.
+> read-only parallel batches. Scrolling/search and richer run UI remain incomplete.
 
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
 - Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; Live-refreshing and richer run UI remain incomplete.
+- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; Scrolling/search and richer run UI remain incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -55,8 +55,8 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 - `run` and `parallel` accept `outputSchema`; final output must be strict JSON and is validated before the run succeeds.
 - Optional skills are metadata-only and require the `read` tool.
 - A compact HUD shows active runs, states, elapsed time, and last tool; it hides when idle.
-- `/subagents inspect` opens a custom overlay for runtime or launch records; subagent tool results render as compact cards.
-- Remaining UI gaps: live-refreshing Inspector, scrolling/search, and richer run views.
+- `/subagents inspect` opens a live-refreshing custom overlay for runtime or launch records (1s polling); subagent tool results render as compact cards.
+- Remaining UI gaps: scrolling/search and richer run views.
 
 ## Development pack
 
@@ -102,6 +102,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-optional-skills.md](docs/evidence/p0-runtime/2026-11-28-optional-skills.md) | Optional skill metadata evidence |
 | [docs/evidence/p0-runtime/2026-11-28-ui-hud.md](docs/evidence/p0-runtime/2026-11-28-ui-hud.md) | Runtime HUD evidence |
 | [docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md](docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md) | Inspector and tool-card evidence |
+| [docs/evidence/p0-runtime/2026-11-28-inspector-live.md](docs/evidence/p0-runtime/2026-11-28-inspector-live.md) | Live Inspector evidence |
 
 ## Non-goals at this stage
 

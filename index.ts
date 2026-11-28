@@ -370,18 +370,21 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
     if (parsed.launchDir !== undefined) {
       assertLaunchDir(parsed.launchDir);
       const result = inspectLaunch(parsed.launchDir, parsed.events);
-      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines);
+      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(parsed.launchDir, parsed.events).lines);
       return;
     }
     if (parsed.runId !== undefined) {
       const runtime = service.get(parsed.runId);
       if (runtime !== undefined) {
-        await showInspector(ctx.ui, `${runtime.runId.slice(0, 8)} · ${runtime.agentId} · ${runtime.state}`, formatRuntimeInspection(runtime));
+        await showInspector(ctx.ui, `${runtime.runId.slice(0, 8)} · ${runtime.agentId} · ${runtime.state}`, () => {
+          const current = service.get(runtime.runId);
+          return current === undefined ? ['run unavailable'] : formatRuntimeInspection(current);
+        });
         return;
       }
       const launchDir = findLaunchByRunId(parsed.runId);
       const result = inspectLaunch(launchDir, parsed.events);
-      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines);
+      await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines);
       return;
     }
     const runtimeRuns = service.list();
@@ -411,7 +414,10 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
         ctx.ui.notify('selected run not found', 'error');
         return;
       }
-      await showInspector(ctx.ui, `${run.runId.slice(0, 8)} · ${run.agentId} · ${run.state}`, formatRuntimeInspection(run));
+      await showInspector(ctx.ui, `${run.runId.slice(0, 8)} · ${run.agentId} · ${run.state}`, () => {
+        const current = service.get(run.runId);
+        return current === undefined ? ['run unavailable'] : formatRuntimeInspection(current);
+      });
       return;
     }
     const launch = launchRuns[index - runtimeRuns.length];
@@ -420,7 +426,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
       return;
     }
     const result = inspectLaunch(launch.launchDir, parsed.events);
-    await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines);
+    await showInspector(ctx.ui, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launch.launchDir, parsed.events).lines);
   } catch (error) {
     notifyError(ctx, error);
   }

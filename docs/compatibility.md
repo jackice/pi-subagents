@@ -215,6 +215,10 @@
 | `uv run probes/p0-pty/product_doctor_probe.py 120 40 inspect` | **PTY pass**：Inspector overlay、Esc 关闭 | `docs/evidence/p0-runtime/inspector-overlay-pty-2026-11-28.json` |
 | 全量 `node --test`（Inspector/tool-card） | **108/108 pass** | 同上 |
 | 生产 pack（Inspector/tool-card） | **PASS**：37.1 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-inspector-tool-card-install.md` |
+| `node --test tests/unit/inspector-ui.test.ts`（live） | **3/3 pass**：每次 render 重新加载 | `docs/evidence/p0-runtime/inspector-live-tests-2026-11-28.txt` |
+| `uv run probes/p0-pty/product_doctor_probe.py 120 40 inspect-live` | **PTY pass**：文件 mutation 后 `#3 tool_end` 刷新 | `docs/evidence/p0-runtime/inspector-live-pty-2026-11-28.json` |
+| 全量 `node --test`（live Inspector） | **109/109 pass** | 同上 |
+| 生产 pack（live Inspector） | **PASS**：37.4 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-inspector-live-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |
