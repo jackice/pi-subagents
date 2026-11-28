@@ -1,4 +1,5 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
+import { bold, muted, statusColor, wrapLines, type UiTheme } from './format.ts';
 
 export function formatRuntimeInspection(run: AgentRun): string[] {
   return [
@@ -27,11 +28,7 @@ export interface InspectorTui {
   terminal?: { rows: number };
 }
 
-interface InspectorTheme {
-  inverse?(text: string): string;
-}
-
-function highlight(line: string, query: string, theme: InspectorTheme | undefined): string {
+function highlight(line: string, query: string, theme: UiTheme | undefined): string {
   if (query.length === 0) return line;
   const wrap = (text: string) => theme?.inverse?.(text) ?? `\x1b[7m${text}\x1b[0m`;
   const lower = line.toLowerCase();
@@ -85,15 +82,22 @@ export async function showInspector(
         const all = typeof lines === 'function' ? lines() : lines;
         const source = query.length === 0 ? all : all.filter((line) => line.toLowerCase().includes(query.toLowerCase()));
         const rows = Math.max(5, (tui.terminal?.rows ?? 30) - 6);
-        const maxScroll = Math.max(0, source.length - rows);
+        const wrapped = wrapLines(source, Math.max(1, width - 2));
+        const maxScroll = Math.max(0, wrapped.length - rows);
         if (scroll > maxScroll) scroll = maxScroll;
-        const visible = source.slice(scroll, scroll + rows);
-        const header = `${title}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`;
+        const visible = wrapped.slice(scroll, scroll + rows);
+        const header = `${bold(theme ?? {}, title)}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`;
         const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : '↑↓ scroll · PgUp/PgDn · / search · Esc close · live';
         const body = visible.length === 0
           ? ['(no matching lines)']
-          : visible.map((line) => highlight(line, query, theme as InspectorTheme | undefined));
-        return [header, '', ...body, '', footer].map((line) => line.slice(0, Math.max(1, width)));
+          : visible.map((line) => {
+            const match = line.match(/^state:\s*(\S+)/);
+            const styled = match === null || match[1] === undefined
+              ? line
+              : line.replace(match[1], statusColor(theme ?? {}, match[1], match[1]));
+            return highlight(styled, query, theme as UiTheme | undefined);
+          });
+        return [header, '', ...body, '', muted(theme ?? {}, footer)];
       },
       invalidate: () => {},
       handleInput: (data) => {

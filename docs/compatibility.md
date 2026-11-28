@@ -226,6 +226,10 @@
 | `node --test tests/unit/inspector-ui.test.ts`（highlight） | **5/5 pass**：多命中 inverse 高亮 | `docs/evidence/p0-runtime/inspector-highlight-tests-2026-11-28.txt` |
 | 全量 `node --test`（highlight） | **112/112 pass** | 同上 |
 | 生产 pack（highlight） | **PASS**：40.6 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-inspector-highlight-install.md` |
+| `node --test tests/unit/inspector-ui.test.ts`（rich） | **5/5 pass**：wrap、status、highlight | `docs/evidence/p0-runtime/rich-ui-tests-2026-11-28.txt` |
+| `node --test tests/unit/tool-card.test.ts`（rich） | **3/3 pass**：图标、分节、wrap | 同上 |
+| 全量 `node --test`（rich） | **113/113 pass** | 同上 |
+| 生产 pack（rich） | **PASS**：41.2 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-rich-ui-install.md` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

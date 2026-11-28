@@ -11,7 +11,7 @@ const run: AgentRun = {
 
 test('renders compact and expanded run cards', () => {
   const compact = toolCardLines({ details: run }, false);
-  assert.match(compact[0] ?? '', /subagent worker · succeeded · 12345678/);
+  assert.match(compact[0] ?? '', /subagent worker · ✓ succeeded · 12345678/);
   assert.match(compact.join('\n'), /tool: read/);
   assert.match(compact.join('\n'), /line1/);
   assert.doesNotMatch(compact.join('\n'), /line3/);
@@ -24,4 +24,11 @@ test('renders batch and text fallbacks', () => {
   assert.match(batch[0] ?? '', /2 runs/);
   const text = toolCardLines({ content: [{ type: 'text', text: 'hello\nworld' }] }, false);
   assert.deepEqual(text, ['hello', 'world']);
+});
+
+test('text component wraps long lines instead of truncating', async () => {
+  const { createTextComponent } = await import('../../src/ui/tool-card.ts');
+  const lines = createTextComponent(['word '.repeat(30)]).render(40);
+  assert.ok(lines.length > 1);
+  assert.ok(lines.every((line) => line.length <= 40));
 });

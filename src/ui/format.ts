@@ -1,0 +1,46 @@
+export interface UiTheme {
+  fg?(color: string, text: string): string;
+  bold?(text: string): string;
+  inverse?(text: string): string;
+}
+
+export function wrapText(text: string, width: number): string[] {
+  const limit = Math.max(1, width);
+  if (text.length === 0) return [''];
+  const lines: string[] = [];
+  let rest = text;
+  while (rest.length > limit) {
+    let breakAt = rest.lastIndexOf(' ', limit);
+    if (breakAt <= 0) breakAt = limit;
+    lines.push(rest.slice(0, breakAt).trimEnd());
+    rest = rest.slice(breakAt).trimStart();
+  }
+  lines.push(rest);
+  return lines;
+}
+
+export function wrapLines(lines: readonly string[], width: number): string[] {
+  const output: string[] = [];
+  for (const line of lines) {
+    const indent = line.match(/^\s*/)?.[0] ?? '';
+    const parts = wrapText(line.slice(indent.length), Math.max(1, width - indent.length));
+    for (const part of parts) output.push(indent + part);
+  }
+  return output;
+}
+
+export function statusColor(theme: UiTheme, status: string, text = status): string {
+  const color = status === 'succeeded' || status === 'done' ? 'success'
+    : status === 'failed' || status === 'error' ? 'error'
+      : status === 'cancelling' || status === 'interrupted' || status === 'unknown' ? 'warning'
+        : 'accent';
+  return theme.fg?.(color, text) ?? text;
+}
+
+export function bold(theme: UiTheme, text: string): string {
+  return theme.bold?.(text) ?? text;
+}
+
+export function muted(theme: UiTheme, text: string): string {
+  return theme.fg?.('muted', text) ?? text;
+}
