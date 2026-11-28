@@ -165,6 +165,8 @@
 | `python3 probes/p0-pty/product_doctor_probe.py 120 40 status` | **PTY pass**：真实产品 `/subagents status`、运行列表 | `docs/evidence/p0-pty/2026-11-28-product-status.md` |
 | `node --test tests/unit/inspect-command.test.ts` | **4/4 pass**：参数、result 脱敏、runId 查找、只读报告 | `docs/evidence/p0-runtime/product-inspect-tests-2026-11-28.txt` |
 | `python3 probes/p0-pty/product_doctor_probe.py 120 40 inspect` | **PTY pass**：真实产品 `/subagents inspect`、脱敏事件 | `docs/evidence/p0-pty/2026-11-28-product-inspect.md` |
+| `bun run build && npm pack` | **PASS**：11 modules，tarball 3 文件、11.9 KB | `docs/evidence/p0-pack/2026-11-28-product-pack.txt` |
+| 解包目录 + `pi install` + PTY | **PASS**：干净 agent 加载 `/subagents`，退出 0 | `docs/evidence/p0-pack/2026-11-28-product-pack-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

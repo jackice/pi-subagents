@@ -1,0 +1,20 @@
+$ bun run build
+Bundled 11 modules
+index.js 53.1 KB
+
+$ npm pack
+package size: 11.9 kB
+unpacked size: 57.4 kB
+total files: 3
+
+$ tar -xzf pi-subagents-0.0.0-p0.1.tgz -C <tmp>/pkg
+$ PI_CODING_AGENT_DIR=<tmp>/agent pi install <tmp>/pkg/package
+Installed <tmp>/pkg/package
+
+$ PI_SUBAGENTS_TEST_AGENT_DIR=<tmp>/agent python3 probes/p0-pty/product_install_probe.py 120 40
+exit_status: 0
+markers: Usage: /subagents reconcile
+
+# observed limitation
+$ pi install <tarball>
+Error: Failed to load extension "...tgz": Unknown file extension ".tgz"

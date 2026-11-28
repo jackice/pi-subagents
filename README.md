@@ -3,7 +3,7 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0 evidence + minimal product reconciliation entry**. Full runtime is
+> Status: **P0 evidence + minimal product admin shell**. Full subagent runtime is
 > not implemented. The installed `pi-subagents@0.90.0` remains the production
 > implementation until every gate in the implementation plan passes and the owner
 > signs off the migration.
@@ -30,6 +30,19 @@ delegation.
 - `/subagents inspect` shows doctor status, result state/length, and redacted event summaries; it never prints result text or tool payloads.
 - Does not replace the current package; both cannot own `/subagents` at once.
 
+## Development pack
+
+```bash
+bun run build
+npm pack
+mkdir -p /tmp/pi-subagents-pack && tar -xzf pi-subagents-0.0.0-p0.1.tgz -C /tmp/pi-subagents-pack
+PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/package
+```
+
+- `bundle/index.js` is built by `bun build`; the tarball contains only `bundle/`, `README.md`, and `package.json`.
+- Install the extracted directory, not the `.tgz`: Pi records a tarball path as an extension and fails to load it.
+- This validates only the product admin shell, not the full runtime or npm registry install.
+
 ## Documents
 
 | Path | Purpose |
@@ -48,6 +61,7 @@ delegation.
 | [docs/evidence/p0-pty/2026-11-28-product-cleanup.md](docs/evidence/p0-pty/2026-11-28-product-cleanup.md) | Product `/subagents cleanup` PTY evidence |
 | [docs/evidence/p0-pty/2026-11-28-product-status.md](docs/evidence/p0-pty/2026-11-28-product-status.md) | Product `/subagents status` PTY evidence |
 | [docs/evidence/p0-pty/2026-11-28-product-inspect.md](docs/evidence/p0-pty/2026-11-28-product-inspect.md) | Product `/subagents inspect` PTY evidence |
+| [docs/evidence/p0-pack/2026-11-28-product-pack-install.md](docs/evidence/p0-pack/2026-11-28-product-pack-install.md) | Product shell pack and isolated install |
 
 ## Non-goals at this stage
 

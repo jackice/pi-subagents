@@ -1,0 +1,36 @@
+# command: bun run build && npm pack
+# date: 2026-11-28T04:09:57Z
+# node: v25.9.0
+# bun: 1.3.14
+
+$ bun build index.ts --outdir bundle --target node --format esm
+Bundled 11 modules in 4ms
+
+  index.js  53.1 KB  (entry point)
+
+
+> pi-subagents@0.0.0-p0.1 prepack
+> bun run build
+
+$ bun build index.ts --outdir bundle --target node --format esm
+Bundled 11 modules in 3ms
+
+  index.js  53.1 KB  (entry point)
+
+npm notice
+npm notice 📦  pi-subagents@0.0.0-p0.1
+npm notice Tarball Contents
+npm notice 3.8kB README.md
+npm notice 53.1kB bundle/index.js
+npm notice 567B package.json
+npm notice Tarball Details
+npm notice name: pi-subagents
+npm notice version: 0.0.0-p0.1
+npm notice filename: pi-subagents-0.0.0-p0.1.tgz
+npm notice package size: 11.9 kB
+npm notice unpacked size: 57.4 kB
+npm notice shasum: 91cb9beb3fad0cd720ce5cea63e19a0b85030a57
+npm notice integrity: sha512-bhu97xBMPy/f6[...]89n6j3YoDReAQ==
+npm notice total files: 3
+npm notice
+pi-subagents-0.0.0-p0.1.tgz

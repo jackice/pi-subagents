@@ -1,0 +1,26 @@
+{
+  "name": "pi-subagents",
+  "version": "0.0.0-p0.1",
+  "description": "Candidate durable subagent runtime and product commands for Pi",
+  "type": "module",
+  "exports": {
+    ".": "./bundle/index.js"
+  },
+  "pi": {
+    "extensions": [
+      "./bundle/index.js"
+    ]
+  },
+  "files": [
+    "bundle",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "bun build index.ts --outdir bundle --target node --format esm",
+    "test": "node --test tests/unit/*.test.ts tests/integration/*.test.ts",
+    "prepack": "bun run build"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
