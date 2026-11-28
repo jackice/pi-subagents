@@ -1,0 +1,38 @@
+# command: node --test tests/unit/control.test.ts tests/unit/journal.test.ts tests/unit/lease.test.ts tests/unit/uds-auth.test.ts tests/integration/durable-uds.test.ts tests/integration/real-runner-lease.test.ts tests/integration/event-stream.test.ts
+# date: 2026-11-28T03:01:33Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (279.087042ms)
+✔ event stream reconnects and replays missed events; history gap resyncs (88.268459ms)
+✔ real child session runs in a UDS process under a controller lease (381.588333ms)
+✔ lease renewal keeps control; takeover epoch invalidates the old controller (317.012166ms)
+✔ controller disconnect does not stop the runner; a new epoch takes over (312.579875ms)
+✔ spawn exposes a running snapshot (1.540041ms)
+✔ cancel is accepted, then delivered and terminal (0.437459ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.125125ms)
+✔ stale attempt and command-id conflict are rejected (0.112584ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.511667ms)
+✔ steer after terminal is rejected (0.127833ms)
+✔ abort failure becomes unknown and interrupted (0.122041ms)
+✔ complete marks success and emits terminal (0.073166ms)
+✔ complete succeeds is rejected while cancelling (0.250458ms)
+✔ a throwing subscriber does not block later subscribers (0.153833ms)
+✔ durable journal restores terminal state and receipts after restart (124.324333ms)
+✔ journal persists snapshots and append-only command receipts (67.375459ms)
+✔ journal rejects an invalid run id and a symlink root (9.601125ms)
+✔ journal reports corrupt controls instead of replaying them (58.844875ms)
+✔ journal files are private (33.846458ms)
+✔ controller lease validates exact lease and epoch (43.148833ms)
+✔ higher epoch requires takeover; release allows a new controller (64.8835ms)
+✔ lease root rejects a symlink (9.772625ms)
+✔ renew extends expiry and expired leases are rejected (34.105666ms)
+✔ controller takeover with a higher epoch invalidates old credentials (30.1875ms)
+✔ server creates an owner-only socket and client rejects widened permissions (24.122542ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1082.805584

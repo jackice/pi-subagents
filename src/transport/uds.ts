@@ -181,14 +181,37 @@ export class UdsClient {
   private pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private closed = false;
   private eventListener?: (event: UdsEventFrame) => void;
+  private closeListeners = new Set<() => void>();
 
   constructor(socketPath: string) {
     this.socketPath = socketPath;
     assertPrivateSocket(socketPath);
-    this.socket = createConnection(socketPath);
-    this.socket.on('data', (chunk) => this.onData(chunk));
-    this.socket.on('error', (error) => this.failAll(error));
-    this.socket.on('close', () => this.failAll(new ProtocolError('connection closed', 'CONNECTION_CLOSED')));
+    this.socket = this.open();
+  }
+
+  private open(): Socket {
+    const socket = createConnection(this.socketPath);
+    socket.on('data', (chunk) => this.onData(chunk));
+    socket.on('error', (error) => this.failAll(error));
+    socket.on('close', () => this.failAll(new ProtocolError('connection closed', 'CONNECTION_CLOSED')));
+    return socket;
+  }
+
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
+  }
+
+  reconnect(): void {
+    if (!this.closed && !this.socket.destroyed) return;
+    this.closed = false;
+    this.buffer = Buffer.alloc(0);
+    this.socket = this.open();
+  }
+
+  drop(): void {
+    this.socket.destroy();
+    this.failAll(new ProtocolError('connection dropped', 'CONNECTION_DROPPED'));
   }
 
   private onData(chunk: Buffer): void {
@@ -253,6 +276,13 @@ export class UdsClient {
     this.closed = true;
     for (const waiter of this.pending.values()) waiter.reject(error);
     this.pending.clear();
+    for (const listener of this.closeListeners) {
+      try {
+        listener();
+      } catch {
+        // a close listener must not break other listeners
+      }
+    }
   }
 
   request(method: string, params?: unknown, timeoutMs = 5000, auth?: LeaseCredentials): Promise<unknown> {

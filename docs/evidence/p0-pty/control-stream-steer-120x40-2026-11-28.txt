@@ -1,0 +1,49 @@
+{
+  "mode": "steer",
+  "width": 120,
+  "height": 40,
+  "slow_ms": 1500,
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0ctl-steer-dq5xoyt2",
+  "exit_status": 0,
+  "markers": [
+    "P0_SUBAGENT_IDLE",
+    "P0_SUBAGENT_RUNNING",
+    "P0_SUBAGENT_DONE"
+  ],
+  "done_text": "P0_RUNNER_FINAL",
+  "journal_root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0ctl-steer-dq5xoyt2/journal",
+  "journal_runs": 1,
+  "canaries": {
+    "started": true,
+    "done": true,
+    "tool-start-slow_probe": true,
+    "tool-end-slow_probe": true,
+    "tool-aborted": false,
+    "stop-request-shortcut": false,
+    "cancelled-shortcut": false,
+    "stop-request-escape": false,
+    "cancelled-escape": false,
+    "steer-queued": false,
+    "steer-delivered": true,
+    "inspector-open": false,
+    "inspector-esc": false,
+    "shutdown": true,
+    "runtime-terminal": true,
+    "receipt-accepted": true,
+    "receipt-queued": true,
+    "receipt-delivered": true,
+    "cancel-receipt-accepted": false,
+    "cancel-receipt-delivered": false,
+    "cancel-receipt-unknown": false,
+    "steer-receipt-accepted": false,
+    "steer-receipt-queued": true,
+    "steer-receipt-delivered": false
+  },
+  "sent": {
+    "run": true,
+    "action": true,
+    "escape": false,
+    "quit": true
+  },
+  "text_tail": "                                             \r\r\n █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more                                   \r\r\n Press ctrl+o to show full startup help and loaded resources.                                                           \r\r\n                                                                                                                        \r\r\n Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.                                  \r\r\n\r\r\n[Extensions]                                                                                                            \r\r\n  subagent-extension.ts                                                                                                 \r\r\n\r\r\n\r\r\n P0_SUBAGENT_IDLE                                                                                                       \r\r\n F4 run · F5 stop · F6 steer · F3 inspector                                                                             \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0ctl-steer-dq5xoyt2/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r Warning: No models available. Use /login to log into a provider via OAuth or API key. See:                             \r\r\n   /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/providers.md                    \r\r\n   /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/models.md                       \r\r\n\r\r\n P0_SUBAGENT_RUNNING                                                                                                    \r\r\n run=2db43a46-cc64-4c81-bdc5-448ab07b5220 tools=0 steers=0                                                              \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0ctl-steer-dq5xoyt2/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r run=2db43a46-cc64-4c81-bdc5-448ab07b5220 tools=1 steers=0                                                              \r\r\n tool=slow_probe:start                                                                                                  \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0ctl-steer-dq5xoyt2/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r run=2db43a46-cc64-4c81-bdc5-448ab07b5220 tools=1 steers=1                                                              \r tool=slow_probe:end                                                                                                    \r P0_SUBAGENT_DONE                                                                                                       \u001b[<u \r\r\n"
+}

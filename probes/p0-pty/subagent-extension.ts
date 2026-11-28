@@ -8,6 +8,7 @@ import { createControlRuntime } from '../../src/runtime/control.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
 import { ControllerLeaseStore, startLeaseRenewal, type LeaseRecord } from '../../src/runtime/lease.ts';
 import { RemoteControlExecutor, UdsClient, type UdsEventFrame } from '../../src/transport/uds.ts';
+import { UdsEventStream } from '../../src/transport/event-stream.ts';
 
 const canary = process.env.P0_SUBAGENT_CANARY;
 const childRoot = process.env.P0_SUBAGENT_ROOT;
@@ -31,6 +32,7 @@ const run = {
   lastSteerCommandId: null,
   receipts: [],
   client: null,
+  stream: null,
   runner: null,
   leaseStore: null,
   lease: null,
@@ -279,8 +281,18 @@ async function executeChild(ctx) {
     await waitForFile(readyPath);
     const client = new UdsClient(socketPath);
     run.client = client;
-    client.onEvent((frame) => handleRunnerEvent(frame, ctx));
-    await client.request('subscribe', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
+    const stream = new UdsEventStream({
+      client,
+      auth: { leaseId: lease.leaseId, epoch: lease.epoch },
+      onEvent: (frame) => handleRunnerEvent(frame, ctx),
+      onSnapshot: (frame) => handleRunnerEvent(frame, ctx),
+      onGap: (frame) => {
+        appendTranscript(`[event] gap ${JSON.stringify(frame.event)}`);
+        writeCanary('event-gap');
+      },
+    });
+    run.stream = stream;
+    await stream.start();
     const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
     const journal = journalRoot === undefined || journalRoot.length === 0 ? undefined : new DurableJournal(journalRoot);
     const controlRuntime = createControlRuntime(journal === undefined ? {} : { journal });
@@ -328,6 +340,8 @@ async function executeChild(ctx) {
     }
     renderHud(ctx);
     disarmEscape();
+    run.stream?.stop();
+    run.stream = null;
     run.client?.close();
     run.client = null;
     run.runtime?.dispose();
@@ -414,6 +428,8 @@ export default function p0SubagentProbe(pi) {
 
   pi.on('session_shutdown', () => {
     disarmEscape();
+    run.stream?.stop();
+    run.stream = null;
     run.client?.close();
     run.runtime?.dispose();
     if (run.runner !== null && run.runner.exitCode === null && run.runner.signalCode === null) {

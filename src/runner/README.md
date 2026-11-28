@@ -42,8 +42,9 @@ After `subscribe`, the runner pushes framed events on the same UDS connection:
 - `state` (`running`/`cancelling`/`cancelled`/`succeeded`/`failed`)
 
 Each event has a monotonic `sequence`; the client dispatches them through
-`UdsClient.onEvent`. Event delivery is best-effort; `snapshot`/`result` remain
-the recovery source.
+`UdsClient.onEvent`. `subscribe` accepts `afterSequence`; the runner replays at
+most 256 in-memory events, or sends `gap` + `snapshot` when the watermark is too
+old. Event delivery is best-effort; `snapshot`/`result` remain authoritative.
 
 
 ## Limits

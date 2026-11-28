@@ -125,9 +125,13 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
   await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
 
   const subscribers = new Set<(value: unknown) => void>();
+  const history: Array<{ sequence: number; event: unknown }> = [];
+  const MAX_HISTORY = 256;
   let sequence = 0;
   const publish = (event: unknown): void => {
     sequence += 1;
+    history.push({ sequence, event });
+    if (history.length > MAX_HISTORY) history.shift();
     const frame = {
       v: 1,
       type: 'event',
@@ -205,23 +209,54 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     }
     if (request.method === 'subscribe') {
       authorize(request);
+      const params = request.params;
+      let after: number | undefined;
+      if (params !== null && typeof params === 'object' && 'afterSequence' in params && typeof params.afterSequence === 'number') {
+        after = params.afterSequence;
+      }
       const send = (value: unknown) => context.send(value);
       subscribers.add(send);
       context.socket.once('close', () => subscribers.delete(send));
-      context.send({
-        v: 1,
-        type: 'event',
-        runId: state.runId,
-        attemptId: state.attemptId,
-        sequence,
-        event: {
-          type: 'snapshot',
-          state: state.state,
-          events: state.events,
-          steers: state.steers.length,
-        },
-      });
-      return { subscribed: true, sequence };
+      const minimum = history[0]?.sequence ?? sequence + 1;
+      const gap = after !== undefined && (after < minimum - 1 || after > sequence);
+      if (gap) {
+        context.send({
+          v: 1,
+          type: 'event',
+          runId: state.runId,
+          attemptId: state.attemptId,
+          sequence,
+          event: { type: 'gap', from: minimum, to: sequence, requested: after },
+        });
+      }
+      if (after === undefined || gap) {
+        context.send({
+          v: 1,
+          type: 'event',
+          runId: state.runId,
+          attemptId: state.attemptId,
+          sequence,
+          event: {
+            type: 'snapshot',
+            state: state.state,
+            events: state.events,
+            steers: state.steers.length,
+          },
+        });
+      } else {
+        for (const item of history) {
+          if (item.sequence <= after) continue;
+          context.send({
+            v: 1,
+            type: 'event',
+            runId: state.runId,
+            attemptId: state.attemptId,
+            sequence: item.sequence,
+            event: item.event,
+          });
+        }
+      }
+      return { subscribed: true, sequence, gap, after: after ?? null };
     }
     if (request.method === 'steer') {
       authorize(request);
