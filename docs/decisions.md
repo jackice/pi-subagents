@@ -9,7 +9,7 @@
 - 备选：A 薄封装 0.90.0；B Fork；C 独立实现。
 - 证据：`docs/adr/ADR-000-build-vs-adopt.md`；0.90.0 有 16 个公开子路径、13 个内置角色、7.6 MiB src / 4.1 MiB bundle；pi-ui 卡片无公开组合接缝。
 - 推荐：C 独立实现，条件是 P0-B–E 通过预算内硬门禁；失败切回 A/B，不强行重写。
-- 用户决定：**pending**
+- 用户决定：**接受计划默认路线：独立实现，保留失败切回薄封装/Fork 的条件；pi-ui 基于最新版本**（2026-11-28）
 - 影响：P0-F、P1 冻结、所有后续模块边界。
 
 ## U02 — SDD / chain 迁移与写落点
@@ -17,7 +17,7 @@
 - 备选：B 独立 Git worktree（v1.3 默认）；A 父 cwd（需策略变更 ADR 与实测）；重写 Skill vs 最小兼容 adapter。
 - 证据：`docs/migration-report.md` §5；`task.js` 使用 `runs.run`/`runs.all`、`context:"fresh"`、`worktree:false`、固定 outputSchema；`references/execution.md` 依赖 resume/`reuseFrom`；workflow 测试 14/14。
 - 推荐：写落点 B；优先改写 Skill 使用受信窄入口；`validate`/`chain` 仅在 P0-E 证明后启用；固定角色 schema + 受信恢复。
-- 用户决定：**pending**
+- 用户决定：**B 独立 Git worktree**（2026-11-28）
 - 影响：P1 生产契约、P5-04、F36/F42–F45、R1。
 
 ## U03 — 技能来源
@@ -25,7 +25,7 @@
 - 备选：仅现有用户移植 Skill；复制第二套 Superpowers。
 - 证据：7 个技能路径与 SHA256 已登记；`systematic-debugging` 仍有 `superpowers:*` 名称引用；`using-superpowers` 已有 SUBAGENT-STOP 适配。
 - 推荐：仅现有移植资源；P5 做名称/依赖适配，不复制第二套。
-- 用户决定：**pending**
+- 用户决定：**按默认：仅现有移植 Skill**（2026-11-28）
 - 影响：P5-01、G5、F04。
 
 ## U04 — fork context / MCP / nested / external CLI
@@ -33,7 +33,7 @@
 - 备选：逐项纳入或明确降级。
 - 证据：`oracle` 实际 `defaultContext=fork`；reviewer 使用 `watchdog_diff`/`contact_supervisor`；evidence-auditor 使用 4 个 web 工具；后台子会话旧行为继承 ambient extensions；未发现实际 chain 调用。
 - 推荐：v1 不做 MCP/nested/external CLI；fork 仅在用户要求 oracle 等价时纳入 P0-B 探针；ambient 扩展改为显式受信 provider 或签收降级。
-- 用户决定：**pending**
+- 用户决定：**受控降级：去掉非原生工具；oracle 改 fresh；主代理传证据**（2026-11-28）
 - 影响：P1-03、P4-04、P6、F02–F04、F22。
 
 ## U05 — auto-wake / auto-worktree / 跨退出队列
@@ -41,7 +41,7 @@
 - 备选：默认不做；按实际依赖升级。
 - 证据：上游 `autoResume` 默认 true；用户未显式配置；SDD 恢复依赖 resume/`reuseFrom`；实际会话 `resume` 25 次。
 - 推荐：不做 auto-wake、不做 auto-worktree、不做跨退出队列；resume 必须用户明确触发。
-- 用户决定：**pending**
+- 用户决定：**按默认：不做 auto-wake / auto-worktree / 跨退出队列**（2026-11-28）
 - 影响：P3-04、P5-04、F23/F28。
 
 ## U06 — 付费测试
@@ -49,7 +49,7 @@
 - 备选：禁用（默认）；授权固定任务数与额度。
 - 证据：P0 默认确定性本地 provider；当前没有付费授权。
 - 推荐：P0 全程禁用；真实模型配对在用户单独授权后执行。
-- 用户决定：**pending（默认禁用）**
+- 用户决定：**禁用付费测试**（2026-11-28）
 - 影响：P6-02、F22、R1 签收。
 
 ## U07 — 后端与容量/性能预算
@@ -65,7 +65,7 @@
 - 备选：两者均必需；额外依赖逐项确认。
 - 证据：实际调用含 44 workflow、36 status、25 resume、13 steer、30 worktree；后台与实时控制均被使用。
 - 推荐：R1a/R1b 都必须通过；前台 Esc 和后台 Inspector/stop/steer 分别取 PTY 证据。
-- 用户决定：**pending**
+- 用户决定：**R1a 与 R1b 均必需**（2026-11-28）
 - 影响：P0-06、P4-03、F40、G4/G6。
 
 ## BUDGET-01 — P0 子门禁额度
@@ -73,29 +73,29 @@
 - 备选：A/B/C/D/E/F = 2/4/8/6/4/4 小时（合计 28 小时，按 probe 分配）；或用户另行指定。
 - 证据：v1.3 §11。
 - 推荐：接受 28 小时上限；超出暂停并提交失败证据。
-- 用户决定：**pending**
+- 用户决定：**接受 28 小时上限，A/B/C/D/E/F = 2/4/8/6/4/4**（2026-11-28）
 - 影响：P0-A 启动后的实际投入控制。
 
 ## OBS-01 — Pi executable 与版本
 
 - 事实：`which pi` = 1.6.0（`/tmp/pi160`）；Bun global = 1.6.1（`~/.bun/bin/pi`）；registry latest 1.6.1。
 - 推荐：P0-B–E 固定 `/Users/jackice/.bun/bin/pi`（1.6.1）；1.6.0 结果单独标注，不得混用。
-- 用户决定：**pending（技术冻结建议）**
+- 用户决定：**固定 Pi 1.6.1（/Users/jackice/.bun/bin/pi）**（2026-11-28）
 - 影响：所有真实 SDK/PTY/pack gate。
 
 ## OBS-02 — Gate 版本
 
-- 事实：实际 `@jackice/pi-approval-gate@0.2.0`，v1.3 基线 0.1.6。
-- 推荐：以 0.2.0 重跑 G0-Bash/G4-Bash；安全报告继续指向固定 46520e8，但需核对 0.2.0 行为差异。
-- 用户决定：**pending**
+- 事实：实际 `@jackice/pi-approval-gate@0.2.0`，v1.3 基线 0.1.6；npm `latest` 与本地仓库 HEAD 均为 0.2.0，没有更新的发布版本。
+- 推荐：以 0.2.0 作为最新候选，重跑 G0-Bash/G4-Bash 并验证与 Pi 1.6.1 的兼容性；安全报告继续指向固定 46520e8，但需核对 0.2.0 行为差异。
+- 用户决定：**先升级到与 1.6.1 配套的已验证 Gate；当前 latest 已是 0.2.0，因此执行 0.2.0 对 1.6.1 的验证，无更新版本可升级**（2026-11-28）
 - 影响：G0-Write/Bash、G4-Bash、F09/F10/F41。
 
 ## OBS-03 — pi-ui / TODO 版本
 
-- 事实：pi-ui 0.5.0（计划 0.5.1）；pi-session-todo 0.1.2（§1.1 写 0.1.1，§1.3 写 0.1.2）。
-- 推荐：以实际 0.5.0 / 0.1.2 固定 UI 基线；ToolCard/OutputBlock 不存在，CodeFrame/EditView/SegmentBar 可用。
-- 用户决定：**pending**
-- 影响：G4-UI、F15/F17。
+- 事实：npm `latest` = 0.4.2，`next` = 0.9.0；本地 pi-ui 仓库 develop 为 0.9.0；已装顶层仍是 0.5.0，pi-tool-ui 1.2.3 嵌套依赖 0.9.0。pi-session-todo 0.1.2。
+- 推荐：以 **pi-ui 0.9.0** 为最新基线；该版本已导出 `ToolCard`、`OutputBlock`、`CodeBlock`、`BashView`、`WriteView`、`ReadView`，不再是 v1.3 §7.1 的“待交付”状态。pi-tool-ui 1.2.3 的 peer 精确要求 Pi 1.6.0，与选定的 1.6.1 存在 peer 冲突，需 P0-06/P4-04 实测。
+- 用户决定：**pi-ui 基于最新版本 0.9.0；与 Pi 1.6.1 / pi-tool-ui 1.2.3 的兼容性纳入 P0-06 验证**（2026-11-28）
+- 影响：G4-UI、F15/F17、P0-06。
 
 ## OBS-04 — 目标仓库与 npm 名称
 

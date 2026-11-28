@@ -88,10 +88,10 @@
 
 | 包 | 实际 | v1.3 计划基线 | 影响 |
 |---|---|---|---|
-| `@jackice/pi-ui` | 0.5.0 | 0.5.1（§1.1 固定源码） | 需重开 G4-UI/§7 快照核对 |
+| `@jackice/pi-ui` | 顶层 0.5.0；pi-tool-ui 嵌套 0.9.0 | 0.5.1（§1.1 固定源码） | **用户选定最新 0.9.0 为基线**；需重开 G4-UI/§7 快照核对 |
 | `@jackice/pi-session-todo` | 0.1.2 | §1.1 写 0.1.1，§1.3 报告 0.1.2 | 以 0.1.2 为准，记录版本漂移 |
-| `@jackice/pi-approval-gate` | **0.2.0** | 0.1.6 | 必须重开 G0-Bash/G4-Bash；安全报告仍指向固定 46520e8 版本，需核对 0.2.0 差异 |
-| `@jackice/pi-tool-ui` | 1.2.3 | 未固定（L 基线） | 以 1.2.3 固定 |
+| `@jackice/pi-approval-gate` | **0.2.0** | 0.1.6 | **0.2.0 已是 npm latest**；必须重开 G0-Bash/G4-Bash，并验证与 Pi 1.6.1 的兼容性 |
+| `@jackice/pi-tool-ui` | 1.2.3 | 未固定（L 基线） | peer 精确要求 `pi-coding-agent: 1.6.0`；与选定 1.6.1 存在 peer 冲突，需 P0-06/P4-04 实测 |
 | `@jackice/hashline` | 0.1.2 | 0.1.2 | 一致 |
 | `@jackice/pi-prompt` | 0.2.1 | 未固定 | 记录 |
 | `@jackice/pi-memory-rust` | 0.1.19 | 未固定 | 记录 |
@@ -99,13 +99,15 @@
 
 所有包 license 均为 MIT（`package.json` 读取）。
 
-### 4.1 pi-ui 导出快照（0.5.0）
+### 4.1 pi-ui 导出快照（选定 0.9.0）
 
-子路径：`. /diff /views/approval /views/edit /views/todo`。
+子路径（0.9.0）：`. /diff /views/edit /views/todo /views/approval /core/theme /views/bash /views/write /views/read`。
 
-根导出：`displayWidth, middleTruncate, normalizeWidth, pad, sanitizeLine, sanitizeText, truncate, wrap`；`fromPiTheme, plainTheme, TONE_TO_TOKEN`；`BORDERS, fitLine, joinSides, renderChildLines, rule`；`Panel, StatusLine, layoutSegmentBar, SegmentBar, renderSeparator, separatorText, InlineGauge, CodeFrame, TreeList`；`adaptHashlineDetails` 与 diff 类型；`EditView, TodoView, ApprovalView`。
+根导出：`displayWidth, middleTruncate, normalizeWidth, pad, sanitizeLine, sanitizeText, truncate, wrap`；`fromPiTheme, plainTheme, TONE_TO_TOKEN`；`BORDERS, fitLine, joinSides, renderChildLines, rule`；`Panel`（含 frame 类型）、`ToolCard`、`CodeBlock`、`OutputBlock`、`StatusLine`、`SegmentBar`、`InlineGauge`、`CodeFrame`、`TreeList`；`adaptHashlineDetails` 与 diff 类型；`EditView`、`BashView`、`WriteView`、`ReadView`、`TodoView`、`ApprovalView`。
 
-结论：**ToolCard / OutputBlock 不存在**；`CodeFrame`、`EditView`、`SegmentBar`、`InlineGauge` 已存在。Subagents 卡片必须自行组合，不能强依赖未交付组件（与 v1.3 §7.1 一致）。
+结论：0.9.0 已提供 v1.3 §7.1 所指的 **ToolCard / OutputBlock**，以及本仓需要的 `BashView`、`WriteView`、`ReadView`、`EditView`。Subagents 卡片应基于 0.9.0 组合，但必须做 pack 与真实 TUI 渲染验证；`pi-tool-ui@1.2.3` 的 peer 是 `pi-coding-agent: 1.6.0`，与选定 1.6.1 的冲突在 P0-06 关闭前不得标记通过。
+
+已装顶层 `@jackice/pi-ui` 仍为 0.5.0；0.9.0 仅在 pi-tool-ui 的嵌套依赖中。P0-06 必须明确采用 0.9.0 的解析路径，不能混用两套版本。
 
 ## 5. 本机实际配置与资源
 
@@ -135,6 +137,6 @@
 
 ## 7. 结论
 
-- V1.3 的核心版本基线在本机**部分成立**：Pi 1.6.1 存在但不是默认 PATH；Gate 实际 0.2.0 而非 0.1.6；pi-ui 0.5.0 而非 0.5.1。
+- V1.3 的核心版本基线在本机**部分成立**：Pi 1.6.1 存在但不是默认 PATH；Gate 实际 0.2.0（已是 latest）而非 0.1.6；pi-ui 实际顶层 0.5.0，但用户选定最新 0.9.0 为基线。
 - 所有依赖真实 SDK/PTY/pack 的 gate 仍为 pending。
-- 在 P0-F 冻结前必须：固定 Pi executable 与版本、重新核对 Gate 0.2.0 安全边界、以 0.5.0 为实际 UI 基线。
+- 在 P0-F 冻结前必须：固定 Pi 1.6.1 executable、验证 Gate 0.2.0 对 1.6.1、以 pi-ui 0.9.0 为 UI 基线并验证与 pi-tool-ui 1.2.3 的 peer 冲突。

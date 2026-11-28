@@ -48,17 +48,16 @@
 
 ## 4. 截至当前的硬阻断
 
-1. **版本漂移**：默认 `pi` 为 1.6.0；v1.3 基线 1.6.1。
-2. **Gate 漂移**：实际 0.2.0；基线 0.1.6。
-3. **UI 漂移**：pi-ui 0.5.0；计划固定 0.5.1；ToolCard/OutputBlock 不存在。
-4. **角色迁移未冻结**：10/10 角色有未关闭差异；见 `migration-report.md` §4。
-5. **U01–U08 全部未获用户决定**。
-6. **P0 预算未确认**。
+1. **版本漂移**：默认 `pi` 为 1.6.0；已决定固定 1.6.1。
+2. **Gate 漂移**：实际 0.2.0；已决定用 latest 0.2.0 验证 1.6.1，没有更新版本。
+3. **UI 漂移**：顶层 pi-ui 0.5.0；已决定以最新 0.9.0 为基线；ToolCard/OutputBlock 在 0.9.0 已存在；pi-tool-ui 1.2.3 peer 固定 1.6.0，与 1.6.1 冲突待验。
+4. **角色迁移未冻结**：10/10 角色有未关闭差异；U04 已选择受控降级（去掉非原生工具、oracle 改 fresh）。
+5. **U01–U08**：U01/U02/U03/U04/U05/U06/U08 已决定；U07 留待 P0-F。
+6. **P0 预算**：已确认 28 小时。
 
 ## 5. 下一步
 
-1. 用户确认 U01–U08、P0 预算、Pi/Gate/UI 版本冻结。
-2. P0-B：固定 1.6.1，执行 `createAgentSession` + 资源隔离 + 工具/callable + pre-dispatch + native resume/steer 最小探针。
-3. P0-C：pack + detached/foreground 最小 executor + UDS/锁/identity。
-4. P0-D/E：Gate headless、PTY、SDD 工作树。
-5. 每项真实探针附原始命令/输出与独立 Reviewer verdict；不得先写 pass。
+1. P0-B：固定 1.6.1，执行 `createAgentSession` + 资源隔离 + 工具/callable + pre-dispatch + native resume/steer 最小探针。
+2. P0-C：pack + detached/foreground 最小 executor + UDS/锁/identity。
+3. P0-D/E：Gate 0.2.0 对 1.6.1、PTY、pi-ui 0.9.0 与 SDD 工作树。
+4. 每项真实探针附原始命令/输出与独立 Reviewer verdict；不得先写 pass。
