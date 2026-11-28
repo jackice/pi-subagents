@@ -9,8 +9,8 @@ delegation.
 > processes, terminal runs can resume from native sessions, and a restarted parent
 > can reattach to a live detached runner, follow up, reuse results, and run
 > read-only parallel batches. Real paid smoke tests pass for foreground,
-> detached, resume, reattach, follow-up, reuse, structured output, and parallel.
-> Highlighted search and richer run UI remain incomplete.
+> detached, resume, reattach, follow-up, reuse, structured output, parallel, and
+> real TUI HUD/Inspector. Highlighted search and richer run UI remain incomplete.
 
 ## Production state
 

@@ -349,7 +349,7 @@ async function status(args: string, ctx: ExtensionCommandContext): Promise<void>
   }
 }
 
-async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function inspect(args: string, ctx: ExtensionCommandContext, service: SubagentService): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('inspect requires an interactive Pi TUI', 'error');
     return;
@@ -536,7 +536,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         return;
       }
       if (trimmed === 'inspect' || trimmed.startsWith('inspect ')) {
-        await inspect(trimmed.slice('inspect'.length), ctx);
+        await inspect(trimmed.slice('inspect'.length), ctx, service);
         return;
       }
       await reconcile(args, ctx);
