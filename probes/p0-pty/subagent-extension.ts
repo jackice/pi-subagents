@@ -12,6 +12,7 @@ import {
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 import { Type } from 'typebox';
 import { createControlRuntime } from '../../src/runtime/control.ts';
+import { DurableJournal } from '../../src/runtime/journal.ts';
 
 const canary = process.env.P0_SUBAGENT_CANARY;
 const childRoot = process.env.P0_SUBAGENT_ROOT;
@@ -191,7 +192,9 @@ async function executeChild(ctx) {
   run.session = session;
   await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
 
-  const controlRuntime = createControlRuntime();
+  const journalRoot = process.env.P0_JOURNAL_ROOT;
+  const journal = journalRoot === undefined || journalRoot.length === 0 ? undefined : new DurableJournal(journalRoot);
+  const controlRuntime = createControlRuntime(journal === undefined ? {} : { journal });
   run.runtime = controlRuntime;
   run.handle = controlRuntime.spawn({
     task: 'P0 child session',

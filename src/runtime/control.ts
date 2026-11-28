@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { DurableJournal } from './journal.ts';
 
 export type ControlCommandState = 'accepted' | 'queued' | 'delivered' | 'unknown' | 'rejected';
 export type RunState =
@@ -52,8 +53,13 @@ export interface SpawnInput {
   executor: ControlExecutor;
 }
 
+export interface ControlRuntimeOptions {
+  journal?: DurableJournal;
+}
+
 export interface ControlRuntime {
   spawn(input: SpawnInput): RunHandle;
+  restore(handle: RunHandle, executor?: ControlExecutor): RunSnapshot;
   inspect(runId: string): RunSnapshot | undefined;
   cancel(handle: RunHandle, commandId: string): Promise<ControlReceipt>;
   steer(handle: RunHandle, commandId: string, message: string): Promise<ControlReceipt>;
@@ -78,7 +84,7 @@ interface Entry {
   sequence: number;
   startedAt: number;
   endedAt?: number;
-  executor: ControlExecutor;
+  executor?: ControlExecutor;
   commands: Map<string, StoredCommand>;
   cancelInFlight?: Promise<void>;
 }
@@ -97,9 +103,10 @@ export function isTerminal(state: RunState): boolean {
   return TERMINAL.has(state);
 }
 
-export function createControlRuntime(): ControlRuntime {
+export function createControlRuntime(options: ControlRuntimeOptions = {}): ControlRuntime {
   const entries = new Map<string, Entry>();
   const listeners = new Set<(event: RunEvent) => void>();
+  const journal = options.journal;
 
   function snapshot(entry: Entry): RunSnapshot {
     return {
@@ -111,6 +118,21 @@ export function createControlRuntime(): ControlRuntime {
       startedAt: entry.startedAt,
       ...(entry.endedAt === undefined ? {} : { endedAt: entry.endedAt }),
     };
+  }
+
+  function persistSnapshot(entry: Entry): void {
+    journal?.saveSnapshot(snapshot(entry));
+  }
+
+  function persistCommand(entry: Entry, command: StoredCommand): void {
+    journal?.appendCommand({
+      runId: entry.handle.runId,
+      attemptId: entry.handle.attemptId,
+      commandId: command.receipt.commandId,
+      kind: command.kind,
+      payload: command.payload,
+      receipt: { ...command.receipt },
+    });
   }
 
   function emit(entry: Entry, type: RunEvent['type'], extra: Pick<RunEvent, 'receipt'> = {}): void {
@@ -150,6 +172,7 @@ export function createControlRuntime(): ControlRuntime {
     entry.state = state;
     entry.endedAt = Date.now();
     entry.revision += 1;
+    persistSnapshot(entry);
     emit(entry, 'snapshot');
     emit(entry, 'terminal');
   }
@@ -161,6 +184,7 @@ export function createControlRuntime(): ControlRuntime {
     if (reason === undefined) delete command.receipt.reason;
     else command.receipt.reason = reason;
     entry.revision += 1;
+    persistCommand(entry, command);
     emit(entry, 'control', { receipt: command.receipt });
   }
 
@@ -176,9 +200,36 @@ export function createControlRuntime(): ControlRuntime {
         executor: input.executor,
         commands: new Map(),
       };
+      journal?.createRun(snapshot(entry));
       entries.set(entry.handle.runId, entry);
       emit(entry, 'snapshot');
       return entry.handle;
+    },
+
+    restore(handle, executor) {
+      if (journal === undefined) throw new Error('journal is required for restore');
+      const loaded = journal.load(handle);
+      const entry: Entry = {
+        handle,
+        task: loaded.snapshot.task,
+        state: loaded.snapshot.state,
+        revision: loaded.snapshot.revision,
+        sequence: 0,
+        startedAt: loaded.snapshot.startedAt,
+        ...(loaded.snapshot.endedAt === undefined ? {} : { endedAt: loaded.snapshot.endedAt }),
+        ...(executor === undefined ? {} : { executor }),
+        commands: new Map(),
+      };
+      for (const command of loaded.commands) {
+        entry.commands.set(command.commandId, {
+          kind: command.kind,
+          payload: command.payload,
+          receipt: command.receipt,
+        });
+      }
+      entries.set(handle.runId, entry);
+      emit(entry, 'snapshot');
+      return snapshot(entry);
     },
 
     inspect(runId) {
@@ -196,19 +247,23 @@ export function createControlRuntime(): ControlRuntime {
           : reject(commandId, 'command_id_conflict');
       }
       if (isTerminal(entry.state)) return reject(commandId, 'run_terminal');
+      if (entry.executor === undefined) return reject(commandId, 'controller_unavailable');
 
       const receipt: ControlReceipt = { commandId, state: 'accepted', timestamp: Date.now() };
       const command: StoredCommand = { kind: 'cancel', payload: 'cancel', receipt };
       entry.commands.set(commandId, command);
       entry.state = 'cancelling';
       entry.revision += 1;
+      persistSnapshot(entry);
+      persistCommand(entry, command);
       emit(entry, 'snapshot');
       emit(entry, 'control', { receipt });
 
       if (entry.cancelInFlight === undefined) {
+        const executor = entry.executor;
         entry.cancelInFlight = (async () => {
           try {
-            await entry.executor.abort();
+            await executor.abort();
             updateReceipt(entry, command, 'delivered');
             markTerminal(entry, 'cancelled');
           } catch (error) {
@@ -232,6 +287,7 @@ export function createControlRuntime(): ControlRuntime {
           : reject(commandId, 'command_id_conflict');
       }
       if (entry.state !== 'running') return reject(commandId, 'run_not_running');
+      if (entry.executor === undefined) return reject(commandId, 'controller_unavailable');
       if (message.trim().length === 0) return reject(commandId, 'empty_message');
       const pendingSteers = [...entry.commands.values()].filter(
         (command) => command.kind === 'steer' && (command.receipt.state === 'accepted' || command.receipt.state === 'queued'),
@@ -242,6 +298,7 @@ export function createControlRuntime(): ControlRuntime {
       const command: StoredCommand = { kind: 'steer', payload: message, receipt };
       entry.commands.set(commandId, command);
       entry.revision += 1;
+      persistCommand(entry, command);
       emit(entry, 'control', { receipt });
 
       try {

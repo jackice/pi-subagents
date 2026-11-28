@@ -97,18 +97,20 @@
 - `complete(handle, state)`：成功/失败走同一终态提交，禁止 cancelling 时提交 succeeded；
 - `waitForTerminal`、`subscribe`、`inspect`。
 
-单元测试：`tests/unit/control.test.ts`，10/10 pass。
+单元测试：`tests/unit/control.test.ts` 10/10、`tests/unit/journal.test.ts` 4/4、`tests/integration/durable-uds.test.ts` PASS。
 
-PTY 证据（120×40）：
+PTY 扩展现在可写 durable journal（`P0_JOURNAL_ROOT`）；四个模式均 `journal_runs=1`。PTY 证据（120×40）：
 
 | 模式 | facade 证据 |
 |---|---|
-| steer | `steer-receipt-queued`；`receipt-accepted/queued/delivered`；`runtime-terminal`；done `P0_STEER_ACK` |
-| stop | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0 |
-| escape | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0 |
-| inspector-esc | 无 cancel receipt；`runtime-terminal`；运行继续到 done |
+| steer | `steer-receipt-queued`；`receipt-accepted/queued/delivered`；`runtime-terminal`；done `P0_STEER_ACK`；journal_runs=1 |
+| stop | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0；journal_runs=1 |
+| escape | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0；journal_runs=1 |
+| inspector-esc | 无 cancel receipt；`runtime-terminal`；运行继续到 done；journal_runs=1 |
 
-限制：facade 目前是进程内、内存 journal；durable journal、跨进程 UDS/lease、旧 attempt/epoch 拒绝仍属于 P2/P3。
+跨进程 UDS runner 已在 `tests/integration/durable-uds.test.ts` 通过：steer/cancel 经 UDS，receipt 写入 journal，重启后 restore 终态与幂等。
+
+限制：PTY 仍使用进程内 executor；跨进程 PTY runner、lease/epoch、controller 认证、resume/follow-up 仍未完成。
 
 ## 2. 未验证 / 限制
 

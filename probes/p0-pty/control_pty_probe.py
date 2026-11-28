@@ -26,6 +26,7 @@ AGENT = ROOT / "agent"
 SESSIONS = ROOT / "sessions"
 CHILD = ROOT / "child"
 CANARY = ROOT / "canary"
+JOURNAL = ROOT / "journal"
 for path in (WORK, AGENT, SESSIONS, CHILD):
     path.mkdir(parents=True, exist_ok=True)
 
@@ -38,6 +39,7 @@ env.update({
     "PI_CODING_AGENT_SESSION_DIR": str(SESSIONS),
     "P0_SUBAGENT_CANARY": str(CANARY),
     "P0_SUBAGENT_ROOT": str(CHILD),
+    "P0_JOURNAL_ROOT": str(JOURNAL),
     "P0_SLOW_MS": str(SLOW_MS),
     "PI_OFFLINE": "1",
     "TERM": "xterm-256color",
@@ -136,6 +138,8 @@ result = {
     "exit_status": exit_status,
     "markers": markers,
     "done_text": done_text,
+    "journal_root": str(JOURNAL),
+    "journal_runs": len(list((JOURNAL / "runs").iterdir())) if (JOURNAL / "runs").exists() else 0,
     "canaries": {
         name: canary(name).exists()
         for name in (

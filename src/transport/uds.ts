@@ -1,0 +1,235 @@
+import { createConnection, createServer, type Socket } from 'node:net';
+import { lstatSync, mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { ControlExecutor } from '../runtime/control.ts';
+
+const MAX_FRAME_BYTES = 128 * 1024;
+
+export class ProtocolError extends Error {
+  code: string;
+  constructor(message: string, code = 'PROTOCOL_ERROR') {
+    super(message);
+    this.name = 'ProtocolError';
+    this.code = code;
+  }
+}
+
+export interface UdsRequest {
+  v: 1;
+  id: string;
+  method: string;
+  params?: unknown;
+}
+
+export type UdsResponse =
+  | { v: 1; id: string; ok: true; result: unknown }
+  | { v: 1; id: string; ok: false; error: { code: string; message: string } };
+
+function encodeFrame(value: unknown): Buffer {
+  const body = Buffer.from(JSON.stringify(value), 'utf8');
+  if (body.length > MAX_FRAME_BYTES) throw new ProtocolError('frame too large', 'FRAME_TOO_LARGE');
+  const header = Buffer.allocUnsafe(4);
+  header.writeUInt32BE(body.length, 0);
+  return Buffer.concat([header, body]);
+}
+
+function decodeOne(buffer: Buffer): { value: unknown; rest: Buffer } | undefined {
+  if (buffer.length < 4) return undefined;
+  const length = buffer.readUInt32BE(0);
+  if (length > MAX_FRAME_BYTES) throw new ProtocolError('frame too large', 'FRAME_TOO_LARGE');
+  if (buffer.length < 4 + length) return undefined;
+  const body = buffer.subarray(4, 4 + length);
+  return { value: JSON.parse(body.toString('utf8')), rest: buffer.subarray(4 + length) };
+}
+
+export interface UdsServer {
+  path: string;
+  close(): Promise<void>;
+}
+
+export function createUdsServer(
+  socketPath: string,
+  handler: (request: UdsRequest) => Promise<unknown> | unknown,
+): Promise<UdsServer> {
+  mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o700 });
+  try {
+    const stat = lstatSync(socketPath);
+    if (!stat.isSocket()) throw new ProtocolError('existing path is not a socket', 'UNSAFE_PATH');
+    rmSync(socketPath);
+  } catch (error) {
+    if (error instanceof ProtocolError) throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+
+  const netServer = createServer((socket) => {
+    let buffer = Buffer.alloc(0);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      socket.destroy();
+    };
+    socket.on('error', close);
+    socket.on('data', (chunk) => {
+      if (closed) return;
+      buffer = Buffer.concat([buffer, chunk]);
+      for (;;) {
+        let decoded;
+        try {
+          decoded = decodeOne(buffer);
+        } catch (error) {
+          writeError(socket, '', error);
+          close();
+          return;
+        }
+        if (decoded === undefined) return;
+        buffer = decoded.rest;
+        void handleFrame(decoded.value);
+      }
+    });
+    const handleFrame = async (raw: unknown) => {
+      let request: UdsRequest;
+      try {
+        request = validateRequest(raw);
+      } catch (error) {
+        writeError(socket, '', error);
+        close();
+        return;
+      }
+      try {
+        const result = await handler(request);
+        socket.write(encodeFrame({ v: 1, id: request.id, ok: true, result }));
+      } catch (error) {
+        writeError(socket, request.id, error);
+      }
+    };
+  });
+  netServer.listen(socketPath);
+  const { promise, resolve, reject } = Promise.withResolvers<UdsServer>();
+  netServer.once('listening', () => {
+    resolve({
+      path: socketPath,
+      close: () => new Promise<void>((done) => {
+        netServer.close(() => done());
+        rmSync(socketPath, { force: true });
+      }),
+    });
+  });
+  netServer.once('error', reject);
+  return promise;
+}
+
+function writeError(socket: Socket, id: string, error: unknown): void {
+  const code = error instanceof ProtocolError ? error.code : 'INTERNAL';
+  const message = error instanceof Error ? error.message : String(error);
+  socket.write(encodeFrame({ v: 1, id, ok: false, error: { code, message } }));
+}
+
+function validateRequest(value: unknown): UdsRequest {
+  if (typeof value !== 'object' || value === null) throw new ProtocolError('request must be an object');
+  const request = value as Partial<UdsRequest>;
+  if (request.v !== 1) throw new ProtocolError('unsupported protocol version', 'PROTOCOL_MISMATCH');
+  if (typeof request.id !== 'string' || request.id.length === 0) throw new ProtocolError('request id required');
+  if (typeof request.method !== 'string' || request.method.length === 0) throw new ProtocolError('method required');
+  return request as UdsRequest;
+}
+
+export class UdsClient {
+  readonly socketPath: string;
+  private socket: Socket;
+  private buffer = Buffer.alloc(0);
+  private pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+  private closed = false;
+
+  constructor(socketPath: string) {
+    this.socketPath = socketPath;
+    this.socket = createConnection(socketPath);
+    this.socket.on('data', (chunk) => this.onData(chunk));
+    this.socket.on('error', (error) => this.failAll(error));
+    this.socket.on('close', () => this.failAll(new ProtocolError('connection closed', 'CONNECTION_CLOSED')));
+  }
+
+  private onData(chunk: Buffer): void {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    for (;;) {
+      let decoded;
+      try {
+        decoded = decodeOne(this.buffer);
+      } catch (error) {
+        this.failAll(error instanceof Error ? error : new ProtocolError(String(error)));
+        this.socket.destroy();
+        return;
+      }
+      if (decoded === undefined) return;
+      this.buffer = decoded.rest;
+      const response = decoded.value as Partial<UdsResponse>;
+      if (typeof response.id !== 'string') {
+        this.failAll(new ProtocolError('response id missing'));
+        this.socket.destroy();
+        return;
+      }
+      const waiter = this.pending.get(response.id);
+      if (waiter === undefined) continue;
+      this.pending.delete(response.id);
+      if (response.ok === true) waiter.resolve(response.result);
+      else waiter.reject(new ProtocolError(response.error?.message ?? 'remote error', response.error?.code ?? 'REMOTE_ERROR'));
+    }
+  }
+
+  private failAll(error: Error): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const waiter of this.pending.values()) waiter.reject(error);
+    this.pending.clear();
+  }
+
+  request(method: string, params?: unknown, timeoutMs = 5000): Promise<unknown> {
+    if (this.closed) return Promise.reject(new ProtocolError('connection closed', 'CONNECTION_CLOSED'));
+    const id = randomUUID();
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+    const timer = setTimeout(() => {
+      this.pending.delete(id);
+      reject(new ProtocolError('request timeout', 'TIMEOUT'));
+    }, timeoutMs);
+    this.pending.set(id, {
+      resolve: (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      reject: (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    });
+    this.socket.write(encodeFrame({ v: 1, id, method, ...(params === undefined ? {} : { params }) }));
+    return promise;
+  }
+
+  close(): void {
+    this.closed = true;
+    this.socket.destroy();
+  }
+}
+
+export class RemoteControlExecutor implements ControlExecutor {
+  private readonly client: UdsClient;
+
+  constructor(client: UdsClient) {
+    this.client = client;
+  }
+
+  async abort(): Promise<void> {
+    await this.client.request('cancel');
+  }
+
+  async steer(message: string): Promise<'queued' | 'delivered' | 'unknown'> {
+    const result = await this.client.request('steer', { message });
+    if (result === 'queued' || result === 'delivered' || result === 'unknown') return result;
+    throw new ProtocolError('invalid steer result', 'PROTOCOL_ERROR');
+  }
+
+  close(): void {
+    this.client.close();
+  }
+}

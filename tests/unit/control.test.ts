@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { createControlRuntime, type ControlExecutor } from '../../src/runtime/control.ts';
+import { DurableJournal } from '../../src/runtime/journal.ts';
 
 function executor(overrides: Partial<ControlExecutor> = {}): ControlExecutor {
   return {
@@ -146,3 +150,29 @@ test('a throwing subscriber does not block later subscribers', async () => {
   assert.ok(good >= 2);
   runtime.dispose();
 });
+
+test('durable journal restores terminal state and receipts after restart', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'control-journal-'));
+  const journal = new DurableJournal(root);
+  const first = createControlRuntime({ journal });
+  const handle = first.spawn({ task: 'durable', executor: executor() });
+  const steer = await first.steer(handle, 'steer-1', 'hello');
+  assert.equal(steer.state, 'queued');
+  await first.cancel(handle, 'cancel-1');
+  await first.waitForTerminal(handle);
+  first.dispose();
+
+  const second = createControlRuntime({ journal });
+  const restored = second.restore(handle);
+  assert.equal(restored.state, 'cancelled');
+  assert.equal(second.inspect(handle.runId)?.revision, restored.revision);
+  const duplicate = await second.cancel(handle, 'cancel-1');
+  assert.equal(duplicate.state, 'delivered');
+  const rejected = await second.cancel(handle, 'cancel-2');
+  assert.equal(rejected.reason, 'run_terminal');
+  const steerReceipt = await second.steer(handle, 'steer-2', 'again');
+  assert.equal(steerReceipt.reason, 'run_not_running');
+  second.dispose();
+  await rm(root, { recursive: true, force: true });
+});
+

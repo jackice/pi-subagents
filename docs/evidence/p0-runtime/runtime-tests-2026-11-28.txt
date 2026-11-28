@@ -1,0 +1,28 @@
+# command: node --test tests/unit/control.test.ts tests/unit/journal.test.ts tests/integration/durable-uds.test.ts
+# date: 2026-11-28T02:35:05Z
+# node: v25.9.0
+
+✔ durable facade controls a UDS runner across processes and restores receipts (219.591833ms)
+✔ spawn exposes a running snapshot (0.510292ms)
+✔ cancel is accepted, then delivered and terminal (0.246084ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.086959ms)
+✔ stale attempt and command-id conflict are rejected (0.10725ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.297458ms)
+✔ steer after terminal is rejected (0.051417ms)
+✔ abort failure becomes unknown and interrupted (0.069166ms)
+✔ complete marks success and emits terminal (0.052792ms)
+✔ complete succeeds is rejected while cancelling (0.167416ms)
+✔ a throwing subscriber does not block later subscribers (0.108916ms)
+✔ durable journal restores terminal state and receipts after restart (83.603208ms)
+✔ journal persists snapshots and append-only command receipts (43.770208ms)
+✔ journal rejects an invalid run id and a symlink root (4.525542ms)
+✔ journal reports corrupt controls instead of replaying them (31.687959ms)
+✔ journal files are private (15.535709ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 279.262375
