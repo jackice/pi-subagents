@@ -1,0 +1,19 @@
+{
+  "width": 40,
+  "height": 30,
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0pty-mdmkwlaw",
+  "exit_status": 0,
+  "saw_status": true,
+  "saw_hud": true,
+  "saw_hud_update": true,
+  "saw_overlay": true,
+  "shortcut_canary": true,
+  "escape_canary": true,
+  "shutdown_canary": true,
+  "sent": {
+    "shortcut": true,
+    "escape": true,
+    "quit": true
+  },
+  "text_tail": "\u001b[>7u\r\r\n────────────────────────────────────────\r\r\n                                        \r\r\n────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70z...\r\r\n0.0%/0 (auto)                    unknown\r ▀▀█  v1.6.1                            \r\r\n █▀ █ escape interrupt · ctrl+c/ctrl+d  \r\r\n clear/exit · / commands · ! bash ·     \r\r\n ctrl+o more                            \r\r\n Press ctrl+o to show full startup help \r\r\n and loaded resources.                  \r\r\n                                        \r\r\n Pi can explain its own features and    \r\r\n look up its docs. Ask it how to use or \r\r\n extend Pi.                             \r\r\n\r\r\n[Extensions]                            \r\r\n  probe-extension.ts                    \r\r\n\r\r\n\r\r\n P0_PTY_HUD_LINE_1                      \r\r\n P0_PTY_HUD_LINE_2                      \r\r\n────────────────────────────────────────\r\r\n                                        \r\r\n────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70z...\r\r\n0.0%/0 (auto)                    unknown\r\r\nP0_PTY_STATUS\r Warning: No models available. Use      \r\r\n /login to log into a provider via      \r\r\n OAuth or API key. See:                 \r\r\n                                        \r\r\n /Users/jackice/.bun/install/global/nod \r\r\n e_modules/@earendil-works/pi-coding-ag \r\r\n ent/docs/providers.md                  \r\r\n                                        \r\r\n /Users/jackice/.bun/install/global/nod \r\r\n e_modules/@earendil-works/pi-coding-ag \r\r\n ent/docs/models.md                     \r\r\n\r\r\n P0_PTY_HUD_LINE_1                      \r\r\n P0_PTY_HUD_LINE_2                      \r\r\n────────────────────────────────────────\r\r\n                                        \r\r\n────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70z...\r\r\n0.0%/0 (auto)                    unknown\r\r\nP0_PTY_STATUS\rP0_PTY_OVERLAY_OPEN                     \r /Users/jackice/.bun/install/global/nod \r P0_PTY_HUD_UPDATED                     \r\r\n────────────────────────────────────────\r\r\n                                        \r\r\n────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70z...\r\r\n0.0%/0 (auto)                    unknown\r\r\nP0_PTY_STATUS\r\r\n\u001b[<u \r\r\n"
+}

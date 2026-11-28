@@ -1,0 +1,42 @@
+# probe: event-bus.mjs
+# date: 2026-11-28T02:06:44Z
+# pi: 1.6.1
+# node: v25.9.0
+
+{
+  "checks": {
+    "twoExtensions": {
+      "loaded": null,
+      "requestId": "a-request-1",
+      "responderCalls": 1,
+      "replies": [
+        {
+          "version": 1,
+          "requestId": "a-request-1",
+          "ok": true,
+          "echo": {
+            "name": "a",
+            "nested": {
+              "value": 42
+            }
+          }
+        }
+      ]
+    },
+    "isolation": {
+      "firstResponderCalls": 1,
+      "firstReplies": 1,
+      "secondResponderCalls": 1,
+      "secondReplies": 1
+    },
+    "throwingSubscriber": {
+      "badCalls": 1,
+      "goodCalls": 1,
+      "thrown": null
+    }
+  },
+  "errors": [
+    "[object Object]"
+  ],
+  "status": "PASS"
+}

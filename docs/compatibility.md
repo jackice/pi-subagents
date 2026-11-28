@@ -137,6 +137,8 @@
 | `node probes/p0-d/claim-ipc.mjs` | **PASS**：claim EEXIST、PID+start stale、UDS framing/reconnect/oversize close | `docs/evidence/p0-d/claim-ipc-2026-11-28.txt` |
 | `node probes/p0-d/kill-scenarios.mjs` | **PASS**：父 SIGKILL 后 runner 完成；runner SIGKILL 无结果；重复 claim exit 3 | `docs/evidence/p0-d/kill-scenarios-2026-11-28.txt` |
 | `node probes/p0-gate/headless.mjs`（Pi 1.6.1） | **PASS**：Gate 0.2.0 显式加载；strict 下 printf 执行、rm -rf deny、pip 被 uv guard 阻断；无挂起 | `docs/evidence/p0-gate/gate-headless-2026-11-28.txt` |
+| `python3 probes/p0-pty/pty_probe.py <w> <h>`（Pi 1.6.1） | 20/30/40/120/240 通过 HUD/update/F2/Esc/quit；10/2 未进入 UI | `docs/evidence/p0-pty/pty-*-2026-11-28.txt` |
+| `node probes/p0-api/event-bus.mjs`（Pi 1.6.1） | **PASS**：双扩展 request/reply、session 隔离、抛错 subscriber 隔离 | `docs/evidence/p0-api/event-bus-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |

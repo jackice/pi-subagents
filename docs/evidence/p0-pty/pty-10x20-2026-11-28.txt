@@ -1,0 +1,19 @@
+{
+  "width": 10,
+  "height": 20,
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0pty-sfv_65o6",
+  "exit_status": 9,
+  "saw_status": false,
+  "saw_hud": false,
+  "saw_hud_update": false,
+  "saw_overlay": false,
+  "shortcut_canary": false,
+  "escape_canary": false,
+  "shutdown_canary": false,
+  "sent": {
+    "shortcut": false,
+    "escape": false,
+    "quit": false
+  },
+  "text_tail": "\u001b[>7u\r\r\n──────────\r\r\n          \r\r\n──────────\r\r\n/privat...\r\r\n0.0%/0 ...\r ▀▀█      \r\r\n v1.6.1   \r\r\n █▀ █     \r\r\n escape   \r\r\n interrup \r\r\n t ·      \r\r\n ctrl+c/c \r\r\n trl+d    \r\r\n clear/ex \r\r\n it · /   \r\r\n commands \r\r\n · ! bash \r\r\n · ctrl+o \r\r\n more     \r\r\n Press    \r\r\n ctrl+o   \r\r\n to show  \r\r\n full     \r\r\n startup  \r\r\n help and \r\r\n loaded   \r\r\n resource \r\r\n s.       \r\r\n          \r\r\n Pi can   \r\r\n explain  \r\r\n its own  \r\r\n features \r\r\n and look \r\r\n up its   \r\r\n docs.    \r\r\n Ask it   \r\r\n how to   \r\r\n use or   \r\r\n extend   \r\r\n Pi.      \r\r\n\r\r\n[Extension\r\r\ns]        \r\r\n          \r\r\nprobe-exte\r\r\nnsion.ts  \r\r\n\r\r\n\r\r\n P0_PTY_H \r\r\n UD_LINE_ \r\r\n 1        \r\r\n P0_PTY_H \r\r\n UD_LINE_ \r\r\n 2        \r\r\n──────────\r\r\n          \r\r\n──────────\r\r\n/privat...\r\r\n0.0%/0 ...\r\r\nP0_PTY_...\r Warning: \r\r\n No       \r\r\n models   \r\r\n availabl \r\r\n e. Use   \r\r\n /login   \r\r\n to log   \r\r\n into a   \r\r\n provider \r\r\n via      \r\r\n OAuth or \r\r\n API key. \r\r\n See:     \r\r\n          \r\r\n /Users/j \r\r\n ackice/. \r\r\n bun/inst \r\r\n all/glob \r\r\n al/node_ \r\r\n modules/ \r\r\n @earendi \r\r\n l-works/ \r\r\n pi-codin \r\r\n g-agent/ \r\r\n docs/pro \r\r\n viders.m \r\r\n d        \r\r\n          \r\r\n /Users/j \r\r\n ackice/. \r\r\n bun/inst \r\r\n all/glob \r\r\n al/node_ \r\r\n modules/ \r\r\n @earendi \r\r\n l-works/ \r\r\n pi-codin \r\r\n g-agent/ \r\r\n docs/mod \r\r\n els.md   \r\r\n\r\r\n P0_PTY_H \r\r\n UD_LINE_ \r\r\n 1        \r\r\n P0_PTY_H \r\r\n UD_LINE_ \r\r\n 2        \r\r\n──────────\r\r\n          \r\r\n──────────\r\r\n/privat...\r\r\n0.0%/0 ...\r\r\nP0_PTY_...\r UD_UPDAT \r\r\n ED       \r\r\n──────────\r\r\n          \r\r\n──────────\r\r\n/privat...\r\r\n0.0%/0 ...\r\r\nP0_PTY_...\r\r\n\r\r\n\r\r\n"
+}
