@@ -12,6 +12,7 @@ import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
+import { killDescendants } from '../runtime/process-tree.ts';
 
 interface DetachedManifest {
   runId: string;
@@ -174,6 +175,7 @@ async function main(): Promise<void> {
 
 main().catch(async (error) => {
   try {
+    await killDescendants(process.pid);
     await writeAtomic(manifest.resultPath, { error: error instanceof Error ? error.message : String(error), usage: { completeness: 'unknown' } });
   } finally {
     process.exit(1);

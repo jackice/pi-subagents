@@ -64,6 +64,8 @@ sh -c 'trap "" TERM; sleep 30 & sleep 30 & wait'
 
 ## 4. 未完成
 
+- **自然完成后 reparent 的孤儿未覆盖**：2026-11-28 复测 `nohup sleep 300 & echo $!; echo DONE`，run 已 `succeeded` 后 orphan（pid 6519，ppid 1）仍存活，只能手动清理。原因是 bash shell 先退出，sleep 已不是 runner 后代；`killDescendants` 看不到。尝试过 2ms 进程组采样，快速 shell 仍会漏，已回退。
+- 取消路径的孤儿死亡已实测（见 §3）；机制可能同时包含 SDK abort 与 runner 清理，未单独归因。
 - `pgrep` 依赖本机进程工具；不是内核 process group。
 - 清理窗口内快速 reparent 的后代可能漏掉；grace 只有 500ms。
 - 无 PTY 层 cancel 孤儿进程端到端证明。
