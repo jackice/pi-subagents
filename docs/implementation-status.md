@@ -94,5 +94,6 @@
 | resume | 可用（native session 新 attempt） | 同上 |
 | 进程树清理 | 可用（TERM 500ms → KILL）；cancel + 自然完成孤儿实测 | `docs/evidence/p0-runtime/2026-11-28-process-tree.md` |
 | 取消 sessionPath | 可用（取消后可 resume） | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
+| 启动期取消 | 可用（cancelling 回执；迟到 handle 立即 abort） | `docs/evidence/p0-runtime/2026-11-28-cancel-startup.md` |
 | Pi 1.6.1 pinned | 可用（`.baseline/pi161`，4 个 PTY 探针 PASS） | `docs/evidence/p0-a/2026-11-28-pi-1.6.1-pinned.md` |
-| 全量测试 | 126/126 pass | `docs/evidence/p0-runtime/hud-below-tests-2026-11-28.txt` |
+| 全量测试 | 127/127 pass | `docs/evidence/p0-runtime/cancel-startup-tests-2026-11-28.txt` |

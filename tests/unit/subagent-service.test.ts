@@ -163,3 +163,31 @@ test('reattached cancellation preserves the session path', async () => {
   assert.equal(run.state, 'cancelled');
   assert.equal(run.sessionPath, '/tmp/kept.jsonl');
 });
+
+test('cancelling during startup aborts the late backend handle', async () => {
+  const { promise: startPromise, resolve: resolveStart } = Promise.withResolvers<BackendHandle>();
+  const aborts: string[] = [];
+  let finish: ((result: BackendResult) => void) | undefined;
+  const service = new SubagentService({
+    backend: {
+      start: async () => startPromise,
+    },
+  });
+  const run = service.create({ agent, task: 'slow start', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const accepted = await service.cancel(run.runId);
+  assert.equal(accepted.state, 'cancelling');
+  const { promise: resultPromise, resolve: resolveResult } = Promise.withResolvers<BackendResult>();
+  finish = resolveResult;
+  resolveStart({
+    steer: async () => undefined,
+    abort: async () => { aborts.push(run.runId); },
+    result: resultPromise,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(aborts, [run.runId]);
+  finish?.({ error: 'cancelled', sessionPath: '/tmp/late.jsonl' });
+  const cancelled = await service.wait(run.runId);
+  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.sessionPath, '/tmp/late.jsonl');
+});

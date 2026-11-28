@@ -290,6 +290,7 @@
 | 1.6.1 dashboard 20x40 | **PASS**：单栏 fallback、打开/关闭/退出 0 | `docs/evidence/p0-runtime/2026-11-28-pi161-narrow-dashboard.md` |
 | 1.6.1 HUD belowEditor 120x40 | **PASS**：`Subagents:` + running 行 | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
 | 1.6.1 HUD 20x40 | **PASS**：`Subagents: 1 active` 单行降级 | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
+| 启动期取消 | **PASS**：cancel 返回 cancelling，迟到 handle 被 abort | `docs/evidence/p0-runtime/2026-11-28-cancel-startup.md` |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
 | `shasum -a 256` 各文件 | 见上表 | R |
 
