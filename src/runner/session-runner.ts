@@ -1,0 +1,222 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  defineTool,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+} from '@earendil-works/pi-coding-agent';
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
+import { Type } from 'typebox';
+import { createUdsServer, type UdsRequest } from '../transport/uds.ts';
+import { assertLease, LeaseError, type LeaseRecord } from '../runtime/lease.ts';
+
+export interface SessionRunnerManifest {
+  socketPath: string;
+  readyPath: string;
+  identityPath: string;
+  resultPath: string;
+  leasePath: string;
+  cwd: string;
+  agentDir: string;
+  prompt: string;
+  slowMs: number;
+}
+
+interface RunnerState {
+  runId: string;
+  attemptId: string;
+  state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled';
+  events: Array<{ type: string; toolName?: string }>;
+  steers: string[];
+  finalText: string | null;
+  error?: string;
+}
+
+async function writeAtomic(file: string, value: unknown): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(tmp, JSON.stringify(value, null, 2), 'utf8');
+  await rename(tmp, file);
+}
+
+export async function runSessionRunner(manifestPath: string): Promise<void> {
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as SessionRunnerManifest;
+  const lease = JSON.parse(await readFile(manifest.leasePath, 'utf8')) as LeaseRecord;
+  const state: RunnerState = {
+    runId: randomUUID(),
+    attemptId: randomUUID(),
+    state: 'starting',
+    events: [],
+    steers: [],
+    finalText: null,
+  };
+
+  mkdirSync(manifest.cwd, { recursive: true });
+  mkdirSync(manifest.agentDir, { recursive: true });
+  const fixture = path.join(manifest.cwd, 'fixture.txt');
+  writeFileSync(fixture, 'P0_RUNNER_FIXTURE_CONTENT\n', 'utf8');
+
+  const runtime = await ModelRuntime.create({
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+    modelsPath: null,
+    authPath: path.join(manifest.agentDir, 'auth.json'),
+  });
+  const faux = fauxProvider({
+    provider: `faux-runner-${process.pid}`,
+    api: 'faux',
+    models: [{ id: 'faux-1', reasoning: false }],
+    tokensPerSecond: 30,
+  });
+  runtime.registerNativeProvider(faux.provider);
+  const model = runtime.getModel(`faux-runner-${process.pid}`, 'faux-1');
+  const slowTool = defineTool({
+    name: 'slow_probe',
+    label: 'Slow probe',
+    description: 'Cooperative child tool for the durable UDS runner.',
+    parameters: Type.Object({}),
+    execute: async (_id, _params, signal) => {
+      const { promise, resolve } = Promise.withResolvers();
+      const timer = setTimeout(resolve, manifest.slowMs);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        resolve();
+      }, { once: true });
+      await promise;
+      return {
+        content: [{ type: 'text', text: signal?.aborted ? 'P0_RUNNER_TOOL_ABORTED' : 'P0_RUNNER_TOOL_DONE' }],
+        details: null,
+      };
+    },
+  });
+  const settings = SettingsManager.inMemory({});
+  const loader = new DefaultResourceLoader({
+    cwd: manifest.cwd,
+    agentDir: manifest.agentDir,
+    settingsManager: settings,
+    noExtensions: true,
+    noSkills: true,
+    noPromptTemplates: true,
+    noThemes: true,
+    noContextFiles: true,
+    systemPrompt: 'P0_RUNNER_CHILD',
+  });
+  await loader.reload();
+  const created = await createAgentSession({
+    cwd: manifest.cwd,
+    agentDir: manifest.agentDir,
+    modelRuntime: runtime,
+    model,
+    thinkingLevel: 'off',
+    tools: ['read', 'slow_probe'],
+    customTools: [slowTool],
+    resourceLoader: loader,
+    sessionManager: SessionManager.inMemory(manifest.cwd),
+    settingsManager: settings,
+  });
+  const session = created.session;
+  await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
+  session.subscribe((event) => {
+    if (event.type === 'tool_execution_start') state.events.push({ type: event.type, toolName: event.toolName });
+    if (event.type === 'tool_execution_end') state.events.push({ type: event.type, toolName: event.toolName });
+    if (event.type === 'agent_settled') state.events.push({ type: event.type });
+  });
+
+  let resultWritten = false;
+  const finish = async (next: RunnerState['state'], error?: string): Promise<void> => {
+    if (resultWritten) return;
+    resultWritten = true;
+    state.state = next;
+    if (error !== undefined) state.error = error;
+    await writeAtomic(manifest.resultPath, state);
+  };
+
+  const authorize = (request: UdsRequest): void => {
+    assertLease(request.auth, lease);
+  };
+
+  const server = await createUdsServer(manifest.socketPath, async (request) => {
+    if (request.method === 'ping') {
+      authorize(request);
+      return { protocol: 1, pid: process.pid };
+    }
+    if (request.method === 'hello' || request.method === 'snapshot') {
+      authorize(request);
+      return {
+        protocol: 1,
+        runId: state.runId,
+        attemptId: state.attemptId,
+        state: state.state,
+        events: state.events.length,
+        steers: state.steers.length,
+      };
+    }
+    if (request.method === 'steer') {
+      authorize(request);
+      const params = request.params;
+      if (params === null || typeof params !== 'object' || !('message' in params) || typeof params.message !== 'string' || params.message.trim().length === 0) {
+        throw new LeaseError('steer message required', 'INVALID');
+      }
+      if (state.state !== 'running') throw new LeaseError('run is not running', 'RUN_NOT_RUNNING');
+      state.steers.push(params.message);
+      const receipt = await session.steer(params.message);
+      return receipt === 'delivered' ? 'delivered' : 'queued';
+    }
+    if (request.method === 'cancel') {
+      authorize(request);
+      if (state.state !== 'running' && state.state !== 'cancelling') {
+        return state.state;
+      }
+      state.state = 'cancelling';
+      await session.abort();
+      await finish('cancelled');
+      return 'cancelled';
+    }
+    throw new LeaseError(`unknown method ${request.method}`, 'UNKNOWN_METHOD');
+  });
+
+  state.state = 'running';
+  writeFileSync(manifest.readyPath, JSON.stringify({
+    pid: process.pid,
+    socketPath: manifest.socketPath,
+    runId: state.runId,
+    attemptId: state.attemptId,
+  }), 'utf8');
+  writeFileSync(manifest.identityPath, JSON.stringify({
+    pid: process.pid,
+    nonce: randomUUID(),
+    socketPath: manifest.socketPath,
+    leaseId: lease.leaseId,
+    epoch: lease.epoch,
+  }), 'utf8');
+
+  faux.setResponses([
+    fauxAssistantMessage([fauxToolCall('slow_probe', {})], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('P0_RUNNER_FINAL'),
+  ]);
+  void session.prompt(manifest.prompt, { expandPromptTemplates: false })
+    .then(() => session.waitForIdle())
+    .then(async () => {
+      state.finalText = session.state.messages
+        .filter((message) => message.role === 'assistant')
+        .map((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))
+        .at(-1) ?? null;
+      if (state.state !== 'cancelled') await finish('succeeded');
+    })
+    .catch(async (error) => {
+      await finish('failed', String(error));
+    });
+
+  const shutdown = async (): Promise<void> => {
+    await server.close();
+    session.dispose();
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => { void shutdown(); });
+  process.on('SIGINT', () => { void shutdown(); });
+}

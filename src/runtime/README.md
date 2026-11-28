@@ -25,9 +25,10 @@ P0-06 PTY probe. It is a real module, not a probe global.
 
 ## Limits
 
-- The journal is durable per attempt, but there is no admission lock, lease,
-  epoch, controller authentication, or restart controller takeover yet.
+- The journal is durable per attempt, but there is no admission lock, lease
+  renewal, epoch takeover beyond `ControllerLeaseStore`, controller
+  authentication, or restart controller takeover yet.
 - Journal I/O is synchronous; do not treat this as the final performance shape.
-- No cross-process PTY runner yet; the UDS remote executor is exercised by the
-  integration test with a fake runner.
+- The real child runner is in `src/runner/session-runner.ts`; PTY still uses an
+  in-process executor.
 

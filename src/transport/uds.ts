@@ -3,6 +3,7 @@ import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ControlExecutor } from '../runtime/control.ts';
+import type { LeaseCredentials } from '../runtime/lease.ts';
 
 const MAX_FRAME_BYTES = 128 * 1024;
 
@@ -20,6 +21,7 @@ export interface UdsRequest {
   id: string;
   method: string;
   params?: unknown;
+  auth?: LeaseCredentials;
 }
 
 export type UdsResponse =
@@ -121,7 +123,11 @@ export function createUdsServer(
 }
 
 function writeError(socket: Socket, id: string, error: unknown): void {
-  const code = error instanceof ProtocolError ? error.code : 'INTERNAL';
+  const code = error instanceof ProtocolError
+    ? error.code
+    : error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : 'INTERNAL';
   const message = error instanceof Error ? error.message : String(error);
   socket.write(encodeFrame({ v: 1, id, ok: false, error: { code, message } }));
 }
@@ -184,7 +190,7 @@ export class UdsClient {
     this.pending.clear();
   }
 
-  request(method: string, params?: unknown, timeoutMs = 5000): Promise<unknown> {
+  request(method: string, params?: unknown, timeoutMs = 5000, auth?: LeaseCredentials): Promise<unknown> {
     if (this.closed) return Promise.reject(new ProtocolError('connection closed', 'CONNECTION_CLOSED'));
     const id = randomUUID();
     const { promise, resolve, reject } = Promise.withResolvers<unknown>();
@@ -202,7 +208,13 @@ export class UdsClient {
         reject(error);
       },
     });
-    this.socket.write(encodeFrame({ v: 1, id, method, ...(params === undefined ? {} : { params }) }));
+    this.socket.write(encodeFrame({
+      v: 1,
+      id,
+      method,
+      ...(params === undefined ? {} : { params }),
+      ...(auth === undefined ? {} : { auth }),
+    }));
     return promise;
   }
 
@@ -214,17 +226,19 @@ export class UdsClient {
 
 export class RemoteControlExecutor implements ControlExecutor {
   private readonly client: UdsClient;
+  private readonly auth?: LeaseCredentials;
 
-  constructor(client: UdsClient) {
+  constructor(client: UdsClient, auth?: LeaseCredentials) {
     this.client = client;
+    this.auth = auth;
   }
 
   async abort(): Promise<void> {
-    await this.client.request('cancel');
+    await this.client.request('cancel', undefined, 5000, this.auth);
   }
 
   async steer(message: string): Promise<'queued' | 'delivered' | 'unknown'> {
-    const result = await this.client.request('steer', { message });
+    const result = await this.client.request('steer', { message }, 5000, this.auth);
     if (result === 'queued' || result === 'delivered' || result === 'unknown') return result;
     throw new ProtocolError('invalid steer result', 'PROTOCOL_ERROR');
   }

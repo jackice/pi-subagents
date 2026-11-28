@@ -1,0 +1,39 @@
+# Session runner process
+
+`session-runner.ts` hosts a real `createAgentSession` child in its own process
+and serves control requests over UDS.
+
+## Manifest
+
+```json
+{
+  "socketPath": "/tmp/.../runner.sock",
+  "readyPath": "/tmp/.../ready.json",
+  "identityPath": "/tmp/.../identity.json",
+  "resultPath": "/tmp/.../result.json",
+  "leasePath": "/tmp/.../controller.json",
+  "cwd": "/tmp/.../work",
+  "agentDir": "/tmp/.../agent",
+  "prompt": "Run the slow child tool.",
+  "slowMs": 800
+}
+```
+
+The runner reads the controller lease record at startup. Every `hello`,
+`snapshot`, `steer`, and `cancel` request must carry the exact `leaseId` +
+`epoch`; stale epochs are rejected with `STALE_EPOCH`.
+
+## State
+
+- `running` before ready.
+- `steer` returns `queued`/`delivered` from the child session.
+- `cancel` calls `session.abort()`, then writes `result.json` with `cancelled`.
+- Prompt completion writes `succeeded` or `failed`.
+- `identity.json` records pid, nonce, socket and lease identity.
+
+## Limits
+
+- Single child per runner process; no admission/queue/lease renewal.
+- UDS has no encryption/peer-credential check; controller identity is the lease
+  record, not OS authentication.
+- No launch-gap recovery, PID-reuse kill proof, or result chunking.

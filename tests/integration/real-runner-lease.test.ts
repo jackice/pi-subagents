@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createControlRuntime } from '../../src/runtime/control.ts';
+import { DurableJournal } from '../../src/runtime/journal.ts';
+import { ControllerLeaseStore } from '../../src/runtime/lease.ts';
+import { RemoteControlExecutor, UdsClient } from '../../src/transport/uds.ts';
+
+async function waitForFile(file: string, timeoutMs = 10000): Promise<void> {
+  // Integration test: the runner is a real child process; poll the platform clock.
+  const started = Date.now();
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const tick = () => {
+    if (existsSync(file)) return resolve();
+    if (Date.now() - started > timeoutMs) return reject(new Error(`timeout waiting for ${file}`));
+    setTimeout(tick, 20);
+  };
+  tick();
+  return promise;
+}
+
+function kill(child: ChildProcess): void {
+  if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+}
+
+test('real child session runs in a UDS process under a controller lease', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'real-runner-'));
+  const socketPath = path.join(root, 'runner.sock');
+  const readyPath = path.join(root, 'ready.json');
+  const resultPath = path.join(root, 'result.json');
+  const identityPath = path.join(root, 'identity.json');
+  const manifestPath = path.join(root, 'manifest.json');
+  const journalRoot = path.join(root, 'journal');
+  const leaseRoot = path.join(root, 'lease');
+
+  const leases = new ControllerLeaseStore(leaseRoot);
+  const lease = leases.acquire({ leaseId: 'lease-1', epoch: 1, sessionId: 'session-1', nonce: 'nonce-1' });
+  const manifest = {
+    socketPath,
+    readyPath,
+    identityPath,
+    resultPath,
+    leasePath: path.join(leaseRoot, 'controller.json'),
+    cwd: path.join(root, 'work'),
+    agentDir: path.join(root, 'agent'),
+    prompt: 'Run the slow child tool.',
+    slowMs: 800,
+  };
+  await writeFile(manifestPath, JSON.stringify(manifest), 'utf8');
+
+  const runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+  try {
+    await waitForFile(readyPath);
+    const ready = JSON.parse(await readFile(readyPath, 'utf8'));
+    assert.equal(ready.pid > 0, true);
+
+    const client = new UdsClient(socketPath);
+    const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
+    const journal = new DurableJournal(journalRoot);
+    const runtime = createControlRuntime({ journal });
+    const handle = runtime.spawn({ task: 'real runner', executor });
+
+    const steer = await runtime.steer(handle, 'steer-1', 'P0_REAL_STEER');
+    assert.equal(steer.state, 'queued');
+    const cancel = await runtime.cancel(handle, 'cancel-1');
+    assert.equal(cancel.state, 'accepted');
+    const terminal = await runtime.waitForTerminal(handle);
+    assert.equal(terminal.state, 'cancelled');
+    assert.equal(cancel.state, 'delivered');
+
+    await waitForFile(resultPath);
+    const runnerResult = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(runnerResult.state, 'cancelled');
+    assert.ok(runnerResult.steers.includes('P0_REAL_STEER'));
+    assert.ok(runnerResult.events.some((event) => event.type === 'tool_execution_start' && event.toolName === 'slow_probe'));
+    assert.ok(!runnerResult.finalText);
+
+    const controls = path.join(journalRoot, 'runs', handle.runId, 'attempts', handle.attemptId, 'controls.jsonl');
+    const lines = (await readFile(controls, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.ok(lines.some((line) => line.commandId === 'cancel-1' && line.receipt.state === 'delivered'));
+
+    const staleClient = new UdsClient(socketPath);
+    const staleExecutor = new RemoteControlExecutor(staleClient, { leaseId: lease.leaseId, epoch: 0 });
+    await assert.rejects(() => staleExecutor.abort(), (error: unknown) => String(error).includes('stale') || String(error).includes('STALE'));
+    staleExecutor.close();
+
+    const missingClient = new UdsClient(socketPath);
+    const missingExecutor = new RemoteControlExecutor(missingClient);
+    await assert.rejects(() => missingExecutor.abort(), (error: unknown) => String(error).includes('required') || String(error).includes('LEASE'));
+    missingExecutor.close();
+
+    runtime.dispose();
+    executor.close();
+
+    const restoredRuntime = createControlRuntime({ journal });
+    const restored = restoredRuntime.restore(handle);
+    assert.equal(restored.state, 'cancelled');
+    const duplicate = await restoredRuntime.cancel(handle, 'cancel-1');
+    assert.equal(duplicate.state, 'delivered');
+    const rejected = await restoredRuntime.cancel(handle, 'cancel-2');
+    assert.equal(rejected.reason, 'run_terminal');
+    restoredRuntime.dispose();
+  } finally {
+    kill(runner);
+    await rm(root, { recursive: true, force: true });
+  }
+});

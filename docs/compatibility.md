@@ -143,6 +143,8 @@
 | `node --test tests/unit/control.test.ts` | **10/10 pass**：cancel/steer/complete、幂等、冲突、stale、abort unknown、subscriber 隔离 | `tests/unit/control.test.ts` |
 | `node --test tests/unit/journal.test.ts` | **4/4 pass**：原子 snapshot、append receipts、坏 JSON、0700/0600、symlink 拒绝 | `tests/unit/journal.test.ts` |
 | `node --test tests/integration/durable-uds.test.ts` | **PASS**：跨进程 UDS steer/cancel、journal restore、重复 cancel 幂等 | `docs/evidence/p0-runtime/runtime-tests-2026-11-28.txt` |
+| `node --test tests/unit/lease.test.ts` | **3/3 pass**：lease 精确匹配、stale/held/release、symlink 拒绝 | `tests/unit/lease.test.ts` |
+| `node --test tests/integration/real-runner-lease.test.ts` | **PASS**：真实 child session 在 UDS runner；steer/cancel；stale/missing lease 拒绝；restore | `docs/evidence/p0-runtime/real-runner-lease-tests-2026-11-28.txt` |
 | `node probes/p0-api/event-bus.mjs`（Pi 1.6.1） | **PASS**：双扩展 request/reply、session 隔离、抛错 subscriber 隔离 | `docs/evidence/p0-api/event-bus-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |

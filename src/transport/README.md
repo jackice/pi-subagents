@@ -7,9 +7,12 @@ integration test.
 - One request → one reply; request IDs match replies.
 - `UdsClient` keeps one connection and rejects all pending requests on close.
 - `RemoteControlExecutor` maps `abort()`/`steer()` to `cancel`/`steer` requests.
+- Requests carry `{leaseId, epoch}`; the runner validates it with
+  `assertLease` and rejects stale/missing leases.
 
 ## Limits
 
-- No authentication, lease/epoch, read-only observers, live reconnect, or
-  result chunking yet.
-- The runner fixture is a fake executor; it does not host a real Pi child yet.
+- No OS peer-credential authentication, lease renewal, read-only observers,
+  live reconnect, or result chunking yet.
+- The fake runner fixture and the real session runner are both exercised; the
+  PTY probe still hosts its child in-process.
