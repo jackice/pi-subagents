@@ -12,7 +12,7 @@ import termios
 import time
 from pathlib import Path
 
-PI = os.path.expanduser("~/.bun/bin/pi")
+PI = os.environ.get("PI_BIN") or os.path.expanduser("~/.bun/bin/pi")
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 EXT = str(REPO / "index.ts")

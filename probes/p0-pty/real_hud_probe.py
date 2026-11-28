@@ -12,7 +12,7 @@ import termios
 import time
 from pathlib import Path
 
-PI = os.path.expanduser("~/.bun/bin/pi")
+PI = os.environ.get("PI_BIN") or os.path.expanduser("~/.bun/bin/pi")
 AGENT_DIR = os.path.expanduser("~/.pi/agent")
 EXT = os.path.join(AGENT_DIR, "packages", "pi-subagents-0.0.0-p0.1", "bundle", "index.js")
 WIDTH = int(sys.argv[1]) if len(sys.argv) > 1 else 120

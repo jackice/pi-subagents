@@ -72,6 +72,7 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 ## Development pack
 
 ```bash
+./scripts/install-pi-baseline.sh   # prints pinned Pi 1.6.1 executable
 bun run build
 npm pack
 mkdir -p /tmp/pi-subagents-pack && tar -xzf pi-subagents-0.0.0-p0.1.tgz -C /tmp/pi-subagents-pack

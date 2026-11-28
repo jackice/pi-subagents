@@ -15,13 +15,13 @@
 | pnpm | `pnpm`/`pnx` 存在于 `~/.bun/bin` | L |
 | 用户 Pi agentDir | `/Users/jackice/.pi/agent` → realpath `/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent` | R: `realpath` |
 
-## 2. Pi 安装（存在两个版本，PATH 与实际基线不一致）
+## 2. Pi 安装（默认 PATH 漂移，基线改为显式固定）
 
 | 安装 | 版本 | 入口 | 说明 |
 |---|---|---|---|
-| `/tmp/pi160` | **1.6.0** | `/tmp/pi160/node_modules/.bin/pi` | 当前 `which pi` 与 `$PATH` 首位解析到这里 |
-| Bun global | **1.6.1** | `/Users/jackice/.bun/bin/pi` | 与 v1.3 基线一致；`pi --version` = 1.6.1 |
-| npm registry | 1.6.1 | `dist-tags.latest` | `npm view @earendil-works/pi-coding-agent version` |
+| `/tmp/pi160` | **1.6.0** | `/tmp/pi160/node_modules/.bin/pi` | 默认 `which pi` 仍解析到这里 |
+| Bun global | **1.7.0** | `/Users/jackice/.bun/bin/pi` | 已漂移；不再作为基线 |
+| 仓库 pinned | **1.6.1** | `<repo>/.baseline/pi161/node_modules/.bin/pi` | `./scripts/install-pi-baseline.sh` 生成；v1.3 基线 |
 
 哈希与包元数据：
 
@@ -34,7 +34,7 @@
 
 1.6.1 SDK 包版本（`~/.bun/install/global/node_modules/@earendil-works/`）：`pi-agent-core`、`pi-ai`、`pi-codemode`、`pi-coding-agent`、`pi-mcp`、`pi-schema`、`pi-telemetry`、`pi-tui` 均为 1.6.1；另有 `chord` 1.1.0、`pi-client` 0.85.0、`pi-protocol` 0.85.0。
 
-**风险登记**：v1.3 的实测基线写 Pi 1.6.1，但默认 PATH 实际执行 1.6.0。P0-B/C/D/E 必须显式固定 executable（建议 `/Users/jackice/.bun/bin/pi` 或 1.6.1 包路径）并记录版本；若任一探针在 1.6.0 下执行，结论只对 1.6.0 有效。该差异在 P0-F 冻结前关闭。
+**风险登记**：v1.3 基线为 Pi 1.6.1；默认 PATH 是 1.6.0，Bun global 已漂移到 1.7.0。已新增 pinned 1.6.1 与 `PI_BIN` 探针支持，见 `docs/evidence/p0-a/2026-11-28-pi-1.6.1-pinned.md`。该固定关闭了 executable 漂移，但 1.6.1 下 A/C/D、真实付费和 Gate/PTY 组合仍未全验。
 
 ## 3. 历史基线：`pi-subagents@0.90.0`（2026-11-28 已移除）
 
@@ -276,7 +276,8 @@
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |
 | `node probes/p0-api/event-bus.mjs`（Pi 1.6.1） | **PASS**：双扩展 request/reply、session 隔离、抛错 subscriber 隔离 | `docs/evidence/p0-api/event-bus-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
-| `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
+| `~/.bun/bin/pi --version` | 1.7.0（漂移） | 本文件 §2 |
+| `.baseline/pi161/node_modules/.bin/pi --version` | 1.6.1（pinned） | `docs/evidence/p0-a/2026-11-28-pi-1.6.1-pinned.md` |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
 | `shasum -a 256` 各文件 | 见上表 | R |
 
@@ -286,4 +287,4 @@
 
 - V1.3 的核心版本基线在本机**部分成立**：Pi 1.6.1 存在但不是默认 PATH；Gate 实际 0.2.0（已是 latest）而非 0.1.6；pi-ui 实际顶层 0.5.0，但用户选定最新 0.9.0 为基线。
 - 所有依赖真实 SDK/PTY/pack 的 gate 仍为 pending。
-- 在 P0-F 冻结前必须：固定 Pi 1.6.1 executable、验证 Gate 0.2.0 对 1.6.1、以 pi-ui 0.9.0 为 UI 基线并验证与 pi-tool-ui 1.2.3 的 peer 冲突。
+- Pi 1.6.1 executable 已固定；仍需在 1.6.1 下完成 A/C/D、真实付费、Gate R2/R3 与 PTY 组合。
