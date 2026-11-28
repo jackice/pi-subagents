@@ -1,0 +1,41 @@
+import type { AgentRun } from '../runtime/subagent-service.ts';
+
+export const CANCEL_USAGE = 'Usage: /subagents cancel <runId>';
+export const STEER_USAGE = 'Usage: /subagents steer <runId> <message>';
+export const HISTORY_USAGE = 'Usage: /subagents history';
+
+export class RunCommandError extends Error {
+  code: string;
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = 'RunCommandError';
+    this.code = code;
+  }
+}
+
+export function parseRunId(raw: string, usage: string): string {
+  const tokens = raw.trim().split(/\s+/).filter((token) => token.length > 0);
+  if (tokens.length !== 1 || tokens[0] === undefined) throw new RunCommandError(usage, 'USAGE');
+  return tokens[0];
+}
+
+export function parseSteer(raw: string): { runId: string; message: string } {
+  const trimmed = raw.trim();
+  const space = trimmed.indexOf(' ');
+  if (space <= 0) throw new RunCommandError(STEER_USAGE, 'USAGE');
+  const runId = trimmed.slice(0, space);
+  const message = trimmed.slice(space + 1).trim();
+  if (message.length === 0) throw new RunCommandError(STEER_USAGE, 'USAGE');
+  return { runId, message };
+}
+
+const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
+
+export function formatHistory(runs: readonly AgentRun[], limit = 20): string[] {
+  const history = runs.filter((run) => TERMINAL.has(run.state)).slice(0, limit);
+  if (history.length === 0) return ['No terminal runs.'];
+  return history.map((run) => {
+    const duration = run.endedAt === undefined ? '-' : `${Math.max(0, Math.round((run.endedAt - (run.startedAt ?? run.queuedAt)) / 1000))}s`;
+    return `${run.runId.slice(0, 8)}  ${run.agentId.padEnd(16).slice(0, 16)} ${run.state.padEnd(11)} ${duration.padStart(5)}  ${run.output === undefined ? '' : run.output.slice(0, 80)}`.trimEnd();
+  });
+}

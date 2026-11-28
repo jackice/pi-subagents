@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { formatHistory, parseRunId, parseSteer } from '../../src/integration/run-commands.ts';
+import type { AgentRun } from '../../src/runtime/subagent-service.ts';
+
+const base: AgentRun = {
+  runId: '12345678-abcd', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'succeeded',
+  cwd: '/tmp', tools: ['read'], queuedAt: 1000, startedAt: 1000, endedAt: 4000,
+  usage: { completeness: 'partial' }, cleanup: 'confirmed', revision: 1, output: 'done',
+};
+
+test('parses cancel and steer arguments', () => {
+  assert.equal(parseRunId(' abc ', 'usage'), 'abc');
+  assert.deepEqual(parseSteer('abc fix the test'), { runId: 'abc', message: 'fix the test' });
+  assert.throws(() => parseRunId('', 'usage'), /usage/);
+  assert.throws(() => parseSteer('abc'), /Usage/);
+  assert.throws(() => parseSteer(' abc '), /Usage/);
+});
+
+test('formats terminal history newest-first as provided', () => {
+  const lines = formatHistory([
+    base,
+    { ...base, runId: '99999999', state: 'running', output: undefined },
+    { ...base, runId: 'aaaaaaaa', state: 'failed', output: undefined, error: 'x' },
+  ]);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0] ?? '', /12345678\s+worker\s+succeeded\s+3s/);
+  assert.match(lines[1] ?? '', /aaaaaaaa\s+worker\s+failed/);
+});

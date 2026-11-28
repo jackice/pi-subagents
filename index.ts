@@ -11,6 +11,7 @@ import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-ba
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
+import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import {
@@ -59,7 +60,7 @@ import {
 } from './src/integration/reconcile-command.ts';
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
-  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError || error instanceof InspectCommandError) {
+  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError || error instanceof InspectCommandError || error instanceof RunCommandError) {
     ctx.ui.notify(error.message, 'error');
     return;
   }
@@ -432,6 +433,70 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
   }
 }
 
+async function history(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('history requires an interactive Pi TUI', 'error');
+    return;
+  }
+  await showInspector(ctx.ui, 'Run history', () => formatHistory(service.list()));
+}
+
+async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('cancel requires an interactive Pi TUI', 'error');
+    return;
+  }
+  let runId: string;
+  try {
+    runId = parseRunId(args, CANCEL_USAGE);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(CANCEL_USAGE, 'info');
+    return;
+  }
+  const run = service.get(runId);
+  if (run === undefined) {
+    ctx.ui.notify(`run not found: ${runId}`, 'error');
+    return;
+  }
+  if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) {
+    ctx.ui.notify(`run is already terminal: ${run.state}`, 'warning');
+    return;
+  }
+  const approved = await ctx.ui.confirm('Cancel subagent run', `Run: ${run.runId}\nAgent: ${run.agentId}\nState: ${run.state}\n\nCancel this run?`);
+  if (!approved) {
+    ctx.ui.notify('cancel aborted', 'info');
+    return;
+  }
+  try {
+    const cancelled = await service.cancel(runId);
+    ctx.ui.notify(`run ${cancelled.runId.slice(0, 8)} ${cancelled.state}`, 'info');
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
+async function steerRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('steer requires an interactive Pi TUI', 'error');
+    return;
+  }
+  let parsed: { runId: string; message: string };
+  try {
+    parsed = parseSteer(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(STEER_USAGE, 'info');
+    return;
+  }
+  try {
+    await service.steer(parsed.runId, parsed.message);
+    ctx.ui.notify(`steered ${parsed.runId.slice(0, 8)}`, 'info');
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
 export default async function subagentsExtension(pi: ExtensionAPI): Promise<void> {
   const detachedRunner = [
     fileURLToPath(new URL('./detached-runner.js', import.meta.url)),
@@ -516,7 +581,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\n${HISTORY_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
@@ -537,6 +602,18 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       }
       if (trimmed === 'inspect' || trimmed.startsWith('inspect ')) {
         await inspect(trimmed.slice('inspect'.length), ctx, service);
+        return;
+      }
+      if (trimmed === 'history' || trimmed.startsWith('history ')) {
+        await history(service, ctx);
+        return;
+      }
+      if (trimmed === 'cancel' || trimmed.startsWith('cancel ')) {
+        await cancelRun(service, trimmed.slice('cancel'.length), ctx);
+        return;
+      }
+      if (trimmed === 'steer' || trimmed.startsWith('steer ')) {
+        await steerRun(service, trimmed.slice('steer'.length), ctx);
         return;
       }
       await reconcile(args, ctx);

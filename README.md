@@ -30,6 +30,9 @@ delegation.
 /subagents status
 /subagents inspect [<runId>] [--launch <launchDir>] [--events <1-50>]
 /subagents list
+/subagents history
+/subagents cancel <runId>
+/subagents steer <runId> <message>
 ```
 
 - Requires an interactive TUI and explicit confirmation.
@@ -43,6 +46,7 @@ delegation.
 - `/subagents status` lists discovered runs with doctor status and event count; read-only.
 - `/subagents inspect` shows doctor status, result state/length, and redacted event summaries; it never prints result text or tool payloads.
 - `/subagents list` shows configured agents and whether the `subagent` tool is active.
+- `/subagents history` opens terminal-run history; `cancel`/`steer` target a specific runId with TUI confirmation where destructive.
 
 ## Runtime
 
@@ -109,6 +113,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md](docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md) | Inspector scroll/search evidence |
 | [docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md](docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md) | Inspector search highlighting evidence |
 | [docs/evidence/p0-runtime/2026-11-28-rich-ui.md](docs/evidence/p0-runtime/2026-11-28-rich-ui.md) | Rich Inspector/tool-card evidence |
+| [docs/evidence/p0-runtime/2026-11-28-run-commands.md](docs/evidence/p0-runtime/2026-11-28-run-commands.md) | Run history/cancel/steer evidence |
 | [docs/evidence/p0-runtime/2026-11-28-real-paid.md](docs/evidence/p0-runtime/2026-11-28-real-paid.md) | Real paid model validation |
 
 ## Non-goals at this stage
