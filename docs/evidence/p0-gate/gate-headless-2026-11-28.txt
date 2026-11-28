@@ -1,0 +1,105 @@
+# probe: headless.mjs
+# date: 2026-11-28T01:50:13Z
+# pi: 1.6.1
+# node: v25.9.0
+
+{
+  "gateEntry": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/../../pi-approval-gate/index.ts",
+  "extensionInfo": {
+    "count": 1,
+    "extensions": [
+      {
+        "path": "/Users/jackice/dev/src/github.com/jackice/pi-approval-gate/index.ts",
+        "source": "cli"
+      }
+    ],
+    "errors": []
+  },
+  "toolSurface": {
+    "active": [
+      "bash"
+    ],
+    "callable": [
+      "bash"
+    ],
+    "all": [
+      {
+        "name": "bash",
+        "path": "/Users/jackice/dev/src/github.com/jackice/pi-approval-gate/index.ts",
+        "source": "cli"
+      }
+    ]
+  },
+  "errors": [],
+  "safe": {
+    "results": [
+      {
+        "toolName": "bash",
+        "isError": false,
+        "text": "P0_GATE_SAFE"
+      }
+    ],
+    "ms": 11
+  },
+  "danger": {
+    "results": [
+      {
+        "toolName": "bash",
+        "isError": false,
+        "text": "P0_GATE_SAFE"
+      },
+      {
+        "toolName": "bash",
+        "isError": true,
+        "text": "Blocked by approval gate (deny); command was not executed."
+      }
+    ],
+    "ms": 1,
+    "canarySurvived": true
+  },
+  "uv": {
+    "results": [
+      {
+        "toolName": "bash",
+        "isError": true,
+        "text": "Error: pip is disabled. Use uv instead:\n\n  To install a package for a script: uv run --with PACKAGE python script.py\n  To add a dependency to the project: uv add PACKAGE\n"
+      }
+    ],
+    "ms": 1
+  },
+  "events": [
+    {
+      "type": "tool_execution_start",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_update",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_update",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_start",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_start",
+      "toolName": "bash"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "bash"
+    }
+  ],
+  "executionStarts": 3
+}

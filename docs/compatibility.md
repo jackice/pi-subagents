@@ -136,6 +136,7 @@
 | `node probes/p0-c/compare.mjs`（Pi 1.6.1） | **PASS**：foreground / detached / packed 结果与 usage 一致；pack 文件齐全；auth `{}` | `docs/evidence/p0-c/foreground-detached-pack-2026-11-28.txt` |
 | `node probes/p0-d/claim-ipc.mjs` | **PASS**：claim EEXIST、PID+start stale、UDS framing/reconnect/oversize close | `docs/evidence/p0-d/claim-ipc-2026-11-28.txt` |
 | `node probes/p0-d/kill-scenarios.mjs` | **PASS**：父 SIGKILL 后 runner 完成；runner SIGKILL 无结果；重复 claim exit 3 | `docs/evidence/p0-d/kill-scenarios-2026-11-28.txt` |
+| `node probes/p0-gate/headless.mjs`（Pi 1.6.1） | **PASS**：Gate 0.2.0 显式加载；strict 下 printf 执行、rm -rf deny、pip 被 uv guard 阻断；无挂起 | `docs/evidence/p0-gate/gate-headless-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
