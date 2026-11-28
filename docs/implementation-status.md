@@ -24,7 +24,7 @@
 | taskId | status | owner | baseline commit | implementation commit | evidence | actual test results | reviewer | limitation | next action |
 |---|---|---|---|---|---|---|---|---|---|
 | P0-01 | blocked | 主会话 | dotfiles `fa6604e6` | `e1e780d5` | `docs/compatibility.md`、`docs/evidence/p0-a/2026-11-27-p0-a-inventory.md` | 版本/哈希/导出/包元数据已采集；SDD workflow 14 pass | 未指定 | Pi 默认 PATH 为 1.6.0，基线为 1.6.1；Gate 0.2.0；A/B/C/D 隔离配置未建 | 固定 Pi 1.6.1 executable；补 A/C/D 基线与隔离配置 |
-| P0-02 | running | 主会话 | dotfiles `fa6604e6` | 探针未提交（见 `probes/p0-b/`） | `docs/evidence/p0-b/2026-11-28-p0-b-sdk-slice.md`、`docs/evidence/p0-b/*.txt` | 真实 1.6.1 SDK：createAgentSession、资源隔离、精确工具、pre-dispatch block、reopen、steer、双会话并发均 PASS（faux provider） | 未指定 | 真实 provider/auth/compaction/abort/dispose/间接工具/thinking/跨进程身份未验；`tool_execution_start` 在 block 时仍触发 | 补真实 provider 与间接工具 canary；执行 abort/dispose/thinking 探针 |
+| P0-02 | running | 主会话 | dotfiles `fa6604e6` | 探针提交 `8916285`（后续补 abort/白名单） | `docs/evidence/p0-b/2026-11-28-p0-b-sdk-slice.md`、`docs/evidence/p0-b/*.txt` | 真实 1.6.1 SDK：createAgentSession、资源隔离、精确工具、pre-dispatch block、reopen、steer、并发、扩展工具白名单均 PASS（faux provider）；abort 不强制终止执行中工具 | 未指定 | 真实 provider/auth/compaction/dispose/间接工具/thinking/跨进程身份未验；`tool_execution_start` 在 block/未知工具时仍触发；abort 慢流等待 5s | 补真实 provider、compaction、dispose、间接工具 canary；P0-C 验证 HTTP abort |
 | P0-03 | pending | 待派发 | — | — | — | 未执行 | — | pack runner/loader/auth 未证 | P0-C |
 | P0-04 | pending | 待派发 | — | — | — | 未执行 | — | UDS/锁/claim/identity/父崩溃未证 | P0-C |
 | P0-05 | pending | 待派发 | — | — | — | 未执行 | — | Gate headless/R2/R3/取消清理未证 | P0-D |

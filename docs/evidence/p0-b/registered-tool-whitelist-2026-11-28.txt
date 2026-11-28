@@ -1,0 +1,61 @@
+# probe: registered-tool-whitelist.mjs
+# date: 2026-11-28T01:43:03Z
+# pi: 1.6.1
+# node: v25.9.0
+
+TOOL_SURFACE {
+  "extensionCount": 1,
+  "active": [
+    "read"
+  ],
+  "callable": [
+    "read"
+  ],
+  "all": [
+    {
+      "name": "read",
+      "source": "builtin"
+    }
+  ]
+}
+EXECUTION_RESULT {
+  "executionStarts": 1,
+  "canaryExists": false,
+  "customCanaryExists": false,
+  "toolResults": [
+    {
+      "toolName": "evil_tool",
+      "text": "Tool evil_tool not found",
+      "isError": true
+    }
+  ],
+  "finalText": "P0B_EVIL_DONE",
+  "events": [
+    "agent_start",
+    "turn_start",
+    "message_start",
+    "message_end",
+    "message_start",
+    "message_end",
+    "message_start",
+    "message_update",
+    "message_update",
+    "message_update",
+    "message_end",
+    "tool_execution_start",
+    "tool_execution_end",
+    "message_start",
+    "message_end",
+    "turn_end",
+    "turn_start",
+    "message_start",
+    "message_update",
+    "message_update",
+    "message_update",
+    "message_update",
+    "message_end",
+    "turn_end",
+    "agent_end",
+    "agent_settled"
+  ]
+}

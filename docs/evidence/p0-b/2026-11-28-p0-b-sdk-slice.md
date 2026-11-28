@@ -51,6 +51,26 @@
 - 两个独立 cwd、agentDir、SessionManager、ModelRuntime 与 faux provider 并发运行。
 - 各自只读到自己的 fixture，最终文本分别为 `P0B_CONCURRENT_A_DONE` / `P0B_CONCURRENT_B_DONE`；无串话。
 
+### 1.7 扩展/自定义工具白名单
+
+- 内联受信扩展注册 `evil_tool`、`customTools` 注册 `custom_evil`，会话只允许 `tools:['read']`。
+- `getActiveToolNames()` 与 `getCallableToolNames()` 均只有 `read`；`getAllTools()` 只有 `read`。
+- faux 模型强行调用 `evil_tool`：工具结果 `Tool evil_tool not found`，canary 不存在，`custom_evil` 也未执行。
+- `tool_execution_start` 事件仍出现 1 次（未知工具调用），但实际 side effect 为 0；再次证明事件不能当执行证据。
+- 限制：只覆盖直接注册的扩展/自定义工具；未覆盖 `tool_search`、codemode、MCP、`ctx.executeTool()` 间接路径。
+
+### 1.8 abort 与取消边界
+
+- **执行中工具**：工具开始执行后 300ms 调用 `session.abort()`：
+  - 工具收到 abort signal（`signalAborted=true`）；
+  - 工具忽略 signal 并完成写入 canary（`toolCompleted=true`、`canaryExists=true`）；
+  - `abort()` 等待约 903ms 至工具结束，`agent_settled.aborted=true`。
+  - 结论：`abort()` 不会强制终止正在执行的工具；调用方必须报告可能的副作用，不能声称“取消即未执行”。
+- **模型流中**：faux 慢流（1 token/s）开始后 150ms 调用 `abort()`：
+  - `abort()` 等待约 5s 直到流结束；最终无 assistant 文本；`agent_settled.aborted=true`。
+  - 结论：本探针下 abort 等待空闲而不是立即中断 provider 流；真实 provider 的 HTTP abort 行为需 P0-C/D 验证。
+- 未验证 `dispose()` 后的 listener/timer/socket 清理；未验证取消与终态提交竞态。
+
 ## 2. 未验证 / 限制
 
 - faux provider 是确定性测试 provider，不是真实模型/认证；真实 provider 的 auth、retry、timeout、compaction、usage 归因仍待 P0-B/P2。

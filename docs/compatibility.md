@@ -130,6 +130,8 @@
 | `node ~/.pi/agent/skills/subagent-driven-development/scripts/check-config.mjs` | `scope: consistent`；10 个角色；提示受信项目 scope 可整体替换用户 scope | `docs/evidence/p0-a/sdd-check-config-2026-11-27.txt` |
 | `node probes/p0-b/sdk-baseline.mjs`（Pi 1.6.1） | **PASS**：createAgentSession、隔离 loader、精确工具、原生 read、usage | `docs/evidence/p0-b/sdk-baseline-2026-11-28.txt` |
 | `node probes/p0-b/control-and-isolation.mjs`（Pi 1.6.1） | **PASS**：ambient 隔离/对照、pre-dispatch write block、reopen 不重放、steer、双会话并发 | `docs/evidence/p0-b/control-and-isolation-2026-11-28.txt` |
+| `node probes/p0-b/registered-tool-whitelist.mjs`（Pi 1.6.1） | **PASS**：扩展/自定义工具不可 call；直接调用返回 not found；零副作用 | `docs/evidence/p0-b/registered-tool-whitelist-2026-11-28.txt` |
+| `node probes/p0-b/abort-and-dispose.mjs`（Pi 1.6.1） | abort signal 到达；执行中工具仍完成并产生副作用；慢流 abort 等待约 5s | `docs/evidence/p0-b/abort-and-dispose-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
