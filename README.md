@@ -11,15 +11,15 @@ delegation.
 > read-only parallel batches. Real paid smoke tests pass for foreground,
 > detached, resume, reattach, follow-up, reuse, structured output, parallel, and
 > real TUI HUD/Inspector. Also validated deepseek-flash, mixed-model parallel, and
-> real steer/cancel commands and rich tool cards. Advanced run views and
-> configurable highlighting remain incomplete.
+> real steer/cancel commands, rich tool cards, and a two-pane dashboard.
+> Configurable highlighting remains incomplete.
 
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
 - Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; advanced run views and configurable highlighting remain incomplete.
+- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; configurable highlighting and non-dashboard advanced views remain incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -31,6 +31,7 @@ delegation.
 /subagents status
 /subagents inspect [<runId>] [--launch <launchDir>] [--events <1-50>]
 /subagents list
+/subagents dashboard
 /subagents history
 /subagents cancel <runId>
 /subagents steer <runId> <message>
@@ -47,7 +48,7 @@ delegation.
 - `/subagents status` lists discovered runs with doctor status and event count; read-only.
 - `/subagents inspect` shows doctor status, result state/length, and redacted event summaries; it never prints result text or tool payloads.
 - `/subagents list` shows configured agents and whether the `subagent` tool is active.
-- `/subagents history` opens terminal-run history; `cancel`/`steer` target a specific runId with TUI confirmation where destructive.
+- `/subagents dashboard` opens a two-pane run list/detail dashboard; `/subagents history` opens terminal-run history; `cancel`/`steer` target a specific runId with TUI confirmation where destructive.
 
 ## Runtime
 
@@ -64,7 +65,7 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 - Optional skills are metadata-only and require the `read` tool.
 - A compact HUD shows active runs, states, elapsed time, and last tool; it hides when idle.
 - `/subagents inspect` opens a live-refreshing custom overlay for runtime or launch records (1s polling); it supports arrow/page scrolling, `/` filtering, and inverse highlighting of matches. Subagent tool results render as compact cards.
-- Remaining UI gaps: multi-pane/advanced run views and configurable search highlighting.
+- Remaining UI gaps: dashboard actions, configurable colors, and more advanced views.
 
 ## Development pack
 
@@ -115,6 +116,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md](docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md) | Inspector search highlighting evidence |
 | [docs/evidence/p0-runtime/2026-11-28-rich-ui.md](docs/evidence/p0-runtime/2026-11-28-rich-ui.md) | Rich Inspector/tool-card evidence |
 | [docs/evidence/p0-runtime/2026-11-28-run-commands.md](docs/evidence/p0-runtime/2026-11-28-run-commands.md) | Run history/cancel/steer evidence |
+| [docs/evidence/p0-runtime/2026-11-28-dashboard.md](docs/evidence/p0-runtime/2026-11-28-dashboard.md) | Two-pane dashboard evidence |
 | [docs/evidence/p0-runtime/2026-11-28-real-paid.md](docs/evidence/p0-runtime/2026-11-28-real-paid.md) | Real paid model validation |
 
 ## Non-goals at this stage

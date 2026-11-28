@@ -1,0 +1,136 @@
+import type { AgentRun } from '../runtime/subagent-service.ts';
+import { bold, muted, wrapLines, type UiTheme } from './format.ts';
+import { formatRuntimeInspection } from './inspector.ts';
+
+export interface DashboardTui {
+  requestRender(force?: boolean): void;
+  terminal?: { rows: number };
+}
+
+export interface DashboardUi {
+  custom(factory: (tui: DashboardTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => {
+    render(width: number): readonly string[];
+    invalidate(): void;
+    handleInput?(data: string): void;
+    dispose?(): void;
+  }, options?: { overlay?: boolean; overlayOptions?: { maxHeight?: string; width?: string } }): Promise<unknown>;
+}
+
+type Focus = 'runs' | 'details';
+
+function statusIcon(state: string): string {
+  if (state === 'succeeded') return '✓';
+  if (state === 'failed') return '✗';
+  if (state === 'cancelled') return '−';
+  if (state === 'running') return '●';
+  if (state === 'queued' || state === 'starting') return '○';
+  if (state === 'cancelling') return '◐';
+  return '!';
+}
+
+export async function showDashboard(
+  ui: DashboardUi,
+  title: string,
+  loadRuns: () => readonly AgentRun[],
+): Promise<void> {
+  await ui.custom((tui, theme, _keybindings, done) => {
+    let selected = 0;
+    let detailScroll = 0;
+    let focus: Focus = 'runs';
+    let query = '';
+    let searching = false;
+    let closed = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+    };
+    const close = (value: unknown) => {
+      if (closed) return;
+      closed = true;
+      stop();
+      done(value);
+    };
+    timer = setInterval(() => {
+      if (!closed) tui.requestRender();
+    }, 1000);
+    timer.unref?.();
+    const filtered = () => {
+      const runs = loadRuns();
+      if (query.length === 0) return [...runs];
+      const needle = query.toLowerCase();
+      return runs.filter((run) => `${run.runId} ${run.agentId} ${run.state} ${run.output ?? ''}`.toLowerCase().includes(needle));
+    };
+    const clamp = () => {
+      const runs = filtered();
+      if (runs.length === 0) selected = 0;
+      else selected = Math.max(0, Math.min(selected, runs.length - 1));
+    };
+    const renderPane = (width: number): string[] => {
+      const runs = filtered();
+      clamp();
+      const rows = Math.max(4, (tui.terminal?.rows ?? 30) - 6);
+      const listWidth = Math.max(20, Math.min(42, Math.floor(width * 0.32)));
+      const detailWidth = Math.max(10, width - listWidth - 3);
+      const listStart = Math.max(0, selected - rows + 1);
+      const runLines = runs.slice(listStart, listStart + rows).map((run, offset) => {
+        const index = listStart + offset;
+        const marker = index === selected ? '>' : ' ';
+        const text = `${marker} ${run.runId.slice(0, 8)} ${run.agentId.padEnd(12).slice(0, 12)} ${statusIcon(run.state)} ${run.state}`;
+        return text.slice(0, listWidth).padEnd(listWidth);
+      });
+      while (runLines.length < rows) runLines.push(' '.repeat(listWidth));
+      const run = runs[selected];
+      const detailLines = run === undefined
+        ? ['No runs.']
+        : wrapLines(formatRuntimeInspection(run), detailWidth);
+      const maxDetail = Math.max(0, detailLines.length - rows);
+      if (detailScroll > maxDetail) detailScroll = maxDetail;
+      const visibleDetails = detailLines.slice(detailScroll, detailScroll + rows);
+      const paneLines: string[] = [];
+      for (let index = 0; index < rows; index += 1) {
+        paneLines.push(`${runLines[index] ?? ' '.repeat(listWidth)} │ ${visibleDetails[index] ?? ''}`);
+      }
+      const header = `${bold(theme as UiTheme ?? {}, title)}  ${runs.length} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
+      const footer = searching
+        ? `Filter: ${query}_  Enter apply · Esc clear`
+        : '↑/↓ select/scroll · Tab pane · PgUp/PgDn details · / filter · q close · live';
+      return [header, '─'.repeat(Math.max(1, width)), ...paneLines, muted(theme as UiTheme ?? {}, footer)];
+    };
+    return {
+      render: renderPane,
+      invalidate: () => {},
+      handleInput: (data) => {
+        if (searching) {
+          if (data === '\x1b') { searching = false; query = ''; selected = 0; detailScroll = 0; return; }
+          if (data === '\r' || data === '\n') { searching = false; return; }
+          if (data === '\x7f') { query = query.slice(0, -1); selected = 0; detailScroll = 0; return; }
+          if (!data.startsWith('\x1b') && data >= ' ') { query += data; selected = 0; detailScroll = 0; }
+          return;
+        }
+        if (data.startsWith('\x1b\x1b')) { close('closed'); return; }
+        if (data === 'q' || data === '\x03' || data === '\x1b' || data === 'escape') {
+          if (query.length > 0) { query = ''; selected = 0; detailScroll = 0; return; }
+          if (data === '\x1b' || data === 'escape') { close('closed'); return; }
+          if (data === 'q' || data === '\x03') { close('closed'); return; }
+        }
+        if (data === '\t') { focus = focus === 'runs' ? 'details' : 'runs'; return; }
+        if (data === '/') { searching = true; query = ''; selected = 0; detailScroll = 0; return; }
+        if (focus === 'runs') {
+          if (data === '\x1b[A' || data === 'k') { selected = Math.max(0, selected - 1); detailScroll = 0; }
+          else if (data === '\x1b[B' || data === 'j') { selected += 1; detailScroll = 0; }
+          else if (data === '\x1b[5~') { selected = Math.max(0, selected - 10); detailScroll = 0; }
+          else if (data === '\x1b[6~') { selected += 10; detailScroll = 0; }
+          else if (data === '\r' || data === '\n') focus = 'details';
+        } else {
+          if (data === '\x1b[A' || data === 'k') detailScroll = Math.max(0, detailScroll - 1);
+          else if (data === '\x1b[B' || data === 'j') detailScroll += 1;
+          else if (data === '\x1b[5~') detailScroll = Math.max(0, detailScroll - 10);
+          else if (data === '\x1b[6~') detailScroll += 10;
+          else if (data === '\r' || data === '\n') focus = 'runs';
+        }
+      },
+      dispose: stop,
+    };
+  }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '90%' } });
+}

@@ -13,6 +13,7 @@ import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
 import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
+import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import {
   DOCTOR_USAGE,
@@ -433,6 +434,14 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
   }
 }
 
+async function dashboard(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
+    return;
+  }
+  await showDashboard(ctx.ui, 'Subagents dashboard', () => service.list());
+}
+
 async function history(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('history requires an interactive Pi TUI', 'error');
@@ -581,7 +590,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\n${HISTORY_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\nUsage: /subagents dashboard\n${HISTORY_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
@@ -602,6 +611,10 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       }
       if (trimmed === 'inspect' || trimmed.startsWith('inspect ')) {
         await inspect(trimmed.slice('inspect'.length), ctx, service);
+        return;
+      }
+      if (trimmed === 'dashboard') {
+        await dashboard(service, ctx);
         return;
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {

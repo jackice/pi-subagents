@@ -234,6 +234,10 @@
 | 真实 `/subagents history` PTY | **PASS**：overlay + Esc | `docs/evidence/p0-runtime/real-history-pty-2026-11-28.json` |
 | 全量 `node --test`（run commands） | **115/115 pass** | 同上 |
 | 生产 pack（run commands） | **PASS**：42.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-control-real-install.md` |
+| `node --test tests/unit/dashboard.test.ts` | **2/2 pass**：两栏、导航、过滤、空状态 | `docs/evidence/p0-runtime/dashboard-tests-2026-11-28.txt` |
+| 真实 `/subagents dashboard` PTY | **PASS**：两栏渲染、q 关闭 | `docs/evidence/p0-runtime/real-dashboard-pty-2026-11-28.json` |
+| 全量 `node --test`（dashboard） | **117/117 pass** | 同上 |
+| 生产 pack（dashboard） | **PASS**：43.1 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-dashboard-install.md` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

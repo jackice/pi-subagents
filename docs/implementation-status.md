@@ -86,7 +86,8 @@
 | search highlight | 可用（inverse） | `docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md` |
 | rich Inspector/tool-card | 可用 | `docs/evidence/p0-runtime/2026-11-28-rich-ui.md` |
 | history/cancel/steer | 可用 | `docs/evidence/p0-runtime/2026-11-28-run-commands.md` |
-| advanced multi-pane UI | 未实现 | 同上 |
+| two-pane dashboard | 可用 | `docs/evidence/p0-runtime/2026-11-28-dashboard.md` |
+| dashboard actions/colors | 未实现 | 同上 |
 | 真实付费 smoke | 可用（luna） | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | resume | 可用（native session 新 attempt） | 同上 |
-| 全量测试 | 115/115 pass | `docs/evidence/p0-runtime/run-commands-tests-2026-11-28.txt` |
+| 全量测试 | 117/117 pass | `docs/evidence/p0-runtime/dashboard-tests-2026-11-28.txt` |
