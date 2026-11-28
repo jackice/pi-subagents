@@ -1,0 +1,180 @@
+# probe: compare.mjs
+# date: 2026-11-28T01:47:15Z
+# pi: 1.6.1
+# node: v25.9.0
+
+{
+  "checks": {
+    "foreground": {
+      "status": "PASS",
+      "finalText": "P0C_DONE",
+      "toolResultText": "P0C_FIXTURE_CONTENT\n",
+      "eventTypes": [
+        "tool_execution_start",
+        "tool_execution_end"
+      ],
+      "usage": [
+        {
+          "input": 0,
+          "output": 25,
+          "cacheRead": 0,
+          "cacheWrite": 222,
+          "totalTokens": 247,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "cacheRead": 222,
+          "cacheWrite": 37,
+          "totalTokens": 261,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        }
+      ],
+      "authFile": {
+        "exists": true,
+        "content": "{}"
+      }
+    },
+    "detached": {
+      "status": "PASS",
+      "finalText": "P0C_DONE",
+      "toolResultText": "P0C_FIXTURE_CONTENT\n",
+      "eventTypes": [
+        "tool_execution_start",
+        "tool_execution_end"
+      ],
+      "usage": [
+        {
+          "input": 0,
+          "output": 25,
+          "cacheRead": 0,
+          "cacheWrite": 222,
+          "totalTokens": 247,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "cacheRead": 222,
+          "cacheWrite": 37,
+          "totalTokens": 261,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        }
+      ],
+      "authFile": {
+        "exists": true,
+        "content": "{}"
+      }
+    },
+    "packedDetached": {
+      "status": "PASS",
+      "finalText": "P0C_DONE",
+      "toolResultText": "P0C_FIXTURE_CONTENT\n",
+      "eventTypes": [
+        "tool_execution_start",
+        "tool_execution_end"
+      ],
+      "usage": [
+        {
+          "input": 0,
+          "output": 25,
+          "cacheRead": 0,
+          "cacheWrite": 222,
+          "totalTokens": 247,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "cacheRead": 222,
+          "cacheWrite": 37,
+          "totalTokens": 261,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        }
+      ],
+      "authFile": {
+        "exists": true,
+        "content": "{}"
+      }
+    },
+    "process": {
+      "foregroundPid": 54558,
+      "detachedPid": 54693,
+      "packedPid": 54787,
+      "detachedRssMiB": 139.6,
+      "packedRssMiB": 139.6,
+      "ready": {
+        "type": "ready",
+        "pid": 54693,
+        "at": 1795830436316
+      },
+      "packedReady": {
+        "type": "ready",
+        "pid": 54787,
+        "at": 1795830436783
+      }
+    },
+    "pack": {
+      "filename": "p0-c-probe-0.0.0.tgz",
+      "size": 1714,
+      "files": [
+        "executor.mjs",
+        "package.json",
+        "runner.mjs"
+      ]
+    },
+    "noCredentialCopy": {
+      "foregroundAuth": {
+        "exists": true,
+        "content": "{}"
+      },
+      "detachedAuth": {
+        "exists": true,
+        "content": "{}"
+      },
+      "packedAuth": {
+        "exists": true,
+        "content": "{}"
+      }
+    }
+  },
+  "errors": [],
+  "status": "PASS"
+}

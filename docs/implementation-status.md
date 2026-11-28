@@ -25,7 +25,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | P0-01 | blocked | 主会话 | dotfiles `fa6604e6` | `e1e780d5` | `docs/compatibility.md`、`docs/evidence/p0-a/2026-11-27-p0-a-inventory.md` | 版本/哈希/导出/包元数据已采集；SDD workflow 14 pass | 未指定 | Pi 默认 PATH 为 1.6.0，基线为 1.6.1；Gate 0.2.0；A/B/C/D 隔离配置未建 | 固定 Pi 1.6.1 executable；补 A/C/D 基线与隔离配置 |
 | P0-02 | running | 主会话 | dotfiles `fa6604e6` | 探针提交 `8916285`、`a1b5a5a`（后续补 compaction） | `docs/evidence/p0-b/2026-11-28-p0-b-sdk-slice.md`、`docs/evidence/p0-b/*.txt` | 真实 1.6.1 SDK：createAgentSession、资源隔离、精确工具、pre-dispatch block、reopen、steer、并发、扩展工具白名单、手动 compaction 均 PASS（faux provider）；abort 不强制终止执行中工具 | 未指定 | 真实 provider/auth/dispose/间接工具/thinking/跨进程身份未验；`tool_execution_start` 在 block/未知工具时仍触发；abort 慢流等待 5s | 补真实 provider、dispose、间接工具 canary、thinking；P0-C 验证 HTTP abort |
-| P0-03 | pending | 待派发 | — | — | — | 未执行 | — | pack runner/loader/auth 未证 | P0-C |
+| P0-03 | running | 主会话 | dotfiles `fa6604e6` | 探针待提交（`probes/p0-c/`） | `docs/evidence/p0-c/2026-11-28-p0-c-foreground-detached.md`、`docs/evidence/p0-c/*.txt` | foreground / detached / packed 三路径 final/tool/events/usage 完全一致；pack 文件齐全；auth 为 `{}` | 未指定 | peer 是 symlink 非干净安装；入口是 node 非 Pi executable；无 claim/identity/UDS/abort/compaction | 补干净安装、真实入口、claim/identity；进入 P0-04 |
 | P0-04 | pending | 待派发 | — | — | — | 未执行 | — | UDS/锁/claim/identity/父崩溃未证 | P0-C |
 | P0-05 | pending | 待派发 | — | — | — | 未执行 | — | Gate headless/R2/R3/取消清理未证 | P0-D |
 | P0-06 | pending | 待派发 | — | — | — | 未执行 | — | PTY/HUD/Inspector/Esc 未证 | P0-E |

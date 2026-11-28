@@ -133,6 +133,7 @@
 | `node probes/p0-b/registered-tool-whitelist.mjs`（Pi 1.6.1） | **PASS**：扩展/自定义工具不可 call；直接调用返回 not found；零副作用 | `docs/evidence/p0-b/registered-tool-whitelist-2026-11-28.txt` |
 | `node probes/p0-b/abort-and-dispose.mjs`（Pi 1.6.1） | abort signal 到达；执行中工具仍完成并产生副作用；慢流 abort 等待约 5s | `docs/evidence/p0-b/abort-and-dispose-2026-11-28.txt` |
 | `node probes/p0-b/compaction.mjs`（Pi 1.6.1） | **PASS**：手动 compaction 生成 summary，tokensBefore 35313 → estimated 22068 | `docs/evidence/p0-b/compaction-2026-11-28.txt` |
+| `node probes/p0-c/compare.mjs`（Pi 1.6.1） | **PASS**：foreground / detached / packed 结果与 usage 一致；pack 文件齐全；auth `{}` | `docs/evidence/p0-c/foreground-detached-pack-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |

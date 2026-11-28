@@ -1,0 +1,91 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+} from '@earendil-works/pi-coding-agent';
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
+
+export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prompt, resultPath, readyPath }) {
+  await mkdir(cwd, { recursive: true });
+  await mkdir(agentDir, { recursive: true });
+  await mkdir(sessionsDir, { recursive: true });
+  if (resultPath) await mkdir(path.dirname(resultPath), { recursive: true });
+  if (readyPath) await mkdir(path.dirname(readyPath), { recursive: true });
+  await writeFile(fixture, 'P0C_FIXTURE_CONTENT\n', 'utf8');
+  if (readyPath) {
+    await writeFile(readyPath, JSON.stringify({ type: 'ready', pid: process.pid, at: Date.now() }), 'utf8');
+  }
+
+  const runtime = await ModelRuntime.create({
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+    modelsPath: null,
+    authPath: path.join(agentDir, 'auth.json'),
+  });
+  const faux = fauxProvider({
+    provider: `faux-${process.pid}`,
+    api: 'faux',
+    models: [{ id: 'faux-1', reasoning: false }],
+  });
+  runtime.registerNativeProvider(faux.provider);
+  const model = runtime.getModel(`faux-${process.pid}`, 'faux-1');
+  const settings = SettingsManager.inMemory({});
+  const loader = new DefaultResourceLoader({
+    cwd, agentDir, settingsManager: settings,
+    noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
+    systemPrompt: 'P0C_SHARED_EXECUTOR_PROBE',
+  });
+  await loader.reload();
+  const created = await createAgentSession({
+    cwd, agentDir, modelRuntime: runtime, model, thinkingLevel: 'off',
+    tools: ['read'], resourceLoader: loader,
+    sessionManager: SessionManager.create(cwd, sessionsDir), settingsManager: settings,
+  });
+  const { session } = created;
+  await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
+
+  const events = [];
+  session.subscribe((event) => {
+    if (event.type.startsWith('tool_execution_')) {
+      events.push({ type: event.type, toolName: event.toolName ?? null });
+    }
+  });
+
+  faux.setResponses([
+    fauxAssistantMessage([fauxToolCall('read', { path: fixture })], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('P0C_DONE'),
+  ]);
+  await session.prompt(prompt, { expandPromptTemplates: false });
+  await session.waitForIdle();
+
+  const messages = session.state.messages;
+  const result = {
+    status: 'PASS',
+    pid: process.pid,
+    cwd,
+    agentDir,
+    sessionFile: session.sessionFile,
+    authFile: await readFile(path.join(agentDir, 'auth.json'), 'utf8')
+      .then((content) => ({ exists: true, content }))
+      .catch(() => ({ exists: false })),
+    finalText: messages.filter((message) => message.role === 'assistant')
+      .map((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text).join('')).at(-1),
+    toolResultText: messages.filter((message) => message.role === 'toolResult')
+      .map((message) => message.content.map((block) => block.text ?? '').join('')).join('\n'),
+    usage: messages.filter((message) => message.role === 'assistant').map((message) => message.usage),
+    events,
+  };
+  session.dispose();
+
+  if (resultPath) {
+    await mkdir(path.dirname(resultPath), { recursive: true });
+    const tmp = `${resultPath}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify(result, null, 2), 'utf8');
+    await rename(tmp, resultPath);
+  }
+  return result;
+}
