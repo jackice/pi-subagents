@@ -7,6 +7,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { EventJournal } from '../../src/runtime/event-journal.ts';
+import { doctorLaunch } from '../../src/runtime/doctor.ts';
 import { LaunchStore } from '../../src/runtime/launch.ts';
 import { ControllerLeaseStore } from '../../src/runtime/lease.ts';
 import { RemoteControlExecutor, UdsClient } from '../../src/transport/uds.ts';
@@ -54,6 +55,7 @@ test('launch intent gap is unknown/interrupted and duplicate spawn is refused; e
   const leaseRoot = path.join(root, 'lease');
   const launchDir = path.join(root, 'launch');
   const eventsPath = path.join(root, 'events.jsonl');
+  const identityPath = path.join(root, 'identity.json');
   const runId = randomUUID();
   const attemptId = randomUUID();
   const nonce = randomUUID();
@@ -66,7 +68,7 @@ test('launch intent gap is unknown/interrupted and duplicate spawn is refused; e
   const manifest = {
     socketPath,
     readyPath,
-    identityPath: path.join(root, 'identity.json'),
+    identityPath,
     resultPath,
     leasePath: path.join(leaseRoot, 'controller.json'),
     cwd: path.join(root, 'work'),
@@ -88,6 +90,9 @@ test('launch intent gap is unknown/interrupted and duplicate spawn is refused; e
     assert.ok(claim !== undefined);
     assert.equal(claim.pid > 0, true);
     assert.equal(launch.classify(true, claim.start), 'ready');
+    const readyReport = doctorLaunch({ launchDir, identityPath, resultPath, eventsPath, readStart: () => claim.start });
+    assert.equal(readyReport.status, 'ready');
+    assert.equal(readyReport.safeToRelaunch, false);
 
     const client = new UdsClient(socketPath);
     const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
@@ -104,6 +109,9 @@ test('launch intent gap is unknown/interrupted and duplicate spawn is refused; e
     runner.kill('SIGKILL');
     await waitExit(runner);
     assert.equal(launch.classify(false, claim.start), 'interrupted');
+    const deadReport = doctorLaunch({ launchDir, identityPath, resultPath, eventsPath });
+    assert.equal(deadReport.status, 'interrupted');
+    assert.equal(deadReport.safeToRelaunch, false);
 
     const duplicate = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
     const code = await waitExit(duplicate);

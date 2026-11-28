@@ -310,15 +310,15 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
   });
 
   setState('running');
+  if (launchStore !== undefined && launchStart !== undefined) {
+    launchStore.markReady(process.pid, launchStart);
+  }
   writeFileSync(manifest.readyPath, JSON.stringify({
     pid: process.pid,
     socketPath: manifest.socketPath,
     runId: state.runId,
     attemptId: state.attemptId,
   }), 'utf8');
-  if (launchStore !== undefined && launchStart !== undefined) {
-    launchStore.markReady(process.pid, launchStart);
-  }
   writeFileSync(manifest.identityPath, JSON.stringify({
     pid: process.pid,
     nonce: randomUUID(),
