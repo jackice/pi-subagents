@@ -185,6 +185,10 @@
 | `node --test tests/unit/subagent-tool.test.ts`（follow-up/reuse） | **5/5 pass**：follow_up、resume、reuse 不执行 | `docs/evidence/p0-runtime/follow-up-reuse-tests-2026-11-28.txt` |
 | 全量 `node --test`（follow-up/reuse） | **91/91 pass** | `docs/evidence/p0-runtime/follow-up-reuse-tests-2026-11-28.txt` |
 | 生产 pack（follow-up/reuse） | **PASS**：31.5 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-follow-up-reuse-install.md` |
+| `node --test tests/unit/subagent-service.test.ts`（parallel） | **8/8 pass**：createMany 原子容量检查 | `docs/evidence/p0-runtime/parallel-tests-2026-11-28.txt` |
+| `node --test tests/unit/subagent-tool.test.ts`（parallel） | **6/6 pass**：批量输入顺序 | `docs/evidence/p0-runtime/parallel-tests-2026-11-28.txt` |
+| 全量 `node --test`（parallel） | **93/93 pass** | `docs/evidence/p0-runtime/parallel-tests-2026-11-28.txt` |
+| 生产 pack（parallel） | **PASS**：32.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-parallel-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

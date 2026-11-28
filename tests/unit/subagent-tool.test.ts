@@ -144,3 +144,25 @@ test('follows up a succeeded run and reuses a result without execution', async (
     await env.cleanup();
   }
 });
+
+test('parallel runs a read-only batch and returns input order', async () => {
+  const env = await setup();
+  try {
+    const result = await env.tool.execute('id', {
+      action: 'parallel',
+      mode: 'background',
+      tasks: [{ agent: 'worker', task: 'a' }, { agent: 'worker', task: 'b' }],
+    }, undefined, undefined, ctx);
+    assert.equal(result.isError, false);
+    const runs = JSON.parse(result.content[0]?.text ?? '[]');
+    assert.equal(runs.length, 2);
+    assert.deepEqual(runs.map((run: { task: string }) => run.task), ['a', 'b']);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.fake.handles.length, 2);
+    env.fake.handles[0]?.finish({ output: 'A' });
+    env.fake.handles[1]?.finish({ output: 'B' });
+    for (const run of runs) await env.tool.execute('id', { action: 'wait', runId: run.runId }, undefined, undefined, ctx);
+  } finally {
+    await env.cleanup();
+  }
+});

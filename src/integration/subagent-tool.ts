@@ -16,6 +16,7 @@ const ACTION = Type.Union([
   Type.Literal('resume'),
   Type.Literal('follow_up'),
   Type.Literal('reuse'),
+  Type.Literal('parallel'),
 ]);
 
 const schema = Type.Object({
@@ -25,15 +26,17 @@ const schema = Type.Object({
   mode: Type.Optional(Type.Union([Type.Literal('foreground'), Type.Literal('background')])),
   runId: Type.Optional(Type.String()),
   message: Type.Optional(Type.String()),
+  tasks: Type.Optional(Type.Array(Type.Object({ agent: Type.String(), task: Type.String() }))),
 });
 
 type Params = {
-  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer' | 'resume' | 'follow_up' | 'reuse';
+  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer' | 'resume' | 'follow_up' | 'reuse' | 'parallel';
   agent?: string;
   task?: string;
   mode?: RunMode;
   runId?: string;
   message?: string;
+  tasks?: Array<{ agent: string; task: string }>;
 };
 
 function agentDir(): string {
@@ -86,6 +89,24 @@ export function createSubagentTool(deps: SubagentToolDeps) {
         if (raw.action === 'list') {
           const agents = loadDefinitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
           return text(JSON.stringify({ agents }, null, 2), { agents });
+        }
+        if (raw.action === 'parallel') {
+          if (raw.tasks === undefined || raw.tasks.length === 0) return text('tasks are required for parallel', null, true);
+          const definitions = loadDefinitions(ctx);
+          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string }> = [];
+          for (const item of raw.tasks) {
+            const agent = findAgentDefinition(definitions, item.agent);
+            if (agent === undefined) return text(`agent not found: ${item.agent}`, null, true);
+            if (agent.tools.includes('edit') || agent.tools.includes('write')) {
+              return text(`parallel is read-only; agent has write tools: ${agent.id}`, null, true);
+            }
+            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd });
+          }
+          const created = deps.service.createMany(inputs, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
+          const runs = raw.mode === 'foreground'
+            ? await Promise.all(created.map((run) => deps.service.wait(run.runId)))
+            : created;
+          return text(JSON.stringify(runs, null, 2), { runs });
         }
         if (raw.action === 'run') {
           if (raw.agent === undefined || raw.task === undefined || raw.task.trim().length === 0) {

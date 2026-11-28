@@ -131,3 +131,20 @@ test('reattaches an external running run and settles it', async () => {
   assert.equal(run.state, 'succeeded');
   assert.equal(run.output, 'REATTACHED');
 });
+
+test('createMany is atomic and preserves capacity checks', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, maxConcurrent: 1, maxQueued: 1, maxBatch: 2 });
+  assert.throws(() => service.createMany([
+    { agent, task: 'a', mode: 'background', cwd: '/tmp' },
+    { agent, task: 'b', mode: 'background', cwd: '/tmp' },
+  ]), /queue is full/);
+  assert.equal(service.list().length, 0);
+  assert.equal(fake.starts.length, 0);
+  const runs = service.createMany([{ agent, task: 'a', mode: 'background', cwd: '/tmp' }]);
+  assert.equal(runs.length, 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.handles.length, 1);
+  fake.handles[0]?.finish({ output: 'A' });
+  await service.wait(runs[0]?.runId as string);
+});

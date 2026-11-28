@@ -77,6 +77,7 @@ export interface SubagentServiceOptions {
   backend: RunBackend;
   maxConcurrent?: number;
   maxQueued?: number;
+  maxBatch?: number;
   onUpdate?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
 }
@@ -107,6 +108,7 @@ export class SubagentService {
   private readonly backend: RunBackend;
   private readonly maxConcurrent: number;
   private readonly maxQueued: number;
+  private readonly maxBatch: number;
   private readonly onUpdate?: (run: AgentRun) => void;
   private readonly onSettled?: (run: AgentRun) => void;
   private readonly jobs = new Map<string, Job>();
@@ -117,6 +119,7 @@ export class SubagentService {
     this.backend = options.backend;
     this.maxConcurrent = options.maxConcurrent ?? 2;
     this.maxQueued = options.maxQueued ?? 8;
+    this.maxBatch = options.maxBatch ?? 4;
     this.onUpdate = options.onUpdate;
     this.onSettled = options.onSettled;
   }
@@ -199,6 +202,47 @@ export class SubagentService {
       resolve(copyRun(run));
       this.jobs.set(run.runId, { run, settled: promise, resolve, reject: () => undefined });
     }
+  }
+
+  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
+    if (inputs.length === 0) throw new SubagentRuntimeError('batch must not be empty', 'EMPTY_BATCH');
+    if (inputs.length > this.maxBatch) throw new SubagentRuntimeError(`batch exceeds maxBatch=${this.maxBatch}`, 'BATCH_TOO_LARGE');
+    if (this.queue.length + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    const jobs: Job[] = [];
+    try {
+      for (const input of inputs) {
+        const now = Date.now();
+        const run: AgentRun = {
+          runId: randomUUID(),
+          attemptId: randomUUID(),
+          agentId: input.agent.id,
+          task: input.task,
+          mode: input.mode,
+          state: 'queued',
+          cwd: input.cwd,
+          tools: input.agent.tools,
+          queuedAt: now,
+          ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
+          ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
+          usage: { completeness: 'unknown' },
+          cleanup: 'pending',
+          revision: 1,
+        };
+        const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+        const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
+        onCreate?.(copyRun(run));
+        jobs.push(job);
+      }
+    } catch (error) {
+      throw error;
+    }
+    for (const job of jobs) {
+      this.jobs.set(job.run.runId, job);
+      this.queue.push(job);
+      this.emit(job);
+    }
+    this.pump();
+    return jobs.map((job) => copyRun(job.run));
   }
 
   reuse(source: AgentRun): AgentRun {
