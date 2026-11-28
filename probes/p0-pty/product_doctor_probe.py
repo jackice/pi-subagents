@@ -18,6 +18,7 @@ REPO = HERE.parent.parent
 EXT = str(REPO / "index.ts")
 WIDTH = int(sys.argv[1]) if len(sys.argv) > 1 else 120
 HEIGHT = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+MODE = sys.argv[3] if len(sys.argv) > 3 else "doctor"
 
 ROOT = Path(tempfile.mkdtemp(prefix="p0-product-doctor-"))
 WORK = ROOT / "work"
@@ -80,12 +81,15 @@ while time.time() - started < 40:
         if chunk:
             raw.extend(chunk)
     text = text_now()
-    for marker in ("status=pending", "safeToRelaunch=false", "finding: launch intent exists without a claim"):
+    wanted = ("Subagent runs (1)", "product-run status=pending") if MODE == "status" else ("status=pending", "safeToRelaunch=false", "finding: launch intent exists without a claim")
+    for marker in wanted:
         if marker in text and marker not in markers:
             markers.append(marker)
     if not sent["command"] and ("Press ctrl+o" in text or "Pi can explain" in text or "/ commands" in text):
-        send_once("command", f"/subagents doctor --launch {LAUNCH}\r".encode())
-    if sent["command"] and not sent["close"] and "status=pending" in text:
+        command = "/subagents status\r" if MODE == "status" else f"/subagents doctor --launch {LAUNCH}\r"
+        send_once("command", command.encode())
+    ready_text = "product-run status=pending" if MODE == "status" else "status=pending"
+    if sent["command"] and not sent["close"] and ready_text in text:
         time.sleep(0.2)
         send_once("close", b"\r")
     if sent["close"] and not sent["quit"]:
@@ -110,6 +114,7 @@ if exit_status is None:
 
 text = text_now()
 result = {
+    "mode": MODE,
     "width": WIDTH,
     "height": HEIGHT,
     "root": str(ROOT),

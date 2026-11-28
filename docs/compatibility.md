@@ -161,6 +161,8 @@
 | `python3 probes/p0-pty/product_doctor_probe.py 120 40` | **PTY pass**：真实产品 `/subagents doctor`、pending 报告 | `docs/evidence/p0-pty/2026-11-28-product-doctor.md` |
 | `node --test tests/unit/cleanup-command.test.ts` | **3/3 pass**：参数、pending cleanup、lease 释放、确认/取消/无 UI | `docs/evidence/p0-runtime/product-cleanup-tests-2026-11-28.txt` |
 | `python3 probes/p0-pty/product_cleanup_probe.py 120 40` | **PTY pass**：真实产品 `/subagents cleanup`、确认、lease 释放 | `docs/evidence/p0-pty/2026-11-28-product-cleanup.md` |
+| `node --test tests/unit/status-command.test.ts` | **4/4 pass**：参数、pending/cleaned、corrupt、只读表格 | `docs/evidence/p0-runtime/product-status-tests-2026-11-28.txt` |
+| `python3 probes/p0-pty/product_doctor_probe.py 120 40 status` | **PTY pass**：真实产品 `/subagents status`、运行列表 | `docs/evidence/p0-pty/2026-11-28-product-status.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

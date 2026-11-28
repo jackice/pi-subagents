@@ -20,6 +20,14 @@ import {
   type ParsedCleanupArgs,
 } from './src/integration/cleanup-command.ts';
 import {
+  STATUS_USAGE,
+  StatusCommandError,
+  collectRunStatuses,
+  formatRunStatus,
+  parseStatusArgs,
+  type ParsedStatusArgs,
+} from './src/integration/status-command.ts';
+import {
   RECONCILE_USAGE,
   ReconcileCommandError,
   type ParsedReconcileArgs,
@@ -31,11 +39,11 @@ import {
 } from './src/integration/reconcile-command.ts';
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
-  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError) {
+  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError) {
     ctx.ui.notify(error.message, 'error');
     return;
   }
-  ctx.ui.notify(`reconcile failed: ${String(error)}`, 'error');
+  ctx.ui.notify(`subagents command failed: ${String(error)}`, 'error');
 }
 
 async function confirmAndExecute(
@@ -268,13 +276,43 @@ async function cleanup(args: string, ctx: ExtensionCommandContext): Promise<void
   }
 }
 
+async function status(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('status requires an interactive Pi TUI', 'error');
+    return;
+  }
+  let parsed: ParsedStatusArgs;
+  try {
+    parsed = parseStatusArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(STATUS_USAGE, 'info');
+    return;
+  }
+  if (parsed.kind === 'help') {
+    ctx.ui.notify(STATUS_USAGE, 'info');
+    return;
+  }
+  try {
+    const statuses = collectRunStatuses();
+    if (statuses.length === 0) {
+      ctx.ui.notify('no runs found', 'info');
+      return;
+    }
+    const lines = statuses.map(formatRunStatus);
+    await ctx.ui.select(`Subagent runs (${statuses.length})\n\n${lines.join('\n')}`, ['Close']);
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
 export default function subagentsExtension(pi: ExtensionAPI): void {
   pi.registerCommand('subagents', {
-    description: 'Reconcile commands, inspect launches, and confirm cleanup',
+    description: 'Reconcile commands, inspect runs and launches, and confirm cleanup',
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
@@ -283,6 +321,10 @@ export default function subagentsExtension(pi: ExtensionAPI): void {
       }
       if (trimmed === 'cleanup' || trimmed.startsWith('cleanup ')) {
         await cleanup(trimmed.slice('cleanup'.length), ctx);
+        return;
+      }
+      if (trimmed === 'status' || trimmed.startsWith('status ')) {
+        await status(trimmed.slice('status'.length), ctx);
         return;
       }
       await reconcile(args, ctx);
