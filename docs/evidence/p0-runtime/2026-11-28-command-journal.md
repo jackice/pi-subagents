@@ -59,11 +59,12 @@ node src/runner/reconcile-main.ts <commands.jsonl> <commandId> <abandon|unknown>
 
 - 原 command 记录不覆盖；reconciliation 是独立证据。
 - 实测：accepted-only → `COMMAND_UNKNOWN`；确认 abandon → `COMMAND_ABANDONED`；`result.steers` 仍为空。
-- 全量测试：**44/44 pass**。
+- 产品入口：`/subagents reconcile <commandId> [--journal path] [--decision abandon|unknown] [--reason text]`，需 TUI 确认。
+- 全量测试：**50/50 pass**。
 
 ## 6. 未完成
 
-- accepted-only 仍需用户显式 reconciliation；PTY 探针用 F11，产品 UI 未提供。
+- accepted-only 仍需用户显式 reconciliation；PTY 探针用 F11，产品用 `/subagents reconcile`。
 - journal command cache 最多 128 条；超限删除最旧内存 cache，但磁盘保留（trim 时压缩）。
 - command payload 明文保存（不含 secret；调用方不得放 token）。
 - 无跨 host/网络文件系统支持；journal 同步 I/O。

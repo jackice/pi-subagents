@@ -3,9 +3,23 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0-A evidence only**. No runtime code exists yet. The installed
-> `pi-subagents@0.90.0` remains the production implementation until every gate in
-> the implementation plan passes and the owner signs off the migration.
+> Status: **P0 evidence + minimal product reconciliation entry**. Full runtime is
+> not implemented. The installed `pi-subagents@0.90.0` remains the production
+> implementation until every gate in the implementation plan passes and the owner
+> signs off the migration.
+
+## Product entry
+
+```text
+/subagents reconcile <commandId> [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]
+```
+
+- Requires an interactive TUI and explicit confirmation.
+- Without `--journal`, searches `<agentDir>/subagents` for the command ID and
+  refuses ambiguous matches.
+- Writes `commands.jsonl.reconciliations.jsonl`; the runner then refuses the
+  command ID with `COMMAND_ABANDONED` or `COMMAND_RECONCILED_UNKNOWN`.
+- Does not replace the current package; both cannot own `/subagents` at once.
 
 ## Documents
 
@@ -20,6 +34,7 @@ delegation.
 | [docs/implementation-status.md](docs/implementation-status.md) | Gate and task evidence ledger |
 | [docs/pi-subagents/archive/](docs/pi-subagents/archive/) | Superseded plans, absent-file registry, legacy native runtime docs |
 | [docs/evidence/p0-a/](docs/evidence/p0-a/) | Raw P0-A evidence |
+| [docs/evidence/p0-pty/2026-11-28-product-reconcile.md](docs/evidence/p0-pty/2026-11-28-product-reconcile.md) | Product `/subagents reconcile` PTY evidence |
 
 ## Non-goals at this stage
 

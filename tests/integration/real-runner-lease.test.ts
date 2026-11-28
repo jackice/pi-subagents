@@ -381,6 +381,13 @@ test('accepted-only command is refused as unknown after restart', async () => {
       () => executor.steer('NOT_EXECUTED', 'accepted-only'),
       (error: unknown) => String(error).includes('reconciled') || String(error).includes('abandoned'),
     );
+    const unknownJournal = new CommandJournal(commandsPath);
+    unknownJournal.append({ commandId: 'unknown-after-reconcile', kind: 'steer', payload: 'NOT_EXECUTED', state: 'accepted', timestamp: Date.now() });
+    unknownJournal.reconcile('unknown-after-reconcile', 'unknown', 'test', 'still unknown');
+    await assert.rejects(
+      () => executor.steer('NOT_EXECUTED', 'unknown-after-reconcile'),
+      (error: unknown) => String(error).includes('remains unknown'),
+    );
     await executor.abort('unknown-cancel');
     await waitForFile(resultPath);
     const result = JSON.parse(await readFile(resultPath, 'utf8'));

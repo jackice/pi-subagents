@@ -154,6 +154,8 @@
 | `node --test tests/unit/command-journal.test.ts` | **3/3 pass**：last-state replay、0600、坏行、reconciliation | `docs/evidence/p0-runtime/command-reconcile-tests-2026-11-28.txt` |
 | `node --test tests/integration/real-runner-lease.test.ts` | **6/6 pass**：renewal/takeover、断线、重试、命令跨重启去重、accepted unknown/abandon | `docs/evidence/p0-runtime/command-reconcile-tests-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconcile 120 40` | **PTY pass**：F11 确认、落盘、runner 返回 `COMMAND_ABANDONED` | `docs/evidence/p0-pty/2026-11-28-pty-reconcile.md` |
+| `node --test tests/unit/reconcile-command.test.ts` | **6/6 pass**：参数解析、journal 发现/歧义/符号链接、确认/取消/无 UI | `docs/evidence/p0-runtime/product-reconcile-tests-2026-11-28.txt` |
+| `python3 probes/p0-pty/product_reconcile_probe.py 120 40` | **PTY pass**：真实产品 `/subagents reconcile`、确认框、落盘 | `docs/evidence/p0-pty/2026-11-28-product-reconcile.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |
