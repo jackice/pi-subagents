@@ -1,0 +1,23 @@
+{
+  "mode": "inspect-search",
+  "width": 120,
+  "height": 40,
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-53d_6ovp",
+  "launch_dir": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-53d_6ovp/agent/subagents/run/launch",
+  "exit_status": 0,
+  "markers": [
+    "doctor: status=pending",
+    "result: present state=succeeded textChars=6",
+    "#1 state=running",
+    "#2 tool_start tool=slow_probe"
+  ],
+  "sent": {
+    "command": true,
+    "search": true,
+    "clear": true,
+    "close": true,
+    "mutation": false,
+    "quit": true
+  },
+  "text_tail": "                                                      ORY5M \r\r\n LDF.j                                                                                                                  \r\r\n   at launch: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-53d_6ovp/agent/subagents/run/laun      \r\r\n (filerun: product-run attempt=product-attempt                                                                    ORY5M \r\r\n LDF.jdoctor: status=pending safeToRelaunch=false events=2                                                              \r\r\n   at cleanup: none                                                                                                     \r\r\n (fileresult: present state=succeeded textChars=6                                                                 ORY5M \r\r\n LDF.jidentity: none                                                                                                    \r\r\n   at claim: none                                                                                                       \r\r\n (fileevents (last 2):                                                                                            ORY5M \r\r\n LDF.j#1 state=running                                                                                                  \r\r\n   at #2 tool_start tool=slow_probe                                                                                     \r\r\n (file                                                                                                            ORY5M \r\r\n LDF.j↑↓ scroll · PgUp/PgDn · / search · Esc close · live                                                               \r (file:///Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-ORY5M \r\r\n LDF.js:875:17331)                                                                                                      \r\r\n   at _InteractiveMode.bindCurrentSessionExtensions                                                                     \r\r\n (file:///Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-ORY5M \r\r\n LDF.jproduct-run attempt=product-attempt  [filter: result]  (1 lines)                                                  \r\r\n   at                                                                                                                   \r\r\n (fileresult: present state=succeeded textChars=6                                                                 ORY5M \r\r\n LDF.j                                                                                                                  \r\r\n   at ↑↓ scroll · PgUp/PgDn · / search · Esc close · live                                                               \r\r\n (file:///Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-ORY5M \r\r\n LDF.js:989:756)                                                                                                        \r\r\n   at async _InteractiveMode.run                                                                                        \r\r\n (file:///Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-ORY5M \r\r\n LDF.js:989:1439)                                                                                                       \u001b[<u\r LDF.js:1002:184)                                                                                                       \r\r\n   at _InteractiveMode.rebindCurrentSession                                                                             \r\r\n (file:///Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-ORY5M \r\r\n LDF.js:1002:4077)                                                                                                      \r\r\n   at _InteractiveMode.init                                                                                              \r\r\n"
+}

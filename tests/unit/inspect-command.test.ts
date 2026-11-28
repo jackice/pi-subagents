@@ -77,8 +77,9 @@ test('product command opens an inspect report', async () => {
     const ctx = {
       hasUI: true,
       ui: {
-        custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[] }) => {
-          const component = factory(undefined, undefined, undefined, () => undefined);
+        custom: async (factory: (tui: { requestRender(): void; terminal: { rows: number } }, theme: unknown, kb: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; dispose?(): void }) => {
+          const component = factory({ requestRender: () => undefined, terminal: { rows: 40 } }, undefined, undefined, () => undefined);
+          component.dispose?.();
           shown = component.render(120).join('\n');
           return 'closed';
         },

@@ -44,3 +44,30 @@ test('inspector re-reads lines on each render', async () => {
   lines = ['second'];
   assert.ok(component?.render(80).some((line) => line === 'second'));
 });
+
+test('inspector scrolls and filters lines', async () => {
+  let component: { render(width: number): readonly string[]; handleInput?(data: string): void } | undefined;
+  const many = Array.from({ length: 30 }, (_, index) => `line-${index}`);
+  await showInspector({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 12 } }, undefined, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Scroll', many);
+  const first = component?.render(80).join('\n') ?? '';
+  assert.match(first, /line-0/);
+  assert.doesNotMatch(first, /line-20/);
+  component?.handleInput?.('\x1b[B');
+  component?.handleInput?.('\x1b[B');
+  const scrolled = component?.render(80).join('\n') ?? '';
+  assert.doesNotMatch(scrolled, /line-0/);
+  assert.match(scrolled, /line-2/);
+
+  component?.handleInput?.('/');
+  for (const char of 'line-29') component?.handleInput?.(char);
+  component?.handleInput?.('\r');
+  const filtered = component?.render(80).join('\n') ?? '';
+  assert.match(filtered, /\[filter: line-29\]/);
+  assert.match(filtered, /line-29/);
+  assert.doesNotMatch(filtered, /line-0\n/);
+});

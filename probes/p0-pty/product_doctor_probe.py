@@ -27,7 +27,7 @@ SESSIONS = ROOT / "sessions"
 LAUNCH = AGENT / "subagents" / "run" / "launch"
 for path in (WORK, AGENT, SESSIONS, LAUNCH):
     path.mkdir(parents=True, exist_ok=True)
-if MODE in ("inspect", "inspect-live"):
+if MODE in ("inspect", "inspect-live", "inspect-search"):
     base = LAUNCH.parent
     (base / "events.jsonl").write_text(
         json.dumps({"runId": "product-run", "attemptId": "product-attempt", "sequence": 1, "event": {"type": "state", "state": "running"}}) + "\n" +
@@ -67,7 +67,7 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", HEIGHT, WIDTH, 0, 0))
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-Za-z]")
 raw = bytearray()
 started = time.time()
-sent = {"command": False, "close": False, "mutation": False, "quit": False}
+sent = {"command": False, "search": False, "clear": False, "close": False, "mutation": False, "quit": False}
 exit_status = None
 markers = []
 
@@ -91,7 +91,7 @@ while time.time() - started < 40:
     text = text_now()
     if MODE == "status":
         wanted = ("Subagent runs (1)", "product-run status=pending")
-    elif MODE in ("inspect", "inspect-live"):
+    elif MODE in ("inspect", "inspect-live", "inspect-search"):
         wanted = ("doctor: status=pending", "result: present state=succeeded textChars=6", "#1 state=running", "#2 tool_start tool=slow_probe", "#3 tool_end tool=slow_probe") if MODE == "inspect-live" else ("doctor: status=pending", "result: present state=succeeded textChars=6", "#1 state=running", "#2 tool_start tool=slow_probe")
     else:
         wanted = ("status=pending", "safeToRelaunch=false", "finding: launch intent exists without a claim")
@@ -101,24 +101,32 @@ while time.time() - started < 40:
     if not sent["command"] and ("Press ctrl+o" in text or "Pi can explain" in text or "/ commands" in text):
         if MODE == "status":
             command = "/subagents status\r"
-        elif MODE in ("inspect", "inspect-live"):
+        elif MODE in ("inspect", "inspect-live", "inspect-search"):
             command = f"/subagents inspect --launch {LAUNCH} --events 2\r"
         else:
             command = f"/subagents doctor --launch {LAUNCH}\r"
         send_once("command", command.encode())
     if MODE == "status":
         ready_text = "product-run status=pending"
-    elif MODE in ("inspect", "inspect-live"):
+    elif MODE in ("inspect", "inspect-live", "inspect-search"):
         ready_text = "#2 tool_start tool=slow_probe"
     else:
         ready_text = "status=pending"
+    if MODE == "inspect-search" and sent["command"] and not sent["search"] and "#2 tool_start tool=slow_probe" in text:
+        send_once("search", b"/result\r")
+    if MODE == "inspect-search" and sent["search"] and not sent["clear"] and "filter: result" in text:
+        time.sleep(0.2)
+        send_once("clear", b"\x1b")
+    if MODE == "inspect-search" and sent["clear"] and not sent["close"]:
+        time.sleep(0.2)
+        send_once("close", b"\x1b")
     if MODE == "inspect-live" and sent["command"] and not sent["mutation"] and "#2 tool_start tool=slow_probe" in text:
         events = LAUNCH.parent / "events.jsonl"
         with events.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"runId": "product-run", "attemptId": "product-attempt", "sequence": 3, "event": {"type": "tool_end", "toolName": "slow_probe", "isError": False}}) + "\n")
         sent["mutation"] = True
     live_ready = MODE != "inspect-live" or "#3 tool_end tool=slow_probe" in text
-    if sent["command"] and not sent["close"] and ready_text in text and live_ready:
+    if MODE != "inspect-search" and sent["command"] and not sent["close"] and ready_text in text and live_ready:
         time.sleep(0.2)
         send_once("close", b"\x1b" if MODE in ("inspect", "inspect-live") else b"\r")
     if sent["close"] and not sent["quit"]:
