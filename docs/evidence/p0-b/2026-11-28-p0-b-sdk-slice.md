@@ -71,6 +71,14 @@
   - 结论：本探针下 abort 等待空闲而不是立即中断 provider 流；真实 provider 的 HTTP abort 行为需 P0-C/D 验证。
 - 未验证 `dispose()` 后的 listener/timer/socket 清理；未验证取消与终态提交竞态。
 
+### 1.9 手动 compaction
+
+- 8 轮长会话后调用 `session.compact('Summarize the probe transcript.')`。
+- 事件：`compaction_start(manual)` → `compaction_end(manual)`；无错误。
+- 结果包含 `summary='P0B_COMPACTION_SUMMARY'`、`firstKeptEntryId`、`tokensBefore=35313`、`estimatedTokensAfter=22068`、usage 与 details。
+- 会话消息从 `system,user,assistant...` 变为 `system,compactionSummary,user,assistant,...`，后续历史保留。
+- 限制：faux summarizer、单次手动 compaction；未验证自动阈值/overflow、失败回退、真实 provider 的 usage 归因。
+
 ## 2. 未验证 / 限制
 
 - faux provider 是确定性测试 provider，不是真实模型/认证；真实 provider 的 auth、retry、timeout、compaction、usage 归因仍待 P0-B/P2。
