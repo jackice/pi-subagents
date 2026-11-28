@@ -80,6 +80,20 @@ test('real detached runner executes a child session', async () => {
     assert.equal(resumedResult.output, 'DETACHED_RESUME_DONE');
     assert.equal(resumedResult.sessionPath, result.sessionPath);
 
+    process.env.PI_SUBAGENTS_TEST_OUTPUT = '{"answer":7}';
+    const structured = await startDetachedRun({
+      runId: 'run-real-structured',
+      attemptId: 'attempt-real-structured',
+      agent,
+      task: 'answer structured',
+      mode: 'background',
+      cwd,
+      outputSchema: { type: 'object', properties: { answer: { type: 'number' } }, required: ['answer'] },
+    }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
+    const structuredResult = await structured.result;
+    assert.equal(structuredResult.error, undefined);
+    assert.deepEqual(structuredResult.structured, { answer: 7 });
+
     process.env.PI_SUBAGENTS_TEST_SLOW = '1';
     const slow = await startDetachedRun({
       runId: 'run-real-cancel',

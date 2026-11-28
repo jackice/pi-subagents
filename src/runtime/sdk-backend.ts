@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { Value } from 'typebox/value';
 import {
   DefaultResourceLoader,
   SessionManager,
@@ -114,7 +115,25 @@ export class SdkRunBackend implements RunBackend {
           return;
         }
         const output = finalAssistantText(session.state.messages);
-        resolve({ output, usage: usageFrom(session.state.messages), ...(sessionManager.getSessionFile() === undefined ? {} : { sessionPath: sessionManager.getSessionFile() }) });
+        const usage = usageFrom(session.state.messages);
+        const sessionPath = sessionManager.getSessionFile();
+        const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
+        if (input.outputSchema === undefined) {
+          resolve(base);
+          return;
+        }
+        let structured: unknown;
+        try {
+          structured = JSON.parse(output) as unknown;
+        } catch {
+          resolve({ ...base, error: 'structured output is not valid JSON' });
+          return;
+        }
+        if (!Value.Check(input.outputSchema as never, structured)) {
+          resolve({ ...base, error: 'structured output does not match schema' });
+          return;
+        }
+        resolve({ ...base, structured });
       } catch (error) {
         resolve({ error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error) });
       } finally {

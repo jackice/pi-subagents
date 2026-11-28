@@ -39,6 +39,7 @@ interface DetachedManifest {
   cwd: string;
   agentDir: string;
   sessionPath?: string;
+  outputSchema?: Record<string, unknown>;
   model: { provider: string; id: string };
   thinkingLevel: string;
   socketPath: string;
@@ -104,6 +105,7 @@ async function main(): Promise<void> {
     mode: 'background',
     cwd: manifest.cwd,
     ...(manifest.sessionPath === undefined ? {} : { sessionPath: manifest.sessionPath }),
+    ...(manifest.outputSchema === undefined ? {} : { outputSchema: manifest.outputSchema }),
     onTool: (toolName, phase, isError) => {
       sequence += 1;
       try {

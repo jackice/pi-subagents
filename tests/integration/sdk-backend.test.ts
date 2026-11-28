@@ -67,3 +67,38 @@ test('SDK backend runs a real child session with an exact read tool', async () =
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('validates structured output JSON against outputSchema', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-structured-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-structured', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-structured', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const schema = { type: 'object', properties: { answer: { type: 'number' } }, required: ['answer'], additionalProperties: false };
+    const run = async (runId: string, response: string) => {
+      faux.setResponses([fauxAssistantMessage(response)]);
+      sdk.register(runId, ctx, agentDir);
+      const handle = await sdk.backend.start({ runId, attemptId: `${runId}-a`, agent, task: 'answer', mode: 'foreground', cwd, outputSchema: schema });
+      const result = await handle.result;
+      sdk.release(runId);
+      return result;
+    };
+    const valid = await run('structured-ok', '{"answer":42}');
+    assert.equal(valid.error, undefined);
+    assert.deepEqual(valid.structured, { answer: 42 });
+    const badJson = await run('structured-json', 'not json');
+    assert.match(badJson.error ?? '', /not valid JSON/);
+    const badSchema = await run('structured-schema', '{"answer":"no"}');
+    assert.match(badSchema.error ?? '', /does not match schema/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

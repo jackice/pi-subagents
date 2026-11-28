@@ -26,7 +26,12 @@ const schema = Type.Object({
   mode: Type.Optional(Type.Union([Type.Literal('foreground'), Type.Literal('background')])),
   runId: Type.Optional(Type.String()),
   message: Type.Optional(Type.String()),
-  tasks: Type.Optional(Type.Array(Type.Object({ agent: Type.String(), task: Type.String() }))),
+  outputSchema: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  tasks: Type.Optional(Type.Array(Type.Object({
+    agent: Type.String(),
+    task: Type.String(),
+    outputSchema: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  }))),
 });
 
 type Params = {
@@ -36,7 +41,8 @@ type Params = {
   mode?: RunMode;
   runId?: string;
   message?: string;
-  tasks?: Array<{ agent: string; task: string }>;
+  outputSchema?: Record<string, unknown>;
+  tasks?: Array<{ agent: string; task: string; outputSchema?: Record<string, unknown> }>;
 };
 
 function agentDir(): string {
@@ -63,6 +69,8 @@ function formatRun(run: AgentRun): string {
     mode: run.mode,
     state: run.state,
     output: run.output,
+    structured: run.structured,
+    outputSchema: run.outputSchema,
     error: run.error,
     sessionPath: run.sessionPath,
     parentRunId: run.parentRunId,
@@ -93,14 +101,14 @@ export function createSubagentTool(deps: SubagentToolDeps) {
         if (raw.action === 'parallel') {
           if (raw.tasks === undefined || raw.tasks.length === 0) return text('tasks are required for parallel', null, true);
           const definitions = loadDefinitions(ctx);
-          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string }> = [];
+          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; outputSchema?: Record<string, unknown> }> = [];
           for (const item of raw.tasks) {
             const agent = findAgentDefinition(definitions, item.agent);
             if (agent === undefined) return text(`agent not found: ${item.agent}`, null, true);
             if (agent.tools.includes('edit') || agent.tools.includes('write')) {
               return text(`parallel is read-only; agent has write tools: ${agent.id}`, null, true);
             }
-            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd });
+            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd, ...(item.outputSchema === undefined ? {} : { outputSchema: item.outputSchema }) });
           }
           const created = deps.service.createMany(inputs, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
           const runs = raw.mode === 'foreground'
@@ -116,7 +124,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${raw.agent}`, null, true);
           const mode = raw.mode ?? 'foreground';
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: ctx.cwd },
+            { agent, task: raw.task, mode, cwd: ctx.cwd, ...(raw.outputSchema === undefined ? {} : { outputSchema: raw.outputSchema }) },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`run ${created.runId} ${created.state}`, created));
@@ -151,7 +159,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${previous.agentId}`, null, true);
           const mode = raw.mode ?? previous.mode;
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId },
+            { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId, ...(raw.outputSchema === undefined ? (previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) : { outputSchema: raw.outputSchema }) },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`${raw.action} ${created.runId} ${created.state}`, created));

@@ -36,6 +36,8 @@ export interface AgentRun {
   startedAt?: number;
   endedAt?: number;
   output?: string;
+  structured?: unknown;
+  outputSchema?: Record<string, unknown>;
   error?: string;
   sessionPath?: string;
   parentRunId?: string;
@@ -47,6 +49,7 @@ export interface AgentRun {
 
 export interface BackendResult {
   output?: string;
+  structured?: unknown;
   error?: string;
   usage?: Partial<RunUsage>;
   sessionPath?: string;
@@ -66,6 +69,7 @@ export interface BackendInput {
   mode: RunMode;
   cwd: string;
   sessionPath?: string;
+  outputSchema?: Record<string, unknown>;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
 }
 
@@ -124,7 +128,7 @@ export class SubagentService {
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const now = Date.now();
     const run: AgentRun = {
@@ -139,6 +143,7 @@ export class SubagentService {
       queuedAt: now,
       ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
       ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
+      ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',
       revision: 1,
@@ -175,6 +180,7 @@ export class SubagentService {
           return;
         }
         job.run.output = result.output;
+        if (result.structured !== undefined) job.run.structured = result.structured;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
         this.terminal(job, result.error === undefined ? 'succeeded' : 'failed', result.error);
@@ -204,7 +210,7 @@ export class SubagentService {
     }
   }
 
-  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
+  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
     if (inputs.length === 0) throw new SubagentRuntimeError('batch must not be empty', 'EMPTY_BATCH');
     if (inputs.length > this.maxBatch) throw new SubagentRuntimeError(`batch exceeds maxBatch=${this.maxBatch}`, 'BATCH_TOO_LARGE');
     if (this.queue.length + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
@@ -224,6 +230,7 @@ export class SubagentService {
           queuedAt: now,
           ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
           ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
+          ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
           usage: { completeness: 'unknown' },
           cleanup: 'pending',
           revision: 1,
@@ -262,6 +269,8 @@ export class SubagentService {
       startedAt: now,
       endedAt: now,
       output: source.output,
+      structured: source.structured,
+      outputSchema: source.outputSchema,
       sessionPath: source.sessionPath,
       reusedFrom: { runId: source.runId, attemptId: source.attemptId },
       usage: { completeness: 'complete', modelRequests: 0 },
@@ -278,7 +287,7 @@ export class SubagentService {
     return snapshot;
   }
 
-  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }): Promise<AgentRun> {
+  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string; outputSchema?: Record<string, unknown> }): Promise<AgentRun> {
     const run = this.create(input);
     return this.wait(run.runId);
   }
@@ -360,6 +369,7 @@ export class SubagentService {
         mode: job.run.mode,
         cwd: job.run.cwd,
         ...(job.run.sessionPath === undefined ? {} : { sessionPath: job.run.sessionPath }),
+        ...(job.run.outputSchema === undefined ? {} : { outputSchema: job.run.outputSchema }),
         onTool: () => this.emit(job),
       });
       job.handle = handle;
@@ -374,11 +384,13 @@ export class SubagentService {
       }
       if (result.error !== undefined) {
         job.run.output = result.output;
+        if (result.structured !== undefined) job.run.structured = result.structured;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         this.terminal(job, 'failed', result.error);
         return;
       }
       job.run.output = result.output;
+      if (result.structured !== undefined) job.run.structured = result.structured;
       if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
       this.terminal(job, 'succeeded');

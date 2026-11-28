@@ -20,6 +20,7 @@ export interface DetachedManifest {
   cwd: string;
   agentDir: string;
   sessionPath?: string;
+  outputSchema?: Record<string, unknown>;
   model: { provider: string; id: string };
   thinkingLevel: string;
   socketPath: string;
@@ -77,6 +78,7 @@ export async function startDetachedRun(
     cwd: input.cwd,
     agentDir,
     ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
+    ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
     model: { provider: model.provider, id: model.id },
     thinkingLevel,
     socketPath,

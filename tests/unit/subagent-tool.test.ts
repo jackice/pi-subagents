@@ -9,13 +9,13 @@ import { SubagentService, type BackendHandle, type BackendInput, type BackendRes
 const AGENT = `---\nname: worker\ndescription: Work\n tools: read\n---\nWork.\n`.replace('\n tools', '\ntools');
 
 function fakeBackend() {
-  const handles: Array<{ finish(result: BackendResult): void }> = [];
+  const handles: Array<{ finish(result: BackendResult): void; outputSchema?: Record<string, unknown> }> = [];
   return {
     handles,
     backend: {
       async start(_input: BackendInput): Promise<BackendHandle> {
         const { promise, resolve } = Promise.withResolvers<BackendResult>();
-        handles.push({ finish: resolve });
+        handles.push({ finish: resolve, ...(_input.outputSchema === undefined ? {} : { outputSchema: _input.outputSchema }) });
         return { steer: async () => undefined, abort: async () => undefined, result: promise };
       },
     },
@@ -162,6 +162,24 @@ test('parallel runs a read-only batch and returns input order', async () => {
     env.fake.handles[0]?.finish({ output: 'A' });
     env.fake.handles[1]?.finish({ output: 'B' });
     for (const run of runs) await env.tool.execute('id', { action: 'wait', runId: run.runId }, undefined, undefined, ctx);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('passes outputSchema and returns structured output', async () => {
+  const env = await setup();
+  try {
+    const schema = { type: 'object', properties: { answer: { type: 'number' } }, required: ['answer'] };
+    const pending = env.tool.execute('id', {
+      action: 'run', agent: 'worker', task: 'answer', mode: 'foreground', outputSchema: schema,
+    }, undefined, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(env.fake.handles[0]?.outputSchema, schema);
+    env.fake.handles[0]?.finish({ output: '{"answer":42}', structured: { answer: 42 } });
+    const result = await pending;
+    assert.equal(result.isError, false);
+    assert.deepEqual(JSON.parse(result.content[0]?.text ?? '{}').structured, { answer: 42 });
   } finally {
     await env.cleanup();
   }
