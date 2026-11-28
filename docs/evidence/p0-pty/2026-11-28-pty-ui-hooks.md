@@ -43,10 +43,34 @@
 
 结论：当前 Pi TUI 在 10 列及以下未进入可用 editor/HUD 状态；本项目不能假设 0/1/2 列可安全降级。P0-06 的极窄要求仍需 host-level 验证或明确 host 最小宽度。
 
+### 1.5 真实子会话事件接入
+
+新增 `subagent-extension.ts` + `subagent_pty_probe.py`：
+
+- F4 触发一个真实 `createAgentSession` 子会话（faux provider + 真实 `slow_probe` 工具 + 原生 read）。
+- 父 TUI 的 widget 直接消费子会话真实事件：
+  - `P0_SUBAGENT_RUNNING`
+  - `tool_execution_start` → `tool-start-slow_probe` canary
+  - `tool_execution_end` → `tool-end-slow_probe` canary
+  - `agent_settled`/最终文本 → `P0_SUBAGENT_DONE` + done canary
+- 真实子会话在 Inspector 关闭后继续完成，没有被 UI 关闭误杀；随后 `/quit` 正常 shutdown。
+
+### 1.6 运行中 Inspector
+
+- 在 `tool_execution_start` 后、子会话仍在运行时按 F3：
+  - overlay 出现 `P0_SUBAGENT_INSPECTOR`；
+  - 文本包含 `state=running` 与 `tool slow_probe: start`；
+  - Esc 关闭并写 canary；
+  - 子会话随后继续完成（done/tool-end canary），再 `/quit`。
+- 完成后再次 F3：Inspector 文本包含 `state=done` 与完整 transcript（120 列）。
+- 40 列下 Inspector 仍显示工具行，但 `state=done` 被宽度截断；需在正式 Inspector 做宽度分段/滚动，而不是依赖单行完整文本。
+
+
+
 ## 2. 未验证 / 限制
 
-- 未接入真实 subagent 工具事件；widget 更新来自 setTimeout，不是 `tool_execution_update`。
-- 未验证 Inspector、后台 stop/steer、前台 Esc 取消、resume/follow-up。
+- 未验证后台 stop/steer、前台 Esc 取消、resume/follow-up。
+- 子会话事件通过父 widget 展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与模型历史是否一致。
 - 未验证 switch/fork/tree/reload 后的 epoch/HUD 清理。
 - 未验证 TODO、Prompt、Tool UI、Hashline 组合；未验证焦点冲突与 Ctrl+O。
 - 未验证窄宽 0/1/2 列的 host 行为与安全降级。
@@ -55,7 +79,7 @@
 
 ## 3. 后续
 
-1. 把探针接到真实 `subagent` 工具的执行/更新事件，而不是 setTimeout。
-2. 增加 Inspector/stop/steer 与前台 Esc 的真实 PTY 用例。
+1. 增加后台 stop/steer 与前台 Esc 取消的真实 PTY 用例。
+2. 把 Inspector 接到正式 runtime 快照与 tool frame，而不是探针全局变量。
 3. 在 10 列以下明确 host 最小宽度或降级策略；不能宣称已支持 0/1/2。
 4. 与 TODO/Prompt/Tool UI 实际安装组合做回归。

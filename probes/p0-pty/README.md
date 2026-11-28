@@ -18,3 +18,17 @@ Escape, then sends `/quit`.
 It records status/widget/update visibility, canaries, exit code and raw output
 under a temporary directory. Widths 10 and 2 are expected to fail to reach the
 UI on this host; see the evidence summary.
+
+## Real child session + Inspector
+
+```bash
+python3 subagent_pty_probe.py 120 40
+P0_INSPECT_LIVE=1 python3 subagent_pty_probe.py 120 40
+```
+
+`subagent-extension.ts` runs a real `createAgentSession` child with a slow tool,
+feeds its real `tool_execution_start/end` events into the parent widget, and
+opens an Inspector overlay with F3. F4 starts the run; Escape closes the
+Inspector. The default mode opens Inspector after completion; `P0_INSPECT_LIVE=1`
+opens it while the tool is still running.
+
