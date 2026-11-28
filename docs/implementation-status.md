@@ -89,7 +89,7 @@
 | two-pane dashboard | 可用 | `docs/evidence/p0-runtime/2026-11-28-dashboard.md` |
 | dashboard cancel/steer | 可用 | `docs/evidence/p0-runtime/2026-11-28-dashboard.md` |
 | configurable highlight | 可用（inverse/bold/underline） | `docs/evidence/p0-runtime/2026-11-28-configurable-highlight.md` |
-| custom colors/sorting | 未实现 | 同上 |
+| dashboard colors/sort | 可用（Theme token + 3 种排序） | `docs/evidence/p0-runtime/2026-11-28-dashboard-colors.md` |
 | 真实付费 smoke | 可用（luna） | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | resume | 可用（native session 新 attempt） | 同上 |
-| 全量测试 | 120/120 pass | `docs/evidence/p0-runtime/configurable-highlight-tests-2026-11-28.txt` |
+| 全量测试 | 121/121 pass | `docs/evidence/p0-runtime/dashboard-colors-tests-2026-11-28.txt` |

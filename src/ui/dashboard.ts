@@ -1,3 +1,4 @@
+import { DASHBOARD_COLORS, type DashboardSort, type ThemeColor } from '../definitions/ui-settings.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import { bold, muted, wrapLines, type UiTheme } from './format.ts';
 import { formatRuntimeInspection } from './inspector.ts';
@@ -21,6 +22,22 @@ export interface DashboardActions {
   onSteer?: (runId: string, message: string) => Promise<string>;
 }
 
+export interface DashboardOptions {
+  sort?: DashboardSort;
+  colors?: Readonly<Record<string, ThemeColor>>;
+}
+
+const STATE_ORDER: Readonly<Record<string, number>> = {
+  running: 0,
+  starting: 1,
+  queued: 2,
+  cancelling: 3,
+  succeeded: 4,
+  failed: 5,
+  cancelled: 6,
+  interrupted: 7,
+};
+
 type Focus = 'runs' | 'details';
 type Mode = 'browse' | 'search' | 'confirm-cancel' | 'steer';
 
@@ -42,7 +59,9 @@ export async function showDashboard(
   title: string,
   loadRuns: () => readonly AgentRun[],
   actions: DashboardActions = {},
+  options: DashboardOptions = {},
 ): Promise<void> {
+  let sort: DashboardSort = options.sort ?? 'time';
   await ui.custom((tui, theme, _keybindings, done) => {
     let selected = 0;
     let detailScroll = 0;
@@ -74,8 +93,14 @@ export async function showDashboard(
       const needle = query.toLowerCase();
       return runs.filter((run) => `${run.runId} ${run.agentId} ${run.state} ${run.output ?? ''}`.toLowerCase().includes(needle));
     };
-    const clamp = () => {
+    const ordered = () => {
       const runs = filtered();
+      if (sort === 'agent') runs.sort((a, b) => a.agentId.localeCompare(b.agentId) || b.queuedAt - a.queuedAt);
+      else if (sort === 'state') runs.sort((a, b) => (STATE_ORDER[a.state] ?? 99) - (STATE_ORDER[b.state] ?? 99) || b.queuedAt - a.queuedAt);
+      return runs;
+    };
+    const clamp = () => {
+      const runs = ordered();
       if (runs.length === 0) selected = 0;
       else selected = Math.max(0, Math.min(selected, runs.length - 1));
     };
@@ -108,7 +133,7 @@ export async function showDashboard(
       }
     };
     const renderPane = (width: number): string[] => {
-      const runs = filtered();
+      const runs = ordered();
       clamp();
       const rows = Math.max(4, (tui.terminal?.rows ?? 30) - 7);
       const listWidth = Math.max(20, Math.min(42, Math.floor(width * 0.32)));
@@ -118,7 +143,9 @@ export async function showDashboard(
         const index = listStart + offset;
         const marker = index === selected ? '>' : ' ';
         const text = `${marker} ${run.runId.slice(0, 8)} ${run.agentId.padEnd(12).slice(0, 12)} ${statusIcon(run.state)} ${run.state}`;
-        return text.slice(0, listWidth).padEnd(listWidth);
+        const row = text.slice(0, listWidth).padEnd(listWidth);
+        const color = (options.colors ?? DASHBOARD_COLORS)[run.state];
+        return color === undefined ? row : (theme as UiTheme | undefined)?.fg?.(color, row) ?? row;
       });
       while (runLines.length < rows) runLines.push(' '.repeat(listWidth));
       const run = runs[selected];
@@ -140,7 +167,7 @@ export async function showDashboard(
           ? `Cancel ${selectedRun?.runId.slice(0, 8) ?? '?'}?  y confirm · n/Esc cancel`
           : mode === 'steer'
             ? `Steer ${selectedRun?.runId.slice(0, 8) ?? '?'}: ${actionInput}_  Enter send · Esc cancel`
-            : '↑/↓ select/scroll · Tab pane · PgUp/PgDn details · / filter · c cancel · s steer · q close · live';
+            : `↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (${sort}) · / filter · c cancel · s steer · q close · live`;
       const lines = [header, '─'.repeat(Math.max(1, width)), ...paneLines, muted(theme as UiTheme ?? {}, hints)];
       if (actionMessage.length > 0) lines.push(muted(theme as UiTheme ?? {}, actionMessage));
       return lines;
@@ -159,7 +186,7 @@ export async function showDashboard(
         if (mode === 'confirm-cancel') {
           if (data === 'y' || data === 'Y') {
             mode = 'browse';
-            const run = filtered()[selected];
+            const run = ordered()[selected];
             if (run !== undefined && !TERMINAL.has(run.state) && !actionBusy) void performCancel(run);
             return;
           }
@@ -169,7 +196,7 @@ export async function showDashboard(
         if (mode === 'steer') {
           if (data === '\x1b' || data === 'escape') { mode = 'browse'; actionInput = ''; return; }
           if (data === '\r' || data === '\n') {
-            const run = filtered()[selected];
+            const run = ordered()[selected];
             const message = actionInput.trim();
             mode = 'browse';
             actionInput = '';
@@ -188,13 +215,19 @@ export async function showDashboard(
         }
         if (data === '\t') { focus = focus === 'runs' ? 'details' : 'runs'; return; }
         if (data === '/') { mode = 'search'; query = ''; selected = 0; detailScroll = 0; return; }
+        if (data === 'o' || data === 'O') {
+          sort = sort === 'time' ? 'agent' : sort === 'agent' ? 'state' : 'time';
+          selected = 0;
+          detailScroll = 0;
+          return;
+        }
         if ((data === 'c' || data === 'C') && !actionBusy) {
-          const run = filtered()[selected];
+          const run = ordered()[selected];
           if (run !== undefined && !TERMINAL.has(run.state)) mode = 'confirm-cancel';
           return;
         }
         if ((data === 's' || data === 'S') && !actionBusy) {
-          const run = filtered()[selected];
+          const run = ordered()[selected];
           if (run !== undefined && STEERABLE.has(run.state)) { mode = 'steer'; actionInput = ''; }
           return;
         }

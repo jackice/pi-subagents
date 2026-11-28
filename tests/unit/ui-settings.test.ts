@@ -9,11 +9,18 @@ test('loads highlight from global and canonical settings', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ui-settings-'));
   try {
     assert.equal(loadUiSettings(dir).highlight, 'inverse');
-    await writeFile(path.join(dir, 'settings.json'), JSON.stringify({ subagents: { ui: { highlight: 'bold' } } }), 'utf8');
+    assert.equal(loadUiSettings(dir).dashboard.sort, 'time');
+    assert.equal(loadUiSettings(dir).dashboard.colors.succeeded, 'success');
+    await writeFile(path.join(dir, 'settings.json'), JSON.stringify({ subagents: { ui: { highlight: 'bold', dashboard: { sort: 'state', colors: { succeeded: 'accent', failed: 'nope' } } } } }), 'utf8');
     assert.equal(loadUiSettings(dir).highlight, 'bold');
+    assert.equal(loadUiSettings(dir).dashboard.sort, 'state');
+    assert.equal(loadUiSettings(dir).dashboard.colors.succeeded, 'accent');
+    assert.equal(loadUiSettings(dir).dashboard.colors.failed, 'error');
     await mkdir(path.join(dir, 'subagents'), { recursive: true });
-    await writeFile(path.join(dir, 'subagents', 'settings.json'), JSON.stringify({ ui: { highlight: 'underline' } }), 'utf8');
+    await writeFile(path.join(dir, 'subagents', 'settings.json'), JSON.stringify({ ui: { highlight: 'underline', dashboard: { sort: 'agent', colors: { running: 'success' } } } }), 'utf8');
     assert.equal(loadUiSettings(dir).highlight, 'underline');
+    assert.equal(loadUiSettings(dir).dashboard.sort, 'agent');
+    assert.equal(loadUiSettings(dir).dashboard.colors.running, 'success');
     await writeFile(path.join(dir, 'subagents', 'settings.json'), JSON.stringify({ ui: { highlight: 'nope' } }), 'utf8');
     assert.equal(loadUiSettings(dir).highlight, 'bold');
   } finally {

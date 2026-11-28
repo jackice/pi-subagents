@@ -453,7 +453,7 @@ async function dashboard(service: SubagentService, ctx: ExtensionCommandContext)
       await service.steer(runId, message);
       return 'steered';
     },
-  });
+  }, loadUiSettings().dashboard);
 }
 
 async function history(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {

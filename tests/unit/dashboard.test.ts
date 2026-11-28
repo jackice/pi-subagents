@@ -77,3 +77,27 @@ test('dashboard confirms cancel and sends steer', async () => {
   assert.match(component?.render(100).join('\n') ?? '', /steer: steered/);
   component?.dispose?.();
 });
+
+test('dashboard applies configured colors and sort', async () => {
+  let component: { render(width: number): readonly string[]; handleInput?(data: string): void; dispose?(): void } | undefined;
+  const runs = [base, { ...base, runId: 'aaaaaaaa', agentId: 'runner', state: 'running' as const, endedAt: undefined }];
+  await showDashboard({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 14 } }, {
+        bold: (text: string) => text,
+        fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
+      }, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Colors', () => runs, {}, { sort: 'state', colors: { succeeded: 'accent', running: 'info' } });
+  const first = component?.render(100).join('\n') ?? '';
+  assert.match(first, /o sort \(state\)/);
+  assert.ok(first.indexOf('runner') < first.indexOf('worker'));
+  assert.match(first, /<accent>/);
+  assert.match(first, /<info>/);
+  component?.handleInput?.('o');
+  const second = component?.render(100).join('\n') ?? '';
+  assert.match(second, /o sort \(time\)/);
+  assert.ok(second.indexOf('worker') < second.indexOf('runner'));
+  component?.dispose?.();
+});
