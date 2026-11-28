@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
 import { SubagentService } from './src/runtime/subagent-service.ts';
@@ -10,6 +10,7 @@ import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { RunStore } from './src/storage/run-store.ts';
+import { formatHudLines } from './src/ui/hud.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import {
   DOCTOR_USAGE,
@@ -406,14 +407,23 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     ...(detachedRunner === undefined ? {} : { runnerPath: detachedRunner, detachedStarter: startDetachedRun }),
   });
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
-  const service = new SubagentService({
+  const service: SubagentService = new SubagentService({
     backend: sdk.backend,
-    onUpdate: (run) => store.save(run),
+    onUpdate: (run) => {
+      store.save(run);
+      renderHud();
+    },
     onSettled: (run) => {
       store.save(run);
       sdk.release(run.runId);
+      renderHud();
     },
   });
+  function renderHud(): void {
+    if (hudContext?.hasUI !== true) return;
+    const lines = formatHudLines(service.list());
+    hudContext.ui.setWidget('subagents', lines.length === 0 ? undefined : lines, { placement: 'aboveEditor' });
+  }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
   const stored = store.list();
   service.restore(stored.filter((run) => terminalStates.has(run.state)));
@@ -456,7 +466,13 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
   if (typeof pi.on === 'function') {
+    pi.on('session_start', (_event, ctx) => {
+      hudContext = ctx;
+      renderHud();
+    });
     pi.on('session_shutdown', () => {
+      if (hudContext?.hasUI === true) hudContext.ui.setWidget('subagents', undefined);
+      hudContext = undefined;
       void service.dispose();
     });
   }

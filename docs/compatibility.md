@@ -207,6 +207,9 @@
 | `node --test tests/unit/agent-definitions.test.ts`（optional skills） | **9/9 pass**：metadata-only、需 read | `docs/evidence/p0-runtime/optional-skills-tests-2026-11-28.txt` |
 | 全量 `node --test`（optional skills） | **101/101 pass** | 同上 |
 | 生产 pack（optional skills） | **PASS**：35.3 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-optional-skills-install.md` |
+| `node --test tests/unit/hud.test.ts` | **3/3 pass**：active 摘要、elapsed、last tool、上限 | `docs/evidence/p0-runtime/ui-hud-tests-2026-11-28.txt` |
+| 全量 `node --test`（HUD） | **104/104 pass** | 同上 |
+| 生产 pack（HUD） | **PASS**：36.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-ui-hud-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

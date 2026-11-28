@@ -8,14 +8,14 @@ delegation.
 > installed and its `subagent` tool is active. Background runs use detached child
 > processes, terminal runs can resume from native sessions, and a restarted parent
 > can reattach to a live detached runner, follow up, reuse results, and run
-> read-only parallel batches. Full run UI remains incomplete.
+> read-only parallel batches. Inspector and richer run UI remain incomplete.
 
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
 - Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; UI is incomplete.
+- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; Inspector/tool-card UI is incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -54,7 +54,8 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 - `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`, but `bash` is not sandboxed.
 - `run` and `parallel` accept `outputSchema`; final output must be strict JSON and is validated before the run succeeds.
 - Optional skills are metadata-only and require the `read` tool.
-- Not implemented: a full run UI.
+- A compact HUD shows active runs, states, elapsed time, and last tool; it hides when idle.
+- Not implemented: Inspector, tool-card renderers, and richer run UI.
 
 ## Development pack
 
@@ -98,6 +99,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-model-profiles-scope.md](docs/evidence/p0-runtime/2026-11-28-model-profiles-scope.md) | Model profiles and scope evidence |
 | [docs/evidence/p0-runtime/2026-11-28-structured-output.md](docs/evidence/p0-runtime/2026-11-28-structured-output.md) | Structured output validation evidence |
 | [docs/evidence/p0-runtime/2026-11-28-optional-skills.md](docs/evidence/p0-runtime/2026-11-28-optional-skills.md) | Optional skill metadata evidence |
+| [docs/evidence/p0-runtime/2026-11-28-ui-hud.md](docs/evidence/p0-runtime/2026-11-28-ui-hud.md) | Runtime HUD evidence |
 
 ## Non-goals at this stage
 

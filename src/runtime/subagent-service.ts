@@ -37,6 +37,7 @@ export interface AgentRun {
   endedAt?: number;
   output?: string;
   structured?: unknown;
+  lastTool?: string;
   outputSchema?: Record<string, unknown>;
   error?: string;
   sessionPath?: string;
@@ -50,6 +51,7 @@ export interface AgentRun {
 export interface BackendResult {
   output?: string;
   structured?: unknown;
+  lastTool?: string;
   error?: string;
   usage?: Partial<RunUsage>;
   sessionPath?: string;
@@ -370,7 +372,10 @@ export class SubagentService {
         cwd: job.run.cwd,
         ...(job.run.sessionPath === undefined ? {} : { sessionPath: job.run.sessionPath }),
         ...(job.run.outputSchema === undefined ? {} : { outputSchema: job.run.outputSchema }),
-        onTool: () => this.emit(job),
+        onTool: (toolName, phase) => {
+          if (phase === 'start') job.run.lastTool = toolName;
+          this.emit(job);
+        },
       });
       job.handle = handle;
       if (job.run.state !== 'cancelling') {
