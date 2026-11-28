@@ -66,3 +66,51 @@ test('rejects duplicate ids in one root and skips symlinked files', async () => 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('applies user overrides and preloads required skills', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-settings-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    const user = path.join(agentDir, 'agents');
+    const skillDir = path.join(agentDir, 'skills', 'brainstorming');
+    await mkdir(user, { recursive: true });
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(path.join(user, 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(skillDir, 'SKILL.md'), '# Brainstorming\nAsk questions.\n', 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({
+      subagents: {
+        defaultModel: 'provider/default',
+        defaultThinking: 'low',
+        agentOverrides: {
+          worker: { model: 'provider/override', thinking: 'high', tools: 'read, grep', skills: ['brainstorming'] },
+        },
+      },
+    }), 'utf8');
+    const agent = loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }).find((item) => item.id === 'worker');
+    assert.equal(agent?.model, 'provider/override');
+    assert.equal(agent?.thinking, 'high');
+    assert.deepEqual(agent?.tools, ['read', 'grep']);
+    assert.deepEqual(agent?.skills, ['brainstorming']);
+    assert.match(agent?.skillInstructions ?? '', /Ask questions/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('rejects a missing required skill', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-settings-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({
+      subagents: { agentOverrides: { worker: { skills: ['missing-skill'] } } },
+    }), 'utf8');
+    assert.throws(
+      () => loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }),
+      /required skill not found/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

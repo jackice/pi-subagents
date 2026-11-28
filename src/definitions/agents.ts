@@ -8,6 +8,8 @@ export interface AgentDefinition {
   tools: readonly string[];
   model?: string;
   thinking?: string;
+  skills: readonly string[];
+  skillInstructions?: string;
   sourcePath: string;
 }
 
@@ -59,6 +61,7 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
   const id = (fields.name ?? fields.id ?? '').trim();
   const description = (fields.description ?? '').trim();
   const tools = parseList(fields.tools ?? '');
+  const skills = parseList(fields.skills ?? '');
   if (!ID_PATTERN.test(id)) throw new AgentDefinitionError(`invalid agent id: ${id || '<empty>'}`, 'INVALID_ID', file);
   if (description.length === 0 || description.length > 512) throw new AgentDefinitionError('description must be 1..512 characters', 'INVALID_DESCRIPTION', file);
   if (body.trim().length === 0 || Buffer.byteLength(body, 'utf8') > 32 * 1024) throw new AgentDefinitionError('instructions must be 1..32 KiB', 'INVALID_INSTRUCTIONS', file);
@@ -73,10 +76,94 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
     description,
     instructions: body.trim(),
     tools,
+    skills,
     ...(model === undefined || model.length === 0 ? {} : { model }),
     ...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
     sourcePath: file,
   };
+}
+
+interface SubagentSettings {
+  defaultModel?: unknown;
+  defaultThinking?: unknown;
+  agentOverrides?: unknown;
+}
+
+function readJson(file: string): unknown {
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as unknown;
+  } catch (error) {
+    throw new AgentDefinitionError(`invalid settings JSON: ${String(error)}`, 'INVALID_SETTINGS', file);
+  }
+}
+
+function readSubagentSettings(agentDir: string): SubagentSettings[] {
+  const settings: SubagentSettings[] = [];
+  const global = readJson(path.join(agentDir, 'settings.json'));
+  if (global !== null && typeof global === 'object' && 'subagents' in global) {
+    const value = (global as Record<string, unknown>).subagents;
+    if (value !== null && typeof value === 'object') settings.push(value as SubagentSettings);
+  }
+  const canonical = readJson(path.join(agentDir, 'subagents', 'settings.json'));
+  if (canonical !== null && typeof canonical === 'object') settings.push(canonical as SubagentSettings);
+  return settings;
+}
+
+function stringList(value: unknown): string[] | undefined {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
+  if (typeof value === 'string') return parseList(value);
+  return undefined;
+}
+
+function skillTexts(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[]): string | undefined {
+  if (names.length === 0) return undefined;
+  const roots = [path.join(agentDir, 'skills')];
+  if (projectTrusted) roots.push(path.join(cwd, '.pi', 'skills'));
+  let total = 0;
+  const sections: string[] = [];
+  for (const name of names) {
+    if (!/^[a-z0-9-]{1,64}$/.test(name)) throw new AgentDefinitionError(`invalid skill name: ${name}`, 'INVALID_SKILL');
+    let found: string | undefined;
+    for (const root of roots) {
+      const candidate = path.join(root, name, 'SKILL.md');
+      if (existsSync(candidate)) found = candidate;
+    }
+    if (found === undefined) throw new AgentDefinitionError(`required skill not found: ${name}`, 'SKILL_NOT_FOUND');
+    if (lstatSync(found).isSymbolicLink()) throw new AgentDefinitionError(`skill must not be a symlink: ${found}`, 'UNSAFE_PATH');
+    const text = readFileSync(found, 'utf8');
+    if (Buffer.byteLength(text, 'utf8') > 32 * 1024) throw new AgentDefinitionError(`skill exceeds 32 KiB: ${found}`, 'SKILL_TOO_LARGE');
+    total += Buffer.byteLength(text, 'utf8');
+    if (total > 96 * 1024) throw new AgentDefinitionError('required skills exceed 96 KiB', 'SKILLS_TOO_LARGE');
+    sections.push(`## Required skill: ${name}\n\n${text.trim()}`);
+  }
+  return sections.join('\n\n');
+}
+
+function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: string, projectTrusted: boolean): AgentDefinition[] {
+  const settings = readSubagentSettings(agentDir);
+  return definitions.map((original) => {
+    let definition = { ...original, tools: [...original.tools], skills: [...original.skills] };
+    for (const setting of settings) {
+      if (typeof setting.defaultModel === 'string' && definition.model === undefined) definition.model = setting.defaultModel;
+      if (typeof setting.defaultThinking === 'string' && definition.thinking === undefined) definition.thinking = setting.defaultThinking;
+      if (setting.agentOverrides === null || typeof setting.agentOverrides !== 'object') continue;
+      const override = (setting.agentOverrides as Record<string, unknown>)[definition.id];
+      if (override === null || typeof override !== 'object') continue;
+      const record = override as Record<string, unknown>;
+      if (typeof record.model === 'string') definition.model = record.model;
+      if (typeof record.thinking === 'string') definition.thinking = record.thinking;
+      const tools = stringList(record.tools);
+      if (tools !== undefined) definition.tools = tools;
+      const skills = stringList(record.skills);
+      if (skills !== undefined) definition.skills = skills;
+    }
+    const instructions = skillTexts(agentDir, cwd, projectTrusted, definition.skills);
+    return {
+      ...definition,
+      ...(instructions === undefined ? {} : { skillInstructions: instructions }),
+    };
+  });
 }
 
 function collectFiles(directory: string, root: string, depth: number, output: string[]): void {
@@ -124,7 +211,8 @@ export function loadAgentDefinitions(options: LoadAgentDefinitionsOptions): Agen
     }
     for (const [id, definition] of local) byId.set(id, definition);
   }
-  return [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));
+  const definitions = [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));
+  return applySettings(definitions, options.agentDir, options.cwd, options.projectTrusted === true);
 }
 
 export function findAgentDefinition(definitions: readonly AgentDefinition[], id: string): AgentDefinition | undefined {

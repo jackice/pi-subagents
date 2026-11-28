@@ -58,7 +58,7 @@ export class SdkRunBackend implements RunBackend {
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      systemPrompt: input.agent.instructions,
+      systemPrompt: [input.agent.instructions, input.agent.skillInstructions].filter((part) => part !== undefined).join('\n\n'),
       ...(gatePath === undefined ? {} : { additionalExtensionPaths: [gatePath] }),
     });
     await loader.reload();

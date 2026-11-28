@@ -309,7 +309,7 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promi
       ctx.ui.notify('no agents found', 'info');
       return;
     }
-    const lines = definitions.map((agent) => `${agent.id}  tools=${agent.tools.join(',')}  ${agent.description}`);
+    const lines = definitions.map((agent) => `${agent.id}  model=${agent.model ?? 'inherit'} thinking=${agent.thinking ?? 'default'} tools=${agent.tools.join(',')}`);
     const toolState = pi.getActiveTools().includes('subagent') ? 'active' : 'inactive';
     await ctx.ui.select(`Agents (${definitions.length})  subagent tool: ${toolState}\n\n${lines.join('\n')}`, ['Close']);
   } catch (error) {

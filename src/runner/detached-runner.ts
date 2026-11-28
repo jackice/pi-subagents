@@ -21,6 +21,8 @@ interface DetachedManifest {
     description: string;
     instructions: string;
     tools: readonly string[];
+    skills: readonly string[];
+    skillInstructions?: string;
     model?: string;
     thinking?: string;
     sourcePath: string;
