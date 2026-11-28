@@ -71,3 +71,18 @@ test('inspector scrolls and filters lines', async () => {
   assert.match(filtered, /line-29/);
   assert.doesNotMatch(filtered, /line-0\n/);
 });
+
+test('highlights all search matches', async () => {
+  let component: { render(width: number): readonly string[]; handleInput?(data: string): void } | undefined;
+  await showInspector({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 20 } }, { inverse: (text: string) => `<<${text}>>` }, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Search', ['alpha beta alpha']);
+  component?.handleInput?.('/');
+  for (const char of 'alpha') component?.handleInput?.(char);
+  component?.handleInput?.('\r');
+  const rendered = component?.render(80).join('\n') ?? '';
+  assert.match(rendered, /<<alpha>> beta <<alpha>>/);
+});

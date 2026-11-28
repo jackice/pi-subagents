@@ -223,6 +223,9 @@
 | `uv run probes/p0-pty/product_doctor_probe.py 120 40 inspect-search` | **PTY pass**：`[filter: result]`，退出 0 | `docs/evidence/p0-runtime/inspector-search-pty-2026-11-28.json` |
 | 全量 `node --test`（scroll/search） | **110/110 pass** | `docs/evidence/p0-runtime/inspector-scroll-search-tests-2026-11-28.txt` |
 | 生产 pack（scroll/search） | **PASS**：38.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-inspector-scroll-search-install.md` |
+| `node --test tests/unit/inspector-ui.test.ts`（highlight） | **5/5 pass**：多命中 inverse 高亮 | `docs/evidence/p0-runtime/inspector-highlight-tests-2026-11-28.txt` |
+| 全量 `node --test`（highlight） | **112/112 pass** | 同上 |
+| 生产 pack（highlight） | **PASS**：40.6 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-inspector-highlight-install.md` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

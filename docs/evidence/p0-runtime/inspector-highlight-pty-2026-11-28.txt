@@ -1,0 +1,80 @@
+[?2004h[>7u[?u]7501;?\[c[?25l[?2031h]10;?]11;?]4;0;?]4;1;?]4;2;?]4;3;?]4;4;?]4;5;?]4;6;?]4;7;?]4;8;?]4;9;?]4;10;?]4;11;?]4;12;?]4;13;?]4;14;?]4;15;?[c[?2026h[0m]8;;
+[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[7m [27m                                                                                                                       [0m]8;;
+[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[39m[2m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-sg8qa_8a/work[22;39m[0m]8;;
+[39m[2m0.0%/0 (auto)[22;39m[39m[2m                                                                                                    unknown[22;39m[0m]8;;[?2026l[3A[1G[?25l]0;π - work[?2026h[1A[2K [38;2;228;138;122m[48;2;79;142;179m▀[0m[38;2;228;138;122m▀█[0m  [39m[2mv1.6.1[22;39m                                                                                                            [0m]8;;
+[2K [38;2;79;142;179m█▀[0m [38;2;234;182;93m█[0m [39m[2mescape[22;39m[39m[2m interrupt[22;39m[39m[2m · [22;39m[39m[2mctrl+c/ctrl+d[22;39m[39m[2m clear/exit[22;39m[39m[2m · [22;39m[39m[2m/[22;39m[39m[2m commands[22;39m[39m[2m · [22;39m[39m[2m![22;39m[39m[2m bash[22;39m[39m[2m · [22;39m[39m[2mctrl+o[22;39m[39m[2m more[22;39m                                   [0m]8;;
+[2K [39m[2mPress ctrl+o to show full startup help and loaded resources.[22;39m                                                           [0m]8;;
+[2K                                                                                                                        [0m]8;;
+[2K [39m[2mPi can explain its own features and look up its docs. Ask it how to use or extend Pi.[22;39m                                  [0m]8;;
+[2K[0m]8;;
+[2K[38;5;3m[Extensions][39m                                                                                                            [0m]8;;
+[2K[39m[2m  pi-subagents[22;39m                                                                                                          [0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[2K[7m [27m                                                                                                                       [0m]8;;
+[2K[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[2K[39m[2m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-sg8qa_8a/work[22;39m[0m]8;;
+[2K[39m[2m0.0%/0 (auto)[22;39m[39m[2m                                                                                                    unknown[22;39m[0m]8;;[?2026l[3A[1G[?25l[?2026h[1A[2K [38;5;3mWarning: No models available. Use /login to log into a provider via OAuth or API key. See:                             [0m]8;;
+[2K [38;5;3m  /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/providers.md                    [0m]8;;
+[2K [38;5;3m  /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/models.md[39m                       [0m]8;;
+[2K[0m]8;;
+[2K[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[2K[7m [27m                                                                                                                       [0m]8;;
+[2K[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[2K[39m[2m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-sg8qa_8a/work[22;39m[0m]8;;
+[2K[39m[2m0.0%/0 (auto)[22;39m[39m[2m                                                                                                    unknown[22;39m[0m]8;;[?2026l[3A[1G[?25l[?25l[?2026h[3A[2K [38;5;3m  /Us[0m]8;;product-run attempt=product-attempt  (10 lines)                                                             [0m]8;;      [0m]8;;
+[2K      [0m]8;;                                                                                                            [0m]8;;      [0m]8;;
+[2K[39m[2m──────[0m]8;;launch: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-sg8qa_8a/agent/subagents/run/laun[0m]8;;[2m──────[0m]8;;
+[2K[7m [27m     [0m]8;;run: product-run attempt=product-attempt                                                                    [0m]8;;      [0m]8;;
+[2K[39m[2m──────[0m]8;;doctor: status=pending safeToRelaunch=false events=2                                                        [0m]8;;[2m──────[0m]8;;
+[2K[39m[2m/priva[0m]8;;cleanup: none                                                                                               [0m]8;;      [0m]8;;
+[2K[39m[2m0.0%/0[0m]8;;result: present state=succeeded textChars=6                                                                 [0m]8;;[2mnknown[0m]8;;
+[2K      [0m]8;;identity: none                                                                                              [0m]8;;      [0m]8;;
+[2K      [0m]8;;claim: none                                                                                                 [0m]8;;      [0m]8;;
+[2K      [0m]8;;events (last 2):                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;#1 state=running                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;#2 tool_start tool=slow_probe                                                                               [0m]8;;      [0m]8;;
+[2K      [0m]8;;                                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;↑↓ scroll · PgUp/PgDn · / search · Esc close · live                                                         [0m]8;;      [0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;[?2026l[?25l[?2026h[26A[2K [38;5;3m  /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/models.md[39m                       [0m]8;;
+[2K[0m]8;;
+[2K[39m[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[22;39m[0m]8;;
+[2K[7m [27m                                                                                                                       [0m]8;;
+[2K[39m[2m──────[0m]8;;product-run attempt=product-attempt  [filter: result]  (1 lines)                                            [0m]8;;[2m──────[0m]8;;
+[2K[39m[2m/priva[0m]8;;                                                                                                            [0m]8;;      [0m]8;;
+[2K[39m[2m0.0%/0[0m]8;;result: present state=succeeded textChars=6                                                                 [0m]8;;[2mnknown[0m]8;;
+[2K      [0m]8;;                                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;↑↓ scroll · PgUp/PgDn · / search · Esc close · live                                                         [0m]8;;      [0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;
+[2K[0m]8;;[?2026l[?25l[?2026h[13A[2K [38;5;3m  /Us[0m]8;;product-run attempt=product-attempt  (10 lines)                                                             [0m]8;;      [0m]8;;
+[2K      [0m]8;;                                                                                                            [0m]8;;      [0m]8;;
+[2K[39m[2m──────[0m]8;;launch: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-product-doctor-sg8qa_8a/agent/subagents/run/laun[0m]8;;[2m──────[0m]8;;
+[2K[7m [27m     [0m]8;;run: product-run attempt=product-attempt                                                                    [0m]8;;      [0m]8;;
+[2K[39m[2m──────[0m]8;;doctor: status=pending safeToRelaunch=false events=2                                                        [0m]8;;[2m──────[0m]8;;
+[2K[39m[2m/priva[0m]8;;cleanup: none                                                                                               [0m]8;;      [0m]8;;
+[2K[39m[2m0.0%/0[0m]8;;result: present state=succeeded textChars=6                                                                 [0m]8;;[2mnknown[0m]8;;
+[2K      [0m]8;;identity: none                                                                                              [0m]8;;      [0m]8;;
+[2K      [0m]8;;claim: none                                                                                                 [0m]8;;      [0m]8;;
+[2K      [0m]8;;events (last 2):                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;#1 state=running                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;#2 tool_start tool=slow_probe                                                                               [0m]8;;      [0m]8;;
+[2K      [0m]8;;                                                                                                            [0m]8;;      [0m]8;;
+[2K      [0m]8;;↑↓ scroll · PgUp/PgDn · / search · Esc close · live                                                         [0m]8;;      [0m]8;;[?2026l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l[?25l

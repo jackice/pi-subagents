@@ -27,6 +27,28 @@ export interface InspectorTui {
   terminal?: { rows: number };
 }
 
+interface InspectorTheme {
+  inverse?(text: string): string;
+}
+
+function highlight(line: string, query: string, theme: InspectorTheme | undefined): string {
+  if (query.length === 0) return line;
+  const wrap = (text: string) => theme?.inverse?.(text) ?? `\x1b[7m${text}\x1b[0m`;
+  const lower = line.toLowerCase();
+  const needle = query.toLowerCase();
+  let result = '';
+  let offset = 0;
+  for (;;) {
+    const index = lower.indexOf(needle, offset);
+    if (index === -1) {
+      result += line.slice(offset);
+      return result;
+    }
+    result += line.slice(offset, index) + wrap(line.slice(index, index + query.length));
+    offset = index + query.length;
+  }
+}
+
 export interface InspectorUi {
   custom(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => {
     render(width: number): readonly string[];
@@ -41,7 +63,7 @@ export async function showInspector(
   title: string,
   lines: readonly string[] | (() => readonly string[]),
 ): Promise<void> {
-  await ui.custom((tui, _theme, _keybindings, done) => {
+  await ui.custom((tui, theme, _keybindings, done) => {
     let timer: ReturnType<typeof setInterval> | undefined;
     let closed = false;
     let scroll = 0;
@@ -68,7 +90,9 @@ export async function showInspector(
         const visible = source.slice(scroll, scroll + rows);
         const header = `${title}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`;
         const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : '↑↓ scroll · PgUp/PgDn · / search · Esc close · live';
-        const body = visible.length === 0 ? ['(no matching lines)'] : visible;
+        const body = visible.length === 0
+          ? ['(no matching lines)']
+          : visible.map((line) => highlight(line, query, theme as InspectorTheme | undefined));
         return [header, '', ...body, '', footer].map((line) => line.slice(0, Math.max(1, width)));
       },
       invalidate: () => {},

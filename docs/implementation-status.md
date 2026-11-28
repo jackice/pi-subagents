@@ -83,7 +83,8 @@
 | Inspector/tool-card | 可用 | `docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md` |
 | live-refresh Inspector | 可用（1s polling） | `docs/evidence/p0-runtime/2026-11-28-inspector-live.md` |
 | scroll/search | 可用（键盘，case-insensitive） | `docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md` |
-| highlighted search/rich UI | 未实现 | 同上 |
+| search highlight | 可用（inverse） | `docs/evidence/p0-runtime/2026-11-28-inspector-highlight.md` |
+| richer UI | 未实现 | 同上 |
 | 真实付费 smoke | 可用（luna） | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | resume | 可用（native session 新 attempt） | 同上 |
-| 全量测试 | 111/111 pass | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
+| 全量测试 | 112/112 pass | `docs/evidence/p0-runtime/inspector-highlight-tests-2026-11-28.txt` |
