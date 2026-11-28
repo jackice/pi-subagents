@@ -27,6 +27,14 @@ SESSIONS = ROOT / "sessions"
 LAUNCH = AGENT / "subagents" / "run" / "launch"
 for path in (WORK, AGENT, SESSIONS, LAUNCH):
     path.mkdir(parents=True, exist_ok=True)
+if MODE == "inspect":
+    base = LAUNCH.parent
+    (base / "events.jsonl").write_text(
+        json.dumps({"runId": "product-run", "attemptId": "product-attempt", "sequence": 1, "event": {"type": "state", "state": "running"}}) + "\n" +
+        json.dumps({"runId": "product-run", "attemptId": "product-attempt", "sequence": 2, "event": {"type": "tool_start", "toolName": "slow_probe"}}) + "\n",
+        encoding="utf-8",
+    )
+    (base / "result.json").write_text(json.dumps({"state": "succeeded", "text": "SECRET"}), encoding="utf-8")
 (LAUNCH / "launch.json").write_text(json.dumps({
     "runId": "product-run",
     "attemptId": "product-attempt",
@@ -81,14 +89,29 @@ while time.time() - started < 40:
         if chunk:
             raw.extend(chunk)
     text = text_now()
-    wanted = ("Subagent runs (1)", "product-run status=pending") if MODE == "status" else ("status=pending", "safeToRelaunch=false", "finding: launch intent exists without a claim")
+    if MODE == "status":
+        wanted = ("Subagent runs (1)", "product-run status=pending")
+    elif MODE == "inspect":
+        wanted = ("doctor: status=pending", "result: present state=succeeded textChars=6", "#1 state=running", "#2 tool_start tool=slow_probe")
+    else:
+        wanted = ("status=pending", "safeToRelaunch=false", "finding: launch intent exists without a claim")
     for marker in wanted:
         if marker in text and marker not in markers:
             markers.append(marker)
     if not sent["command"] and ("Press ctrl+o" in text or "Pi can explain" in text or "/ commands" in text):
-        command = "/subagents status\r" if MODE == "status" else f"/subagents doctor --launch {LAUNCH}\r"
+        if MODE == "status":
+            command = "/subagents status\r"
+        elif MODE == "inspect":
+            command = f"/subagents inspect --launch {LAUNCH} --events 2\r"
+        else:
+            command = f"/subagents doctor --launch {LAUNCH}\r"
         send_once("command", command.encode())
-    ready_text = "product-run status=pending" if MODE == "status" else "status=pending"
+    if MODE == "status":
+        ready_text = "product-run status=pending"
+    elif MODE == "inspect":
+        ready_text = "#2 tool_start tool=slow_probe"
+    else:
+        ready_text = "status=pending"
     if sent["command"] and not sent["close"] and ready_text in text:
         time.sleep(0.2)
         send_once("close", b"\r")

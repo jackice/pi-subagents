@@ -20,6 +20,14 @@ import {
   type ParsedCleanupArgs,
 } from './src/integration/cleanup-command.ts';
 import {
+  INSPECT_USAGE,
+  InspectCommandError,
+  findLaunchByRunId,
+  inspectLaunch,
+  parseInspectArgs,
+  type ParsedInspectArgs,
+} from './src/integration/inspect-command.ts';
+import {
   STATUS_USAGE,
   StatusCommandError,
   collectRunStatuses,
@@ -39,7 +47,7 @@ import {
 } from './src/integration/reconcile-command.ts';
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
-  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError) {
+  if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError || error instanceof InspectCommandError) {
     ctx.ui.notify(error.message, 'error');
     return;
   }
@@ -306,13 +314,63 @@ async function status(args: string, ctx: ExtensionCommandContext): Promise<void>
   }
 }
 
+async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify('inspect requires an interactive Pi TUI', 'error');
+    return;
+  }
+  let parsed: ParsedInspectArgs;
+  try {
+    parsed = parseInspectArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(INSPECT_USAGE, 'info');
+    return;
+  }
+  if (parsed.kind === 'help') {
+    ctx.ui.notify(INSPECT_USAGE, 'info');
+    return;
+  }
+  let launchDir: string;
+  try {
+    if (parsed.launchDir !== undefined) {
+      assertLaunchDir(parsed.launchDir);
+      launchDir = parsed.launchDir;
+    } else if (parsed.runId !== undefined) {
+      launchDir = findLaunchByRunId(parsed.runId);
+    } else {
+      const statuses = collectRunStatuses();
+      if (statuses.length === 0) {
+        ctx.ui.notify('no runs found', 'info');
+        return;
+      }
+      const labels = statuses.map((run) => `${run.runId ?? 'unknown'}  [${run.status}]  ${run.launchDir}`);
+      const selected = await ctx.ui.select('Select run to inspect', labels);
+      if (selected === undefined) {
+        ctx.ui.notify('inspect cancelled', 'info');
+        return;
+      }
+      const run = statuses[labels.indexOf(selected)];
+      if (run === undefined) {
+        ctx.ui.notify('selected run not found', 'error');
+        return;
+      }
+      launchDir = run.launchDir;
+    }
+    const result = inspectLaunch(launchDir, parsed.events);
+    await ctx.ui.select(`${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}\n\n${result.lines.join('\n')}`, ['Close']);
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
 export default function subagentsExtension(pi: ExtensionAPI): void {
   pi.registerCommand('subagents', {
-    description: 'Reconcile commands, inspect runs and launches, and confirm cleanup',
+    description: 'Reconcile commands, inspect runs and launches, report status, and confirm cleanup',
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
@@ -325,6 +383,10 @@ export default function subagentsExtension(pi: ExtensionAPI): void {
       }
       if (trimmed === 'status' || trimmed.startsWith('status ')) {
         await status(trimmed.slice('status'.length), ctx);
+        return;
+      }
+      if (trimmed === 'inspect' || trimmed.startsWith('inspect ')) {
+        await inspect(trimmed.slice('inspect'.length), ctx);
         return;
       }
       await reconcile(args, ctx);
