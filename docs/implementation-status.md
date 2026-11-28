@@ -3,7 +3,7 @@
 - 更新：2026-11-28
 - 当前阶段：**P0 证据与最小产品 shell；完整 runtime 未实现**
 - P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
-- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；highlighted search/rich UI 未完成。
+- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；highlighted search/rich UI 未完成；真实付费 smoke 已通过 foreground/detached/follow-up/reuse/structured/parallel。
 - 状态值：pending / running / blocked / passed。本文不把文档完成当作 gate 通过。
 
 ## 1. 门禁总览
@@ -84,5 +84,6 @@
 | live-refresh Inspector | 可用（1s polling） | `docs/evidence/p0-runtime/2026-11-28-inspector-live.md` |
 | scroll/search | 可用（键盘，case-insensitive） | `docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md` |
 | highlighted search/rich UI | 未实现 | 同上 |
+| 真实付费 smoke | 可用（luna） | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | resume | 可用（native session 新 attempt） | 同上 |
-| 全量测试 | 110/110 pass | `docs/evidence/p0-runtime/inspector-scroll-search-tests-2026-11-28.txt` |
+| 全量测试 | 111/111 pass | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |

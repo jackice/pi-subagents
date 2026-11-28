@@ -437,6 +437,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     fileURLToPath(new URL('./detached-runner.js', import.meta.url)),
     fileURLToPath(new URL('./src/runner/detached-runner.ts', import.meta.url)),
   ].find((candidate) => existsSync(candidate));
+  let hudContext: ExtensionContext | undefined;
   const sdk = createSdkRunBackend({
     ...(detachedRunner === undefined ? {} : { runnerPath: detachedRunner, detachedStarter: startDetachedRun }),
   });

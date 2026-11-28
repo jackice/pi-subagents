@@ -1,0 +1,4 @@
+LIVE_SUBAGENT_TOKEN_42
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down
+pi-memory-rust retain degraded: pi-memory-rust client is shutting down

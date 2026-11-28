@@ -96,7 +96,7 @@ export async function startDetachedRun(
     cwd: base,
     detached: true,
     stdio: 'ignore',
-    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
+    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, NODE_USE_ENV_PROXY: '1' },
   });
   child.unref();
   await waitFor(readyPath, 15_000).catch((error) => {

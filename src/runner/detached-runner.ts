@@ -77,8 +77,17 @@ const commandJournal = new CommandJournal(manifest.commandsPath);
 let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' = 'starting';
 
 async function main(): Promise<void> {
+  try {
+    const sdkEntry = import.meta.resolve('@earendil-works/pi-coding-agent');
+    const dispatcherUrl = new URL('./core/http-dispatcher.js', sdkEntry).href;
+    const { configureHttpDispatcher } = await import(dispatcherUrl) as { configureHttpDispatcher(): void };
+    configureHttpDispatcher();
+  } catch {
+    // Older Pi versions may not expose the dispatcher; direct fetching remains possible.
+  }
   const runtime = await ModelRuntime.create({
     authPath: path.join(manifest.agentDir, 'auth.json'),
+    allowModelNetwork: true,
     ...(existsSync(path.join(manifest.agentDir, 'models.json')) ? { modelsPath: path.join(manifest.agentDir, 'models.json') } : {}),
   });
   const providerModule = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;

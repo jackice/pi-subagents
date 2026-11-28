@@ -104,6 +104,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md](docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md) | Inspector and tool-card evidence |
 | [docs/evidence/p0-runtime/2026-11-28-inspector-live.md](docs/evidence/p0-runtime/2026-11-28-inspector-live.md) | Live Inspector evidence |
 | [docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md](docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md) | Inspector scroll/search evidence |
+| [docs/evidence/p0-runtime/2026-11-28-real-paid.md](docs/evidence/p0-runtime/2026-11-28-real-paid.md) | Real paid model validation |
 
 ## Non-goals at this stage
 

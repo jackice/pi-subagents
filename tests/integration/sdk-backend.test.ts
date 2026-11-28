@@ -98,6 +98,12 @@ test('validates structured output JSON against outputSchema', async () => {
     assert.match(badJson.error ?? '', /not valid JSON/);
     const badSchema = await run('structured-schema', '{"answer":"no"}');
     assert.match(badSchema.error ?? '', /does not match schema/);
+    faux.setResponses([fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'provider failed' })]);
+    sdk.register('provider-error', ctx, agentDir);
+    const errored = await sdk.backend.start({ runId: 'provider-error', attemptId: 'provider-error-a', agent, task: 'fail', mode: 'foreground', cwd });
+    const erroredResult = await errored.result;
+    sdk.release('provider-error');
+    assert.match(erroredResult.error ?? '', /provider failed/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -118,6 +118,11 @@ export class SdkRunBackend implements RunBackend {
         const usage = usageFrom(session.state.messages);
         const sessionPath = sessionManager.getSessionFile();
         const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
+        const providerError = lastAssistantError(session.state.messages);
+        if (providerError !== undefined) {
+          resolve({ ...base, error: providerError });
+          return;
+        }
         if (input.outputSchema === undefined) {
           resolve(base);
           return;
@@ -209,6 +214,28 @@ function findApprovalGate(agentDir: string): string {
   const installed = path.join(agentDir, 'npm', 'node_modules', '@jackice', 'pi-approval-gate', 'index.ts');
   if (existsSync(installed)) return installed;
   throw new Error('bash agent requires an installed approval gate');
+}
+
+function lastAssistantError(messages: readonly Record<string, unknown>[]): string | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role !== 'assistant') continue;
+    if (typeof message.errorMessage === 'string' && message.errorMessage.length > 0) return message.errorMessage;
+    if (message.stopReason === 'error') {
+      const diagnostics = Array.isArray(message.diagnostics) ? message.diagnostics : [];
+      for (const diagnostic of diagnostics) {
+        if (diagnostic !== null && typeof diagnostic === 'object') {
+          const error = (diagnostic as Record<string, unknown>).error;
+          if (error !== null && typeof error === 'object' && typeof (error as Record<string, unknown>).message === 'string') {
+            return (error as Record<string, unknown>).message as string;
+          }
+        }
+      }
+      return 'provider error';
+    }
+    return undefined;
+  }
+  return undefined;
 }
 
 function finalAssistantText(messages: readonly { role: string; content: readonly { type: string; text?: string }[] }[]): string {
