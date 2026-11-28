@@ -79,7 +79,7 @@
 | model profiles/scope | 可用（allow 交集） | `docs/evidence/p0-runtime/2026-11-28-model-profiles-scope.md` |
 | structured output | 可用（严格 JSON + schema） | `docs/evidence/p0-runtime/2026-11-28-structured-output.md` |
 | optional skills | 可用（metadata-only，需 read） | `docs/evidence/p0-runtime/2026-11-28-optional-skills.md` |
-| HUD | 可用（active runs） | `docs/evidence/p0-runtime/2026-11-28-ui-hud.md` |
+| HUD | 可用（active runs，belowEditor；<48 列单行） | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
 | Inspector/tool-card | 可用 | `docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md` |
 | live-refresh Inspector | 可用（1s polling） | `docs/evidence/p0-runtime/2026-11-28-inspector-live.md` |
 | scroll/search | 可用（键盘，case-insensitive） | `docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md` |
@@ -95,4 +95,4 @@
 | 进程树清理 | 可用（TERM 500ms → KILL）；cancel + 自然完成孤儿实测 | `docs/evidence/p0-runtime/2026-11-28-process-tree.md` |
 | 取消 sessionPath | 可用（取消后可 resume） | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
 | Pi 1.6.1 pinned | 可用（`.baseline/pi161`，4 个 PTY 探针 PASS） | `docs/evidence/p0-a/2026-11-28-pi-1.6.1-pinned.md` |
-| 全量测试 | 125/125 pass | `docs/evidence/p0-runtime/narrow-dashboard-tests-2026-11-28.txt` |
+| 全量测试 | 126/126 pass | `docs/evidence/p0-runtime/hud-below-tests-2026-11-28.txt` |

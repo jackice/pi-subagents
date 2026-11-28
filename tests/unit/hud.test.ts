@@ -30,3 +30,9 @@ test('hud caps the visible rows', () => {
   assert.equal(lines.length, 7);
   assert.match(lines.at(-1) ?? '', /\+2 more/);
 });
+
+test('hud degrades to one line on narrow terminals', () => {
+  const lines = formatHudLines([base, { ...base, runId: 'r2' }], 20);
+  assert.deepEqual(lines, ['Subagents: 2 active']);
+  assert.ok(lines.every((line) => line.length <= 20));
+});

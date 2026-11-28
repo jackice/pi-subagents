@@ -545,7 +545,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   function renderHud(): void {
     if (hudContext?.hasUI !== true) return;
     const lines = formatHudLines(service.list());
-    hudContext.ui.setWidget('subagents', lines.length === 0 ? undefined : lines, { placement: 'aboveEditor' });
+    hudContext.ui.setWidget('subagents', lines.length === 0 ? undefined : lines, { placement: 'belowEditor' });
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
   const stored = store.list();

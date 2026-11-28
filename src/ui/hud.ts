@@ -8,9 +8,10 @@ function elapsed(run: AgentRun): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function formatHudLines(runs: readonly AgentRun[]): string[] {
+export function formatHudLines(runs: readonly AgentRun[], width = process.stdout.columns ?? 120): string[] {
   const active = runs.filter((run) => ACTIVE.has(run.state));
   if (active.length === 0) return [];
+  if (width < 48) return [`Subagents: ${active.length} active`];
   const counts = new Map<string, number>();
   for (const run of active) counts.set(run.state, (counts.get(run.state) ?? 0) + 1);
   const summary = [...counts.entries()].map(([state, count]) => `${count} ${state}`).join(' · ');
