@@ -44,8 +44,8 @@ export interface RunEvent {
 }
 
 export interface ControlExecutor {
-  abort(): Promise<void>;
-  steer(message: string): Promise<'queued' | 'delivered' | 'unknown'>;
+  abort(commandId?: string): Promise<void>;
+  steer(message: string, commandId?: string): Promise<'queued' | 'delivered' | 'unknown'>;
 }
 
 export interface SpawnInput {
@@ -264,7 +264,7 @@ export function createControlRuntime(options: ControlRuntimeOptions = {}): Contr
         const executor = entry.executor;
         entry.cancelInFlight = (async () => {
           try {
-            await executor.abort();
+            await executor.abort(command.receipt.commandId);
             updateReceipt(entry, command, 'delivered');
             markTerminal(entry, 'cancelled');
           } catch (error) {
@@ -303,7 +303,7 @@ export function createControlRuntime(options: ControlRuntimeOptions = {}): Contr
       emit(entry, 'control', { receipt });
 
       try {
-        const result = await entry.executor.steer(message);
+        const result = await entry.executor.steer(message, command.receipt.commandId);
         updateReceipt(entry, command, result);
       } catch (error) {
         updateReceipt(entry, command, 'unknown', error instanceof Error ? error.message : String(error));

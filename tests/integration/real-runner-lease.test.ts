@@ -232,3 +232,44 @@ test('controller disconnect does not stop the runner; a new epoch takes over', a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('control request retries after disconnect and command ids are idempotent', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'retry-control-'));
+  const socketPath = path.join(root, 'runner.sock');
+  const readyPath = path.join(root, 'ready.json');
+  const resultPath = path.join(root, 'result.json');
+  const manifestPath = path.join(root, 'manifest.json');
+  const leaseRoot = path.join(root, 'lease');
+  const leases = new ControllerLeaseStore(leaseRoot);
+  const lease = leases.acquire({ leaseId: 'lease-1', epoch: 1, sessionId: 's', nonce: 'n' });
+  await writeFile(manifestPath, JSON.stringify({
+    socketPath,
+    readyPath,
+    identityPath: path.join(root, 'identity.json'),
+    resultPath,
+    leasePath: path.join(leaseRoot, 'controller.json'),
+    cwd: path.join(root, 'work'),
+    agentDir: path.join(root, 'agent'),
+    prompt: 'Run the slow child tool.',
+    slowMs: 500,
+  }), 'utf8');
+
+  const runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+  try {
+    await waitForFile(readyPath);
+    const client = new UdsClient(socketPath);
+    const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
+    client.drop();
+    assert.equal(await executor.steer('RETRY_MESSAGE', 'retry-1'), 'queued');
+    assert.equal(await executor.steer('RETRY_MESSAGE', 'retry-1'), 'queued');
+    await executor.abort('retry-cancel-1');
+    await waitForFile(resultPath);
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(result.state, 'cancelled');
+    assert.equal(result.steers.filter((message: string) => message === 'RETRY_MESSAGE').length, 1);
+    executor.close();
+  } finally {
+    kill(runner);
+    await rm(root, { recursive: true, force: true });
+  }
+});

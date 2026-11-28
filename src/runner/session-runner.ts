@@ -218,6 +218,40 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     assertLease(request.auth, current);
   };
 
+  const commandResults = new Map<string, { kind: string; payload: string; result: string }>();
+  const commandPending = new Map<string, Promise<string>>();
+  const commandIdOf = (request: UdsRequest): string | undefined => {
+    const params = request.params;
+    if (params === null || typeof params !== 'object' || !('commandId' in params) || typeof params.commandId !== 'string') return undefined;
+    return params.commandId;
+  };
+  const once = async (
+    commandId: string | undefined,
+    kind: 'steer' | 'cancel',
+    payload: string,
+    run: () => Promise<string>,
+  ): Promise<string> => {
+    if (commandId === undefined) return run();
+    const existing = commandResults.get(commandId);
+    if (existing !== undefined) {
+      if (existing.kind !== kind || existing.payload !== payload) {
+        throw new LeaseError('command id conflict', 'COMMAND_CONFLICT');
+      }
+      return existing.result;
+    }
+    const pending = commandPending.get(commandId);
+    if (pending !== undefined) return pending;
+    const promise = run().then((result) => {
+      commandResults.set(commandId, { kind, payload, result });
+      if (commandResults.size > 128) commandResults.delete(commandResults.keys().next().value as string);
+      return result;
+    }).finally(() => {
+      commandPending.delete(commandId);
+    });
+    commandPending.set(commandId, promise);
+    return promise;
+  };
+
   const server = await createUdsServer(manifest.socketPath, async (request, context: UdsRequestContext) => {
     if (request.method === 'ping') {
       authorize(request);
@@ -291,20 +325,25 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
       if (params === null || typeof params !== 'object' || !('message' in params) || typeof params.message !== 'string' || params.message.trim().length === 0) {
         throw new LeaseError('steer message required', 'INVALID');
       }
-      if (state.state !== 'running') throw new LeaseError('run is not running', 'RUN_NOT_RUNNING');
-      state.steers.push(params.message);
-      const receipt = await session.steer(params.message);
-      return receipt === 'delivered' ? 'delivered' : 'queued';
+      const message = params.message;
+      return once(commandIdOf(request), 'steer', message, async () => {
+        if (state.state !== 'running') throw new LeaseError('run is not running', 'RUN_NOT_RUNNING');
+        state.steers.push(message);
+        const receipt = await session.steer(message);
+        return receipt === 'delivered' ? 'delivered' : 'queued';
+      });
     }
     if (request.method === 'cancel') {
       authorize(request);
-      if (state.state !== 'running' && state.state !== 'cancelling') {
-        return state.state;
-      }
-      setState('cancelling');
-      await session.abort();
-      await finish('cancelled');
-      return 'cancelled';
+      return once(commandIdOf(request), 'cancel', 'cancel', async () => {
+        if (state.state !== 'running' && state.state !== 'cancelling') {
+          return state.state;
+        }
+        setState('cancelling');
+        await session.abort();
+        await finish('cancelled');
+        return 'cancelled';
+      });
     }
     throw new LeaseError(`unknown method ${request.method}`, 'UNKNOWN_METHOD');
   });

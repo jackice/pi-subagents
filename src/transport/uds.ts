@@ -330,14 +330,35 @@ export class RemoteControlExecutor implements ControlExecutor {
     this.timeoutMs = timeoutMs;
   }
 
-  async abort(): Promise<void> {
-    await this.client.request('cancel', undefined, this.timeoutMs, this.auth);
+  async abort(commandId?: string): Promise<void> {
+    await this.withRetry(() => this.client.request('cancel', { ...(commandId === undefined ? {} : { commandId }) }, this.timeoutMs, this.auth));
   }
 
-  async steer(message: string): Promise<'queued' | 'delivered' | 'unknown'> {
-    const result = await this.client.request('steer', { message }, this.timeoutMs, this.auth);
+  async steer(message: string, commandId?: string): Promise<'queued' | 'delivered' | 'unknown'> {
+    const result = await this.withRetry(() => this.client.request('steer', {
+      message,
+      ...(commandId === undefined ? {} : { commandId }),
+    }, this.timeoutMs, this.auth));
     if (result === 'queued' || result === 'delivered' || result === 'unknown') return result;
     throw new ProtocolError('invalid steer result', 'PROTOCOL_ERROR');
+  }
+
+  private async withRetry<T>(operation: () => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        this.client.reconnect();
+        return await operation();
+      } catch (error) {
+        lastError = error;
+        const code = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : '';
+        if (!['CONNECTION_CLOSED', 'CONNECTION_DROPPED', 'TIMEOUT'].includes(code)) throw error;
+        const { promise, resolve } = Promise.withResolvers();
+        setTimeout(resolve, 100 * (attempt + 1));
+        await promise;
+      }
+    }
+    throw lastError;
   }
 
   close(): void {

@@ -102,7 +102,7 @@ while time.time() - started < 40:
     if MODE == "inspector-esc" and sent["action"] and not sent["escape"] and "P0_SUBAGENT_INSPECTOR" in text:
         send_once("escape", b"\x1b")
         sent["escape"] = True
-    if MODE == "reconnect" and sent["action"] and not sent["cancel"] and canary("event-reconnect").exists():
+    if MODE == "reconnect" and sent["action"] and not sent["cancel"] and canary("transport-drop").exists():
         send_once("cancel", b"\x1b[15~")  # F5 after reconnect
         sent["cancel"] = True
     finished = {

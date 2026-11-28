@@ -10,6 +10,8 @@ integration test.
 - Requests carry `{leaseId, epoch}`; the runner validates it with
   `assertLease` and rejects stale/missing leases.
 - `UdsClient.onEvent` receives `subscribe` push frames (tool/assistant/state).
+- `RemoteControlExecutor` retries connection-closed/timeout control requests up to
+  5 times with the same `commandId`; the runner dedupes them.
 - `UdsEventStream` reconnects after disconnect and resumes from `watermark`;
   missed events replay from bounded history, or `gap` + `snapshot` resync.
 - Sockets are `0600`; server/client verify owner UID and reject group/other
