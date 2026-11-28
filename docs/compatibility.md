@@ -278,6 +278,9 @@
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.7.0（漂移） | 本文件 §2 |
 | `.baseline/pi161/node_modules/.bin/pi --version` | 1.6.1（pinned） | `docs/evidence/p0-a/2026-11-28-pi-1.6.1-pinned.md` |
+| 1.6.1 真实付费 orphan finish | **PASS**：succeeded 后 500ms 内死亡 | `docs/evidence/p0-a/2026-11-28-pi161-paid-orphan.md` |
+| 1.6.1 真实付费 orphan cancel | **PASS**：cancelled 后 500ms 内死亡 | 同上 |
+| 1.6.1 PTY 20x2 / 30x10 | **PASS**；10x2 上游启动布局限制 | `docs/evidence/p0-a/2026-11-28-pi161-narrow-pty.md` |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
 | `shasum -a 256` 各文件 | 见上表 | R |
 
