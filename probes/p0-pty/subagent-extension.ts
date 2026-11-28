@@ -259,6 +259,12 @@ async function executeChild(ctx) {
   run.runner = child;
   const done = Promise.withResolvers();
   run.done = done;
+  child.once('exit', (code, signal) => {
+    if (run.done === null) return;
+    writeCanary('runner-exit', `${code ?? 'null'}:${signal ?? 'null'}`);
+    if (run.state !== 'done' && run.state !== 'error') run.state = 'error';
+    finishRunnerDone();
+  });
 
   try {
     await waitForFile(readyPath);
