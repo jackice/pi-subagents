@@ -1,0 +1,30 @@
+{
+  "mode": "takeover",
+  "markers": [
+    "P0_SUBAGENT_IDLE",
+    "P0_SUBAGENT_RUNNING",
+    "P0_TAKEOVER"
+  ],
+  "exit_status": 0,
+  "canaries": {
+    "started": true,
+    "done": false,
+    "runner-exit": false,
+    "doctor-interrupted": false,
+    "doctor-ready": false,
+    "cleanup-confirmed": false,
+    "takeover-confirmed": true,
+    "cancel-receipt-delivered": true,
+    "runtime-terminal": true,
+    "shutdown": true
+  },
+  "sent": {
+    "run": true,
+    "open": true,
+    "escape": false,
+    "confirm": true,
+    "cancel": true,
+    "quit": true
+  },
+  "text_tail": "────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-takeover-2pdydf1a/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r run=4ef22b50-8190-41f8-ab35-eb89c559cfda tools=1 steers=0                                                              \r\r\n tool=slow_probe:start                                                                                                  \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-takeover-2pdydf1a/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r────────────────────P0_TAKEOVER epoch 2                                                             ────────────────────\r\r\n                    Invalidate the current controller and attach this UI with a higher epoch.                           \r\r\n────────────────────The old controller will receive STALE_EPOCH.                                    ────────────────────\r\r\n/private/var/foldersy confirm · n/Esc cancel                                                                            \r\r\n0.0%/0 (auto)                                                                                                    unknown\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-takeover-2pdydf1a/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r run=4ef22b50-8190-41f8-ab35-eb89c559cfda tools=2 steers=0                                                              \r\r\n tool=slow_probe:start                                                                                                  \r\r\n tool=slow_probe:start                                                                                                  \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-takeover-2pdydf1a/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r P0_SUBAGENT_CANCELLING                                                                                                 \r tool=slow_probe:end                                                                                                    \r P0_SUBAGENT_CANCELLED                                                                                                  \u001b[<u \r\r\n"
+}

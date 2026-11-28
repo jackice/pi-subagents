@@ -176,3 +176,16 @@ test('durable journal restores terminal state and receipts after restart', async
   await rm(root, { recursive: true, force: true });
 });
 
+
+test('rebindExecutor routes subsequent control to the new controller', async () => {
+  const runtime = createControlRuntime();
+  let oldCalls = 0;
+  let newCalls = 0;
+  const handle = runtime.spawn({ task: 'rebind', executor: executor({ abort: async () => { oldCalls += 1; } }) });
+  runtime.rebindExecutor(handle, executor({ abort: async () => { newCalls += 1; } }));
+  await runtime.cancel(handle, 'cancel-1');
+  await runtime.waitForTerminal(handle);
+  assert.equal(oldCalls, 0);
+  assert.equal(newCalls, 1);
+  runtime.dispose();
+});

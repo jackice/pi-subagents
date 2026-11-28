@@ -34,8 +34,11 @@ P0-06 PTY probe. It is a real module, not a probe global.
   intent/claim/ready classification is in `LaunchStore`. Unknown launch gaps
   are reported, never auto-relaunched.
 - `doctorLaunch` / `src/runner/doctor-main.ts` gives a read-only launch report
-  (`missing`/`pending`/`claimed`/`ready`/`terminal`/`interrupted`/`unknown`)
-  with `safeToRelaunch=false`.
+  (`missing`/`pending`/`claimed`/`ready`/`terminal`/`interrupted`/`unknown`/
+  `cleaned`) with `safeToRelaunch=false`.
+- `LaunchStore.confirmCleanup` records explicit user confirmation; `cleaned` is
+  a report state, not automatic relaunch authorization. `rebindExecutor` routes
+  a running facade to a takeover controller.
 - Journal I/O is synchronous; do not treat this as the final performance shape.
 - The real child runner is in `src/runner/session-runner.ts`; PTY spawns it and
   subscribes to runner events.

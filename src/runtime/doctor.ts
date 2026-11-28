@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { LaunchStore } from './launch.ts';
 
-export type DoctorStatus = 'missing' | 'pending' | 'claimed' | 'ready' | 'interrupted' | 'unknown' | 'terminal';
+export type DoctorStatus = 'missing' | 'pending' | 'claimed' | 'ready' | 'interrupted' | 'unknown' | 'terminal' | 'cleaned';
 
 export interface DoctorOptions {
   launchDir: string;
@@ -18,6 +18,7 @@ export interface DoctorEvidence {
   claim?: unknown;
   identity?: unknown;
   result?: unknown;
+  cleanup?: unknown;
   eventCount: number;
 }
 
@@ -60,13 +61,25 @@ export function doctorLaunch(options: DoctorOptions): LaunchDoctorReport {
   const store = new LaunchStore(options.launchDir);
   const intent = store.readIntent();
   const claim = store.readClaim();
+  const cleanup = store.readCleanup();
   const evidence: DoctorEvidence = {
     ...(intent === undefined ? {} : { intent }),
     ...(claim === undefined ? {} : { claim }),
     identity: readJson(options.identityPath),
     result: readJson(options.resultPath),
+    ...(cleanup === undefined ? {} : { cleanup }),
     eventCount: eventCount(options.eventsPath),
   };
+
+  if (cleanup !== undefined) {
+    return {
+      status: 'cleaned',
+      safeToRelaunch: false,
+      evidence,
+      findings: [`cleanup confirmed by ${cleanup.confirmedBy}`],
+      actions: ['start a fresh run with a new runId/attemptId if another launch is authorized'],
+    };
+  }
 
   if (intent === undefined) {
     return {

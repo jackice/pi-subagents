@@ -58,5 +58,7 @@ old. Event delivery is best-effort; `snapshot`/`result` remain authoritative.
 - Event history is persisted to `events.jsonl` (4 MiB) and launch
   intent/claim/ready is single-writer; duplicate spawn exits 3.
 - `doctor-main.ts <launchDir>` is read-only and never auto-relaunches.
+- Cleanup requires explicit user confirmation and records `cleanup.json`;
+  controller takeover uses a higher lease epoch and `rebindExecutor`.
 - No launch-gap recovery beyond classification, PID-reuse kill proof, or result
   chunking.

@@ -40,3 +40,15 @@ test('doctor distinguishes claimed, ready, terminal, interrupted and PID reuse',
   assert.equal(doctorLaunch({ launchDir, identityPath, readStart: () => 'start-2' }).status, 'unknown');
   await rm(root, { recursive: true, force: true });
 });
+
+test('doctor reports cleaned after explicit cleanup confirmation', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'doctor-'));
+  const launchDir = path.join(root, 'launch');
+  const store = new LaunchStore(launchDir);
+  store.createIntent({ runId: 'r', attemptId: 'a', nonce: 'n', manifestPath: '/m' });
+  store.confirmCleanup({ confirmedBy: 'user', reason: 'verified dead' });
+  const report = doctorLaunch({ launchDir });
+  assert.equal(report.status, 'cleaned');
+  assert.equal(report.safeToRelaunch, false);
+  await rm(root, { recursive: true, force: true });
+});

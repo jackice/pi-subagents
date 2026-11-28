@@ -120,11 +120,24 @@ Inspector 运行中/完成后均在 UDS runner 模式下通过。
 
 跨进程 UDS runner 已在 `tests/integration/durable-uds.test.ts` 与 `tests/integration/real-runner-lease.test.ts` 通过：真实 child session、lease/epoch、steer/cancel、journal restore。
 
-限制：lease renewal/takeover 已有 runner integration 覆盖；PTY UI 下 takeover 未跑；无 OS peer 认证；Inspector 事件只来自语义事件，不是完整 transcript；resume/follow-up 未完成。
+限制：lease renewal/takeover 已有 runner integration 覆盖；PTY 现已提供 doctor/cleanup/takeover 入口；无 OS peer 认证；Inspector 事件只来自语义事件，不是完整 transcript；resume/follow-up 未完成。
+
+### 1.9 PTY doctor / cleanup / takeover
+
+- `F7`：打开 `doctorLaunch` 只读报告（`P0_DOCTOR <status>`），Esc 关闭；doctor 失败/状态 canary 写入。
+- `F8`：仅当 doctor 状态为 `pending/interrupted/unknown` 时进入用户确认 overlay；按 `y` 才写 `cleanup.json`，并停止 stream/client/runtime、释放 lease、清理 runner。
+- `F9`：用户确认后 epoch+1 takeover；旧 stream/client 关闭，新 lease + UdsClient/EventStream 建立，`runtime.rebindExecutor` 路由后续控制；旧 controller 得到 `STALE_EPOCH`。
+- 实测：
+  - `takeover`：`takeover-confirmed`、`cancel-receipt-delivered`、`runtime-terminal`，exit 0。
+  - `cleanup`：runner 被杀死后 F7 得 `doctor-interrupted`，Esc 关闭，F8 确认后 `cleanup-confirmed`，exit 0。
+- 证据：`governance-takeover-120x40-2026-11-28.txt`、`governance-cleanup-120x40-2026-11-28.txt`。
+
+
 
 ## 2. 未验证 / 限制
 
-- 未验证 PTY UI 下的 controller takeover；integration 已覆盖旧客户端 STALE、新客户端继续控制。
+- 未验证 PTY 强制断线/重连 UI；协议层已覆盖 watermark/gap。
+- 无内核 peer credential；cleanup 由用户确认，不自动清理。
 - 未验证 resume/follow-up。
 - 子会话事件通过 runner 语义事件展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与完整 transcript 一致性。
 - 未验证 switch/fork/tree/reload 后的 epoch/HUD 清理。

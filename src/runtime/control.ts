@@ -65,6 +65,7 @@ export interface ControlRuntime {
   steer(handle: RunHandle, commandId: string, message: string): Promise<ControlReceipt>;
   noteSteerDelivered(handle: RunHandle, commandId: string): void;
   complete(handle: RunHandle, state: 'succeeded' | 'failed' | 'cancelled' | 'interrupted'): RunSnapshot;
+  rebindExecutor(handle: RunHandle, executor: ControlExecutor): RunSnapshot;
   waitForTerminal(handle: RunHandle, timeoutMs?: number): Promise<RunSnapshot>;
   subscribe(listener: (event: RunEvent) => void): () => void;
   dispose(): void;
@@ -327,6 +328,17 @@ export function createControlRuntime(options: ControlRuntimeOptions = {}): Contr
         throw new Error('cannot complete as succeeded while cancelling');
       }
       markTerminal(entry, state);
+      return snapshot(entry);
+    },
+
+    rebindExecutor(handle, executor) {
+      const entry = entryFor(handle);
+      if (entry === undefined) throw new Error('unknown run or stale attempt');
+      if (isTerminal(entry.state)) throw new Error('run is terminal');
+      entry.executor = executor;
+      entry.revision += 1;
+      persistSnapshot(entry);
+      emit(entry, 'snapshot');
       return snapshot(entry);
     },
 

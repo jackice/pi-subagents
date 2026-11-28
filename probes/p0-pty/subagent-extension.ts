@@ -8,6 +8,7 @@ import { createControlRuntime } from '../../src/runtime/control.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
 import { ControllerLeaseStore, startLeaseRenewal, type LeaseRecord } from '../../src/runtime/lease.ts';
 import { LaunchStore } from '../../src/runtime/launch.ts';
+import { doctorLaunch } from '../../src/runtime/doctor.ts';
 import { RemoteControlExecutor, UdsClient, type UdsEventFrame } from '../../src/transport/uds.ts';
 import { UdsEventStream } from '../../src/transport/event-stream.ts';
 
@@ -40,6 +41,12 @@ const run = {
   lease: null,
   renewal: null,
   done: null,
+  launchDir: null,
+  identityPath: null,
+  resultPath: null,
+  eventsPath: null,
+  socketPath: null,
+  lastDoctor: null,
 };
 
 function writeCanary(name, content = name) {
@@ -207,6 +214,157 @@ async function steer(ctx) {
   writeCanary(`steer-receipt-${receipt.state}`, receipt.reason ?? '');
 }
 
+async function confirmAction(ctx, title, lines) {
+  return ctx.ui.custom(
+    (_tui, _theme, _keybindings, done) => ({
+      render: (width) => {
+        const limit = Math.max(1, width);
+        return [title, ...lines, 'y confirm · n/Esc cancel'].map((line) => line.slice(0, limit));
+      },
+      invalidate: () => {},
+      handleInput: (data) => {
+        if (data === 'y' || data === 'Y') done(true);
+        else if (data === 'n' || data === 'N' || data === '\x1b') done(false);
+      },
+    }),
+    { overlay: true },
+  );
+}
+
+function doctorReport() {
+  if (run.launchDir === null) return undefined;
+  return doctorLaunch({
+    launchDir: run.launchDir,
+    ...(run.identityPath === null ? {} : { identityPath: run.identityPath }),
+    ...(run.resultPath === null ? {} : { resultPath: run.resultPath }),
+    ...(run.eventsPath === null ? {} : { eventsPath: run.eventsPath }),
+  });
+}
+
+async function showDoctor(ctx) {
+  const report = doctorReport();
+  if (report === undefined) {
+    writeCanary('doctor-missing');
+    appendTranscript('[doctor] no launch directory');
+    renderHud(ctx);
+    return;
+  }
+  run.lastDoctor = report;
+  writeCanary(`doctor-${report.status}`);
+  await ctx.ui.custom(
+    (_tui, _theme, _keybindings, done) => ({
+      render: (width) => {
+        const limit = Math.max(1, width);
+        return [
+          `P0_DOCTOR ${report.status}`,
+          `safeToRelaunch=${report.safeToRelaunch} events=${report.evidence.eventCount}`,
+          ...report.findings.map((line) => `finding: ${line}`),
+          ...report.actions.map((line) => `action: ${line}`),
+          'Esc close',
+        ].map((line) => line.slice(0, limit));
+      },
+      invalidate: () => {},
+      handleInput: (data) => {
+        if (data === '\x1b' || data === 'escape') done('closed');
+      },
+    }),
+    { overlay: true },
+  );
+  writeCanary('doctor-closed');
+}
+
+async function cleanupLaunch(ctx) {
+  const report = doctorReport();
+  if (report === undefined) {
+    writeCanary('cleanup-rejected', 'missing launch');
+    return;
+  }
+  if (!['pending', 'interrupted', 'unknown'].includes(report.status)) {
+    appendTranscript(`[cleanup] rejected status=${report.status}`);
+    writeCanary('cleanup-rejected', report.status);
+    renderHud(ctx);
+    return;
+  }
+  const approved = await confirmAction(ctx, `P0_CLEANUP ${report.status}`, [
+    'Confirm the process is dead and workspace side effects are understood.',
+    'This records cleanup; it does not relaunch or delete evidence.',
+  ]);
+  if (approved !== true) {
+    writeCanary('cleanup-cancelled', report.status);
+    return;
+  }
+  if (run.launchDir === null) return;
+  new LaunchStore(run.launchDir).confirmCleanup({ confirmedBy: 'pty-user', reason: 'doctor-reviewed' });
+  run.renewal?.stop();
+  run.renewal = null;
+  run.stream?.stop();
+  run.stream = null;
+  run.client?.close();
+  run.client = null;
+  run.runtime?.dispose();
+  run.runtime = null;
+  run.handle = null;
+  if (run.runner !== null && run.runner.exitCode === null && run.runner.signalCode === null) run.runner.kill('SIGKILL');
+  run.runner = null;
+  if (run.leaseStore !== null && run.lease !== null) run.leaseStore.release(run.lease.leaseId);
+  run.leaseStore = null;
+  run.lease = null;
+  appendTranscript('[cleanup] confirmed by user');
+  writeCanary('cleanup-confirmed', report.status);
+  renderHud(ctx);
+}
+
+async function takeoverController(ctx) {
+  if (run.runtime === null || run.handle === null || run.lease === null || run.leaseStore === null || run.socketPath === null) {
+    writeCanary('takeover-rejected', run.state);
+    return;
+  }
+  const nextEpoch = run.lease.epoch + 1;
+  const approved = await confirmAction(ctx, `P0_TAKEOVER epoch ${nextEpoch}`, [
+    'Invalidate the current controller and attach this UI with a higher epoch.',
+    'The old controller will receive STALE_EPOCH.',
+  ]);
+  if (approved !== true) {
+    writeCanary('takeover-cancelled');
+    return;
+  }
+  const nextLease = run.leaseStore.acquire({
+    leaseId: `lease-${run.runId}-${nextEpoch}`,
+    epoch: nextEpoch,
+    sessionId: run.runId,
+    nonce: 'pty-takeover',
+  }, { takeover: true, ttlMs: 60_000 });
+  run.stream?.stop();
+  run.stream = null;
+  run.client?.close();
+  run.client = null;
+  const client = new UdsClient(run.socketPath);
+  run.client = client;
+  const stream = new UdsEventStream({
+    client,
+    auth: { leaseId: nextLease.leaseId, epoch: nextLease.epoch },
+    onEvent: (frame) => handleRunnerEvent(frame, ctx),
+    onSnapshot: (frame) => handleRunnerEvent(frame, ctx),
+    onGap: (frame) => {
+      appendTranscript(`[event] gap ${JSON.stringify(frame.event)}`);
+      writeCanary('event-gap');
+    },
+  });
+  run.stream = stream;
+  await stream.start();
+  run.runtime.rebindExecutor(run.handle, new RemoteControlExecutor(client, { leaseId: nextLease.leaseId, epoch: nextLease.epoch }));
+  run.lease = nextLease;
+  run.renewal?.stop();
+  run.renewal = startLeaseRenewal(run.leaseStore, nextLease, {
+    ttlMs: 60_000,
+    intervalMs: 20_000,
+    onError: (error) => writeCanary('lease-renewal-failed', String(error)),
+  });
+  appendTranscript(`[takeover] epoch ${nextEpoch}`);
+  writeCanary('takeover-confirmed', String(nextEpoch));
+  renderHud(ctx);
+}
+
 async function executeChild(ctx) {
   if (run.state === 'running' || run.state === 'cancelling') return;
   run.runId = randomUUID();
@@ -238,7 +396,12 @@ async function executeChild(ctx) {
   const attemptId = randomUUID();
   const nonce = randomUUID();
   run.attemptId = attemptId;
-  const launchStore = new LaunchStore(path.join(base, 'launch'));
+  run.launchDir = path.join(base, 'launch');
+  run.identityPath = identityPath;
+  run.resultPath = resultPath;
+  run.eventsPath = path.join(base, 'events.jsonl');
+  run.socketPath = socketPath;
+  const launchStore = new LaunchStore(run.launchDir);
   launchStore.createIntent({ runId: run.runId, attemptId, nonce, manifestPath });
 
   const leaseStore = new ControllerLeaseStore(path.join(base, 'lease'));
@@ -282,6 +445,11 @@ async function executeChild(ctx) {
   run.runner = child;
   const done = Promise.withResolvers();
   run.done = done;
+  const killAfter = Number(process.env.P0_KILL_RUNNER_MS ?? 0);
+  if (Number.isSafeInteger(killAfter) && killAfter > 0) {
+    const timer = setTimeout(() => child.kill('SIGKILL'), killAfter);
+    timer.unref?.();
+  }
   child.once('exit', (code, signal) => {
     if (run.done === null) return;
     writeCanary('runner-exit', `${code ?? 'null'}:${signal ?? 'null'}`);
@@ -400,6 +568,21 @@ export default function p0SubagentProbe(pi) {
   pi.registerShortcut('f6', {
     description: 'P0 steer child session',
     handler: async (ctx) => { await steer(ctx); },
+  });
+
+  pi.registerShortcut('f7', {
+    description: 'P0 launch doctor',
+    handler: async (ctx) => { await showDoctor(ctx); },
+  });
+
+  pi.registerShortcut('f8', {
+    description: 'P0 confirm launch cleanup',
+    handler: async (ctx) => { await cleanupLaunch(ctx); },
+  });
+
+  pi.registerShortcut('f9', {
+    description: 'P0 controller takeover',
+    handler: async (ctx) => { await takeoverController(ctx); },
   });
 
   pi.registerShortcut('f3', {

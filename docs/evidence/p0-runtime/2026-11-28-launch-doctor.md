@@ -58,3 +58,11 @@ node src/runner/doctor-main.ts <launchDir> [identity.json] [result.json] [events
 - 无跨 host/网络文件系统支持。
 - 无 PID reuse kill proof、TERM/KILL 后代、launch unknown 自动处置。
 - PTY 未增加 doctor 快捷键/命令；当前 CLI/函数可用。
+
+## 6. PTY 接入
+
+- `F7` 打开 doctor overlay；Esc 关闭。
+- `F8` 在 doctor 后进入用户确认；只有 `pending/interrupted/unknown` 可清理，`cleaned`/`ready`/`terminal` 拒绝。
+- 确认后写 `cleanup.json`、停止 stream/client/runtime、释放 lease、清理 runner。
+- `F9` 用户确认后 epoch+1 takeover，重建 UDS client/event stream，`rebindExecutor` 把后续 stop/steer 路由到新 controller。
+- 实测：`governance-cleanup-120x40-2026-11-28.txt`、`governance-takeover-120x40-2026-11-28.txt`。

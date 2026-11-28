@@ -44,6 +44,15 @@ The slow tool is cooperative: it listens to the abort signal so stop/Esc can
 verify `tool-aborted` and no `done` canary. `inspector-esc` verifies that Esc
 closes the Inspector without cancelling the run.
 
+## Doctor / cleanup / takeover
+
+- `F7`: open the read-only launch doctor report (`P0_DOCTOR <status>`).
+- `F8`: after doctor, confirm cleanup with `y`; only pending/interrupted/unknown
+  launches are eligible. Writes `cleanup.json`, releases the lease, stops the
+  runner.
+- `F9`: confirm controller takeover; acquires epoch+1, reconnects the event
+  stream and rebinds the facade executor.
+
 `subagent-extension.ts` sends stop/steer through `src/runtime/control.ts`; the
 PTY evidence records `cancel-receipt-*`, `steer-receipt-*`, `receipt-*` and
 `runtime-terminal` canaries.

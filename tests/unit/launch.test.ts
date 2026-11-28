@@ -45,3 +45,14 @@ test('launch root rejects symlink', async () => {
   );
   await rm(root, { recursive: true, force: true });
 });
+
+test('cleanup records explicit user confirmation and is idempotent', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'launch-'));
+  const store = new LaunchStore(root);
+  store.createIntent({ runId: 'r', attemptId: 'a', nonce: 'n', manifestPath: '/m' });
+  const cleanup = store.confirmCleanup({ confirmedBy: 'user', reason: 'verified dead' });
+  assert.equal(cleanup.confirmedBy, 'user');
+  assert.equal(store.readCleanup()?.reason, 'verified dead');
+  assert.deepEqual(store.confirmCleanup({ confirmedBy: "other", reason: "again" }), cleanup);
+  await rm(root, { recursive: true, force: true });
+});

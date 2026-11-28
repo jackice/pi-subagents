@@ -23,6 +23,13 @@ export interface ClaimRecord {
   claimedAt: number;
 }
 
+export interface CleanupRecord {
+  confirmedBy: string;
+  reason: string;
+  confirmedAt: number;
+  launchState: LaunchState;
+}
+
 export class LaunchError extends Error {
   code: string;
   constructor(message: string, code = 'LAUNCH_ERROR') {
@@ -78,6 +85,10 @@ export class LaunchStore {
     return path.join(this.dir, 'claim.json');
   }
 
+  get cleanupPath(): string {
+    return path.join(this.dir, 'cleanup.json');
+  }
+
   readIntent(): LaunchIntent | undefined {
     if (!existsSync(this.launchPath)) return undefined;
     try {
@@ -119,14 +130,39 @@ export class LaunchStore {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new LaunchError('launch already claimed', 'LAUNCH_CLAIMED');
       throw error;
     }
+    const claimed = { ...input, claimedAt: Date.now() };
     try {
-      writeSync(fd, JSON.stringify({ ...input, claimedAt: Date.now() }), undefined, 'utf8');
+      writeSync(fd, JSON.stringify(claimed), undefined, 'utf8');
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
     atomicWrite(this.launchPath, JSON.stringify({ ...intent, state: 'claimed', pid: input.pid, start: input.start, updatedAt: Date.now() }, null, 2));
-    return this.readClaim() as ClaimRecord;
+    return claimed;
+  }
+
+  readCleanup(): CleanupRecord | undefined {
+    if (!existsSync(this.cleanupPath)) return undefined;
+    try {
+      return JSON.parse(readFileSync(this.cleanupPath, 'utf8')) as CleanupRecord;
+    } catch (error) {
+      throw new LaunchError(`invalid cleanup.json: ${String(error)}`, 'CORRUPT_CLEANUP');
+    }
+  }
+
+  confirmCleanup(input: { confirmedBy: string; reason: string }): CleanupRecord {
+    const intent = this.readIntent();
+    if (intent === undefined) throw new LaunchError('launch intent is missing', 'LAUNCH_MISSING');
+    const existing = this.readCleanup();
+    if (existing !== undefined) return existing;
+    const record: CleanupRecord = {
+      confirmedBy: input.confirmedBy,
+      reason: input.reason,
+      confirmedAt: Date.now(),
+      launchState: intent.state,
+    };
+    atomicWrite(this.cleanupPath, JSON.stringify(record, null, 2));
+    return record;
   }
 
   markReady(pid: number, start: string): LaunchIntent {

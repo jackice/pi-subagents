@@ -1,0 +1,30 @@
+{
+  "mode": "cleanup",
+  "markers": [
+    "P0_SUBAGENT_IDLE",
+    "P0_SUBAGENT_RUNNING",
+    "P0_CLEANUP"
+  ],
+  "exit_status": 0,
+  "canaries": {
+    "started": true,
+    "done": false,
+    "runner-exit": true,
+    "doctor-interrupted": true,
+    "doctor-ready": false,
+    "cleanup-confirmed": true,
+    "takeover-confirmed": false,
+    "cancel-receipt-delivered": false,
+    "runtime-terminal": false,
+    "shutdown": true
+  },
+  "sent": {
+    "run": true,
+    "open": true,
+    "escape": true,
+    "confirm": true,
+    "cancel": true,
+    "quit": true
+  },
+  "text_tail": "                                                    \r\r\n █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more                                   \r\r\n Press ctrl+o to show full startup help and loaded resources.                                                           \r\r\n                                                                                                                        \r\r\n Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.                                  \r\r\n\r\r\n[Extensions]                                                                                                            \r\r\n  subagent-extension.ts                                                                                                 \r\r\n\r\r\n\r\r\n P0_SUBAGENT_IDLE                                                                                                       \r\r\n F4 run · F5 stop · F6 steer · F3 inspector                                                                             \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-cleanup-ncl2_6hs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r Warning: No models available. Use /login to log into a provider via OAuth or API key. See:                             \r\r\n   /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/providers.md                    \r\r\n   /Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/models.md                       \r\r\n\r\r\n P0_SUBAGENT_RUNNING                                                                                                    \r\r\n run=782bcdfa-acfe-44a3-b4ce-9b36e1a97cba tools=0 steers=0                                                              \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-cleanup-ncl2_6hs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r                    P0_CLEANUP interrupted                                                                              \r\r\n────────────────────Confirm the process is dead and workspace side effects are understood.          ────────────────────\r\r\n/private/var/foldersThis records cleanup; it does not relaunch or delete evidence.                                      \r\r\n0.0%/0 (auto)       y confirm · n/Esc cancel                                                                     unknown\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r                                                                                                                        \r\r\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\r\n/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0gov-cleanup-ncl2_6hs/work\r\r\n0.0%/0 (auto)                                                                                                    unknown\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r\r\n\r P0_SUBAGENT_ERROR                                                                                                      \u001b[<u \r\r\n"
+}
