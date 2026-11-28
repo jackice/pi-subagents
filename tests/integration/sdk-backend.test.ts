@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
+import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
+import { createSdkRunBackend } from '../../src/runtime/sdk-backend.ts';
+
+const agent = parseAgentMarkdown('---\nname: reader\ndescription: Reads\ntools: read\n---\nRead the fixture and report the token.\n', '/agents/reader.md');
+
+test('SDK backend runs a real child session with an exact read tool', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-backend-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const fixture = path.join(cwd, 'fixture.txt');
+    await writeFile(fixture, 'SDK_BACKEND_FIXTURE\n', 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-sdk-test', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-sdk-test', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('read', { path: fixture })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('SDK_BACKEND_DONE'),
+    ]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-1', ctx, agentDir);
+    const tools: string[] = [];
+    const handle = await sdk.backend.start({
+      runId: 'run-1',
+      attemptId: 'attempt-1',
+      agent,
+      task: 'Read fixture.txt and report SDK_BACKEND_DONE.',
+      cwd,
+      onTool: (name, phase) => tools.push(`${name}:${phase}`),
+    });
+    const result = await handle.result;
+    assert.equal(result.error, undefined);
+    assert.equal(result.output, 'SDK_BACKEND_DONE');
+    assert.deepEqual(tools, ['read:start', 'read:end']);
+    sdk.release('run-1');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

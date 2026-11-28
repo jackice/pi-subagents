@@ -1,6 +1,13 @@
+import { homedir } from 'node:os';
+import path from 'node:path';
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
+import { SubagentService } from './src/runtime/subagent-service.ts';
+import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
+import { createSubagentTool } from './src/integration/subagent-tool.ts';
+import { RunStore } from './src/storage/run-store.ts';
+import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import {
   DOCTOR_USAGE,
   DoctorCommandError,
@@ -284,6 +291,29 @@ async function cleanup(args: string, ctx: ExtensionCommandContext): Promise<void
   }
 }
 
+function agentDirectory(): string {
+  return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
+}
+
+async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<void> {
+  try {
+    const definitions = loadAgentDefinitions({
+      agentDir: agentDirectory(),
+      cwd: ctx.cwd,
+      projectTrusted: ctx.isProjectTrusted(),
+    });
+    if (definitions.length === 0) {
+      ctx.ui.notify('no agents found', 'info');
+      return;
+    }
+    const lines = definitions.map((agent) => `${agent.id}  tools=${agent.tools.join(',')}  ${agent.description}`);
+    const toolState = pi.getActiveTools().includes('subagent') ? 'active' : 'inactive';
+    await ctx.ui.select(`Agents (${definitions.length})  subagent tool: ${toolState}\n\n${lines.join('\n')}`, ['Close']);
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
 async function status(args: string, ctx: ExtensionCommandContext): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('status requires an interactive Pi TUI', 'error');
@@ -365,12 +395,29 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
 }
 
 export default function subagentsExtension(pi: ExtensionAPI): void {
+  const sdk = createSdkRunBackend();
+  const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
+  const service = new SubagentService({
+    backend: sdk.backend,
+    onUpdate: (run) => store.save(run),
+    onSettled: (run) => {
+      store.save(run);
+      sdk.release(run.runId);
+    },
+  });
+  service.restore(store.list());
+  if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
+  if (typeof pi.on === 'function') {
+    pi.on('session_shutdown', () => {
+      void service.dispose();
+    });
+  }
   pi.registerCommand('subagents', {
     description: 'Reconcile commands, inspect runs and launches, report status, and confirm cleanup',
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
@@ -379,6 +426,10 @@ export default function subagentsExtension(pi: ExtensionAPI): void {
       }
       if (trimmed === 'cleanup' || trimmed.startsWith('cleanup ')) {
         await cleanup(trimmed.slice('cleanup'.length), ctx);
+        return;
+      }
+      if (trimmed === 'list' || trimmed.startsWith('list ')) {
+        await listAgents(pi, ctx);
         return;
       }
       if (trimmed === 'status' || trimmed.startsWith('status ')) {

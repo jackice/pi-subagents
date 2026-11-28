@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
+import {
+  SubagentRuntimeError,
+  SubagentService,
+  type BackendHandle,
+  type BackendInput,
+  type BackendResult,
+} from '../../src/runtime/subagent-service.ts';
+
+const agent = parseAgentMarkdown('---\nname: worker\ndescription: work\ntools: read\n---\nwork\n', '/a.md');
+
+function controlledBackend(): {
+  backend: { start(input: BackendInput): Promise<BackendHandle> };
+  starts: BackendInput[];
+  handles: Array<{ input: BackendInput; handle: BackendHandle; finish(result: BackendResult): void }>;
+} {
+  const starts: BackendInput[] = [];
+  const handles: Array<{ input: BackendInput; handle: BackendHandle; finish(result: BackendResult): void }> = [];
+  return {
+    starts,
+    handles,
+    backend: {
+      async start(input) {
+        starts.push(input);
+        const { promise, resolve } = Promise.withResolvers<BackendResult>();
+        const handle: BackendHandle = {
+          steer: async () => undefined,
+          abort: async () => undefined,
+          result: promise,
+        };
+        handles.push({ input, handle, finish: resolve });
+        return handle;
+      },
+    },
+  };
+}
+
+test('runs foreground and records output', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  const pending = service.run({ agent, task: 'do it', mode: 'foreground', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.handles.length, 1);
+  fake.handles[0]?.finish({ output: 'done', usage: { input: 1, output: 2, modelRequests: 1 } });
+  const run = await pending;
+  assert.equal(run.state, 'succeeded');
+  assert.equal(run.output, 'done');
+  assert.equal(run.usage.input, 1);
+  assert.equal(run.cleanup, 'confirmed');
+});
+
+test('queues above concurrency and reports queue full', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, maxConcurrent: 1, maxQueued: 1 });
+  const first = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp' });
+  assert.throws(() => service.create({ agent, task: 'c', mode: 'background', cwd: '/tmp' }), /queue is full/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.handles.length, 1);
+  fake.handles[0]?.finish({ output: 'a' });
+  await service.wait(first.runId);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.handles.length, 2);
+  fake.handles[1]?.finish({ output: 'b' });
+});
+
+test('cancels a queued run without starting it', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, maxConcurrent: 1 });
+  const first = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  const queued = service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await service.cancel(queued.runId)).state, 'cancelled');
+  assert.equal(fake.starts.length, 1);
+  fake.handles[0]?.finish({ output: 'a' });
+  await service.wait(first.runId);
+});
+
+test('cancels active work and rejects steer when not running', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  const run = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  await service.steer(run.runId, 'hint');
+  fake.handles[0]?.finish({ output: 'ignored-after-cancel' });
+  const cancelled = await service.cancel(run.runId);
+  assert.equal(cancelled.state, 'cancelled');
+  await assert.rejects(() => service.steer(run.runId, 'too late'), /not steerable/);
+});
+
+test('miss errors are explicit', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  await assert.rejects(() => service.wait('missing'), /run not found/);
+  await assert.rejects(() => service.steer('missing', 'x'), /run not found/);
+  await assert.rejects(() => service.cancel('missing'), /run not found/);
+  assert.ok(new SubagentRuntimeError('x', 'TEST') instanceof Error);
+});
+
+test('restores unfinished runs as interrupted', () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  service.restore([{
+    runId: 'old', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'running',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+  }]);
+  const run = service.get('old');
+  assert.equal(run?.state, 'interrupted');
+  assert.equal(run?.cleanup, 'unknown');
+  assert.match(run?.error ?? '', /parent session ended/);
+});

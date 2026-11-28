@@ -3,17 +3,17 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0 evidence + minimal product admin shell**. On 2026-11-28 the owner
-> authorized removing `pi-subagents@0.90.0`; the candidate shell is now installed.
-> Full subagent runtime is not implemented, so delegation features are currently
-> unavailable. See `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
+> Status: **P0 evidence + core subagent runtime + product admin shell**. On
+> 2026-11-28 the owner authorized removing `pi-subagents@0.90.0`; the candidate is
+> installed and its `subagent` tool is active. Detached recovery, resume/reuse,
+> parallel batches, and full UI are still incomplete.
 
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
 - Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The old `subagent` tool and runtimes are unavailable.
+- This is an early switch, not a completed migration. The `subagent` tool is active, but detached recovery, resume/reuse, parallel batches, and full UI are incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -24,6 +24,7 @@ delegation.
 /subagents cleanup [--launch <launchDir>] [--reason <text>]
 /subagents status
 /subagents inspect [<runId>] [--launch <launchDir>] [--events <1-50>]
+/subagents list
 ```
 
 - Requires an interactive TUI and explicit confirmation.
@@ -36,7 +37,17 @@ delegation.
 - `/subagents cleanup` requires explicit confirmation, records cleanup for pending/interrupted/unknown launches, and releases a stale controller lease. It does not kill processes or delete evidence.
 - `/subagents status` lists discovered runs with doctor status and event count; read-only.
 - `/subagents inspect` shows doctor status, result state/length, and redacted event summaries; it never prints result text or tool payloads.
-- Does not replace the current package; both cannot own `/subagents` at once.
+- `/subagents list` shows configured agents and whether the `subagent` tool is active.
+
+## Runtime
+
+The `subagent` tool supports `list`, `run`, `status`, `wait`, `cancel`, and `steer`.
+
+- Foreground waits for the child; background runs in-process with `maxConcurrent=2` and `maxQueued=8`.
+- Agents load from `<agentDir>/agents` and, only when trusted, `<cwd>/.pi/agents`; higher-priority roots override by id.
+- Child sessions get the agent's exact tool allowlist. Agents with `bash` are rejected unless the approval gate loads and is verified.
+- Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; unfinished runs become `interrupted` after restart.
+- Not implemented: detached survival, resume/follow-up/reuse, parallel batches, model profiles, inherited skills/context, and a full run UI.
 
 ## Development pack
 
@@ -70,6 +81,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-pty/2026-11-28-product-status.md](docs/evidence/p0-pty/2026-11-28-product-status.md) | Product `/subagents status` PTY evidence |
 | [docs/evidence/p0-pty/2026-11-28-product-inspect.md](docs/evidence/p0-pty/2026-11-28-product-inspect.md) | Product `/subagents inspect` PTY evidence |
 | [docs/evidence/p0-pack/2026-11-28-product-pack-install.md](docs/evidence/p0-pack/2026-11-28-product-pack-install.md) | Product shell pack and isolated install |
+| [docs/evidence/p0-runtime/2026-11-28-runtime-core.md](docs/evidence/p0-runtime/2026-11-28-runtime-core.md) | Core runtime implementation and evidence |
 
 ## Non-goals at this stage
 

@@ -16,11 +16,15 @@
     "README.md"
   ],
   "scripts": {
-    "build": "bun build index.ts --outdir bundle --target node --format esm",
+    "build": "bun build index.ts --outdir bundle --target node --format esm --external @earendil-works/pi-coding-agent --external typebox",
     "test": "node --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "prepack": "bun run build"
   },
   "engines": {
     "node": ">=22"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
   }
 }

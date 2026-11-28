@@ -167,7 +167,14 @@
 | `python3 probes/p0-pty/product_doctor_probe.py 120 40 inspect` | **PTY pass**：真实产品 `/subagents inspect`、脱敏事件 | `docs/evidence/p0-pty/2026-11-28-product-inspect.md` |
 | `bun run build && npm pack` | **PASS**：11 modules，tarball 3 文件、11.9 KB | `docs/evidence/p0-pack/2026-11-28-product-pack.txt` |
 | 解包目录 + `pi install` + PTY | **PASS**：干净 agent 加载 `/subagents`，退出 0 | `docs/evidence/p0-pack/2026-11-28-product-pack-install.md` |
-| 生产 agent 移除 0.90.0 + 安装 0.0.0-p0.1 + PTY | **PASS（用户授权提前替换）**：`/subagents` 可用；旧 runtime 功能不可用 | `docs/evidence/p0-pack/2026-11-28-production-switch.md` |
+| 生产 agent 移除 0.90.0 + 安装 0.0.0-p0.1 + PTY | **PASS（用户授权提前替换）**：`/subagents` 可用；核心 runtime 可用，detached/resume/UI 未完成 | `docs/evidence/p0-pack/2026-11-28-production-switch.md` |
+| `node --test tests/unit/agent-definitions.test.ts` | **4/4 pass**：旧 frontmatter、覆盖、重复、symlink | `docs/evidence/p0-runtime/runtime-core-tests-2026-11-28.txt` |
+| `node --test tests/unit/subagent-service.test.ts` | **6/6 pass**：队列、并发、取消、steer、中断恢复 | 同上 |
+| `node --test tests/unit/subagent-tool.test.ts` | **3/3 pass**：list/run/status/wait | 同上 |
+| `node --test tests/integration/sdk-backend.test.ts` | **1/1 pass**：真实 SDK faux child + read | 同上 |
+| `node --test tests/integration/sdk-backend-gate.test.ts` | **1/1 pass**：真实 approval gate + bash | 同上 |
+| 全量 `node --test` | **83/83 pass** | `docs/evidence/p0-runtime/runtime-core-tests-2026-11-28.txt` |
+| 真实 agent `/subagents list` | **PASS**：`subagent tool: active`、7 agents | `docs/evidence/p0-pack/2026-11-28-runtime-install-pty.json` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

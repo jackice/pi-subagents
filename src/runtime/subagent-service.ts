@@ -1,0 +1,286 @@
+import { randomUUID } from 'node:crypto';
+import type { AgentDefinition } from '../definitions/agents.ts';
+
+export type RunState =
+  | 'queued'
+  | 'starting'
+  | 'running'
+  | 'cancelling'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted';
+
+export type RunMode = 'foreground' | 'background';
+export type RunCleanup = 'pending' | 'confirmed' | 'unknown';
+
+export interface RunUsage {
+  completeness: 'complete' | 'partial' | 'unknown';
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  modelRequests?: number;
+}
+
+export interface AgentRun {
+  runId: string;
+  attemptId: string;
+  agentId: string;
+  task: string;
+  mode: RunMode;
+  state: RunState;
+  cwd: string;
+  tools: readonly string[];
+  queuedAt: number;
+  startedAt?: number;
+  endedAt?: number;
+  output?: string;
+  error?: string;
+  usage: RunUsage;
+  cleanup: RunCleanup;
+  revision: number;
+}
+
+export interface BackendResult {
+  output?: string;
+  error?: string;
+  usage?: Partial<RunUsage>;
+}
+
+export interface BackendHandle {
+  steer(text: string): Promise<void>;
+  abort(): Promise<void>;
+  result: Promise<BackendResult>;
+}
+
+export interface BackendInput {
+  runId: string;
+  attemptId: string;
+  agent: AgentDefinition;
+  task: string;
+  cwd: string;
+  onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
+}
+
+export interface RunBackend {
+  start(input: BackendInput): Promise<BackendHandle>;
+}
+
+export interface SubagentServiceOptions {
+  backend: RunBackend;
+  maxConcurrent?: number;
+  maxQueued?: number;
+  onUpdate?: (run: AgentRun) => void;
+  onSettled?: (run: AgentRun) => void;
+}
+
+interface Job {
+  run: AgentRun;
+  agent?: AgentDefinition;
+  handle?: BackendHandle;
+  settled: Promise<AgentRun>;
+  resolve: (run: AgentRun) => void;
+  reject: (error: unknown) => void;
+}
+
+export class SubagentRuntimeError extends Error {
+  code: string;
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = 'SubagentRuntimeError';
+    this.code = code;
+  }
+}
+
+function copyRun(run: AgentRun): AgentRun {
+  return { ...run, usage: { ...run.usage } };
+}
+
+export class SubagentService {
+  private readonly backend: RunBackend;
+  private readonly maxConcurrent: number;
+  private readonly maxQueued: number;
+  private readonly onUpdate?: (run: AgentRun) => void;
+  private readonly onSettled?: (run: AgentRun) => void;
+  private readonly jobs = new Map<string, Job>();
+  private readonly queue: Job[] = [];
+  private active = 0;
+
+  constructor(options: SubagentServiceOptions) {
+    this.backend = options.backend;
+    this.maxConcurrent = options.maxConcurrent ?? 2;
+    this.maxQueued = options.maxQueued ?? 8;
+    this.onUpdate = options.onUpdate;
+    this.onSettled = options.onSettled;
+  }
+
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string }, onCreate?: (run: AgentRun) => void): AgentRun {
+    if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    const now = Date.now();
+    const run: AgentRun = {
+      runId: randomUUID(),
+      attemptId: randomUUID(),
+      agentId: input.agent.id,
+      task: input.task,
+      mode: input.mode,
+      state: 'queued',
+      cwd: input.cwd,
+      tools: input.agent.tools,
+      queuedAt: now,
+      usage: { completeness: 'unknown' },
+      cleanup: 'pending',
+      revision: 1,
+    };
+    const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+    const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
+    this.jobs.set(run.runId, job);
+    onCreate?.(copyRun(run));
+    this.queue.push(job);
+    this.emit(job);
+    this.pump();
+    return copyRun(run);
+  }
+
+  restore(runs: readonly AgentRun[]): void {
+    for (const saved of runs) {
+      if (this.jobs.has(saved.runId)) continue;
+      const run = copyRun(saved);
+      if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) {
+        run.state = 'interrupted';
+        run.cleanup = 'unknown';
+        run.endedAt = Date.now();
+        run.error = 'parent session ended before completion';
+        run.revision += 1;
+      }
+      const { promise, resolve } = Promise.withResolvers<AgentRun>();
+      resolve(copyRun(run));
+      this.jobs.set(run.runId, { run, settled: promise, resolve, reject: () => undefined });
+    }
+  }
+
+  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string }): Promise<AgentRun> {
+    const run = this.create(input);
+    return this.wait(run.runId);
+  }
+
+  list(): AgentRun[] {
+    return [...this.jobs.values()].map((job) => copyRun(job.run)).sort((left, right) => right.queuedAt - left.queuedAt);
+  }
+
+  get(runId: string): AgentRun | undefined {
+    const job = this.jobs.get(runId);
+    return job === undefined ? undefined : copyRun(job.run);
+  }
+
+  async wait(runId: string): Promise<AgentRun> {
+    const job = this.jobs.get(runId);
+    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    return job.settled;
+  }
+
+  async steer(runId: string, text: string): Promise<void> {
+    const job = this.jobs.get(runId);
+    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    if (job.handle === undefined || (job.run.state !== 'running' && job.run.state !== 'starting')) {
+      throw new SubagentRuntimeError(`run is not steerable in state ${job.run.state}`, 'NOT_RUNNING');
+    }
+    await job.handle.steer(text);
+  }
+
+  async cancel(runId: string): Promise<AgentRun> {
+    const job = this.jobs.get(runId);
+    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state)) return copyRun(job.run);
+    if (job.run.state === 'queued') {
+      const index = this.queue.indexOf(job);
+      if (index >= 0) this.queue.splice(index, 1);
+      this.terminal(job, 'cancelled');
+      return copyRun(job.run);
+    }
+    job.run.state = 'cancelling';
+    this.emit(job);
+    if (job.handle !== undefined) {
+      await job.handle.abort();
+      await job.handle.result.catch(() => undefined);
+    }
+    if (!this.isTerminal(job)) this.terminal(job, 'cancelled');
+    return copyRun(job.run);
+  }
+
+  async dispose(): Promise<void> {
+    await Promise.all([...this.jobs.values()].map((job) => this.cancel(job.run.runId).catch(() => undefined)));
+  }
+
+  private pump(): void {
+    while (this.active < this.maxConcurrent && this.queue.length > 0) {
+      const job = this.queue.shift();
+      if (job === undefined) return;
+      this.active += 1;
+      void this.execute(job).finally(() => {
+        this.active -= 1;
+        this.pump();
+      });
+    }
+  }
+
+  private async execute(job: Job): Promise<void> {
+    if (this.isTerminal(job) || job.agent === undefined) return;
+    job.run.state = 'starting';
+    job.run.startedAt = Date.now();
+    this.emit(job);
+    try {
+      const handle = await this.backend.start({
+        runId: job.run.runId,
+        attemptId: job.run.attemptId,
+        agent: job.agent,
+        task: job.run.task,
+        cwd: job.run.cwd,
+        onTool: () => this.emit(job),
+      });
+      job.handle = handle;
+      if (job.run.state !== 'cancelling') {
+        job.run.state = 'running';
+        this.emit(job);
+      }
+      const result = await handle.result;
+      if (job.run.state === 'cancelling') {
+        this.terminal(job, 'cancelled');
+        return;
+      }
+      if (result.error !== undefined) {
+        job.run.output = result.output;
+        this.terminal(job, 'failed', result.error);
+        return;
+      }
+      job.run.output = result.output;
+      if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
+      this.terminal(job, 'succeeded');
+    } catch (error) {
+      if (job.run.state === 'cancelling') this.terminal(job, 'cancelled');
+      else this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private terminal(job: Job, state: RunState, error?: string): void {
+    if (this.isTerminal(job)) return;
+    job.run.state = state;
+    job.run.endedAt = Date.now();
+    job.run.cleanup = state === 'succeeded' ? 'confirmed' : 'unknown';
+    if (error !== undefined) job.run.error = error;
+    job.run.revision += 1;
+    this.emit(job);
+    const snapshot = copyRun(job.run);
+    job.resolve(snapshot);
+    this.onSettled?.(snapshot);
+  }
+
+  private isTerminal(job: Job): boolean {
+    return ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state);
+  }
+
+  private emit(job: Job): void {
+    job.run.revision += 1;
+    this.onUpdate?.(copyRun(job.run));
+  }
+}

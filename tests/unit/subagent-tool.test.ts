@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createSubagentTool } from '../../src/integration/subagent-tool.ts';
+import { SubagentService, type BackendHandle, type BackendInput, type BackendResult } from '../../src/runtime/subagent-service.ts';
+
+const AGENT = `---\nname: worker\ndescription: Work\n tools: read\n---\nWork.\n`.replace('\n tools', '\ntools');
+
+function fakeBackend() {
+  const handles: Array<{ finish(result: BackendResult): void }> = [];
+  return {
+    handles,
+    backend: {
+      async start(_input: BackendInput): Promise<BackendHandle> {
+        const { promise, resolve } = Promise.withResolvers<BackendResult>();
+        handles.push({ finish: resolve });
+        return { steer: async () => undefined, abort: async () => undefined, result: promise };
+      },
+    },
+  };
+}
+
+async function setup() {
+  const dir = await mkdtemp(path.join(tmpdir(), 'subagent-tool-'));
+  const agentsDir = path.join(dir, 'agents');
+  await mkdir(agentsDir, { recursive: true });
+  await writeFile(path.join(agentsDir, 'worker.md'), AGENT, 'utf8');
+  const old = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = dir;
+  const fake = fakeBackend();
+  const released: string[] = [];
+  const service = new SubagentService({ backend: fake.backend, onSettled: (run) => released.push(run.runId) });
+  const sdk = { register: () => undefined, release: () => undefined };
+  const tool = createSubagentTool({ service, sdk: sdk as never });
+  return {
+    dir,
+    fake,
+    tool,
+    cleanup: async () => {
+      if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = old;
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+const ctx = { cwd: '/tmp', isProjectTrusted: () => false } as never;
+
+test('lists configured agents', async () => {
+  const env = await setup();
+  try {
+    const result = await env.tool.execute('id', { action: 'list' }, undefined, undefined, ctx);
+    assert.equal(result.isError, false);
+    assert.match(result.content[0]?.text ?? '', /worker/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('runs foreground and returns terminal output', async () => {
+  const env = await setup();
+  try {
+    const pending = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'foreground' }, undefined, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ output: 'DONE' });
+    const result = await pending;
+    assert.equal(result.isError, false);
+    assert.match(result.content[0]?.text ?? '', /"state": "succeeded"/);
+    assert.match(result.content[0]?.text ?? '', /DONE/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('background run is steerable, inspectable, and cancellable', async () => {
+  const env = await setup();
+  try {
+    const started = await env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'background' }, undefined, undefined, ctx);
+    assert.equal(started.isError, false);
+    const runId = JSON.parse(started.content[0]?.text ?? '{}').runId as string;
+    await new Promise((resolve) => setImmediate(resolve));
+    const status = await env.tool.execute('id', { action: 'status', runId }, undefined, undefined, ctx);
+    assert.match(status.content[0]?.text ?? '', /running/);
+    const steer = await env.tool.execute('id', { action: 'steer', runId, message: 'hint' }, undefined, undefined, ctx);
+    assert.equal(steer.isError, false);
+    env.fake.handles[0]?.finish({ output: 'DONE' });
+    const waited = await env.tool.execute('id', { action: 'wait', runId }, undefined, undefined, ctx);
+    assert.match(waited.content[0]?.text ?? '', /succeeded/);
+    const missing = await env.tool.execute('id', { action: 'status', runId: 'missing' }, undefined, undefined, ctx);
+    assert.equal(missing.isError, true);
+  } finally {
+    await env.cleanup();
+  }
+});

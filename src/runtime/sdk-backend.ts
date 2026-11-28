@@ -1,0 +1,184 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import {
+  DefaultResourceLoader,
+  SessionManager,
+  SettingsManager,
+  createAgentSession,
+  type ExtensionContext,
+  type ModelRuntime,
+} from '@earendil-works/pi-coding-agent';
+import type { AgentDefinition } from '../definitions/agents.ts';
+import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
+
+const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
+interface ChildContext {
+  ctx: ExtensionContext;
+  agentDir: string;
+}
+
+export class SdkRunBackend implements RunBackend {
+  private readonly contexts = new Map<string, ChildContext>();
+  private readonly modelRuntime?: ModelRuntime;
+
+  constructor(contexts: Map<string, ChildContext>, options: { modelRuntime?: ModelRuntime } = {}) {
+    this.contexts = contexts;
+    this.modelRuntime = options.modelRuntime;
+  }
+
+  async start(input: BackendInput): Promise<BackendHandle> {
+    const context = this.contexts.get(input.runId);
+    if (context === undefined) throw new Error('child context not registered');
+    const { ctx, agentDir } = context;
+    const model = resolveModel(ctx, input.agent);
+    const thinkingLevel = resolveThinking(input.agent, ctx);
+    const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
+    const loader = new DefaultResourceLoader({
+      cwd: input.cwd,
+      agentDir,
+      settingsManager: SettingsManager.inMemory({}),
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+      systemPrompt: input.agent.instructions,
+      ...(gatePath === undefined ? {} : { additionalExtensionPaths: [gatePath] }),
+    });
+    await loader.reload();
+    const created = await createAgentSession({
+      cwd: input.cwd,
+      agentDir,
+      model,
+      thinkingLevel,
+      tools: [...input.agent.tools],
+      ...(this.modelRuntime === undefined ? {} : { modelRuntime: this.modelRuntime }),
+      resourceLoader: loader,
+      sessionManager: SessionManager.inMemory(),
+      settingsManager: SettingsManager.inMemory({}),
+    });
+    const { session, extensionsResult } = created;
+    const extensionErrors = extensionsResult.errors ?? [];
+    if (extensionErrors.length > 0) {
+      session.dispose();
+      throw new Error(`child extension load failed: ${extensionErrors.map((error) => String(error)).join('; ')}`);
+    }
+    if (input.agent.tools.includes('bash') && !extensionsResult.extensions.some((extension) => extension.path.includes('pi-approval-gate'))) {
+      session.dispose();
+      throw new Error('bash requires the approval gate extension');
+    }
+    const runtimeErrors: unknown[] = [];
+    await session.bindExtensions({ mode: 'print', onError: (error) => { runtimeErrors.push(error); } });
+    if (runtimeErrors.length > 0) {
+      session.dispose();
+      throw new Error(`child extension runtime failed: ${runtimeErrors.map((error) => String(error)).join('; ')}`);
+    }
+    const active = session.getActiveToolNames();
+    const missing = input.agent.tools.filter((tool) => !active.includes(tool));
+    if (missing.length > 0) {
+      session.dispose();
+      throw new Error(`child tools unavailable: ${missing.join(', ')}`);
+    }
+    let abortRequested = false;
+    const { promise, resolve } = Promise.withResolvers<BackendResult>();
+    session.subscribe((event) => {
+      if (event.type === 'tool_execution_start') input.onTool?.(event.toolName, 'start');
+      else if (event.type === 'tool_execution_end') input.onTool?.(event.toolName, 'end', event.isError);
+    });
+    void (async () => {
+      try {
+        await session.prompt(input.task, { expandPromptTemplates: false });
+        await session.waitForIdle();
+        const output = finalAssistantText(session.state.messages);
+        resolve({ output, usage: usageFrom(session.state.messages) });
+      } catch (error) {
+        resolve({ error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error) });
+      } finally {
+        session.dispose();
+      }
+    })();
+    return {
+      steer: async (text) => { await session.steer(text); },
+      abort: async () => {
+        abortRequested = true;
+        await session.abort();
+        await session.waitForIdle();
+      },
+      result: promise,
+    };
+  }
+}
+
+export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {
+  const contexts = new Map<string, ChildContext>();
+  return {
+    backend: new SdkRunBackend(contexts, options),
+    register: (runId, ctx, agentDir) => { contexts.set(runId, { ctx, agentDir }); },
+    release: (runId) => { contexts.delete(runId); },
+  };
+}
+
+function resolveModel(ctx: ExtensionContext, agent: AgentDefinition) {
+  if (agent.model === undefined || agent.model === 'inherit') {
+    if (ctx.model === undefined) throw new Error('parent model is unavailable');
+    return ctx.model;
+  }
+  if (agent.model.startsWith('@')) throw new Error('model profiles are not implemented');
+  const slash = agent.model.indexOf('/');
+  if (slash <= 0 || slash === agent.model.length - 1) throw new Error(`invalid model id: ${agent.model}`);
+  const model = ctx.modelRegistry.find(agent.model.slice(0, slash), agent.model.slice(slash + 1));
+  if (model === undefined) throw new Error(`model not found: ${agent.model}`);
+  return model;
+}
+
+function resolveThinking(agent: AgentDefinition, ctx: ExtensionContext) {
+  const requested = agent.thinking ?? ctx.thinkingLevel ?? 'medium';
+  if (!THINKING_LEVELS.has(requested)) throw new Error(`invalid thinking level: ${requested}`);
+  return requested as 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+}
+
+function findApprovalGate(agentDir: string): string {
+  const settingsPath = path.join(agentDir, 'subagents', 'settings.json');
+  if (existsSync(settingsPath)) {
+    try {
+      const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as { approvalGateEntry?: unknown };
+      if (typeof settings.approvalGateEntry === 'string' && existsSync(settings.approvalGateEntry)) return settings.approvalGateEntry;
+    } catch {
+      // Invalid user settings fall through to the installed gate path.
+    }
+  }
+  const installed = path.join(agentDir, 'npm', 'node_modules', '@jackice', 'pi-approval-gate', 'index.ts');
+  if (existsSync(installed)) return installed;
+  throw new Error('bash agent requires an installed approval gate');
+}
+
+function finalAssistantText(messages: readonly { role: string; content: readonly { type: string; text?: string }[] }[]): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role !== 'assistant') continue;
+    return message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
+  }
+  return '';
+}
+
+function usageFrom(messages: readonly { role: string; usage?: Record<string, unknown> }[]): RunUsage {
+  const usage: RunUsage = { completeness: 'partial', modelRequests: 0 };
+  let input = 0;
+  let output = 0;
+  let cacheRead = 0;
+  let cacheWrite = 0;
+  for (const message of messages) {
+    if (message.role !== 'assistant' || message.usage === undefined) continue;
+    usage.modelRequests = (usage.modelRequests ?? 0) + 1;
+    if (typeof message.usage.input === 'number') input += message.usage.input;
+    if (typeof message.usage.output === 'number') output += message.usage.output;
+    if (typeof message.usage.cacheRead === 'number') cacheRead += message.usage.cacheRead;
+    if (typeof message.usage.cacheWrite === 'number') cacheWrite += message.usage.cacheWrite;
+  }
+  if (input > 0) usage.input = input;
+  if (output > 0) usage.output = output;
+  if (cacheRead > 0) usage.cacheRead = cacheRead;
+  if (cacheWrite > 0) usage.cacheWrite = cacheWrite;
+  return usage;
+}
