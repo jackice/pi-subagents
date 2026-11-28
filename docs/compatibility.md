@@ -249,10 +249,13 @@
 | 生产 pack（dashboard config） | **PASS**：44.9 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-dashboard-colors-install.md` |
 | `node --test tests/integration/process-tree.test.ts` | **1/1 pass**：TERM 忽略 + 2 后代，grace 后 KILL | `docs/evidence/p0-runtime/process-tree-tests-2026-11-28.txt` |
 | detached/lease 回归 | **11/11 pass** | 同上 |
-| 全量 `node --test`（process tree） | **122/122 pass** | 同上 |
+| 全量 `node --test`（process tree） | **123/123 pass** | `docs/evidence/p0-runtime/prototype-spawn-tests-2026-11-28.txt` |
 | 生产 pack（process tree） | **PASS**：45.3 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-process-tree-install.md` |
 | 真实付费 orphan cleanup（cancel） | **PASS**：luna run 取消后 500ms 内 `sleep 300` 孤儿死亡 | `docs/evidence/p0-runtime/real-orphan-cleanup-2026-11-28.txt` |
-| 自然完成 reparent orphan | **FAIL（已知限制）**：succeeded 后孤儿仍存活 | `docs/evidence/p0-runtime/2026-11-28-process-tree.md` §4 |
+| `node --test tests/integration/process-tree.test.ts`（group） | **2/2 pass**：组 leader 退出后 orphan 被 KILL | `docs/evidence/p0-runtime/prototype-spawn-tests-2026-11-28.txt` |
+| 真实付费 orphan cleanup（finish） | **PASS**：succeeded 后 500ms 内 orphan 死亡 | `docs/evidence/p0-runtime/real-orphan-finish-2026-11-28.txt` |
+| 生产 pack（prototype spawn） | **PASS**：46.4 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-prototype-spawn-install.md` |
+| 自然完成 reparent orphan | **PASS**：succeeded 后 500ms 内孤儿死亡 | `docs/evidence/p0-runtime/real-orphan-finish-2026-11-28.txt` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

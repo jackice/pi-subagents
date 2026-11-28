@@ -56,3 +56,39 @@ export async function killDescendants(pid: number, options: { graceMs?: number; 
   for (const child of survivors) signal(child, 'SIGKILL');
   return pids;
 }
+
+export function processGroupOf(pid: number): number | undefined {
+  try {
+    const text = execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+    const value = Number(text);
+    return Number.isInteger(value) && value > 0 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function groupAlive(group: number): boolean {
+  try {
+    process.kill(-group, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function killProcessGroups(groups: Iterable<number>, options: { graceMs?: number; pollMs?: number } = {}): Promise<number[]> {
+  const ownGroup = processGroupOf(process.pid);
+  const targets = [...new Set(groups)].filter((group) => group > 0 && group !== ownGroup);
+  if (targets.length === 0) return [];
+  for (const group of targets) signal(-group, 'SIGTERM');
+  const graceMs = options.graceMs ?? 500;
+  const pollMs = options.pollMs ?? 25;
+  const deadline = Date.now() + graceMs;
+  let survivors = targets.filter(groupAlive);
+  while (survivors.length > 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    survivors = targets.filter(groupAlive);
+  }
+  for (const group of survivors) signal(-group, 'SIGKILL');
+  return targets;
+}

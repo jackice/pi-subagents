@@ -43,13 +43,14 @@ sh -c 'trap "" TERM; sleep 30 & sleep 30 & wait'
 |---|---|
 | 进程树集成测试 | 1/1 pass |
 | detached/lease 回归 | 11/11 pass |
-| 全量测试 | **122/122 pass** |
-| 生产包 | 45.3 KB；`subagent tool: active` |
+| 全量测试 | **123/123 pass** |
+| 生产包 | 46.4 KB；`subagent tool: active` |
 
 证据：
 
-- `process-tree-tests-2026-11-28.txt`
-- `../p0-pack/2026-11-28-process-tree-install-pty.json`
+- `prototype-spawn-tests-2026-11-28.txt`
+- `real-orphan-finish-2026-11-28.txt`
+- `../p0-pack/2026-11-28-prototype-spawn-install-pty.json`
 
 ## 3. 真实付费孤儿进程
 
@@ -62,10 +63,21 @@ sh -c 'trap "" TERM; sleep 30 & sleep 30 & wait'
 
 证据：`real-orphan-cleanup-2026-11-28.txt`、`real-orphan-start-2026-11-28.txt`、`real-orphan-cancel-2026-11-28.txt`。
 
-## 4. 未完成
+## 4. 自然完成后的 reparent 孤儿
 
-- **自然完成后 reparent 的孤儿未覆盖**：2026-11-28 复测 `nohup sleep 300 & echo $!; echo DONE`，run 已 `succeeded` 后 orphan（pid 6519，ppid 1）仍存活，只能手动清理。原因是 bash shell 先退出，sleep 已不是 runner 后代；`killDescendants` 看不到。尝试过 2ms 进程组采样，快速 shell 仍会漏，已回退。
+2026-11-28 复测 `nohup sleep 300 & echo $!; echo DONE`：
+
+- shell 退出后 orphan（pid 6519，ppid 1）曾存活，说明 `killDescendants` 看不到已 reparent 的进程；
+- 修复：detached runner 在进程启动时 patch `ChildProcess.prototype.spawn`，记录所有 `detached` 子进程 PID（即进程组 ID）；
+- finish/error 时对该组集合执行 `TERM` → 500ms → `KILL`，即使组 leader 已退出仍可清理 orphan；
+- 成功复测：run `succeeded` 后 500ms 内 orphan 死亡。
+
+证据：`real-orphan-finish-2026-11-28.txt`。
+
+## 5. 未完成
+
 - 取消路径的孤儿死亡已实测（见 §3）；机制可能同时包含 SDK abort 与 runner 清理，未单独归因。
 - `pgrep` 依赖本机进程工具；不是内核 process group。
+- Patch 依赖 Node `ChildProcess.prototype.spawn` 与 SDK bash 的 `detached:true`；SDK 改用其他 spawn 路径时需重验。
 - 清理窗口内快速 reparent 的后代可能漏掉；grace 只有 500ms。
 - 无 PTY 层 cancel 孤儿进程端到端证明。

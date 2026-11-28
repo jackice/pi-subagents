@@ -1,0 +1,24 @@
+# date: 2026-11-28
+# model: openai-codex/gpt-6-luna
+# product: ~/.pi/agent/packages/pi-subagents-0.0.0-p0.1
+# runId: 2b2cbc43-26eb-4d94-9d12-39b39b19c367
+# orphan pid: 60744
+
+# 1. start output
+2b2cbc43-26eb-4d94-9d12-39b39b19c367
+
+# 2. child state
+$ jq -r '.[] | select(.runId=="2b2cbc43-26eb-4d94-9d12-39b39b19c367") | {state,endedAt,error}' ~/.pi/agent/subagents/runtime/runs.json
+{
+  "state": "succeeded",
+  "endedAt": 1795876777437,
+  "error": null
+}
+
+# 3. after natural completion
+$ kill -0 60744
+dead_at_ms=500
+DEAD
+
+# 4. orphan command before cleanup (observed in prior failing run)
+nohup sleep 300 >/dev/null 2>&1 & echo $!  =>  ppid 1, pgid shell pid

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { ChildProcess, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
-import { killDescendants } from '../runtime/process-tree.ts';
+import { killDescendants, killProcessGroups } from '../runtime/process-tree.ts';
 
 interface DetachedManifest {
   runId: string;
@@ -69,6 +69,13 @@ if (manifestPath === undefined) {
   process.exit(2);
 }
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
+const detachedChildGroups = new Set<number>();
+const originalPrototypeSpawn = ChildProcess.prototype.spawn;
+ChildProcess.prototype.spawn = function patchedSpawn(options: Parameters<typeof originalPrototypeSpawn>[0]) {
+  const result = originalPrototypeSpawn.call(this, options);
+  if (this.pid !== undefined && options?.detached === true) detachedChildGroups.add(this.pid);
+  return result;
+};
 const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
 const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8' }).trim();
 const launchStore = new LaunchStore(manifest.launchDir);
@@ -76,6 +83,11 @@ launchStore.claim({ pid: process.pid, start, nonce: manifest.nonce });
 const eventJournal = new EventJournal(manifest.eventsPath);
 const commandJournal = new CommandJournal(manifest.commandsPath);
 let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' = 'starting';
+
+async function cleanupShellProcesses(): Promise<void> {
+  await killProcessGroups(detachedChildGroups);
+  await killDescendants(process.pid);
+}
 
 async function main(): Promise<void> {
   try {
@@ -164,6 +176,7 @@ async function main(): Promise<void> {
   await writeAtomic(manifest.readyPath, { pid: process.pid });
   const result = await handle.result;
   state = result.error === undefined ? 'succeeded' : 'failed';
+  await cleanupShellProcesses();
   await writeAtomic(manifest.resultPath, {
     ...result,
     sessionPath: result.sessionPath ?? manifest.sessionPath,
@@ -175,7 +188,7 @@ async function main(): Promise<void> {
 
 main().catch(async (error) => {
   try {
-    await killDescendants(process.pid);
+    await cleanupShellProcesses();
     await writeAtomic(manifest.resultPath, { error: error instanceof Error ? error.message : String(error), usage: { completeness: 'unknown' } });
   } finally {
     process.exit(1);
