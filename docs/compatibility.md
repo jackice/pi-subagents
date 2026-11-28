@@ -247,6 +247,10 @@
 | 真实 dashboard PTY（colors/sort） | **PASS**：渲染/关闭/退出 0 | `docs/evidence/p0-runtime/real-dashboard-pty-2026-11-28.json` |
 | 全量 `node --test`（dashboard config） | **121/121 pass** | 同上 |
 | 生产 pack（dashboard config） | **PASS**：44.9 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-dashboard-colors-install.md` |
+| `node --test tests/integration/process-tree.test.ts` | **1/1 pass**：TERM 忽略 + 2 后代，grace 后 KILL | `docs/evidence/p0-runtime/process-tree-tests-2026-11-28.txt` |
+| detached/lease 回归 | **11/11 pass** | 同上 |
+| 全量 `node --test`（process tree） | **122/122 pass** | 同上 |
+| 生产 pack（process tree） | **PASS**：45.3 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-process-tree-install.md` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |

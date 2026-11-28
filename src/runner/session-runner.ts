@@ -18,6 +18,7 @@ import { assertLease, LeaseError, type LeaseRecord } from '../runtime/lease.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
+import { killDescendants } from '../runtime/process-tree.ts';
 
 export interface SessionRunnerManifest {
   socketPath: string;
@@ -213,6 +214,7 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     setState(next);
     if (error !== undefined) state.error = error;
     await writeAtomic(manifest.resultPath, state);
+    await killDescendants(process.pid);
   };
 
   const authorize = (request: UdsRequest): void => {
@@ -412,6 +414,7 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     });
 
   const shutdown = async (): Promise<void> => {
+    await killDescendants(process.pid);
     await server.close();
     session.dispose();
     process.exit(0);

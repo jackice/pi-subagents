@@ -121,6 +121,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-dashboard.md](docs/evidence/p0-runtime/2026-11-28-dashboard.md) | Two-pane dashboard and inline control evidence |
 | [docs/evidence/p0-runtime/2026-11-28-configurable-highlight.md](docs/evidence/p0-runtime/2026-11-28-configurable-highlight.md) | Configurable highlight evidence |
 | [docs/evidence/p0-runtime/2026-11-28-dashboard-colors.md](docs/evidence/p0-runtime/2026-11-28-dashboard-colors.md) | Dashboard colors and sort evidence |
+| [docs/evidence/p0-runtime/2026-11-28-process-tree.md](docs/evidence/p0-runtime/2026-11-28-process-tree.md) | Descendant cleanup evidence |
 | [docs/evidence/p0-runtime/2026-11-28-real-paid.md](docs/evidence/p0-runtime/2026-11-28-real-paid.md) | Real paid model validation |
 
 ## Non-goals at this stage

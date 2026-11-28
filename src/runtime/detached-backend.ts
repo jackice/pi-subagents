@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { LaunchStore } from './launch.ts';
+import { killDescendants } from './process-tree.ts';
 import { ControllerLeaseStore, type LeaseRecord } from './lease.ts';
 import { RemoteControlExecutor, UdsClient } from '../transport/uds.ts';
 import type { AgentRun, BackendHandle, BackendInput, BackendResult } from './subagent-service.ts';
@@ -102,7 +103,8 @@ export async function startDetachedRun(
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, NODE_USE_ENV_PROXY: '1' },
   });
   child.unref();
-  await waitFor(readyPath, 15_000).catch((error) => {
+  await waitFor(readyPath, 15_000).catch(async (error) => {
+    await killDescendants(child.pid as number);
     child.kill('SIGKILL');
     throw error;
   });
