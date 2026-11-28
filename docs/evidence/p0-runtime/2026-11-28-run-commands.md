@@ -30,6 +30,6 @@
 
 ## 限制
 
-- cancel/steer 未做真实付费 UI 流程；参数与服务路径有测试。
+- cancel/steer 已通过真实 TUI：reattach → steer → cancel 确认 → cancelled。
 - history 只显示当前进程可见的 terminal run；跨进程依赖 RunStore 恢复。
 - 无分页/过滤，最多 20 条；filter 可在 Inspector 内使用。

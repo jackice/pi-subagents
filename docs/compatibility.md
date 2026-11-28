@@ -233,7 +233,7 @@
 | `node --test tests/unit/run-commands.test.ts` | **2/2 pass**：cancel/steer 参数、history 格式 | `docs/evidence/p0-runtime/run-commands-tests-2026-11-28.txt` |
 | 真实 `/subagents history` PTY | **PASS**：overlay + Esc | `docs/evidence/p0-runtime/real-history-pty-2026-11-28.json` |
 | 全量 `node --test`（run commands） | **115/115 pass** | 同上 |
-| 生产 pack（run commands） | **PASS**：41.9 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-run-commands-install.md` |
+| 生产 pack（run commands） | **PASS**：42.0 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-control-real-install.md` |
 | `node --test tests/unit/extension-init.test.ts` | **1/1 pass**：HUD 初始化回归 | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |
@@ -243,6 +243,7 @@
 | 真实 TUI HUD | **PASS**：`Subagents: 1 running` | `docs/evidence/p0-runtime/real-hud-pty-2026-11-28.json` |
 | 真实 deepseek foreground | **PASS**：`DEEPSEEK_TOKEN_35` | `docs/evidence/p0-runtime/real-deepseek-foreground-2026-11-28.txt` |
 | 真实 deepseek detached | **PASS**：`DEEPSEEK_TOKEN_35` | `docs/evidence/p0-runtime/real-deepseek-detached-2026-11-28.txt` |
+| 真实 steer + cancel | **PASS**：reattach → steer → cancel → cancelled | `docs/evidence/p0-runtime/real-steer-cancel-pty-2026-11-28.json` |
 | 混合模型 parallel | **PASS**：deepseek + codex | `docs/evidence/p0-runtime/real-mixed-parallel-2026-11-28.txt` |
 | 真实 runtime Inspector | **PASS**：runtime run runId/state | `docs/evidence/p0-runtime/real-inspector-pty-2026-11-28.json` |
 | 全量 `node --test`（real-paid） | **111/111 pass** | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |

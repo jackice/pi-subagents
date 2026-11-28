@@ -123,8 +123,8 @@ export async function startDetachedRun(
     }
   })();
   return {
-    steer: async (text) => { await ensureExecutor().steer(text); },
-    abort: async () => { await ensureExecutor().abort(); },
+    steer: async (text) => { await ensureExecutor().steer(text, randomUUID()); },
+    abort: async () => { await ensureExecutor().abort(randomUUID()); },
     result: resultPromise,
   };
 }
@@ -176,8 +176,8 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   return {
     kind: 'handle',
     handle: {
-      steer: async (text) => { await executor.steer(text); },
-      abort: async () => { await executor.abort(); },
+      steer: async (text) => { await executor.steer(text, randomUUID()); },
+      abort: async () => { await executor.abort(randomUUID()); },
       result: (async () => {
         try {
           return await waitForDetachedResult(resultPath, identity.pid, identity.start);

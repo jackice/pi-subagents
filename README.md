@@ -10,8 +10,9 @@ delegation.
 > can reattach to a live detached runner, follow up, reuse results, and run
 > read-only parallel batches. Real paid smoke tests pass for foreground,
 > detached, resume, reattach, follow-up, reuse, structured output, parallel, and
-> real TUI HUD/Inspector. Also validated deepseek-flash and mixed-model parallel.
-> Advanced run views and configurable highlighting remain incomplete.
+> real TUI HUD/Inspector. Also validated deepseek-flash, mixed-model parallel, and
+> real steer/cancel commands. Advanced run views and configurable highlighting
+> remain incomplete.
 
 ## Production state
 
