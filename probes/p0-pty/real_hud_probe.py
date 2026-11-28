@@ -77,9 +77,9 @@ while time.time() - started < 80:
         hud_at = time.time()
     if "integrator" in text and "running" in text and "integrator+running" not in markers:
         markers.append("integrator+running")
-    if not sent["prompt"] and "gpt-6-luna" in text:
+    if not sent["prompt"] and ("gpt-6-luna" in text or time.time() - started > 6):
         send_once("prompt", b"Call the subagent tool exactly once with action=run, agent=integrator, task='Run bash sleep 5, then read fixture.txt and return its exact token', mode=background. Do not wait.")
-    if sent["prompt"] and not sent["submit"] and "Startup is still in progress" not in text and "gpt-6-luna" in text:
+    if sent["prompt"] and not sent["submit"] and "Startup is still in progress" not in text and ("gpt-6-luna" in text or time.time() - started > 7):
         time.sleep(0.5)
         send_once("submit", b"\r")
     if hud_at is not None and not sent["interrupt"] and time.time() - hud_at > 8:

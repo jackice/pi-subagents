@@ -79,7 +79,7 @@
 | model profiles/scope | 可用（allow 交集） | `docs/evidence/p0-runtime/2026-11-28-model-profiles-scope.md` |
 | structured output | 可用（严格 JSON + schema） | `docs/evidence/p0-runtime/2026-11-28-structured-output.md` |
 | optional skills | 可用（metadata-only，需 read） | `docs/evidence/p0-runtime/2026-11-28-optional-skills.md` |
-| HUD | 可用（active runs，belowEditor；<48 列单行） | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
+| HUD | 可用（active runs，belowEditor；<48 列单行；20x40 实测） | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
 | Inspector/tool-card | 可用 | `docs/evidence/p0-runtime/2026-11-28-inspector-tool-card.md` |
 | live-refresh Inspector | 可用（1s polling） | `docs/evidence/p0-runtime/2026-11-28-inspector-live.md` |
 | scroll/search | 可用（键盘，case-insensitive） | `docs/evidence/p0-runtime/2026-11-28-inspector-scroll-search.md` |
