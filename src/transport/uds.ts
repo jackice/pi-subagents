@@ -28,6 +28,19 @@ export type UdsResponse =
   | { v: 1; id: string; ok: true; result: unknown }
   | { v: 1; id: string; ok: false; error: { code: string; message: string } };
 
+export interface UdsEventFrame {
+  v: 1;
+  type: 'event';
+  runId: string;
+  attemptId: string;
+  sequence: number;
+  event: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 function encodeFrame(value: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(value), 'utf8');
   if (body.length > MAX_FRAME_BYTES) throw new ProtocolError('frame too large', 'FRAME_TOO_LARGE');
@@ -45,6 +58,11 @@ function decodeOne(buffer: Buffer): { value: unknown; rest: Buffer } | undefined
   return { value: JSON.parse(body.toString('utf8')), rest: buffer.subarray(4 + length) };
 }
 
+export interface UdsRequestContext {
+  socket: Socket;
+  send(value: unknown): void;
+}
+
 export interface UdsServer {
   path: string;
   close(): Promise<void>;
@@ -52,7 +70,7 @@ export interface UdsServer {
 
 export function createUdsServer(
   socketPath: string,
-  handler: (request: UdsRequest) => Promise<unknown> | unknown,
+  handler: (request: UdsRequest, context: UdsRequestContext) => Promise<unknown> | unknown,
 ): Promise<UdsServer> {
   mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o700 });
   try {
@@ -100,7 +118,13 @@ export function createUdsServer(
         return;
       }
       try {
-        const result = await handler(request);
+        const context: UdsRequestContext = {
+          socket,
+          send: (value) => {
+            if (!closed) socket.write(encodeFrame(value));
+          },
+        };
+        const result = await handler(request, context);
         socket.write(encodeFrame({ v: 1, id: request.id, ok: true, result }));
       } catch (error) {
         writeError(socket, request.id, error);
@@ -147,6 +171,7 @@ export class UdsClient {
   private buffer = Buffer.alloc(0);
   private pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private closed = false;
+  private eventListener?: (event: UdsEventFrame) => void;
 
   constructor(socketPath: string) {
     this.socketPath = socketPath;
@@ -169,18 +194,48 @@ export class UdsClient {
       }
       if (decoded === undefined) return;
       this.buffer = decoded.rest;
-      const response = decoded.value as Partial<UdsResponse>;
-      if (typeof response.id !== 'string') {
+      const frame = decoded.value;
+      if (isRecord(frame) && frame.type === 'event') {
+        if (
+          typeof frame.runId === 'string' &&
+          typeof frame.attemptId === 'string' &&
+          typeof frame.sequence === 'number'
+        ) {
+          this.eventListener?.({
+            v: 1,
+            type: 'event',
+            runId: frame.runId,
+            attemptId: frame.attemptId,
+            sequence: frame.sequence,
+            event: frame.event,
+          });
+        }
+        continue;
+      }
+      if (!isRecord(frame) || typeof frame.id !== 'string') {
         this.failAll(new ProtocolError('response id missing'));
         this.socket.destroy();
         return;
       }
-      const waiter = this.pending.get(response.id);
+      const waiter = this.pending.get(frame.id);
       if (waiter === undefined) continue;
-      this.pending.delete(response.id);
-      if (response.ok === true) waiter.resolve(response.result);
-      else waiter.reject(new ProtocolError(response.error?.message ?? 'remote error', response.error?.code ?? 'REMOTE_ERROR'));
+      this.pending.delete(frame.id);
+      if (frame.ok === true) {
+        waiter.resolve(frame.result);
+      } else {
+        const error = isRecord(frame.error) ? frame.error : {};
+        const code = typeof error.code === 'string' ? error.code : 'REMOTE_ERROR';
+        const message = typeof error.message === 'string' ? error.message : 'remote error';
+        waiter.reject(new ProtocolError(message, code));
+      }
     }
+  }
+
+  onEvent(listener: (event: UdsEventFrame) => void): () => void {
+    this.eventListener = listener;
+    return () => {
+      if (this.eventListener === listener) this.eventListener = undefined;
+    };
   }
 
   private failAll(error: Error): void {
@@ -227,18 +282,20 @@ export class UdsClient {
 export class RemoteControlExecutor implements ControlExecutor {
   private readonly client: UdsClient;
   private readonly auth?: LeaseCredentials;
+  private readonly timeoutMs: number;
 
-  constructor(client: UdsClient, auth?: LeaseCredentials) {
+  constructor(client: UdsClient, auth?: LeaseCredentials, timeoutMs = 30_000) {
     this.client = client;
     this.auth = auth;
+    this.timeoutMs = timeoutMs;
   }
 
   async abort(): Promise<void> {
-    await this.client.request('cancel', undefined, 5000, this.auth);
+    await this.client.request('cancel', undefined, this.timeoutMs, this.auth);
   }
 
   async steer(message: string): Promise<'queued' | 'delivered' | 'unknown'> {
-    const result = await this.client.request('steer', { message }, 5000, this.auth);
+    const result = await this.client.request('steer', { message }, this.timeoutMs, this.auth);
     if (result === 'queued' || result === 'delivered' || result === 'unknown') return result;
     throw new ProtocolError('invalid steer result', 'PROTOCOL_ERROR');
   }

@@ -31,6 +31,21 @@ The runner reads the controller lease record at startup. Every `hello`,
 - Prompt completion writes `succeeded` or `failed`.
 - `identity.json` records pid, nonce, socket and lease identity.
 
+## Event subscription
+
+After `subscribe`, the runner pushes framed events on the same UDS connection:
+
+- `snapshot` (initial state/tools/steers)
+- `tool_start`, `tool_end`, `tool_aborted`
+- `assistant`
+- `steer_delivered`
+- `state` (`running`/`cancelling`/`cancelled`/`succeeded`/`failed`)
+
+Each event has a monotonic `sequence`; the client dispatches them through
+`UdsClient.onEvent`. Event delivery is best-effort; `snapshot`/`result` remain
+the recovery source.
+
+
 ## Limits
 
 - Single child per runner process; no admission/queue/lease renewal.

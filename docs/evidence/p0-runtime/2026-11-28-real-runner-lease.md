@@ -49,9 +49,17 @@ Runner 每个 `hello/snapshot/steer/cancel` 请求都校验 `request.auth`；UDS
 
 测试总计：**20/20 pass**（control 11 + journal 4 + lease 3 + UDS fake 1 + real runner 1）。
 
-## 4. 未完成
+## 4. PTY 接入
 
-- PTY 仍使用进程内 executor，尚未切到该 UDS runner；PTY HUD 事件也未通过 UDS 事件流订阅。
-- 无 lease renewal、controller 认证、只读 observer、live reconnect、launch gap、PID reuse、TERM/KILL 后代清理。
-- runner 单 child、无 admission/queue/GC；result 无分片。
+- PTY 扩展不再创建进程内 child；它创建 lease、spawn `runner-main.ts`、通过 `UdsClient.onEvent` 订阅 runner 事件。
+- `tool_start/tool_end/assistant/steer_delivered/state` 驱动 HUD/Inspector；stop/steer/Esc 通过 facade + `RemoteControlExecutor` 到达 runner。
+- 四模式证据：`docs/evidence/p0-pty/control-runner-*-120x40-2026-11-28.txt`；均 `journal_runs=1`，stop/escape 含 `tool_aborted`、`cancel-receipt-delivered`、`runtime-terminal`。
+- 运行中/完成后 Inspector 证据：`subagent-runner-*-inspector-120x40-2026-11-28.txt`。
+
+## 5. 未完成
+
+- lease 只做 epoch=1 最小获取；无 renewal、OS peer 认证、只读 observer、live reconnect、launch gap、PID reuse、TERM/KILL 后代清理。
+- runner 单 child、无 admission/queue/GC；result 无分片；事件推送是 best-effort，snapshot/result 才是恢复源。
 - journal I/O 同步；锁/事务仍是最小切片。
+- resume/follow-up 与 controller 接管未完成。
+

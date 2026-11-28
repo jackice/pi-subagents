@@ -9,10 +9,11 @@ integration test.
 - `RemoteControlExecutor` maps `abort()`/`steer()` to `cancel`/`steer` requests.
 - Requests carry `{leaseId, epoch}`; the runner validates it with
   `assertLease` and rejects stale/missing leases.
+- `UdsClient.onEvent` receives `subscribe` push frames (tool/assistant/state).
 
 ## Limits
 
 - No OS peer-credential authentication, lease renewal, read-only observers,
   live reconnect, or result chunking yet.
-- The fake runner fixture and the real session runner are both exercised; the
-  PTY probe still hosts its child in-process.
+- The PTY probe now spawns the real session runner; event delivery is
+  best-effort and snapshot/result remain authoritative.

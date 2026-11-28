@@ -99,24 +99,34 @@
 
 单元测试：`tests/unit/control.test.ts` 10/10、`tests/unit/journal.test.ts` 4/4、`tests/integration/durable-uds.test.ts` PASS。
 
-PTY 扩展现在可写 durable journal（`P0_JOURNAL_ROOT`）；四个模式均 `journal_runs=1`。PTY 证据（120×40）：
+PTY 扩展现在：
 
-| 模式 | facade 证据 |
+- 在 `P0_JOURNAL_ROOT` 下写 durable journal；
+- 通过 `ControllerLeaseStore` 获取 epoch=1 controller lease；
+- spawn 独立 `src/runner/runner-main.ts` 进程承载真实 child session；
+- 通过 `UdsClient.onEvent` 订阅 runner 的 `tool_start/tool_end/assistant/steer_delivered/state` 事件，更新 HUD/Inspector；
+- 通过 `RemoteControlExecutor` 把 stop/steer 发到 runner。
+
+PTY 证据（120×40）：
+
+| 模式 | runner 证据 |
 |---|---|
-| steer | `steer-receipt-queued`；`receipt-accepted/queued/delivered`；`runtime-terminal`；done `P0_STEER_ACK`；journal_runs=1 |
-| stop | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0；journal_runs=1 |
-| escape | `cancel-receipt-accepted/delivered`；`runtime-terminal`；无 done；exit 0；journal_runs=1 |
+| steer | `steer-receipt-queued`；`steer-delivered`；`runtime-terminal`；done `P0_RUNNER_FINAL`；journal_runs=1 |
+| stop | `cancel-receipt-accepted/delivered`；`tool-aborted`；`runtime-terminal`；无 done；journal_runs=1 |
+| escape | 同上；`stop-request-escape`/`cancelled-escape`；journal_runs=1 |
 | inspector-esc | 无 cancel receipt；`runtime-terminal`；运行继续到 done；journal_runs=1 |
 
-跨进程 UDS runner 已在 `tests/integration/durable-uds.test.ts` 通过：steer/cancel 经 UDS，receipt 写入 journal，重启后 restore 终态与幂等。
+Inspector 运行中/完成后均在 UDS runner 模式下通过。
 
-限制：PTY 仍使用进程内 executor；跨进程 PTY runner、lease/epoch、controller 认证、resume/follow-up 仍未完成。
+跨进程 UDS runner 已在 `tests/integration/durable-uds.test.ts` 与 `tests/integration/real-runner-lease.test.ts` 通过：真实 child session、lease/epoch、steer/cancel、journal restore。
+
+限制：lease 仍是 epoch=1 最小获取；无 renewal/OS peer 认证；PTY 的 Inspector 事件只来自语义事件，不是完整 transcript；resume/follow-up 未完成。
 
 ## 2. 未验证 / 限制
 
-- 未验证后台（非前台）stop/steer 的跨进程控制与 durable receipt；本探针是进程内 child session。
+- 未验证后台 stop/steer 的 controller 接管/lease renewal；当前 lease 为 epoch=1 单次获取。
 - 未验证 resume/follow-up。
-- 子会话事件通过父 widget 展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与模型历史是否一致。
+- 子会话事件通过 runner 语义事件展示；尚未验证 Pi 原生 `subagent` 工具卡片的 `tool_execution_update` 与完整 transcript 一致性。
 - 未验证 switch/fork/tree/reload 后的 epoch/HUD 清理。
 - 未验证 TODO、Prompt、Tool UI、Hashline 组合；未验证焦点冲突与 Ctrl+O。
 - 未验证窄宽 0/1/2 列的 host 行为与安全降级。

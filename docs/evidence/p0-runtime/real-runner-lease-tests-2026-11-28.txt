@@ -1,27 +1,27 @@
 # command: node --test tests/unit/control.test.ts tests/unit/journal.test.ts tests/unit/lease.test.ts tests/integration/durable-uds.test.ts tests/integration/real-runner-lease.test.ts
-# date: 2026-11-28T02:39:25Z
+# date: 2026-11-28T02:50:18Z
 # node: v25.9.0
 
-✔ durable facade controls a UDS runner across processes and restores receipts (247.951125ms)
-✔ real child session runs in a UDS process under a controller lease (363.569875ms)
-✔ spawn exposes a running snapshot (0.547917ms)
-✔ cancel is accepted, then delivered and terminal (0.325916ms)
-✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.111459ms)
-✔ stale attempt and command-id conflict are rejected (0.104917ms)
-✔ steer queues, then delivered, with idempotency and payload conflict (0.342041ms)
-✔ steer after terminal is rejected (0.05725ms)
-✔ abort failure becomes unknown and interrupted (0.074666ms)
-✔ complete marks success and emits terminal (0.054916ms)
-✔ complete succeeds is rejected while cancelling (0.184875ms)
-✔ a throwing subscriber does not block later subscribers (0.115ms)
-✔ durable journal restores terminal state and receipts after restart (105.793ms)
-✔ journal persists snapshots and append-only command receipts (76.557458ms)
-✔ journal rejects an invalid run id and a symlink root (11.655625ms)
-✔ journal reports corrupt controls instead of replaying them (31.446875ms)
-✔ journal files are private (17.119167ms)
-✔ controller lease validates exact lease and epoch (27.401167ms)
-✔ higher epoch requires takeover; release allows a new controller (69.83075ms)
-✔ lease root rejects a symlink (9.811417ms)
+✔ durable facade controls a UDS runner across processes and restores receipts (260.990292ms)
+✔ real child session runs in a UDS process under a controller lease (389.544583ms)
+✔ spawn exposes a running snapshot (0.58ms)
+✔ cancel is accepted, then delivered and terminal (0.322542ms)
+✔ duplicate cancel id is idempotent and terminal cancel is rejected (0.098416ms)
+✔ stale attempt and command-id conflict are rejected (0.104708ms)
+✔ steer queues, then delivered, with idempotency and payload conflict (0.336666ms)
+✔ steer after terminal is rejected (0.144792ms)
+✔ abort failure becomes unknown and interrupted (0.124208ms)
+✔ complete marks success and emits terminal (0.067208ms)
+✔ complete succeeds is rejected while cancelling (0.219583ms)
+✔ a throwing subscriber does not block later subscribers (0.131209ms)
+✔ durable journal restores terminal state and receipts after restart (129.063917ms)
+✔ journal persists snapshots and append-only command receipts (75.842708ms)
+✔ journal rejects an invalid run id and a symlink root (13.237417ms)
+✔ journal reports corrupt controls instead of replaying them (49.064375ms)
+✔ journal files are private (15.846458ms)
+✔ controller lease validates exact lease and epoch (35.567208ms)
+✔ higher epoch requires takeover; release allows a new controller (81.79775ms)
+✔ lease root rejects a symlink (8.351583ms)
 ℹ tests 20
 ℹ suites 0
 ℹ pass 20
@@ -29,4 +29,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 428.21225
+ℹ duration_ms 455.782459

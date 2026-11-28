@@ -1,22 +1,19 @@
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  defineTool,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-} from '@earendil-works/pi-coding-agent';
-import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
-import { Type } from 'typebox';
+import { fileURLToPath } from 'node:url';
 import { createControlRuntime } from '../../src/runtime/control.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
+import { ControllerLeaseStore, type LeaseRecord } from '../../src/runtime/lease.ts';
+import { RemoteControlExecutor, UdsClient, type UdsEventFrame } from '../../src/transport/uds.ts';
 
 const canary = process.env.P0_SUBAGENT_CANARY;
 const childRoot = process.env.P0_SUBAGENT_ROOT;
+const journalRoot = process.env.P0_JOURNAL_ROOT;
 const slowMs = Number(process.env.P0_SLOW_MS ?? 600);
+const runnerMain = fileURLToPath(new URL('../../src/runner/runner-main.ts', import.meta.url));
 
 const run = {
   runId: null,
@@ -24,7 +21,6 @@ const run = {
   tools: [],
   transcript: [],
   finalText: null,
-  session: null,
   stopped: false,
   steers: 0,
   inspectorOpen: false,
@@ -34,6 +30,11 @@ const run = {
   commandSeq: 0,
   lastSteerCommandId: null,
   receipts: [],
+  client: null,
+  runner: null,
+  leaseStore: null,
+  lease: null,
+  done: null,
 };
 
 function writeCanary(name, content = name) {
@@ -70,6 +71,92 @@ function armEscape(ctx) {
   });
 }
 
+async function waitForFile(file, timeoutMs = 10_000) {
+  const started = Date.now();
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const tick = async () => {
+    try {
+      await readFile(file, 'utf8');
+      resolve(undefined);
+    } catch {
+      if (Date.now() - started > timeoutMs) reject(new Error(`timeout waiting for ${file}`));
+      else setTimeout(tick, 25);
+    }
+  };
+  await tick();
+  return promise;
+}
+
+function finishRunnerDone() {
+  run.done?.resolve?.(undefined);
+  run.done = null;
+}
+
+async function completeRuntime(state) {
+  if (run.runtime === null || run.handle === null) return;
+  try {
+    run.runtime.complete(run.handle, state);
+  } catch {
+    // The run may already be terminal from a cancel.
+  }
+}
+
+function handleRunnerEvent(frame: UdsEventFrame, ctx) {
+  const event = frame.event;
+  if (event === null || typeof event !== 'object' || !('type' in event) || typeof event.type !== 'string') return;
+  if (event.type === 'snapshot') {
+    if (typeof event.state === 'string') {
+      run.state = event.state === 'succeeded' ? 'done' : event.state;
+      renderHud(ctx);
+    }
+    return;
+  }
+  if (event.type === 'tool_start' && typeof event.toolName === 'string') {
+    run.tools.push({ name: event.toolName, phase: 'start' });
+    appendTranscript(`[tool] ${event.toolName} start`);
+    renderHud(ctx);
+    writeCanary(`tool-start-${event.toolName}`);
+    return;
+  }
+  if (event.type === 'tool_aborted') {
+    writeCanary('tool-aborted');
+    return;
+  }
+  if (event.type === 'tool_end' && typeof event.toolName === 'string') {
+    const tool = run.tools.find((item) => item.name === event.toolName && item.phase === 'start');
+    if (tool) tool.phase = event.isError === true ? 'error' : 'end';
+    appendTranscript(`[tool] ${event.toolName} ${event.isError === true ? 'error' : 'end'}`);
+    renderHud(ctx);
+    writeCanary(`tool-end-${event.toolName}`);
+    return;
+  }
+  if (event.type === 'assistant' && typeof event.text === 'string' && event.text.length > 0) {
+    run.finalText = event.text;
+    appendTranscript(`[assistant] ${event.text}`);
+    return;
+  }
+  if (event.type === 'steer_delivered') {
+    appendTranscript('[steer] delivered');
+    writeCanary('steer-delivered');
+    if (run.runtime !== null && run.handle !== null && run.lastSteerCommandId !== null) {
+      run.runtime.noteSteerDelivered(run.handle, run.lastSteerCommandId);
+    }
+    return;
+  }
+  if (event.type === 'state' && typeof event.state === 'string') {
+    if (event.state === 'succeeded') {
+      run.state = 'done';
+      void completeRuntime('succeeded');
+    } else if (event.state === 'failed') {
+      run.state = 'error';
+      void completeRuntime('failed');
+    } else {
+      run.state = event.state;
+    }
+    renderHud(ctx);
+  }
+}
+
 async function requestStop(ctx, reason) {
   if (run.state !== 'running' && run.state !== 'cancelling') return;
   if (run.stopped) return;
@@ -88,7 +175,6 @@ async function requestStop(ctx, reason) {
       writeCanary(`cancel-receipt-${receipt.state}`, receipt.reason ?? '');
       run.state = snapshot.state === 'interrupted' ? 'interrupted' : 'cancelled';
     } else {
-      await run.session?.abort();
       run.state = 'cancelled';
     }
   } catch (error) {
@@ -102,7 +188,7 @@ async function requestStop(ctx, reason) {
 }
 
 async function steer(ctx) {
-  if (run.state !== 'running' || run.session === null || run.runtime === null || run.handle === null) {
+  if (run.state !== 'running' || run.runtime === null || run.handle === null) {
     writeCanary('steer-rejected', run.state);
     return;
   }
@@ -139,166 +225,107 @@ async function executeChild(ctx) {
   const agentDir = path.join(base, 'agent');
   mkdirSync(cwd, { recursive: true });
   mkdirSync(agentDir, { recursive: true });
-  const fixture = path.join(cwd, 'fixture.txt');
-  writeFileSync(fixture, 'P0_SUBAGENT_FIXTURE_CONTENT\n', 'utf8');
+  const socketPath = path.join('/tmp', `p0-${run.runId.slice(0, 8)}.sock`);
+  const readyPath = path.join(base, 'ready.json');
+  const identityPath = path.join(base, 'identity.json');
+  const resultPath = path.join(base, 'result.json');
+  const manifestPath = path.join(base, 'manifest.json');
 
-  const runtime = await ModelRuntime.create({
-    allowModelNetwork: false,
-    refreshOnCreate: false,
-    modelsPath: null,
-    authPath: path.join(agentDir, 'auth.json'),
+  const leaseStore = new ControllerLeaseStore(path.join(base, 'lease'));
+  const lease: LeaseRecord = leaseStore.acquire({
+    leaseId: `lease-${run.runId}`,
+    epoch: 1,
+    sessionId: run.runId,
+    nonce: 'pty-controller',
   });
-  const faux = fauxProvider({
-    provider: `faux-pty-${process.pid}`,
-    api: 'faux',
-    models: [{ id: 'faux-1', reasoning: false }],
-    tokensPerSecond: 30,
-  });
-  runtime.registerNativeProvider(faux.provider);
-  const model = runtime.getModel(`faux-pty-${process.pid}`, 'faux-1');
-  const slowTool = defineTool({
-    name: 'slow_probe',
-    label: 'Slow probe',
-    description: 'Cooperative slow child tool used by the PTY stop/steer probe.',
-    parameters: Type.Object({}),
-    execute: async (_toolCallId, _params, signal) => {
-      const { promise, resolve } = Promise.withResolvers();
-      const timer = setTimeout(resolve, slowMs);
-      signal?.addEventListener('abort', () => {
-        clearTimeout(timer);
-        writeCanary('tool-aborted');
-        resolve();
-      }, { once: true });
-      await promise;
-      if (signal?.aborted) {
-        return { content: [{ type: 'text', text: 'P0_SUBAGENT_SLOW_TOOL_ABORTED' }], details: null };
-      }
-      return { content: [{ type: 'text', text: 'P0_SUBAGENT_SLOW_TOOL_DONE' }], details: null };
-    },
-  });
-  const settings = SettingsManager.inMemory({});
-  const loader = new DefaultResourceLoader({
-    cwd, agentDir, settingsManager: settings,
-    noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-    systemPrompt: 'P0_SUBAGENT_CHILD',
-  });
-  await loader.reload();
-  const created = await createAgentSession({
-    cwd, agentDir, modelRuntime: runtime, model, thinkingLevel: 'off',
-    tools: ['read', 'slow_probe'], customTools: [slowTool],
-    resourceLoader: loader, sessionManager: SessionManager.inMemory(cwd), settingsManager: settings,
-  });
-  const session = created.session;
-  run.session = session;
-  await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
+  run.leaseStore = leaseStore;
+  run.lease = lease;
+  await writeFile(manifestPath, JSON.stringify({
+    socketPath,
+    readyPath,
+    identityPath,
+    resultPath,
+    leasePath: path.join(base, 'lease', 'controller.json'),
+    cwd,
+    agentDir,
+    prompt: 'Run the slow child tool.',
+    slowMs,
+  }, null, 2), 'utf8');
 
-  const journalRoot = process.env.P0_JOURNAL_ROOT;
-  const journal = journalRoot === undefined || journalRoot.length === 0 ? undefined : new DurableJournal(journalRoot);
-  const controlRuntime = createControlRuntime(journal === undefined ? {} : { journal });
-  run.runtime = controlRuntime;
-  run.handle = controlRuntime.spawn({
-    task: 'P0 child session',
-    executor: {
-      abort: () => session.abort(),
-      steer: async (message) => {
-        const result = await session.steer(message);
-        return result === 'delivered' ? 'delivered' : 'queued';
-      },
-    },
+  const child = spawn(process.execPath, [runnerMain, manifestPath], {
+    cwd: path.dirname(runnerMain),
+    stdio: 'inherit',
   });
-  controlRuntime.subscribe((event) => {
-    if (event.snapshot !== undefined) {
-      run.state = event.snapshot.state === 'succeeded'
-        ? 'done'
-        : event.snapshot.state === 'failed'
-          ? 'error'
-          : event.snapshot.state;
-      renderHud(ctx);
-    }
-    if (event.type === 'control' && event.receipt !== undefined) {
-      run.receipts.push(event.receipt);
-      appendTranscript(`[control] ${event.receipt.commandId}:${event.receipt.state}`);
-      writeCanary(`receipt-${event.receipt.state}`, event.receipt.reason ?? '');
-      renderHud(ctx);
-    }
-    if (event.type === 'terminal') writeCanary('runtime-terminal');
-  });
-  session.subscribe((event) => {
-    if (event.type === 'tool_execution_start') {
-      run.tools.push({ name: event.toolName, phase: 'start' });
-      appendTranscript(`[tool] ${event.toolName} start`);
-      renderHud(ctx);
-      writeCanary(`tool-start-${event.toolName}`);
-    } else if (event.type === 'tool_execution_end') {
-      const tool = run.tools.find((item) => item.name === event.toolName && item.phase === 'start');
-      if (tool) tool.phase = event.isError ? 'error' : 'end';
-      appendTranscript(`[tool] ${event.toolName} ${event.isError ? 'error' : 'end'}`);
-      renderHud(ctx);
-      writeCanary(`tool-end-${event.toolName}`);
-    } else if (event.type === 'message_end' && event.message?.role === 'assistant') {
-      const text = event.message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
-      if (text) appendTranscript(`[assistant] ${text}`);
-    } else if (event.type === 'message_end' && event.message?.role === 'user') {
-      const text = event.message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
-      if (text === 'P0_STEER_MESSAGE') {
-        appendTranscript('[steer] delivered');
-        writeCanary('steer-delivered');
-        if (run.runtime !== null && run.handle !== null && run.lastSteerCommandId !== null) {
-          run.runtime.noteSteerDelivered(run.handle, run.lastSteerCommandId);
-        }
-      }
-    }
-  });
+  run.runner = child;
+  const done = Promise.withResolvers();
+  run.done = done;
 
-  faux.setResponses([
-    fauxAssistantMessage([fauxToolCall('slow_probe', {})], { stopReason: 'toolUse' }),
-    fauxAssistantMessage('P0_STEER_ACK'),
-  ]);
-  let promptFailed = false;
   try {
-    await session.prompt('Run the slow child tool.', { expandPromptTemplates: false });
-    await session.waitForIdle();
-  } catch (error) {
-    promptFailed = true;
-    appendTranscript(`[error] ${String(error)}`);
-    writeCanary('prompt-error', String(error));
-  } finally {
-    run.finalText = session.state.messages
-      .filter((message) => message.role === 'assistant')
-      .map((message) => message.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))
-      .at(-1);
-    if (run.stopped) {
-      const snapshot = run.runtime !== null && run.handle !== null
-        ? run.runtime.inspect(run.handle.runId)
-        : undefined;
-      run.state = snapshot?.state === 'interrupted' ? 'interrupted' : 'cancelled';
-      appendTranscript(`[result] ${run.state}`);
-      writeCanary('cancelled');
-    } else {
-      if (run.runtime !== null && run.handle !== null) {
-        try {
-          run.runtime.complete(run.handle, promptFailed ? 'failed' : 'succeeded');
-        } catch (error) {
-          appendTranscript(`[complete] ${String(error)}`);
-        }
+    await waitForFile(readyPath);
+    const client = new UdsClient(socketPath);
+    run.client = client;
+    client.onEvent((frame) => handleRunnerEvent(frame, ctx));
+    await client.request('subscribe', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
+    const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
+    const journal = journalRoot === undefined || journalRoot.length === 0 ? undefined : new DurableJournal(journalRoot);
+    const controlRuntime = createControlRuntime(journal === undefined ? {} : { journal });
+    run.runtime = controlRuntime;
+    run.handle = controlRuntime.spawn({ task: 'P0 child session', executor });
+    controlRuntime.subscribe((event) => {
+      if (event.snapshot !== undefined) {
+        run.state = event.snapshot.state === 'succeeded'
+          ? 'done'
+          : event.snapshot.state === 'failed'
+            ? 'error'
+            : event.snapshot.state;
+        renderHud(ctx);
       }
-      if (promptFailed) {
-        run.state = 'error';
-        appendTranscript('[result] failed');
+      if (event.type === 'control' && event.receipt !== undefined) {
+        run.receipts.push(event.receipt);
+        appendTranscript(`[control] ${event.receipt.commandId}:${event.receipt.state}`);
+        writeCanary(`receipt-${event.receipt.state}`, event.receipt.reason ?? '');
+        renderHud(ctx);
+      }
+      if (event.type === 'terminal') {
+        writeCanary('runtime-terminal');
+        finishRunnerDone();
+      }
+    });
+    await done.promise;
+  } catch (error) {
+    appendTranscript(`[runner] error ${String(error)}`);
+    writeCanary('runner-error', String(error));
+    run.state = 'error';
+  } finally {
+    if (!run.stopped) {
+      const terminal = run.runtime !== null && run.handle !== null
+        ? run.runtime.inspect(run.handle.runId)?.state
+        : undefined;
+      if (terminal === undefined || (terminal !== 'succeeded' && terminal !== 'failed')) {
+        await completeRuntime(run.state === 'error' ? 'failed' : 'succeeded');
+      }
+      if (run.state === 'error') {
         writeCanary('failed', run.finalText ?? '');
       } else {
         run.state = 'done';
-        appendTranscript(`[result] ${run.finalText}`);
         writeCanary('done', run.finalText ?? '');
       }
     }
     renderHud(ctx);
     disarmEscape();
+    run.client?.close();
+    run.client = null;
     run.runtime?.dispose();
     run.runtime = null;
     run.handle = null;
-    session.dispose();
-    run.session = null;
+    if (run.runner !== null && run.runner.exitCode === null && run.runner.signalCode === null) {
+      run.runner.kill('SIGKILL');
+    }
+    run.runner = null;
+    if (run.leaseStore !== null && run.lease !== null) run.leaseStore.release(run.lease.leaseId);
+    rmSync(socketPath, { force: true });
+    run.leaseStore = null;
+    run.lease = null;
   }
 }
 
@@ -310,7 +337,7 @@ export default function p0SubagentProbe(pi) {
   });
 
   pi.registerShortcut('f4', {
-    description: 'P0 run real child session',
+    description: 'P0 run real child session over UDS',
     handler: async (ctx) => {
       executeChild(ctx).catch((error) => {
         run.state = 'error';
@@ -370,7 +397,12 @@ export default function p0SubagentProbe(pi) {
 
   pi.on('session_shutdown', () => {
     disarmEscape();
-    run.session?.dispose();
+    run.client?.close();
+    run.runtime?.dispose();
+    if (run.runner !== null && run.runner.exitCode === null && run.runner.signalCode === null) {
+      run.runner.kill('SIGKILL');
+    }
+    if (run.leaseStore !== null && run.lease !== null) run.leaseStore.release(run.lease.leaseId);
     writeCanary('shutdown');
   });
 }
