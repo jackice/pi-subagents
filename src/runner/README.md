@@ -60,5 +60,7 @@ old. Event delivery is best-effort; `snapshot`/`result` remain authoritative.
 - `doctor-main.ts <launchDir>` is read-only and never auto-relaunches.
 - Cleanup requires explicit user confirmation and records `cleanup.json`;
   controller takeover uses a higher lease epoch and `rebindExecutor`.
+- Command IDs are persisted in `commands.jsonl`; completed results survive
+  restart, accepted-only commands stay `COMMAND_UNKNOWN`.
 - No launch-gap recovery beyond classification, PID-reuse kill proof, or result
   chunking.

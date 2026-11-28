@@ -449,6 +449,7 @@ async function executeChild(ctx) {
     prompt: 'Run the slow child tool.',
     slowMs,
     eventsPath: path.join(base, 'events.jsonl'),
+    commandsPath: path.join(base, 'commands.jsonl'),
     launchDir: path.join(base, 'launch'),
     runId: run.runId,
     attemptId,

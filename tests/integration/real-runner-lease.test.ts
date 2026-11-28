@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createControlRuntime } from '../../src/runtime/control.ts';
+import { CommandJournal } from '../../src/runtime/command-journal.ts';
 import { DurableJournal } from '../../src/runtime/journal.ts';
 import { ControllerLeaseStore } from '../../src/runtime/lease.ts';
 import { RemoteControlExecutor, UdsClient } from '../../src/transport/uds.ts';
@@ -25,6 +26,14 @@ async function waitForFile(file: string, timeoutMs = 10000): Promise<void> {
 
 function kill(child: ChildProcess): void {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+}
+
+async function waitExit(child: ChildProcess, timeoutMs = 5000): Promise<number | null> {
+  const { promise, resolve } = Promise.withResolvers<number | null>();
+  child.once('exit', (code) => resolve(code));
+  const timer = setTimeout(() => resolve(null), timeoutMs);
+  timer.unref?.();
+  return promise;
 }
 
 async function waitForRunnerEvent(client: UdsClient, auth: { leaseId: string; epoch: number }): Promise<void> {
@@ -267,6 +276,110 @@ test('control request retries after disconnect and command ids are idempotent', 
     const result = JSON.parse(await readFile(resultPath, 'utf8'));
     assert.equal(result.state, 'cancelled');
     assert.equal(result.steers.filter((message: string) => message === 'RETRY_MESSAGE').length, 1);
+    executor.close();
+  } finally {
+    kill(runner);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('command id dedupe survives runner restart', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'command-restart-'));
+  const socketPath = path.join(root, 'runner.sock');
+  const readyPath = path.join(root, 'ready.json');
+  const resultPath = path.join(root, 'result.json');
+  const manifestPath = path.join(root, 'manifest.json');
+  const commandsPath = path.join(root, 'commands.jsonl');
+  const leaseRoot = path.join(root, 'lease');
+  const leases = new ControllerLeaseStore(leaseRoot);
+  const lease = leases.acquire({ leaseId: 'lease-1', epoch: 1, sessionId: 's', nonce: 'n' });
+  const manifest = {
+    socketPath,
+    readyPath,
+    identityPath: path.join(root, 'identity.json'),
+    resultPath,
+    leasePath: path.join(leaseRoot, 'controller.json'),
+    cwd: path.join(root, 'work'),
+    agentDir: path.join(root, 'agent'),
+    prompt: 'Run the slow child tool.',
+    slowMs: 500,
+    commandsPath,
+  };
+  await writeFile(manifestPath, JSON.stringify(manifest), 'utf8');
+
+  let runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+  try {
+    await waitForFile(readyPath);
+    const firstClient = new UdsClient(socketPath);
+    const firstExecutor = new RemoteControlExecutor(firstClient, { leaseId: lease.leaseId, epoch: lease.epoch });
+    assert.equal(await firstExecutor.steer('ONCE', 'persisted-command'), 'queued');
+    firstExecutor.close();
+    runner.kill('SIGKILL');
+    await waitExit(runner);
+    await rm(readyPath, { force: true });
+    await rm(resultPath, { force: true });
+
+    runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+    await waitForFile(readyPath);
+    const secondClient = new UdsClient(socketPath);
+    const secondExecutor = new RemoteControlExecutor(secondClient, { leaseId: lease.leaseId, epoch: lease.epoch });
+    assert.equal(await secondExecutor.steer('ONCE', 'persisted-command'), 'queued');
+    await secondExecutor.abort('persisted-cancel');
+    await waitForFile(resultPath);
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(result.steers.length, 0);
+    const journal = new CommandJournal(commandsPath).load();
+    assert.equal(journal.get('persisted-command')?.state, 'completed');
+    secondExecutor.close();
+  } finally {
+    if (runner.exitCode === null && runner.signalCode === null) runner.kill('SIGKILL');
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('accepted-only command is refused as unknown after restart', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'command-unknown-'));
+  const socketPath = path.join(root, 'runner.sock');
+  const readyPath = path.join(root, 'ready.json');
+  const resultPath = path.join(root, 'result.json');
+  const manifestPath = path.join(root, 'manifest.json');
+  const commandsPath = path.join(root, 'commands.jsonl');
+  const leaseRoot = path.join(root, 'lease');
+  const leases = new ControllerLeaseStore(leaseRoot);
+  const lease = leases.acquire({ leaseId: 'lease-1', epoch: 1, sessionId: 's', nonce: 'n' });
+  new CommandJournal(commandsPath).append({
+    commandId: 'accepted-only',
+    kind: 'steer',
+    payload: 'NOT_EXECUTED',
+    state: 'accepted',
+    timestamp: Date.now(),
+  });
+  await writeFile(manifestPath, JSON.stringify({
+    socketPath,
+    readyPath,
+    identityPath: path.join(root, 'identity.json'),
+    resultPath,
+    leasePath: path.join(leaseRoot, 'controller.json'),
+    cwd: path.join(root, 'work'),
+    agentDir: path.join(root, 'agent'),
+    prompt: 'Run the slow child tool.',
+    slowMs: 300,
+    commandsPath,
+  }), 'utf8');
+
+  const runner = spawn(process.execPath, [path.resolve('src/runner/runner-main.ts'), manifestPath], { stdio: 'inherit' });
+  try {
+    await waitForFile(readyPath);
+    const client = new UdsClient(socketPath);
+    const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
+    await assert.rejects(
+      () => executor.steer('NOT_EXECUTED', 'accepted-only'),
+      (error: unknown) => String(error).includes('unknown') || String(error).includes('COMMAND_UNKNOWN'),
+    );
+    await executor.abort('unknown-cancel');
+    await waitForFile(resultPath);
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    assert.equal(result.steers.length, 0);
     executor.close();
   } finally {
     kill(runner);

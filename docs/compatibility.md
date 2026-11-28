@@ -151,6 +151,8 @@
 | `node --test tests/unit/launch.test.ts` | **3/3 pass**：intent unknown、single claim、ready/interrupted/PID mismatch | `docs/evidence/p0-runtime/event-persistence-launch-gap-tests-2026-11-28.txt` |
 | `node --test tests/integration/launch-gap-event-journal.test.ts` | **PASS**：launch intent→ready→interrupted；重复 spawn exit 3；events 持久 | `docs/evidence/p0-runtime/event-persistence-launch-gap-tests-2026-11-28.txt` |
 | `node --test tests/unit/doctor.test.ts` | **3/3 pass**：pending/claimed/ready/terminal/interrupted/PID reuse/cleaned | `docs/evidence/p0-runtime/launch-doctor-tests-2026-11-28.txt` |
+| `node --test tests/unit/command-journal.test.ts` | **2/2 pass**：last-state replay、0600、坏行 | `docs/evidence/p0-runtime/command-journal-tests-2026-11-28.txt` |
+| `node --test tests/integration/real-runner-lease.test.ts` | **6/6 pass**：renewal/takeover、断线、重试、命令跨重启去重、accepted unknown | `docs/evidence/p0-runtime/command-journal-tests-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |
