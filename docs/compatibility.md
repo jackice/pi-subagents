@@ -36,7 +36,7 @@
 
 **风险登记**：v1.3 的实测基线写 Pi 1.6.1，但默认 PATH 实际执行 1.6.0。P0-B/C/D/E 必须显式固定 executable（建议 `/Users/jackice/.bun/bin/pi` 或 1.6.1 包路径）并记录版本；若任一探针在 1.6.0 下执行，结论只对 1.6.0 有效。该差异在 P0-F 冻结前关闭。
 
-## 3. 当前生产 `pi-subagents@0.90.0`
+## 3. 历史基线：`pi-subagents@0.90.0`（2026-11-28 已移除）
 
 | 项 | 值 |
 |---|---|
@@ -167,6 +167,7 @@
 | `python3 probes/p0-pty/product_doctor_probe.py 120 40 inspect` | **PTY pass**：真实产品 `/subagents inspect`、脱敏事件 | `docs/evidence/p0-pty/2026-11-28-product-inspect.md` |
 | `bun run build && npm pack` | **PASS**：11 modules，tarball 3 文件、11.9 KB | `docs/evidence/p0-pack/2026-11-28-product-pack.txt` |
 | 解包目录 + `pi install` + PTY | **PASS**：干净 agent 加载 `/subagents`，退出 0 | `docs/evidence/p0-pack/2026-11-28-product-pack-install.md` |
+| 生产 agent 移除 0.90.0 + 安装 0.0.0-p0.1 + PTY | **PASS（用户授权提前替换）**：`/subagents` 可用；旧 runtime 功能不可用 | `docs/evidence/p0-pack/2026-11-28-production-switch.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

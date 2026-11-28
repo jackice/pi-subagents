@@ -74,7 +74,7 @@ while time.time() - started < 40:
     for marker in ("Usage: /subagents reconcile", "pi-subagents"):
         if marker in text and marker not in markers:
             markers.append(marker)
-    if not sent["command"] and ("Press ctrl+o" in text or "Pi can explain" in text or "/ commands" in text):
+    if not sent["command"] and ("Press ctrl+o" in text or "Pi can explain" in text or "/ commands" in text or "π >" in text):
         send_once("command", b"/subagents\r")
     if sent["command"] and "Usage: /subagents reconcile" in text and not sent["quit"]:
         time.sleep(0.3)

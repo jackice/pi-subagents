@@ -3,10 +3,18 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0 evidence + minimal product admin shell**. Full subagent runtime is
-> not implemented. The installed `pi-subagents@0.90.0` remains the production
-> implementation until every gate in the implementation plan passes and the owner
-> signs off the migration.
+> Status: **P0 evidence + minimal product admin shell**. On 2026-11-28 the owner
+> authorized removing `pi-subagents@0.90.0`; the candidate shell is now installed.
+> Full subagent runtime is not implemented, so delegation features are currently
+> unavailable. See `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
+
+## Production state
+
+- `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
+- Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
+- Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
+- This is an early switch, not a completed migration. The old `subagent` tool and runtimes are unavailable.
+- Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
 
@@ -65,6 +73,5 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 
 ## Non-goals at this stage
 
-- Replacing or uninstalling the current `pi-subagents` package.
 - Copying upstream implementation code.
 - Paid model calls or production workspace mutations.

@@ -1,0 +1,67 @@
+# date: 2026-11-28T04:15:26Z
+# backup: /Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339
+
+$ pi list
+User packages:
+  npm:pi-design-deck
+    /Users/jackice/.pi/agent/npm/node_modules/pi-design-deck
+  npm:pi-interactive-shell
+    /Users/jackice/.pi/agent/npm/node_modules/pi-interactive-shell
+  npm:pi-interview
+    /Users/jackice/.pi/agent/npm/node_modules/pi-interview
+  npm:@jackice/pi-annotate
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-annotate
+  npm:@jackice/hashline
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/hashline
+  npm:@jackice/pi-session-todo
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-session-todo
+  npm:@jackice/pi-prompt
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-prompt
+  npm:glimpseui
+    /Users/jackice/.pi/agent/npm/node_modules/glimpseui
+  npm:@jackice/pi-handoff
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-handoff
+  npm:@jackice/pi-memory-rust
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-memory-rust
+  npm:surf-cli
+    /Users/jackice/.pi/agent/npm/node_modules/surf-cli
+  npm:@jackice/pi-approval-gate
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-approval-gate
+  npm:@jackice/pi-tool-ui@1.2.3
+    /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-tool-ui
+  packages/pi-subagents-0.0.0-p0.1
+    /Users/jackice/.pi/agent/packages/pi-subagents-0.0.0-p0.1
+
+$ jq .packages ~/.pi/agent/settings.json
+[
+  "npm:pi-design-deck",
+  "npm:pi-interactive-shell",
+  "npm:pi-interview",
+  "npm:@jackice/pi-annotate",
+  "npm:@jackice/hashline",
+  "npm:@jackice/pi-session-todo",
+  "npm:@jackice/pi-prompt",
+  "npm:glimpseui",
+  "npm:@jackice/pi-handoff",
+  "npm:@jackice/pi-memory-rust",
+  "npm:surf-cli",
+  "npm:@jackice/pi-approval-gate",
+  "npm:@jackice/pi-tool-ui@1.2.3",
+  "packages/pi-subagents-0.0.0-p0.1"
+]
+
+$ jq .subagents ~/.pi/agent/settings.json | keys
+[
+  "agentOverrides",
+  "defaultModel",
+  "defaultThinking",
+  "modelScope"
+]
+
+# old package dir
+ls: cannot access '/Users/jackice/.pi/agent/npm/node_modules/pi-subagents': No such file or directory
+# candidate dir
+{
+  "name": "pi-subagents",
+  "version": "0.0.0-p0.1"
+}
