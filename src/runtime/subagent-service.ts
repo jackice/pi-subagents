@@ -39,6 +39,7 @@ export interface AgentRun {
   error?: string;
   sessionPath?: string;
   parentRunId?: string;
+  reusedFrom?: { runId: string; attemptId: string };
   usage: RunUsage;
   cleanup: RunCleanup;
   revision: number;
@@ -200,6 +201,39 @@ export class SubagentService {
     }
   }
 
+  reuse(source: AgentRun): AgentRun {
+    if (source.state !== 'succeeded') throw new SubagentRuntimeError(`run is not reusable in state ${source.state}`, 'NOT_REUSABLE');
+    if (source.cleanup !== 'confirmed') throw new SubagentRuntimeError('run cleanup is not confirmed', 'NOT_REUSABLE');
+    const now = Date.now();
+    const run: AgentRun = {
+      runId: randomUUID(),
+      attemptId: randomUUID(),
+      agentId: source.agentId,
+      task: source.task,
+      mode: source.mode,
+      state: 'succeeded',
+      cwd: source.cwd,
+      tools: source.tools,
+      queuedAt: now,
+      startedAt: now,
+      endedAt: now,
+      output: source.output,
+      sessionPath: source.sessionPath,
+      reusedFrom: { runId: source.runId, attemptId: source.attemptId },
+      usage: { completeness: 'complete', modelRequests: 0 },
+      cleanup: 'confirmed',
+      revision: 1,
+    };
+    const { promise, resolve } = Promise.withResolvers<AgentRun>();
+    const job: Job = { run, settled: promise, resolve, reject: () => undefined };
+    this.jobs.set(run.runId, job);
+    this.emit(job);
+    const snapshot = copyRun(run);
+    resolve(snapshot);
+    this.onSettled?.(snapshot);
+    return snapshot;
+  }
+
   async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string }): Promise<AgentRun> {
     const run = this.create(input);
     return this.wait(run.runId);
@@ -296,6 +330,7 @@ export class SubagentService {
       }
       if (result.error !== undefined) {
         job.run.output = result.output;
+        if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         this.terminal(job, 'failed', result.error);
         return;
       }

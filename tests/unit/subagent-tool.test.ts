@@ -100,7 +100,7 @@ test('resumes a terminal run from its session path', async () => {
   try {
     const first = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'first', mode: 'foreground' }, undefined, undefined, ctx);
     await new Promise((resolve) => setImmediate(resolve));
-    env.fake.handles[0]?.finish({ output: 'FIRST', sessionPath: '/tmp/session.jsonl' });
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/session.jsonl' });
     const completed = await first;
     const runId = JSON.parse(completed.content[0]?.text ?? '{}').runId as string;
     const resumed = env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
@@ -112,6 +112,34 @@ test('resumes a terminal run from its session path', async () => {
     assert.match(result.content[0]?.text ?? '', /SECOND/);
     assert.match(result.content[0]?.text ?? '', /"parentRunId"/);
     assert.equal(resumedRunId, undefined);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('follows up a succeeded run and reuses a result without execution', async () => {
+  const env = await setup();
+  try {
+    const first = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'first', mode: 'foreground' }, undefined, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ output: 'FIRST', sessionPath: '/tmp/session.jsonl' });
+    const completed = await first;
+    const runId = JSON.parse(completed.content[0]?.text ?? '{}').runId as string;
+
+    const follow = env.tool.execute('id', { action: 'follow_up', runId, task: 'continue', mode: 'foreground' }, undefined, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.fake.handles.length, 2);
+    env.fake.handles[1]?.finish({ output: 'FOLLOWED', sessionPath: '/tmp/session.jsonl' });
+    const followed = await follow;
+    assert.match(followed.content[0]?.text ?? '', /FOLLOWED/);
+
+    const reused = await env.tool.execute('id', { action: 'reuse', runId }, undefined, undefined, ctx);
+    assert.equal(env.fake.handles.length, 2);
+    const body = JSON.parse(reused.content[0]?.text ?? '{}');
+    assert.equal(body.output, 'FIRST');
+    assert.equal(body.usage.modelRequests, 0);
+    assert.equal(body.reusedFrom.runId, runId);
+    assert.equal(typeof body.reusedFrom.attemptId, 'string');
   } finally {
     await env.cleanup();
   }

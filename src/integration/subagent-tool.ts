@@ -14,6 +14,8 @@ const ACTION = Type.Union([
   Type.Literal('cancel'),
   Type.Literal('steer'),
   Type.Literal('resume'),
+  Type.Literal('follow_up'),
+  Type.Literal('reuse'),
 ]);
 
 const schema = Type.Object({
@@ -26,7 +28,7 @@ const schema = Type.Object({
 });
 
 type Params = {
-  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer' | 'resume';
+  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer' | 'resume' | 'follow_up' | 'reuse';
   agent?: string;
   task?: string;
   mode?: RunMode;
@@ -61,6 +63,7 @@ function formatRun(run: AgentRun): string {
     error: run.error,
     sessionPath: run.sessionPath,
     parentRunId: run.parentRunId,
+    reusedFrom: run.reusedFrom,
     usage: run.usage,
     cleanup: run.cleanup,
   }, null, 2);
@@ -105,14 +108,22 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           const runs = run === undefined ? deps.service.list() : [run];
           return text(JSON.stringify(runs, null, 2), { runs });
         }
-        if (raw.action === 'resume') {
+        if (raw.action === 'reuse') {
+          if (raw.runId === undefined) return text('runId is required for reuse', null, true);
+          const source = deps.service.get(raw.runId);
+          if (source === undefined) return text(`run not found: ${raw.runId}`, null, true);
+          const run = deps.service.reuse(source);
+          return text(formatRun(run), run);
+        }
+        if (raw.action === 'resume' || raw.action === 'follow_up') {
           if (raw.runId === undefined || raw.task === undefined || raw.task.trim().length === 0) {
-            return text('runId and task are required for resume', null, true);
+            return text(`runId and task are required for ${raw.action}`, null, true);
           }
           const previous = deps.service.get(raw.runId);
           if (previous === undefined) return text(`run not found: ${raw.runId}`, null, true);
-          if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(previous.state)) {
-            return text(`run is not resumable in state ${previous.state}`, null, true);
+          const allowed = raw.action === 'follow_up' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
+          if (!allowed.includes(previous.state)) {
+            return text(`run is not ${raw.action === 'follow_up' ? 'follow-up' : 'resumable'} in state ${previous.state}`, null, true);
           }
           if (previous.sessionPath === undefined) return text('run has no resumable session', null, true);
           const agent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
@@ -122,7 +133,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
             { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
-          onUpdate?.(text(`resume ${created.runId} ${created.state}`, created));
+          onUpdate?.(text(`${raw.action} ${created.runId} ${created.state}`, created));
           const run = mode === 'foreground' ? await deps.service.wait(created.runId) : created;
           return text(formatRun(run), run, run.state === 'failed');
         }

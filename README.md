@@ -7,15 +7,15 @@ delegation.
 > 2026-11-28 the owner authorized removing `pi-subagents@0.90.0`; the candidate is
 > installed and its `subagent` tool is active. Background runs use detached child
 > processes, terminal runs can resume from native sessions, and a restarted parent
-> can reattach to a live detached runner. Follow-up/reuse, parallel batches, and
-> full UI remain incomplete.
+> can reattach to a live detached runner, follow up, and reuse results. Parallel
+> batches and full UI remain incomplete.
 
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
 - Candidate `0.0.0-p0.1` is installed from `~/.pi/agent/packages/pi-subagents-0.0.0-p0.1`.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, and reattach, but follow-up/reuse/parallel/UI are incomplete.
+- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, and reattach, but parallel/UI are incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -43,14 +43,15 @@ delegation.
 
 ## Runtime
 
-The `subagent` tool supports `list`, `run`, `status`, `wait`, `cancel`, and `steer`.
+The `subagent` tool supports `list`, `run`, `status`, `wait`, `cancel`, `steer`, `resume`, `follow_up`, and `reuse`.
 
 - Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2` and `maxQueued=8`.
 - Agents load from `<agentDir>/agents` and, only when trusted, `<cwd>/.pi/agents`; higher-priority roots override by id.
 - Child sessions get the agent's exact tool allowlist. Agents with `bash` are rejected unless the approval gate loads and is verified.
 - Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; completed detached results are adopted after restart. Live detached runners are reattached by PID/start/lease/UDS; missing runners become `interrupted`.
-- `subagent({ action: "resume", runId, task })` reopens the stored native session in a new attempt.
-- Not implemented: follow-up/reuse, parallel batches, model profiles, inherited skills/context, and a full run UI.
+- `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt.
+- `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
+- Not implemented: parallel batches, model profiles, inherited skills/context, and a full run UI.
 
 ## Development pack
 
@@ -87,6 +88,7 @@ PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/pa
 | [docs/evidence/p0-runtime/2026-11-28-runtime-core.md](docs/evidence/p0-runtime/2026-11-28-runtime-core.md) | Core runtime implementation and evidence |
 | [docs/evidence/p0-runtime/2026-11-28-detached-resume.md](docs/evidence/p0-runtime/2026-11-28-detached-resume.md) | Detached runner and session resume evidence |
 | [docs/evidence/p0-runtime/2026-11-28-reattach.md](docs/evidence/p0-runtime/2026-11-28-reattach.md) | Detached reattach evidence |
+| [docs/evidence/p0-runtime/2026-11-28-follow-up-reuse.md](docs/evidence/p0-runtime/2026-11-28-follow-up-reuse.md) | Follow-up and reuse evidence |
 
 ## Non-goals at this stage
 
