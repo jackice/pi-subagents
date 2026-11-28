@@ -11,8 +11,8 @@ delegation.
 > read-only parallel batches. Real paid smoke tests pass for foreground,
 > detached, resume, reattach, follow-up, reuse, structured output, parallel, and
 > real TUI HUD/Inspector. Also validated deepseek-flash, mixed-model parallel, and
-> real steer/cancel commands. Advanced run views and configurable highlighting
-> remain incomplete.
+> real steer/cancel commands and rich tool cards. Advanced run views and
+> configurable highlighting remain incomplete.
 
 ## Production state
 

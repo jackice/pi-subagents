@@ -244,6 +244,7 @@
 | 真实 deepseek foreground | **PASS**：`DEEPSEEK_TOKEN_35` | `docs/evidence/p0-runtime/real-deepseek-foreground-2026-11-28.txt` |
 | 真实 deepseek detached | **PASS**：`DEEPSEEK_TOKEN_35` | `docs/evidence/p0-runtime/real-deepseek-detached-2026-11-28.txt` |
 | 真实 steer + cancel | **PASS**：reattach → steer → cancel → cancelled | `docs/evidence/p0-runtime/real-steer-cancel-pty-2026-11-28.json` |
+| 真实 tool-card | **PASS**：subagent/✓ succeeded/output/token | `docs/evidence/p0-runtime/real-tool-card-pty-2026-11-28.json` |
 | 混合模型 parallel | **PASS**：deepseek + codex | `docs/evidence/p0-runtime/real-mixed-parallel-2026-11-28.txt` |
 | 真实 runtime Inspector | **PASS**：runtime run runId/state | `docs/evidence/p0-runtime/real-inspector-pty-2026-11-28.json` |
 | 全量 `node --test`（real-paid） | **111/111 pass** | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
