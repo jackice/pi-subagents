@@ -59,8 +59,8 @@ node src/runner/reconcile-main.ts <commands.jsonl> <commandId> <abandon|unknown>
 
 - 原 command 记录不覆盖；reconciliation 是独立证据。
 - 实测：accepted-only → `COMMAND_UNKNOWN`；确认 abandon → `COMMAND_ABANDONED`；`result.steers` 仍为空。
-- 产品入口：`/subagents reconcile <commandId> [--journal path] [--decision abandon|unknown] [--reason text]`，需 TUI 确认。
-- 全量测试：**50/50 pass**。
+- 产品入口：`/subagents reconcile [<commandId> | --list] [--journal path] [--decision abandon|unknown] [--reason text]`，需 TUI 确认；无 ID 时列出候选。
+- 全量测试：**52/52 pass**。
 
 ## 6. 未完成
 

@@ -7,24 +7,33 @@
 
 ## 操作
 
+直接指定命令：
+
 ```text
 /subagents reconcile product-accepted --journal <tmp>/commands.jsonl --reason pty-product
 ```
 
-确认框默认选中 Yes，发送 Enter 确认。
+候选列表：
+
+```text
+/subagents reconcile --list --journal <tmp>/commands.jsonl
+```
+
+选择器与确认框均默认选中第一项，发送 Enter。
 
 ## 结果
 
 | 检查 | 结果 |
 |---|---|
 | 命令被 Pi 接受 | 是 |
+| 候选列表 | `Select accepted-only command` |
 | 产品确认框 | `Reconcile accepted-only command`、`Decision: abandon` |
 | 用户确认 | Enter |
 | reconciliation 落盘 | `product-accepted / abandon / pi-user / pty-product` |
 | 原 command 记录 | 仍为 `accepted` |
 | 退出 | 0 |
 
-证据：`2026-11-28-product-reconcile.json`。
+证据：`2026-11-28-product-reconcile.json`、`2026-11-28-product-reconcile-list.json`。
 
 ## 边界
 

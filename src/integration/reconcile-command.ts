@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { CommandJournal, CommandJournalError, type ReconciliationDecision, type ReconciliationRecord } from '../runtime/command-journal.ts';
 
-export const RECONCILE_USAGE = 'Usage: /subagents reconcile <commandId> [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]';
+export const RECONCILE_USAGE = 'Usage: /subagents reconcile [<commandId> | --list] [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]';
 
 export interface ReconcileRequest {
   commandId: string;
@@ -12,7 +12,18 @@ export interface ReconcileRequest {
   journalPath?: string;
 }
 
-export type ParsedReconcileArgs = { kind: 'help' } | { kind: 'reconcile'; request: ReconcileRequest };
+export type ParsedReconcileArgs =
+  | { kind: 'help' }
+  | { kind: 'list'; journalPath?: string }
+  | { kind: 'reconcile'; request: ReconcileRequest };
+
+export interface PendingCommand {
+  commandId: string;
+  state: 'accepted' | 'unknown';
+  kind: 'steer' | 'cancel';
+  timestamp: number;
+  journalPath: string;
+}
 
 export class ReconcileCommandError extends Error {
   code: string;
@@ -34,8 +45,22 @@ export function parseReconcileArgs(raw: string): ParsedReconcileArgs {
   if (tokens.length === 0 || tokens[0] === 'help' || tokens[0] === '--help') return { kind: 'help' };
   if (tokens[0] !== 'reconcile') throw new ReconcileCommandError('unknown subcommand; expected reconcile', 'USAGE');
   const rest = tokens.slice(1);
-  const commandId = rest[0];
-  if (commandId === undefined || commandId.startsWith('--')) throw new ReconcileCommandError('commandId is required', 'USAGE');
+  const first = rest[0];
+  if (first === undefined || first === '--list') {
+    let listJournal: string | undefined;
+    for (let index = first === '--list' ? 1 : 0; index < rest.length; index += 1) {
+      const flag = rest[index];
+      if (flag === undefined) break;
+      if (flag === '--journal') {
+        listJournal = requireValue(rest, index, flag);
+        index += 1;
+      } else {
+        throw new ReconcileCommandError(`unknown argument: ${flag}`, 'USAGE');
+      }
+    }
+    return { kind: 'list', ...(listJournal === undefined ? {} : { journalPath: listJournal }) };
+  }
+  const commandId = first;
   let decision: ReconciliationDecision = 'abandon';
   let reason = 'user-confirmed-via-/subagents reconcile';
   let journalPath: string | undefined;
@@ -126,6 +151,55 @@ export function resolveCommandJournal(commandId: string, options: JournalLookupO
   const only = matches[0];
   if (only === undefined) throw new ReconcileCommandError('command not found', 'COMMAND_NOT_FOUND');
   return only;
+}
+
+export interface PendingListOptions extends JournalLookupOptions {
+  maxCandidates?: number;
+}
+
+export function listReconcileCandidates(options: PendingListOptions = {}): PendingCommand[] {
+  let files: string[];
+  if (options.explicitPath !== undefined) {
+    assertRegularFile(options.explicitPath);
+    files = [options.explicitPath];
+  } else {
+    const agentDir = options.agentDir ?? process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
+    const root = path.join(agentDir, 'subagents');
+    let rootStat: Stats;
+    try {
+      rootStat = lstatSync(root);
+    } catch {
+      throw new ReconcileCommandError(`no subagent storage at ${root}; pass --journal`, 'NO_STORAGE');
+    }
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+      throw new ReconcileCommandError(`unsafe subagent storage root: ${root}`, 'UNSAFE_STORAGE');
+    }
+    files = [];
+    collectJournalCandidates(root, 0, options.maxDepth ?? 5, options.maxFiles ?? 512, files);
+  }
+  const pending: PendingCommand[] = [];
+  for (const file of files) {
+    let journal: CommandJournal;
+    try {
+      journal = new CommandJournal(file);
+    } catch (error) {
+      if (error instanceof CommandJournalError) continue;
+      throw error;
+    }
+    const reconciliations = journal.readReconciliations();
+    for (const command of journal.load().values()) {
+      if (command.state === 'completed' || reconciliations.has(command.commandId)) continue;
+      pending.push({
+        commandId: command.commandId,
+        state: command.state,
+        kind: command.kind,
+        timestamp: command.timestamp,
+        journalPath: file,
+      });
+    }
+  }
+  pending.sort((left, right) => right.timestamp - left.timestamp);
+  return pending.slice(0, options.maxCandidates ?? 32);
 }
 
 export interface ExecuteReconcileOptions {

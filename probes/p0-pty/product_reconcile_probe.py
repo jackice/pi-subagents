@@ -18,6 +18,7 @@ REPO = HERE.parent.parent
 EXT = str(REPO / "index.ts")
 WIDTH = int(sys.argv[1]) if len(sys.argv) > 1 else 120
 HEIGHT = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+MODE = sys.argv[3] if len(sys.argv) > 3 else "id"
 
 ROOT = Path(tempfile.mkdtemp(prefix="p0-product-reconcile-"))
 WORK = ROOT / "work"
@@ -57,7 +58,7 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", HEIGHT, WIDTH, 0, 0))
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-Za-z]")
 raw = bytearray()
 started = time.time()
-sent = {"command": False, "confirm": False, "quit": False}
+sent = {"command": False, "select": False, "confirm": False, "quit": False}
 exit_status = None
 markers = []
 
@@ -79,11 +80,17 @@ while time.time() - started < 45:
         if chunk:
             raw.extend(chunk)
     text = text_now()
-    for marker in ("Reconcile accepted-only command", "Decision: abandon", "reconciled product-accepted"):
+    for marker in ("Select accepted-only command", "Reconcile accepted-only command", "Decision: abandon", "reconciled product-accepted"):
         if marker in text and marker not in markers:
             markers.append(marker)
     if not sent["command"] and ("Press ctrl+o" in text or "Pi can explain" in text or "/ commands" in text):
-        send_once("command", f"/subagents reconcile product-accepted --journal {COMMANDS} --reason pty-product\r".encode())
+        if MODE == "list":
+            send_once("command", f"/subagents reconcile --list --journal {COMMANDS}\r".encode())
+        else:
+            send_once("command", f"/subagents reconcile product-accepted --journal {COMMANDS} --reason pty-product\r".encode())
+    if MODE == "list" and sent["command"] and not sent["select"] and "Select accepted-only command" in text:
+        time.sleep(0.2)
+        send_once("select", b"\r")
     if sent["command"] and not sent["confirm"] and "Reconcile accepted-only command" in text:
         time.sleep(0.2)
         send_once("confirm", b"\r")
@@ -110,6 +117,7 @@ if exit_status is None:
 text = text_now()
 reconciliations = RECONCILIATIONS.read_text(encoding="utf-8") if RECONCILIATIONS.exists() else ""
 result = {
+    "mode": MODE,
     "width": WIDTH,
     "height": HEIGHT,
     "root": str(ROOT),

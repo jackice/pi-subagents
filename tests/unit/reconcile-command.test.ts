@@ -7,6 +7,7 @@ import { CommandJournal } from '../../src/runtime/command-journal.ts';
 import {
   ReconcileCommandError,
   executeReconcileCommand,
+  listReconcileCandidates,
   parseReconcileArgs,
   resolveCommandJournal,
 } from '../../src/integration/reconcile-command.ts';
@@ -17,6 +18,8 @@ async function root(): Promise<string> {
 
 test('parses reconcile defaults, flags, and usage errors', () => {
   assert.deepEqual(parseReconcileArgs(''), { kind: 'help' });
+  assert.deepEqual(parseReconcileArgs('reconcile'), { kind: 'list' });
+  assert.deepEqual(parseReconcileArgs('reconcile --list --journal /tmp/commands.jsonl'), { kind: 'list', journalPath: '/tmp/commands.jsonl' });
   assert.deepEqual(parseReconcileArgs('reconcile c1'), {
     kind: 'reconcile',
     request: { commandId: 'c1', decision: 'abandon', reason: 'user-confirmed-via-/subagents reconcile' },
@@ -30,7 +33,6 @@ test('parses reconcile defaults, flags, and usage errors', () => {
     request: { commandId: 'c1', decision: 'abandon', reason: 'reviewed by user' },
   });
   assert.throws(() => parseReconcileArgs('status'), /unknown subcommand/);
-  assert.throws(() => parseReconcileArgs('reconcile'), /commandId/);
   assert.throws(() => parseReconcileArgs('reconcile c1 --decision maybe'), /abandon or unknown/);
   assert.throws(() => parseReconcileArgs('reconcile c1 --journal'), /requires a value/);
   assert.throws(() => parseReconcileArgs('reconcile c1 --bogus'), /unknown argument/);
@@ -49,6 +51,23 @@ test('resolves explicit journals and discovers one nested journal', async () => 
     const link = path.join(dir, 'linked.jsonl');
     await symlink(file, link);
     assert.throws(() => resolveCommandJournal('c1', { explicitPath: link }), /symlink/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('lists only unreconciled accepted commands, newest first', async () => {
+  const dir = await root();
+  try {
+    const file = path.join(dir, 'commands.jsonl');
+    const journal = new CommandJournal(file);
+    journal.append({ commandId: 'old', kind: 'steer', payload: 'a', state: 'accepted', timestamp: 1 });
+    journal.append({ commandId: 'new', kind: 'cancel', payload: 'b', state: 'unknown', timestamp: 2 });
+    journal.append({ commandId: 'done', kind: 'steer', payload: 'c', state: 'completed', result: 'ok', timestamp: 3 });
+    journal.reconcile('old', 'abandon', 'user', 'checked');
+    const pending = listReconcileCandidates({ explicitPath: file });
+    assert.deepEqual(pending.map((item) => item.commandId), ['new']);
+    assert.equal(pending[0]?.journalPath, file);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -115,6 +134,35 @@ test('product command confirms before writing and reports already reconciled', a
     assert.match(notices.at(-1)?.message ?? '', /reconciled c1 as abandon/);
     await handler(`reconcile c1 --journal ${file}`, ctx);
     assert.match(notices.at(-1)?.message ?? '', /already reconciled/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('product command lists candidates and reconciles the selection', async () => {
+  const dir = await root();
+  try {
+    const file = path.join(dir, 'commands.jsonl');
+    new CommandJournal(file).append({ commandId: 'c1', kind: 'steer', payload: 'x', state: 'accepted', timestamp: 1 });
+    const { default: extension } = await import('../../index.ts');
+    const commands = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
+    extension({ registerCommand: (name: string, options: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, options) } as never);
+    const handler = commands.get('subagents')?.handler;
+    assert.ok(handler);
+    let selectedLabel = '';
+    const notices: string[] = [];
+    const ctx = {
+      hasUI: true,
+      ui: {
+        select: async (_title: string, labels: string[]) => { selectedLabel = labels[0] ?? ''; return labels[0]; },
+        confirm: async () => true,
+        notify: (message: string) => { notices.push(message); },
+      },
+    };
+    await handler(`reconcile --list --journal ${file}`, ctx);
+    assert.match(selectedLabel, /c1/);
+    assert.equal(new CommandJournal(file).reconciliation('c1')?.decision, 'abandon');
+    assert.match(notices.at(-1) ?? '', /reconciled c1/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

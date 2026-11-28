@@ -4,7 +4,9 @@ import {
   RECONCILE_USAGE,
   ReconcileCommandError,
   type ParsedReconcileArgs,
+  type PendingCommand,
   executeReconcileCommand,
+  listReconcileCandidates,
   parseReconcileArgs,
   resolveCommandJournal,
 } from './src/integration/reconcile-command.ts';
@@ -17,33 +19,11 @@ function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
   ctx.ui.notify(`reconcile failed: ${String(error)}`, 'error');
 }
 
-async function reconcile(args: string, ctx: ExtensionCommandContext): Promise<void> {
-  let parsed: ParsedReconcileArgs;
-  try {
-    parsed = parseReconcileArgs(args);
-  } catch (error) {
-    notifyError(ctx, error);
-    ctx.ui.notify(RECONCILE_USAGE, 'info');
-    return;
-  }
-  if (parsed.kind === 'help') {
-    ctx.ui.notify(RECONCILE_USAGE, 'info');
-    return;
-  }
-  if (!ctx.hasUI) {
-    ctx.ui.notify('reconciliation requires an interactive Pi TUI', 'error');
-    return;
-  }
-  const { request } = parsed;
-  let journalPath: string;
-  try {
-    journalPath = resolveCommandJournal(request.commandId, {
-      ...(request.journalPath === undefined ? {} : { explicitPath: request.journalPath }),
-    });
-  } catch (error) {
-    notifyError(ctx, error);
-    return;
-  }
+async function confirmAndExecute(
+  request: { commandId: string; decision: 'abandon' | 'unknown'; reason: string },
+  journalPath: string,
+  ctx: ExtensionCommandContext,
+): Promise<void> {
   const journal = new CommandJournal(journalPath);
   const command = journal.get(request.commandId);
   if (command === undefined) {
@@ -80,6 +60,68 @@ async function reconcile(args: string, ctx: ExtensionCommandContext): Promise<vo
   } catch (error) {
     notifyError(ctx, error);
   }
+}
+
+async function reconcile(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  let parsed: ParsedReconcileArgs;
+  try {
+    parsed = parseReconcileArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    ctx.ui.notify(RECONCILE_USAGE, 'info');
+    return;
+  }
+  if (parsed.kind === 'help') {
+    ctx.ui.notify(RECONCILE_USAGE, 'info');
+    return;
+  }
+  if (!ctx.hasUI) {
+    ctx.ui.notify('reconciliation requires an interactive Pi TUI', 'error');
+    return;
+  }
+  if (parsed.kind === 'list') {
+    let candidates: PendingCommand[];
+    try {
+      candidates = listReconcileCandidates({
+        ...(parsed.journalPath === undefined ? {} : { explicitPath: parsed.journalPath }),
+      });
+    } catch (error) {
+      notifyError(ctx, error);
+      return;
+    }
+    if (candidates.length === 0) {
+      ctx.ui.notify('no accepted-only commands found', 'info');
+      return;
+    }
+    const labels = candidates.map((candidate) => `${candidate.commandId}  [${candidate.state}/${candidate.kind}]  ${candidate.journalPath}`);
+    const selected = await ctx.ui.select('Select accepted-only command', labels);
+    if (selected === undefined) {
+      ctx.ui.notify('reconciliation cancelled', 'info');
+      return;
+    }
+    const candidate = candidates[labels.indexOf(selected)];
+    if (candidate === undefined) {
+      ctx.ui.notify('selected command not found', 'error');
+      return;
+    }
+    await confirmAndExecute({
+      commandId: candidate.commandId,
+      decision: 'abandon',
+      reason: 'user-confirmed-via-/subagents reconcile',
+    }, candidate.journalPath, ctx);
+    return;
+  }
+  const { request } = parsed;
+  let journalPath: string;
+  try {
+    journalPath = resolveCommandJournal(request.commandId, {
+      ...(request.journalPath === undefined ? {} : { explicitPath: request.journalPath }),
+    });
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
+  await confirmAndExecute(request, journalPath, ctx);
 }
 
 export default function subagentsReconcileExtension(pi: ExtensionAPI): void {

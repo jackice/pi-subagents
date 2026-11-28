@@ -11,10 +11,11 @@ delegation.
 ## Product entry
 
 ```text
-/subagents reconcile <commandId> [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]
+/subagents reconcile [<commandId> | --list] [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]
 ```
 
 - Requires an interactive TUI and explicit confirmation.
+- With no command ID or `--list`, shows unreconciled accepted/unknown commands and reconciles the selection as `abandon`.
 - Without `--journal`, searches `<agentDir>/subagents` for the command ID and
   refuses ambiguous matches.
 - Writes `commands.jsonl.reconciliations.jsonl`; the runner then refuses the
