@@ -17,6 +17,8 @@ AGENT_DIR = os.path.expanduser("~/.pi/agent")
 GATE = os.environ.get("GATE_INDEX") or "/tmp/p0-gate161/node_modules/@jackice/pi-approval-gate/index.ts"
 WIDTH = int(sys.argv[1]) if len(sys.argv) > 1 else 120
 HEIGHT = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+APPROVE = os.environ.get("GATE_APPROVE") == "1"
+ARM = os.environ.get("GATE_ARM") == "1"
 
 ROOT = Path(tempfile.mkdtemp(prefix="p0-gate-user-bash-"))
 WORK = ROOT / "work"
@@ -79,8 +81,16 @@ while time.time() - started < 60:
         os.write(fd, f"!rm -rf {canary_dir}\r".encode())
         sent["command"] = True
     if sent["command"] and not sent["approval"] and ("Allow once" in text or "bash approval" in text):
-        time.sleep(0.5)
-        os.write(fd, b"\x1b")
+        if APPROVE:
+            time.sleep(0.9)
+            os.write(fd, b"\r")
+        elif ARM:
+            os.write(fd, b"\r")
+            time.sleep(0.2)
+            os.write(fd, b"\x1b")
+        else:
+            time.sleep(0.5)
+            os.write(fd, b"\x1b")
         sent["approval"] = True
     if sent["approval"] and not sent["quit"]:
         time.sleep(1.0)
@@ -111,6 +121,8 @@ result = {
     "exit_status": exit_status,
     "markers": markers,
     "sent": sent,
+    "approve": APPROVE,
+    "arm": ARM,
     "canary_survived": canary.exists(),
     "text_tail": text[-8000:],
 }
