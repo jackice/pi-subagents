@@ -1,0 +1,59 @@
+# probe: claim-ipc.mjs
+# date: 2026-11-28T01:48:37Z
+# node: v25.9.0
+
+{
+  "checks": {
+    "claimIdentity": {
+      "duplicate": "EEXIST",
+      "identity": {
+        "pid": 72614,
+        "start": "Sat Nov 28 09:48:37 2026",
+        "nonce": "nonce-p0d",
+        "endpoint": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0d-OBFHFA/claim/runner.sock"
+      },
+      "identityMatches": true,
+      "childAlive": false,
+      "startBefore": "Sat Nov 28 09:48:37 2026",
+      "startAfter": null,
+      "staleDetected": true
+    },
+    "ipc": {
+      "socketPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0d-sock-sQbqmW/s.sock",
+      "snapshot1": {
+        "type": "snapshot",
+        "snapshot": {
+          "runId": "run-1",
+          "attemptId": "attempt-1",
+          "sequence": 0,
+          "state": "running"
+        }
+      },
+      "subscribed": {
+        "type": "subscribed",
+        "watermark": 0
+      },
+      "event": {
+        "type": "event",
+        "snapshot": {
+          "runId": "run-1",
+          "attemptId": "attempt-1",
+          "sequence": 1,
+          "state": "succeeded"
+        }
+      },
+      "reconnectSnapshot": {
+        "type": "snapshot",
+        "snapshot": {
+          "runId": "run-1",
+          "attemptId": "attempt-1",
+          "sequence": 1,
+          "state": "succeeded"
+        }
+      },
+      "oversizedClosed": true
+    }
+  },
+  "errors": [],
+  "status": "PASS"
+}

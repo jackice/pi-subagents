@@ -1,0 +1,37 @@
+# probe: kill-scenarios.mjs
+# date: 2026-11-28T01:48:38Z
+# node: v25.9.0
+
+{
+  "checks": {
+    "parentKill": {
+      "launcherPid": 72909,
+      "runnerPid": 72910,
+      "result": {
+        "status": "PASS",
+        "pid": 72910,
+        "nonce": "nonce-parent-kill",
+        "output": "P0D_DETACHED_DONE"
+      },
+      "state": {
+        "state": "succeeded",
+        "pid": 72910
+      }
+    },
+    "runnerKill": {
+      "runnerPid": 73152,
+      "exit": {
+        "code": null,
+        "signal": "SIGKILL"
+      },
+      "resultExists": false,
+      "duplicateExit": {
+        "code": 3,
+        "signal": null
+      },
+      "duplicateResultExists": false
+    }
+  },
+  "errors": [],
+  "status": "PASS"
+}

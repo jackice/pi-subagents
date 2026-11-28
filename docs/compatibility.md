@@ -134,6 +134,8 @@
 | `node probes/p0-b/abort-and-dispose.mjs`（Pi 1.6.1） | abort signal 到达；执行中工具仍完成并产生副作用；慢流 abort 等待约 5s | `docs/evidence/p0-b/abort-and-dispose-2026-11-28.txt` |
 | `node probes/p0-b/compaction.mjs`（Pi 1.6.1） | **PASS**：手动 compaction 生成 summary，tokensBefore 35313 → estimated 22068 | `docs/evidence/p0-b/compaction-2026-11-28.txt` |
 | `node probes/p0-c/compare.mjs`（Pi 1.6.1） | **PASS**：foreground / detached / packed 结果与 usage 一致；pack 文件齐全；auth `{}` | `docs/evidence/p0-c/foreground-detached-pack-2026-11-28.txt` |
+| `node probes/p0-d/claim-ipc.mjs` | **PASS**：claim EEXIST、PID+start stale、UDS framing/reconnect/oversize close | `docs/evidence/p0-d/claim-ipc-2026-11-28.txt` |
+| `node probes/p0-d/kill-scenarios.mjs` | **PASS**：父 SIGKILL 后 runner 完成；runner SIGKILL 无结果；重复 claim exit 3 | `docs/evidence/p0-d/kill-scenarios-2026-11-28.txt` |
 | `/tmp/pi160/node_modules/.bin/pi --version` | 1.6.0 | 本文件 §2 |
 | `~/.bun/bin/pi --version` | 1.6.1 | 本文件 §2 |
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
