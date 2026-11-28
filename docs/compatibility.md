@@ -178,6 +178,10 @@
 | `node --test tests/integration/detached-backend.test.ts` | **3/3 pass**：stub、真实 detached、resume、cancel、父进程退出存活 | `docs/evidence/p0-runtime/detached-resume-tests-2026-11-28.txt` |
 | `bun run build && npm pack`（runtime/detached） | **PASS**：30.0 KB、4 文件、含 `bundle/detached-runner.js` | `docs/evidence/p0-pack/2026-11-28-detached-resume-install.md` |
 | 全量 `node --test`（detached/resume） | **88/88 pass** | `docs/evidence/p0-runtime/detached-resume-tests-2026-11-28.txt` |
+| `node --test tests/integration/detached-backend.test.ts`（reattach） | **4/4 pass**：运行中 reattach + cancel | `docs/evidence/p0-runtime/reattach-tests-2026-11-28.txt` |
+| `node --test tests/unit/subagent-service.test.ts`（reattach） | **7/7 pass**：外部 handle 纳入 jobs | `docs/evidence/p0-runtime/reattach-tests-2026-11-28.txt` |
+| 全量 `node --test`（reattach） | **90/90 pass** | `docs/evidence/p0-runtime/reattach-tests-2026-11-28.txt` |
+| 生产 pack（reattach） | **PASS**：31.1 KB、4 文件、`subagent tool: active` | `docs/evidence/p0-pack/2026-11-28-reattach-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

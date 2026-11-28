@@ -3,7 +3,7 @@
 - 更新：2026-11-28
 - 当前阶段：**P0 证据与最小产品 shell；完整 runtime 未实现**
 - P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
-- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached + session resume 可用；reattach/follow-up/reuse/parallel/UI 未完成。
+- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach 可用；follow-up/reuse/parallel/UI 未完成。
 - 状态值：pending / running / blocked / passed。本文不把文档完成当作 gate 通过。
 
 ## 1. 门禁总览
@@ -71,6 +71,7 @@
 | queue/cancel/steer/wait/status | 可用 | 同上 |
 | 快照/中断恢复 | 可用（采纳终态结果；不重连活 runner） | 同上 |
 | bash | 仅 Gate 加载验证后允许 | 同上 |
-| reattach/follow-up/reuse/parallel/UI | 未实现 | 同上 |
+| reattach | 可用（PID/start/lease/UDS） | `docs/evidence/p0-runtime/2026-11-28-reattach.md` |
+| follow-up/reuse/parallel/UI | 未实现 | 同上 |
 | resume | 可用（native session 新 attempt） | 同上 |
-| 全量测试 | 88/88 pass | `docs/evidence/p0-runtime/detached-resume-tests-2026-11-28.txt` |
+| 全量测试 | 90/90 pass | `docs/evidence/p0-runtime/reattach-tests-2026-11-28.txt` |

@@ -149,6 +149,40 @@ export class SubagentService {
     return copyRun(run);
   }
 
+  reattach(run: AgentRun, handle: BackendHandle): void {
+    if (this.jobs.has(run.runId)) return;
+    const copy = copyRun(run);
+    copy.state = 'running';
+    copy.revision += 1;
+    const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+    const job: Job = { run: copy, handle, settled: promise, resolve, reject };
+    this.jobs.set(copy.runId, job);
+    this.active += 1;
+    this.emit(job);
+    void (async () => {
+      try {
+        const result = await handle.result;
+        if (job.run.state === 'cancelling') {
+          this.terminal(job, 'cancelled');
+          return;
+        }
+        if (result.error === 'interrupted') {
+          this.terminal(job, 'interrupted', result.error);
+          return;
+        }
+        job.run.output = result.output;
+        if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
+        if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
+        this.terminal(job, result.error === undefined ? 'succeeded' : 'failed', result.error);
+      } catch (error) {
+        this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
+      } finally {
+        this.active -= 1;
+        this.pump();
+      }
+    })();
+  }
+
   restore(runs: readonly AgentRun[]): void {
     for (const saved of runs) {
       if (this.jobs.has(saved.runId)) continue;

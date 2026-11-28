@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { startDetachedRun } from '../../src/runtime/detached-backend.ts';
+import { reattachDetachedRun, startDetachedRun } from '../../src/runtime/detached-backend.ts';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -124,6 +124,55 @@ test('detached child survives the parent process exit', async () => {
   } finally {
     if (previous === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
     else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previous;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('reattaches to a running detached runner and cancels it', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-reattach-'));
+  const previousProvider = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  const previousSlow = process.env.PI_SUBAGENTS_TEST_SLOW;
+  try {
+    process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
+    process.env.PI_SUBAGENTS_TEST_SLOW = '1';
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const ctx = { model: { provider: 'faux-detached-reattach', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const original = await startDetachedRun({
+      runId: 'run-reattach',
+      attemptId: 'attempt-reattach',
+      agent,
+      task: 'slow reattach',
+      mode: 'background',
+      cwd,
+    }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
+    const attachment = await reattachDetachedRun({
+      runId: 'run-reattach',
+      attemptId: 'attempt-reattach',
+      agentId: 'detached',
+      task: 'slow reattach',
+      mode: 'background',
+      state: 'running',
+      cwd,
+      tools: ['read'],
+      queuedAt: Date.now(),
+      usage: { completeness: 'unknown' },
+      cleanup: 'pending',
+      revision: 1,
+    }, agentDir);
+    assert.equal(attachment.kind, 'handle');
+    if (attachment.kind !== 'handle') return;
+    await attachment.handle.abort();
+    const result = await attachment.handle.result;
+    assert.equal(result.error, 'cancelled');
+    await original.result.catch(() => undefined);
+  } finally {
+    if (previousProvider === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+    else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previousProvider;
+    if (previousSlow === undefined) delete process.env.PI_SUBAGENTS_TEST_SLOW;
+    else process.env.PI_SUBAGENTS_TEST_SLOW = previousSlow;
     await rm(root, { recursive: true, force: true });
   }
 });

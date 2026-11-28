@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import type { AgentDefinition } from '../definitions/agents.ts';
 import { LaunchStore } from './launch.ts';
 import { ControllerLeaseStore, type LeaseRecord } from './lease.ts';
 import { RemoteControlExecutor, UdsClient } from '../transport/uds.ts';
-import type { BackendHandle, BackendInput, BackendResult } from './subagent-service.ts';
+import type { AgentRun, BackendHandle, BackendInput, BackendResult } from './subagent-service.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from './sdk-backend.ts';
 
 export interface DetachedManifest {
@@ -120,5 +121,65 @@ export async function startDetachedRun(
     steer: async (text) => { await ensureExecutor().steer(text); },
     abort: async () => { await ensureExecutor().abort(); },
     result: resultPromise,
+  };
+}
+
+
+export type DetachedAttachment =
+  | { kind: 'handle'; handle: BackendHandle }
+  | { kind: 'terminal'; result: BackendResult }
+  | { kind: 'dead'; reason: string };
+
+function processStart(pid: number): string | null {
+  try {
+    const value = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+    return value.length === 0 ? null : value;
+  } catch {
+    return null;
+  }
+}
+
+async function waitForDetachedResult(resultPath: string, pid: number, start: string): Promise<BackendResult> {
+  for (;;) {
+    if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+    if (processStart(pid) !== start) return { error: 'interrupted' };
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+export async function reattachDetachedRun(run: AgentRun, agentDir: string): Promise<DetachedAttachment> {
+  const base = path.join(agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId);
+  const resultPath = path.join(base, 'result.json');
+  if (existsSync(resultPath)) return { kind: 'terminal', result: JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult };
+  const manifestPath = path.join(base, 'manifest.json');
+  const identityPath = path.join(base, 'identity.json');
+  if (!existsSync(manifestPath) || !existsSync(identityPath)) return { kind: 'dead', reason: 'detached manifest or identity missing' };
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
+  const identity = JSON.parse(readFileSync(identityPath, 'utf8')) as { pid?: unknown; start?: unknown };
+  if (typeof identity.pid !== 'number' || typeof identity.start !== 'string') return { kind: 'dead', reason: 'identity is malformed' };
+  if (processStart(identity.pid) !== identity.start) return { kind: 'dead', reason: 'runner process is not the same identity' };
+  if (!existsSync(manifest.socketPath)) return { kind: 'dead', reason: 'runner socket missing' };
+  const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+  const client = new UdsClient(manifest.socketPath);
+  try {
+    await client.request('status', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
+  } catch (error) {
+    client.close();
+    return { kind: 'dead', reason: `runner is not reachable: ${String(error)}` };
+  }
+  const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
+  return {
+    kind: 'handle',
+    handle: {
+      steer: async (text) => { await executor.steer(text); },
+      abort: async () => { await executor.abort(); },
+      result: (async () => {
+        try {
+          return await waitForDetachedResult(resultPath, identity.pid, identity.start);
+        } finally {
+          executor.close();
+        }
+      })(),
+    },
   };
 }

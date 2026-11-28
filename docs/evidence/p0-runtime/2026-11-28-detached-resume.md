@@ -2,7 +2,7 @@
 
 - 日期：2026-11-28
 - 范围：background 子会话 detached 进程、UDS 控制、session resume
-- 状态：核心可用；无 reattach/follow-up/parallel
+- 状态：核心可用；reattach 见后续，follow-up/parallel 未实现
 
 ## 实现
 
@@ -33,7 +33,7 @@
 
 ## 限制
 
-- 父进程重启后不会重新连接仍在运行的 detached runner；无结果时该 run 被标 `interrupted`。
+- 父进程重启后的 reattach 由 `2026-11-28-reattach.md` 补充；无 result 且身份不匹配时标 `interrupted`。
 - 无 follow-up/reuse/parallel/UI。
 - detached runner 从 `agentDir/auth.json` 与 `models.json` 解析模型；自定义运行时 provider 不保证可用。
 - UDS 控制复用现有 lease/CommandJournal；未做跨主机。

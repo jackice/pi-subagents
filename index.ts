@@ -7,7 +7,7 @@ import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
 import { SubagentService } from './src/runtime/subagent-service.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
-import { startDetachedRun } from './src/runtime/detached-backend.ts';
+import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
@@ -397,7 +397,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext): Promise<void
   }
 }
 
-export default function subagentsExtension(pi: ExtensionAPI): void {
+export default async function subagentsExtension(pi: ExtensionAPI): Promise<void> {
   const detachedRunner = [
     fileURLToPath(new URL('./detached-runner.js', import.meta.url)),
     fileURLToPath(new URL('./src/runner/detached-runner.ts', import.meta.url)),
@@ -414,7 +414,46 @@ export default function subagentsExtension(pi: ExtensionAPI): void {
       sdk.release(run.runId);
     },
   });
-  service.restore(store.list());
+  const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
+  const stored = store.list();
+  service.restore(stored.filter((run) => terminalStates.has(run.state)));
+  for (const run of stored) {
+    if (terminalStates.has(run.state)) continue;
+    if (run.mode !== 'background') {
+      service.restore([run]);
+      const restored = service.get(run.runId);
+      if (restored !== undefined) store.save(restored);
+      continue;
+    }
+    try {
+      const attachment = await reattachDetachedRun(run, agentDirectory());
+      if (attachment.kind === 'handle') {
+        service.reattach(run, attachment.handle);
+      } else if (attachment.kind === 'terminal') {
+        const adopted = {
+          ...run,
+          state: attachment.result.error === undefined ? 'succeeded' as const : 'failed' as const,
+          output: attachment.result.output,
+          error: attachment.result.error,
+          sessionPath: attachment.result.sessionPath ?? run.sessionPath,
+          usage: { completeness: 'partial' as const, ...attachment.result.usage },
+          cleanup: attachment.result.error === undefined ? 'confirmed' as const : 'unknown' as const,
+          endedAt: Date.now(),
+          revision: run.revision + 1,
+        };
+        store.save(adopted);
+        service.restore([adopted]);
+      } else {
+        service.restore([run]);
+        const restored = service.get(run.runId);
+        if (restored !== undefined) store.save(restored);
+      }
+    } catch {
+      service.restore([run]);
+      const restored = service.get(run.runId);
+      if (restored !== undefined) store.save(restored);
+    }
+  }
   if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
   if (typeof pi.on === 'function') {
     pi.on('session_shutdown', () => {

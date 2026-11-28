@@ -111,3 +111,23 @@ test('restores unfinished runs as interrupted', () => {
   assert.equal(run?.cleanup, 'unknown');
   assert.match(run?.error ?? '', /parent session ended/);
 });
+
+test('reattaches an external running run and settles it', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  const { promise, resolve } = Promise.withResolvers<{ output?: string }>();
+  const handle = {
+    steer: async () => undefined,
+    abort: async () => undefined,
+    result: promise,
+  };
+  service.reattach({
+    runId: 'reattached', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'running',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+  }, handle);
+  assert.equal(service.get('reattached')?.state, 'running');
+  resolve({ output: 'REATTACHED' });
+  const run = await service.wait('reattached');
+  assert.equal(run.state, 'succeeded');
+  assert.equal(run.output, 'REATTACHED');
+});
