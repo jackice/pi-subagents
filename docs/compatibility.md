@@ -227,8 +227,10 @@
 | 真实 foreground subagent | **PASS**：`LIVE_SUBAGENT_TOKEN_42` | `docs/evidence/p0-runtime/2026-11-28-real-paid.md` |
 | 真实 detached + wait | **PASS**：`DETACHED_LIVE_TOKEN_17` | 同上 |
 | 真实 follow-up/reuse/structured/parallel | **PASS** | 同上 |
+| 真实 resume | **PASS**：失败 structured run 后 resume | `docs/evidence/p0-runtime/real-paid-resume-2026-11-28.txt` |
+| 真实 reattach | **PASS**：父进程退出后新进程 wait | `docs/evidence/p0-runtime/real-paid-reattach-wait-2026-11-28.txt` |
 | 全量 `node --test`（real-paid） | **111/111 pass** | `docs/evidence/p0-runtime/real-paid-tests-2026-11-28.txt` |
-| 生产 pack（real-paid） | **PASS**：40.3 KB、4 文件、真实 luna 调用 | `docs/evidence/p0-pack/2026-11-28-real-paid-install.md` |
+| 生产 pack（real-paid） | **PASS**：40.4 KB、4 文件、真实 luna 调用 | `docs/evidence/p0-pack/2026-11-28-real-paid-install.md` |
 | `python3 probes/p0-pty/governance_pty_probe.py takeover` | **PASS**：F9 用户确认 takeover、旧 controller 失效、后续 cancel | `docs/evidence/p0-pty/governance-takeover-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/governance_pty_probe.py cleanup` | **PASS**：F7 doctor interrupted、F8 用户确认 cleanup | `docs/evidence/p0-pty/governance-cleanup-120x40-2026-11-28.txt` |
 | `python3 probes/p0-pty/control_pty_probe.py reconnect`（Pi 1.6.1） | **PASS**：drop 后立即 F5，RemoteControlExecutor 重试成功 | `docs/evidence/p0-pty/control-retry-120x40-2026-11-28.txt` |

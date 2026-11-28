@@ -34,12 +34,15 @@ export interface DetachedManifest {
   nonce: string;
 }
 
-async function waitFor(file: string, timeoutMs: number): Promise<void> {
+async function waitFor(file: string, timeoutMs: number, unref = false): Promise<void> {
   const started = Date.now();
   for (;;) {
     if (existsSync(file)) return;
     if (Date.now() - started > timeoutMs) throw new Error(`timeout waiting for ${file}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 25);
+      if (unref) timer.unref();
+    });
   }
 }
 
@@ -113,7 +116,7 @@ export async function startDetachedRun(
   };
   const resultPromise = (async (): Promise<BackendResult> => {
     try {
-      await waitFor(resultPath, 24 * 60 * 60 * 1000);
+      await waitFor(resultPath, 24 * 60 * 60 * 1000, true);
       return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
     } finally {
       executor?.close();
