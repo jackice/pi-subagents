@@ -36,10 +36,23 @@ Pairwise（逐对差值）：
 
 cleanup 的 `PipeWrap` 3 个是测试 harness 的 stdio，不随 n 增长；已降为 informational。新增显式 sockets/timers 计数：活跃与 60s cleanup 均为 0；活跃期 lease 数 n 证明资源已建立。60s checkpoint 无残留，FD delta 0。
 
+## 100 串行（faux detached）
+
+`scripts/perf-serial100.mjs`，100 次独立 detached run：
+
+| 指标 | 结果 |
+|---|---:|
+| 成功 | 100/100 |
+| ready 中位数 | 331.4ms |
+| ready P95 | 354.8ms |
+| 5s 后 leases | 0 |
+| active handles | [] |
+| RSS 采样 | 174.5–176.5MiB 稳定 |
+
 ## 仍未完成
 
 - 真实 Pi renderer/PTY timing；
-- token、UI redraw、长任务、100 串行；
+- token、UI redraw、长任务；
 - 1/2/4 每档仍单样本，未随机重复；
 - budget 需复审冻结。
 

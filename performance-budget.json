@@ -74,7 +74,6 @@
       "tokens": "blocked",
       "uiRedraw": "blocked",
       "longTask": "blocked",
-      "serial100": "blocked",
       "realRendererPty": "blocked"
     }
   },
@@ -179,6 +178,14 @@
       "cleanupSockets": 0,
       "fdDelta": 0,
       "alive": 0
+    },
+    "serial100": {
+      "runs": 100,
+      "successes": 100,
+      "readyMedianMs": 331.4,
+      "readyP95Ms": 354.8,
+      "leasesAfter5s": 0,
+      "handles": 0
     }
   },
   "evidence": [
@@ -188,6 +195,7 @@
     "docs/evidence/p0-08/render-p95-fixed-2026-11-30.json",
     "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json",
     "docs/evidence/p0-08/concurrency-repeat-5x-2026-11-30.json",
-    "docs/evidence/p0-08/concurrency-socket-timer-2026-11-30.json"
+    "docs/evidence/p0-08/concurrency-socket-timer-2026-11-30.json",
+    "docs/evidence/p0-08/serial100-2026-11-30.json"
   ]
 }

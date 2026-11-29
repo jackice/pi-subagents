@@ -294,6 +294,7 @@
 | P0-08 C（OMP）清洁 3 次 | **仅参考**：OMP 19.1.1 不同 host/TUI/provider；255–264ms，370,944–388,432KiB，exit 0 | `docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json` |
 | P0-08 render | **unmeasured（组件级）**：card 0.0036ms，inspector 0.0252ms；不是 gate | `docs/evidence/p0-08/render-p95-fixed-2026-11-30.json` |
 | P0-08 1/2/4 并发 ×5 | **PASS（初测）**：ready 333/382/470ms，lease/socket/fd 0，无残留 | `docs/evidence/p0-08/concurrency-repeat-5x-2026-11-30.json` |
+| P0-08 100 串行 | **PASS（初测）**：100/100，331/355ms，lease/handle 0 | `docs/evidence/p0-08/serial100-2026-11-30.json` |
 | P0-08 C（OMP） | **暂定**：首次输出 282–300ms，RSS 368–375MiB；SIGKILL 退出 | `docs/evidence/p0-08/baseline-C-omp-3samples-2026-11-28.json` |
 | 1.6.1 dashboard 20x40 | **PASS**：单栏 fallback、打开/关闭/退出 0 | `docs/evidence/p0-runtime/2026-11-28-pi161-narrow-dashboard.md` |
 | 1.6.1 HUD belowEditor 120x40 | **PASS**：`Subagents:` + running 行 | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
