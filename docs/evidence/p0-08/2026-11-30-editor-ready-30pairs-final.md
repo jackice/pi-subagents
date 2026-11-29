@@ -34,7 +34,7 @@ Pairwise（逐对差值）：
 | 2 | 382ms | 396ms | 356,400KiB | 357,040KiB | 0 | 0 | 0 | 0 |
 | 4 | 470ms | 511ms | 722,144KiB | 742,608KiB | 0 | 0 | 0 | 0 |
 
-cleanup 的 `PipeWrap` 3 个是测试 harness 的 stdio，不随 n 增长；已降为 informational。活跃 lease/cleanup lease 已由单次证据覆盖。60s checkpoint 无残留，FD delta 0。
+cleanup 的 `PipeWrap` 3 个是测试 harness 的 stdio，不随 n 增长；已降为 informational。新增显式 sockets/timers 计数：活跃与 60s cleanup 均为 0；活跃期 lease 数 n 证明资源已建立。60s checkpoint 无残留，FD delta 0。
 
 ## 仍未完成
 

@@ -65,7 +65,10 @@
         10,
         60
       ],
-      "activeHandles": "informational; three PipeWrap are harness stdio"
+      "activeHandles": "informational; total/timers/sockets/pipes recorded",
+      "sockets": 0,
+      "timers": 0,
+      "note": "socket/timer counts are explicit; active phase proves leases n, not socket presence"
     },
     "missing": {
       "tokens": "blocked",
@@ -122,7 +125,9 @@
         1,
         10,
         60
-      ]
+      ],
+      "sockets": 0,
+      "timers": 0
     },
     "renderComponentP95Ms": {
       "toolCard": 0.0036,
@@ -182,6 +187,7 @@
     "docs/evidence/p0-08/concurrency-cleanup-final-2026-11-30.json",
     "docs/evidence/p0-08/render-p95-fixed-2026-11-30.json",
     "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json",
-    "docs/evidence/p0-08/concurrency-repeat-5x-2026-11-30.json"
+    "docs/evidence/p0-08/concurrency-repeat-5x-2026-11-30.json",
+    "docs/evidence/p0-08/concurrency-socket-timer-2026-11-30.json"
   ]
 }

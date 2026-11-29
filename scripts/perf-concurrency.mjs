@@ -61,10 +61,21 @@ function socketCount(pid) {
   }
 }
 
+function handleCounts() {
+  const names = activeHandleNames();
+  return {
+    total: names.length,
+    timers: names.filter((name) => name === 'Timeout').length,
+    sockets: names.filter((name) => name.includes('Socket') || name.includes('TCPSocket')).length,
+    pipes: names.filter((name) => name === 'PipeWrap').length,
+    names,
+  };
+}
+
 function resources(agentDir, pids = []) {
   return {
     rss: process.memoryUsage().rss,
-    handles: activeHandleNames(),
+    handles: handleCounts(),
     sockets: socketCount(process.pid),
     runnerSockets: pids.reduce((sum, pid) => sum + socketCount(pid), 0),
     fds: fds(),

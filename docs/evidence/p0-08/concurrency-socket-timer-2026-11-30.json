@@ -1,0 +1,349 @@
+{
+  "samples": [
+    {
+      "n": 1,
+      "readyMs": 336,
+      "before": {
+        "rss": 173916160,
+        "handles": {
+          "total": 1,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": [
+            "FSReqPromise"
+          ]
+        },
+        "sockets": 0,
+        "runnerSockets": 0,
+        "fds": 14,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 175276032,
+        "handles": {
+          "total": 0,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": []
+        },
+        "sockets": 0,
+        "runnerSockets": 0,
+        "fds": 14,
+        "leases": 1
+      },
+      "parentDeltaRss": 1359872,
+      "runners": [
+        {
+          "pid": 97065,
+          "rssMedian": 174816,
+          "rssPeak": 174848,
+          "samples": 93
+        }
+      ],
+      "runnerRssSumPeak": 174848,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1001,
+          "rss": 175472640,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 9999,
+          "rss": 175489024,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60001,
+          "rss": 169000960,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": {
+        "total": 0,
+        "timers": 0,
+        "sockets": 0,
+        "pipes": 0,
+        "names": []
+      },
+      "afterFds": 15,
+      "fdDelta": 1,
+      "alive": []
+    },
+    {
+      "n": 2,
+      "readyMs": 374,
+      "before": {
+        "rss": 169050112,
+        "handles": {
+          "total": 1,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": [
+            "FSReqPromise"
+          ]
+        },
+        "sockets": 0,
+        "runnerSockets": 0,
+        "fds": 15,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 179404800,
+        "handles": {
+          "total": 0,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": []
+        },
+        "sockets": 0,
+        "runnerSockets": 0,
+        "fds": 15,
+        "leases": 2
+      },
+      "parentDeltaRss": 10354688,
+      "runners": [
+        {
+          "pid": 16337,
+          "rssMedian": 177984,
+          "rssPeak": 177984,
+          "samples": 89
+        },
+        {
+          "pid": 16338,
+          "rssMedian": 175168,
+          "rssPeak": 175168,
+          "samples": 89
+        }
+      ],
+      "runnerRssSumPeak": 353152,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1000,
+          "rss": 179732480,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10000,
+          "rss": 179732480,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 136773632,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": {
+        "total": 0,
+        "timers": 0,
+        "sockets": 0,
+        "pipes": 0,
+        "names": []
+      },
+      "afterFds": 15,
+      "fdDelta": 0,
+      "alive": []
+    },
+    {
+      "n": 4,
+      "readyMs": 460,
+      "before": {
+        "rss": 136806400,
+        "handles": {
+          "total": 1,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": [
+            "FSReqPromise"
+          ]
+        },
+        "sockets": 0,
+        "runnerSockets": 0,
+        "fds": 15,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 137871360,
+        "handles": {
+          "total": 0,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": []
+        },
+        "sockets": 0,
+        "runnerSockets": 0,
+        "fds": 15,
+        "leases": 4
+      },
+      "parentDeltaRss": 1064960,
+      "runners": [
+        {
+          "pid": 36673,
+          "rssMedian": 188768,
+          "rssPeak": 188768,
+          "samples": 84
+        },
+        {
+          "pid": 36669,
+          "rssMedian": 180096,
+          "rssPeak": 180128,
+          "samples": 84
+        },
+        {
+          "pid": 36668,
+          "rssMedian": 177392,
+          "rssPeak": 177408,
+          "samples": 84
+        },
+        {
+          "pid": 36670,
+          "rssMedian": 180608,
+          "rssPeak": 180656,
+          "samples": 84
+        }
+      ],
+      "runnerRssSumPeak": 726960,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1000,
+          "rss": 137904128,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10001,
+          "rss": 137904128,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 136019968,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": 0,
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": {
+        "total": 0,
+        "timers": 0,
+        "sockets": 0,
+        "pipes": 0,
+        "names": []
+      },
+      "afterFds": 15,
+      "fdDelta": 0,
+      "alive": []
+    }
+  ]
+}
