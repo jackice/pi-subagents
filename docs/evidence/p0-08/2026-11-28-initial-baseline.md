@@ -106,7 +106,7 @@ OMP 是不同宿主、不同 TUI/认证/模型选择，绝对值和 Pi A/B/D 不
 
 ## 7. 结论
 
-初测显示安装路径会造成 B 的双份 SDK 假回归；中立路径修复后 B 为 157ms/136,736KiB，优于 A（203ms/164,688KiB）并接近 D（154ms/133,392KiB）。P0-08 仍未通过：需 C clean 采样、20 对随机交替、render/并发/cleanup、预算与 Reviewer。
+初测显示安装路径会造成 B 的双份 SDK 假回归；中立路径修复后 B 在 20 对随机采样中为 159ms/136,144KiB，优于 A（206ms/164,792KiB）并接近 D（149ms/134,112KiB）。C 已 clean 采样，render P95 与并发/10s cleanup 已补。P0-08 仍未通过：需 60s cleanup、真实 Pi renderer/PTY、预算与 Reviewer。
 
 原始：
 
