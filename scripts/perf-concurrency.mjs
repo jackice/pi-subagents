@@ -41,8 +41,12 @@ function leaseCount(agentDir) {
   if (!existsSync(root)) return 0;
   let count = 0;
   for (const run of readdirSync(root)) {
-    const lease = path.join(root, run, 'lease', 'controller.json');
-    if (existsSync(lease)) count += 1;
+    const attempts = path.join(root, run, 'attempts');
+    if (!existsSync(attempts)) continue;
+    for (const attempt of readdirSync(attempts)) {
+      const lease = path.join(attempts, attempt, 'lease', 'controller.json');
+      if (existsSync(lease)) count += 1;
+    }
   }
   return count;
 }
@@ -98,7 +102,7 @@ async function sample(n) {
   const pids = await runnerPids(agentDir);
   const runnerSamples = pids.map((pid) => ({ pid, samples: [] }));
   const sampleStart = performance.now();
-  while (performance.now() - sampleStart < 1500) {
+  while (performance.now() - sampleStart < 10000) {
     for (const runner of runnerSamples) {
       const value = rss(runner.pid);
       if (value !== null) runner.samples.push(value);

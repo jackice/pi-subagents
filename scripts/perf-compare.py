@@ -20,8 +20,8 @@ def p95(values):
 
 
 def main() -> None:
-    pairs = int(sys.argv[1]) if len(sys.argv) > 1 else 5
-    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 20261129
+    pairs = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 20261130
     random.seed(seed)
     rows = []
     metadata = None
@@ -58,18 +58,22 @@ def main() -> None:
         }
     paired = {}
     for left, right in (("B", "A"), ("B", "D"), ("A", "D")):
-        deltas = []
+        ready = []
+        rss = []
         for pair in range(pairs):
-            a = next((row for row in rows if row["pair"] == pair and row["mode"] == left and row["ready_ms"] is not None), None)
-            b = next((row for row in rows if row["pair"] == pair and row["mode"] == right and row["ready_ms"] is not None), None)
+            a = next((row for row in rows if row["pair"] == pair and row["mode"] == left and row["ready_ms"] is not None and row["rss_median_kib"] is not None), None)
+            b = next((row for row in rows if row["pair"] == pair and row["mode"] == right and row["ready_ms"] is not None and row["rss_median_kib"] is not None), None)
             if a is not None and b is not None:
-                deltas.append(a["ready_ms"] - b["ready_ms"])
+                ready.append(a["ready_ms"] - b["ready_ms"])
+                rss.append(a["rss_median_kib"] - b["rss_median_kib"])
         paired[f"{left}-{right}"] = {
-            "n": len(deltas),
-            "median": statistics.median(deltas) if deltas else None,
-            "p95": p95(deltas) if deltas else None,
-            "min": min(deltas) if deltas else None,
-            "max": max(deltas) if deltas else None,
+            "n": len(ready),
+            "readyMedian": statistics.median(ready) if ready else None,
+            "readyP95": p95(ready) if ready else None,
+            "rssMedian": statistics.median(rss) if rss else None,
+            "rssP95": p95(rss) if rss else None,
+            "readyRange": [min(ready), max(ready)] if ready else None,
+            "rssRange": [min(rss), max(rss)] if rss else None,
         }
     print(json.dumps({
         "seed": seed,

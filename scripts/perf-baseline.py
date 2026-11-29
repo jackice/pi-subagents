@@ -100,7 +100,7 @@ def sample(extension: str | None, width: int, height: int, idle_seconds: float, 
                 if chunk:
                     raw.extend(chunk)
             text = ANSI.sub("", raw.decode("utf-8", "replace"))
-            if not input_sent and ("GPT-6 Luna medium" in text or (time.monotonic() - started > 6 and "gpt-6-luna" in text)):
+            if not input_sent and "gpt-6-luna" in text:
                 os.write(fd, b"ZQ")
                 input_sent = True
                 echo_deadline = time.monotonic() + 5.0
@@ -161,6 +161,7 @@ def sample(extension: str | None, width: int, height: int, idle_seconds: float, 
             os.close(fd)
         except OSError:
             pass
+        shutil.rmtree(root, ignore_errors=True)
     return {
         "extension": extension,
         "ready_ms": ready_ms,

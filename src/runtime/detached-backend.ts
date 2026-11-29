@@ -122,6 +122,7 @@ export async function startDetachedRun(
       return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
     } finally {
       executor?.close();
+      leaseStore.release(lease.leaseId);
     }
   })();
   return {
