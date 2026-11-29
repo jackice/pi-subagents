@@ -1,0 +1,20 @@
+[
+  {
+    "first_output_ms": 260,
+    "median_rss": 372784,
+    "exit_status": 0,
+    "tail": "ok-Pro >  GPT-6 Luna >  p0-omp-clean-raqyzjqf > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:38 \r\r\n╰─  󰘶 󰌒 to change thinking effort\r\u001b[>4;2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r Update Available                                                                                                       \r New version 19.3.0 is available. Run: omp update                                                                       \r────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r 󰵗 >  jackicedeMacBook-Pro >  GPT-6 Luna >  p0-omp-clean-raqyzjqf > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:39 \r\u001b[>4;0m Closing session…                                                                                                       \r 󰵗 >  jackicedeMacBook-Pro >  GPT-6 Luna >  p0-omp-clean-raqyzjqf > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:42 \r\r\u001b>"
+  },
+  {
+    "first_output_ms": 255,
+    "median_rss": 388432,
+    "exit_status": 0,
+    "tail": "ok-Pro >  GPT-6 Luna >  p0-omp-clean-wes1oqdk > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:42 \r\r\n╰─  󰘶 󰌒 to change thinking effort\r\u001b[>4;2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r Update Available                                                                                                       \r New version 19.3.0 is available. Run: omp update                                                                       \r────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r 󰵗 >  jackicedeMacBook-Pro >  GPT-6 Luna >  p0-omp-clean-wes1oqdk > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:43 \r\u001b[>4;0m Closing session…                                                                                                       \r 󰵗 >  jackicedeMacBook-Pro >  GPT-6 Luna >  p0-omp-clean-wes1oqdk > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:46 \r\r\u001b>"
+  },
+  {
+    "first_output_ms": 264,
+    "median_rss": 370944,
+    "exit_status": 0,
+    "tail": "\u001b>\u001b7\u001b8\u001bPtmux;\u001b\u001b_Ga=d,d=A,q=2\u001b\u001b\\\u001b\\\r\r\n 󰵗 >  jackicedeMacBook-Pro >  GPT-6 Luna >  p0-omp-clean-2abjkvw5 > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:47 \r\r\n╰─  󰘶 󰌒 to change thinking effort\r\u001b[>4;2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r Update Available                                                                                                       \r New version 19.3.0 is available. Run: omp update                                                                       \r────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\r\u001b[>4;0m Closing session…                                                                                                       \r 󰵗 >  jackicedeMacBook-Pro >  GPT-6 Luna >  p0-omp-clean-2abjkvw5 > 󰁑 01a2252b ─4%──────────󰕝󰁨──272K─ 󰙺 <  10:38:50 \r\r\u001b>"
+  }
+]
