@@ -1,0 +1,211 @@
+{
+  "samples": [
+    {
+      "n": 1,
+      "readyMs": 333,
+      "before": {
+        "rss": 174538752,
+        "handles": [
+          "FSReqPromise"
+        ],
+        "fds": 14,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 175718400,
+        "handles": [],
+        "fds": 14,
+        "leases": 0
+      },
+      "parentDeltaRss": 1179648,
+      "runners": [
+        {
+          "pid": 17917,
+          "rssMedian": 176400,
+          "rssPeak": 176400,
+          "samples": 14
+        }
+      ],
+      "runnerRssSumPeak": 176400,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1000,
+          "rss": 175882240,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10000,
+          "rss": 175882240,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 175882240,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": [],
+      "afterFds": 15,
+      "fdDelta": 1,
+      "alive": []
+    },
+    {
+      "n": 2,
+      "readyMs": 400,
+      "before": {
+        "rss": 175915008,
+        "handles": [
+          "FSReqPromise"
+        ],
+        "fds": 15,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 176259072,
+        "handles": [],
+        "fds": 15,
+        "leases": 0
+      },
+      "parentDeltaRss": 344064,
+      "runners": [
+        {
+          "pid": 32730,
+          "rssMedian": 178960,
+          "rssPeak": 178960,
+          "samples": 14
+        },
+        {
+          "pid": 32731,
+          "rssMedian": 176896,
+          "rssPeak": 176896,
+          "samples": 14
+        }
+      ],
+      "runnerRssSumPeak": 355856,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1001,
+          "rss": 176324608,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10001,
+          "rss": 176340992,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 136593408,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": [],
+      "afterFds": 15,
+      "fdDelta": 0,
+      "alive": []
+    },
+    {
+      "n": 4,
+      "readyMs": 530,
+      "before": {
+        "rss": 136642560,
+        "handles": [
+          "FSReqPromise"
+        ],
+        "fds": 15,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 137887744,
+        "handles": [],
+        "fds": 15,
+        "leases": 0
+      },
+      "parentDeltaRss": 1245184,
+      "runners": [
+        {
+          "pid": 47203,
+          "rssMedian": 189328,
+          "rssPeak": 189328,
+          "samples": 13
+        },
+        {
+          "pid": 47204,
+          "rssMedian": 180272,
+          "rssPeak": 180272,
+          "samples": 13
+        },
+        {
+          "pid": 47205,
+          "rssMedian": 176976,
+          "rssPeak": 176976,
+          "samples": 13
+        },
+        {
+          "pid": 47206,
+          "rssMedian": 180016,
+          "rssPeak": 180016,
+          "samples": 13
+        }
+      ],
+      "runnerRssSumPeak": 726592,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1000,
+          "rss": 137936896,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10001,
+          "rss": 137936896,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 137936896,
+          "handles": [],
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": [],
+      "afterFds": 15,
+      "fdDelta": 0,
+      "alive": []
+    }
+  ]
+}

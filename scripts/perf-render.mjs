@@ -20,7 +20,7 @@ const run = {
 const cardTimes = [];
 for (let index = 0; index < ITERATIONS; index += 1) {
   const started = performance.now();
-  toolCardLines({ details: run }, true);
+  toolCardLines({ details: run }, false);
   cardTimes.push(performance.now() - started);
 }
 

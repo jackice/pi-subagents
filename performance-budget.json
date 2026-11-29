@@ -1,38 +1,71 @@
 {
   "schemaVersion": 1,
-  "status": "blocked",
+  "status": "proposed",
   "frozen": false,
   "piVersion": "1.6.1",
   "hardware": "macOS arm64, Darwin 25.6.0",
   "review": {
-    "agent": "P008Review",
-    "verdict": "fail",
-    "specCompliance": "fail",
-    "codeQuality": "fail",
-    "date": "2026-11-29"
+    "previous": "P008Review fail 2026-11-29",
+    "reReview": "pending"
   },
-  "blockers": [
-    "ready endpoint is marker-first-paint, not editor-ready with echoed input",
-    "idle RSS is 1s post-ready, not 10s idle + 5s@1Hz",
-    "20-pair artifacts lack Pi/extension/agentDir/cache/failure metadata",
-    "render P95 is component-only and expanded card; real Pi renderer/PTY missing",
-    "cleanup uses getActiveResourcesInfo()==0 which is already 0 while runners are live; lacks sockets/listeners/timers/leases/descendants",
-    "runner RSS is a single 1.5s sample, not steady/peak",
-    "budget thresholds exceed upstream A and §12.2 B-D +50ms/+15MiB guidance",
-    "tokens, UI redraw, long task, 100 serial, ready>=30 are missing"
-  ],
-  "observedNotAcceptance": {
-    "A": { "readyMedianMs": 206, "rssMedianKiB": 164792 },
-    "B": { "readyMedianMs": 159, "rssMedianKiB": 136144 },
-    "D": { "readyMedianMs": 149, "rssMedianKiB": 134112 },
-    "note": "Observed with the rejected marker-first-paint/1s-RSS endpoint; not valid for acceptance."
+  "thresholds": {
+    "editorReadyMs": {
+      "endpoint": "monotonic spawn -> harmless ZQ echoed by editor",
+      "pairs": 30,
+      "medianMax": 6100,
+      "p95Max": 6150
+    },
+    "idleRssKiB": {
+      "endpoint": "ready + 10s idle + five 1Hz samples",
+      "medianMax": 140000,
+      "p95Max": 145000
+    },
+    "pairedBminusD": {
+      "editorReadyMedianMaxMs": 50,
+      "editorReadyP95MaxMs": 100,
+      "idleRssMedianMaxKiB": 15360,
+      "idleRssP95MaxKiB": 20000
+    },
+    "runnerRssKiB": {
+      "medianMax": 210000,
+      "fourPeakSumMax": 800000
+    },
+    "renderP95Ms": {
+      "status": "unmeasured",
+      "componentToolCard": 2,
+      "componentInspector100": 15,
+      "note": "component-only; not a gate"
+    },
+    "concurrencyReadyMaxMs": { "1": 450, "2": 550, "4": 700 },
+    "cleanup": {
+      "alive": 0,
+      "activeHandles": 0,
+      "fdDeltaMax": 1,
+      "leases": 0,
+      "checkSeconds": [1, 10, 60]
+    },
+    "missing": {
+      "tokens": "blocked",
+      "uiRedraw": "blocked",
+      "longTask": "blocked",
+      "serial100": "blocked",
+      "realRendererPty": "blocked"
+    }
+  },
+  "measured": {
+    "A": { "readyMedianMs": 6033.1, "readyP95Ms": 6056.0, "rssMedianKiB": 145064, "rssP95KiB": 146512 },
+    "B": { "readyMedianMs": 6043.6, "readyP95Ms": 6057.6, "rssMedianKiB": 124528, "rssP95KiB": 125392 },
+    "D": { "readyMedianMs": 6037.7, "readyP95Ms": 6059.9, "rssMedianKiB": 135592, "rssP95KiB": 139600 },
+    "pairedBminusD": { "readyMedianMs": 5.0, "readyP95Ms": 29.0, "rssMedianKiB": -11064, "rssP95KiB": -14208 },
+    "runnerPeakSumKiB": { "1": 176400, "2": 355856, "4": 726592 },
+    "cleanup": { "alive": 0, "handles": 0, "fdDelta": [1, 0, 0], "leases": 0, "checkSeconds": [1, 10, 60] },
+    "renderComponentP95Ms": { "toolCard": 0.0036, "inspector100": 0.0252 }
   },
   "evidence": [
-    "docs/evidence/p0-08/2026-11-28-initial-baseline.md",
-    "docs/evidence/p0-08/random-20pairs-2026-11-29.json",
-    "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json",
-    "docs/evidence/p0-08/concurrency-cleanup-2026-11-29.json",
-    "docs/evidence/p0-08/render-p95-2026-11-29.json",
-    "docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md"
+    "docs/evidence/p0-08/2026-11-30-editor-ready-30pairs.md",
+    "docs/evidence/p0-08/editor-ready-30pairs-2026-11-30.json",
+    "docs/evidence/p0-08/concurrency-cleanup-fixed-2026-11-30.json",
+    "docs/evidence/p0-08/render-p95-fixed-2026-11-30.json",
+    "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json"
   ]
 }

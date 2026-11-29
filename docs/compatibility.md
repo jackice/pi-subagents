@@ -289,7 +289,8 @@
 | 1.6.1 follow-up | **PASS**：`FOLLOW_OK`、同 session、cleanup confirmed | `docs/evidence/p0-a/2026-11-28-pi161-resume-followup.md` |
 | 1.6.1 resume | **PASS**：failed 源 run resume 为 `RESUME_OK` | 同上 |
 | 1.6.1 cancelled → resume | **PASS**：取消保留 sessionPath，resume 输出 `RESUME_AFTER_CANCEL` | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
-| P0-08 独立评审 | **FAIL**：`P008Review` 判定方法、端点、render、cleanup、预算均需重做 | `docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md` |
+| P0-08 独立评审（首次） | **FAIL**：方法/端点/render/cleanup/预算需重做 | `docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md` |
+| P0-08 editor-ready 30 对 | **初测**：B 6043.6ms/124,528KiB；A 6033.1/145,064；D 6037.7/135,592；B−D +5.0ms | `docs/evidence/p0-08/2026-11-30-editor-ready-30pairs.md` |
 | P0-08 C（OMP）清洁 3 次 | **PASS（初测）**：255–264ms，370,944–388,432KiB，exit 0 | `docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json` |
 | P0-08 render P95 | **PASS（组件级）**：card 0.0035ms，inspector 0.029ms | `docs/evidence/p0-08/render-p95-2026-11-29.json` |
 | P0-08 1/2/4 并发 + 60s cleanup | **PASS（初测）**：无残留进程，handles 0，FD 15 稳定 | `docs/evidence/p0-08/concurrency-cleanup-2026-11-29.json` |

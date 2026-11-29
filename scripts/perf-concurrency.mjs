@@ -32,8 +32,28 @@ function fds() {
   }
 }
 
-function resources() {
-  return { rss: process.memoryUsage().rss, handles: process.getActiveResourcesInfo().length, fds: fds() };
+function activeHandleNames() {
+  return process.getActiveResourcesInfo().filter((name) => name !== 'TTYWrap');
+}
+
+function leaseCount(agentDir) {
+  const root = path.join(agentDir, 'subagents', 'runs');
+  if (!existsSync(root)) return 0;
+  let count = 0;
+  for (const run of readdirSync(root)) {
+    const lease = path.join(root, run, 'lease', 'controller.json');
+    if (existsSync(lease)) count += 1;
+  }
+  return count;
+}
+
+function resources(agentDir) {
+  return {
+    rss: process.memoryUsage().rss,
+    handles: activeHandleNames(),
+    fds: fds(),
+    leases: leaseCount(agentDir),
+  };
 }
 
 async function runnerPids(agentDir) {
@@ -64,7 +84,7 @@ async function sample(n) {
   await mkdir(agentDir, { recursive: true });
   await mkdir(cwd, { recursive: true });
   const ctx = { model: { provider: 'faux-detached-real', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false };
-  const before = resources();
+  const before = resources(agentDir);
   const started = performance.now();
   const handles = await Promise.all(Array.from({ length: n }, (_, index) => startDetachedRun({
     runId: `perf-${n}-${index}-${Date.now()}`,
@@ -75,18 +95,34 @@ async function sample(n) {
     cwd,
   }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'))));
   const readyMs = Math.round(performance.now() - started);
-  await new Promise((resolve) => setTimeout(resolve, 1500));
   const pids = await runnerPids(agentDir);
-  const parentActive = resources();
-  const runners = pids.map((pid) => ({ pid, rss: rss(pid) }));
+  const runnerSamples = pids.map((pid) => ({ pid, samples: [] }));
+  const sampleStart = performance.now();
+  while (performance.now() - sampleStart < 1500) {
+    for (const runner of runnerSamples) {
+      const value = rss(runner.pid);
+      if (value !== null) runner.samples.push(value);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const parentActive = resources(agentDir);
+  const runners = runnerSamples.map((runner) => ({
+    pid: runner.pid,
+    rssMedian: runner.samples.length ? runner.samples.sort((a, b) => a - b)[Math.floor(runner.samples.length / 2)] : null,
+    rssPeak: runner.samples.length ? Math.max(...runner.samples) : null,
+    samples: runner.samples.length,
+  }));
   await Promise.all(handles.map((handle) => handle.abort().catch(() => undefined)));
   await Promise.all(handles.map((handle) => handle.result.catch(() => undefined)));
+  const abortedAt = performance.now();
   const cleanup = [];
-  for (const waitMs of [1000, 10000, 60000]) {
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  for (const targetMs of [1000, 10000, 60000]) {
+    const remaining = targetMs - (performance.now() - abortedAt);
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
     cleanup.push({
-      waitMs,
-      ...resources(),
+      targetMs,
+      elapsedMs: Math.round(performance.now() - abortedAt),
+      ...resources(agentDir),
       alive: pids.filter((pid) => {
         try { process.kill(pid, 0); return true; } catch { return false; }
       }),
@@ -101,10 +137,11 @@ async function sample(n) {
     parentActive,
     parentDeltaRss: parentActive.rss - before.rss,
     runners,
-    runnerRssSum: runners.reduce((sum, item) => sum + (item.rss ?? 0), 0),
+    runnerRssSumPeak: runners.reduce((sum, item) => sum + (item.rssPeak ?? 0), 0),
     cleanup,
     afterHandles: after.handles,
     afterFds: after.fds,
+    fdDelta: after.fds === null || before.fds === null ? null : after.fds - before.fds,
     alive: after.alive,
   };
 }
