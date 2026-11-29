@@ -9,7 +9,7 @@ import { startDetachedRun } from '../src/runtime/detached-backend.ts';
 const agent = parseAgentMarkdown('---\nname: long-worker\ndescription: long\ntools: read\n---\nLong worker.\n', '/long.md');
 process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
 process.env.PI_SUBAGENTS_TEST_SLOW = '1';
-process.env.PI_SUBAGENTS_TEST_SLOW_REPEAT = '600';
+process.env.PI_SUBAGENTS_TEST_SLOW_REPEAT = '12000';
 delete process.env.PI_SUBAGENTS_TEST_OUTPUT;
 
 function rss(pid) {
