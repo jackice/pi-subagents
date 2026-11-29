@@ -51,10 +51,22 @@ function leaseCount(agentDir) {
   return count;
 }
 
-function resources(agentDir) {
+function socketCount(pid) {
+  const { execFileSync } = process.getBuiltinModule('node:child_process');
+  try {
+    const text = execFileSync('lsof', ['-nP', '-a', '-p', String(pid), '-i'], { encoding: 'utf8' });
+    return text.split('\n').filter((line) => line.trim().length > 0).length - 1;
+  } catch {
+    return 0;
+  }
+}
+
+function resources(agentDir, pids = []) {
   return {
     rss: process.memoryUsage().rss,
     handles: activeHandleNames(),
+    sockets: socketCount(process.pid),
+    runnerSockets: pids.reduce((sum, pid) => sum + socketCount(pid), 0),
     fds: fds(),
     leases: leaseCount(agentDir),
   };
@@ -109,7 +121,7 @@ async function sample(n) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const parentActive = resources(agentDir);
+  const parentActive = resources(agentDir, pids);
   const runners = runnerSamples.map((runner) => ({
     pid: runner.pid,
     rssMedian: runner.samples.length ? runner.samples.sort((a, b) => a - b)[Math.floor(runner.samples.length / 2)] : null,
@@ -126,7 +138,7 @@ async function sample(n) {
     cleanup.push({
       targetMs,
       elapsedMs: Math.round(performance.now() - abortedAt),
-      ...resources(agentDir),
+      ...resources(agentDir, pids),
       alive: pids.filter((pid) => {
         try { process.kill(pid, 0); return true; } catch { return false; }
       }),
@@ -150,6 +162,7 @@ async function sample(n) {
   };
 }
 
+const onlyN = Number(process.env.PERF_N ?? '0');
 const samples = [];
-for (const n of [1, 2, 4]) samples.push(await sample(n));
+for (const n of onlyN ? [onlyN] : [1, 2, 4]) samples.push(await sample(n));
 console.log(JSON.stringify({ samples }, null, 2));

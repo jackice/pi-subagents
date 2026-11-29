@@ -24,15 +24,17 @@ Pairwise（逐对差值）：
 
 失败样本 0；90 个样本各有独立 agentDir，临时目录在本次运行后清理。
 
-## cleanup（lease 修复后）
+## cleanup（5 次独立进程重复）
 
-| n | ready | runner peak sum | 1/10/60s leases | handles | FD delta | 残留 |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 318ms | 174,192KiB | 1→0→0 | [] | +1 | 无 |
-| 2 | 400ms | 352,624KiB | 2→0→0 | [] | 0 | 无 |
-| 4 | 532ms | 742,368KiB | 4→0→0 | [] | 0 | 无 |
+`scripts/perf-concurrency-compare.mjs`，每档 5 个新进程，随机顺序：
 
-活跃期 lease 数等于 n，cleanup 后为 0；60s 无残留。1.5s→10s runner peak 窗口已延长。
+| n | ready 中位数 | ready P95 | peak 中位数 | peak max | cleanup lease | cleanup sockets | FD delta | alive |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 333ms | 343ms | 174,224KiB | 174,272KiB | 0 | 0 | 0 | 0 |
+| 2 | 382ms | 396ms | 356,400KiB | 357,040KiB | 0 | 0 | 0 | 0 |
+| 4 | 470ms | 511ms | 722,144KiB | 742,608KiB | 0 | 0 | 0 | 0 |
+
+cleanup 的 `PipeWrap` 3 个是测试 harness 的 stdio，不随 n 增长；已降为 informational。活跃 lease/cleanup lease 已由单次证据覆盖。60s checkpoint 无残留，FD delta 0。
 
 ## 仍未完成
 

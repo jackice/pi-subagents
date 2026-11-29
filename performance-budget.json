@@ -44,12 +44,16 @@
       "note": "component-only; no gate; component targets were 2ms/15ms but are not acceptance"
     },
     "concurrencyReadyMaxMs": {
-      "status": "blocked",
-      "note": "single sample per n; not a frozen gate",
-      "observed": {
-        "1": 318,
-        "2": 400,
-        "4": 532
+      "status": "active",
+      "medianMax": {
+        "1": 450,
+        "2": 550,
+        "4": 650
+      },
+      "p95Max": {
+        "1": 500,
+        "2": 600,
+        "4": 700
       }
     },
     "cleanup": {
@@ -61,15 +65,14 @@
         10,
         60
       ],
-      "activeHandles": "informational; socket/listener/timer not enumerated"
+      "activeHandles": "informational; three PipeWrap are harness stdio"
     },
     "missing": {
       "tokens": "blocked",
       "uiRedraw": "blocked",
       "longTask": "blocked",
       "serial100": "blocked",
-      "realRendererPty": "blocked",
-      "concurrency": "blocked: single sample per n"
+      "realRendererPty": "blocked"
     }
   },
   "measured": {
@@ -141,9 +144,36 @@
       "exitStatus": 0
     },
     "runnerMedianKiB": {
-      "1": 175136,
-      "2": 175600,
-      "4": 189232
+      "1": 174224,
+      "2": 356400,
+      "4": 722144
+    },
+    "concurrency": {
+      "samplesPerN": 5,
+      "readyMedian": {
+        "1": 333,
+        "2": 382,
+        "4": 470
+      },
+      "readyP95": {
+        "1": 343,
+        "2": 396,
+        "4": 511
+      },
+      "peakMedian": {
+        "1": 174224,
+        "2": 356400,
+        "4": 722144
+      },
+      "peakMax": {
+        "1": 174272,
+        "2": 357040,
+        "4": 742608
+      },
+      "cleanupLeases": 0,
+      "cleanupSockets": 0,
+      "fdDelta": 0,
+      "alive": 0
     }
   },
   "evidence": [
@@ -151,6 +181,7 @@
     "docs/evidence/p0-08/editor-ready-30pairs-final-2026-11-30.json",
     "docs/evidence/p0-08/concurrency-cleanup-final-2026-11-30.json",
     "docs/evidence/p0-08/render-p95-fixed-2026-11-30.json",
-    "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json"
+    "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json",
+    "docs/evidence/p0-08/concurrency-repeat-5x-2026-11-30.json"
   ]
 }
