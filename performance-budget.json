@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed",
+  "frozen": false,
+  "piVersion": "1.6.1",
+  "hardware": "macOS arm64, Darwin 25.6.0",
+  "evidence": [
+    "docs/evidence/p0-08/2026-11-28-initial-baseline.md",
+    "docs/evidence/p0-08/random-20pairs-2026-11-29.json",
+    "docs/evidence/p0-08/concurrency-cleanup-2026-11-29.json",
+    "docs/evidence/p0-08/render-p95-2026-11-29.json"
+  ],
+  "thresholds": {
+    "coldReadyMs": { "medianMax": 250, "p95Max": 300, "pairs": 20 },
+    "idleRssKiB": { "medianMax": 180000, "p95Max": 190000 },
+    "runnerRssKiB": { "medianMax": 210000, "sum4Max": 800000 },
+    "renderP95Ms": { "toolCard": 2, "inspector100": 15 },
+    "concurrency": { "readyMaxMs": { "1": 450, "2": 550, "4": 700 } },
+    "cleanup": { "alive": 0, "activeHandles": 0, "fdDeltaMax": 1, "checkSeconds": [1, 10, 60] }
+  },
+  "measured": {
+    "A": { "readyMedianMs": 206, "rssMedianKiB": 164792 },
+    "B": { "readyMedianMs": 159, "rssMedianKiB": 136144 },
+    "D": { "readyMedianMs": 149, "rssMedianKiB": 134112 },
+    "C": { "firstOutputMs": [255, 260, 264], "rssMedianKiB": [370944, 372784, 388432], "note": "OMP different host" },
+    "concurrency": { "1": 340, "2": 408, "4": 532 },
+    "cleanup": { "alive": 0, "handles": 0, "fd": 15, "checkSeconds": [1, 10, 60] },
+    "renderP95Ms": { "toolCard": 0.0035, "inspector100": 0.0294 }
+  }
+}
