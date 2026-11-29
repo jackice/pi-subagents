@@ -76,6 +76,19 @@ OMP 是不同宿主、不同 TUI/认证/模型选择，绝对值和 Pi A/B/D 不
 - 未测 token 额外开销。
 - 无 Reviewer verdict，未写 `performance-budget.json`。
 
+## 5.0 安装路径导致候选 SDK 双份
+
+初测的 B 安装在 `~/.pi/agent/packages/...`，其真实路径位于 `dotfiles` 下；Node 解析 peer `@earendil-works/pi-coding-agent` 时会走到 `dotfiles/node_modules`，加载 **1.7.0**，而宿主 Pi 1.6.1 已有自己的 SDK，形成双份 SDK。
+
+将同一候选 bundle 复制到 `/tmp/p0-product-clean`（祖先无 SDK）后：
+
+| 组 | ready | RSS |
+|---|---:|---:|
+| B 安装路径（dotfiles） | 339ms | 206,928 KiB |
+| B clean path | ~211–233ms | 134,752–136,384 KiB |
+
+因此 B 的启动/RSS 退化主要是安装/peer 解析问题，不是候选扩展代码；但生产安装实际使用的就是 dotfiles 路径，必须作为 P0-03/P0-08 阻断项处理。
+
 ## 5.1 空 store 与最小扩展诊断
 
 为排除 `runs.json`/恢复开销，使用空 `agentDir`（只 symlink auth/models/settings）：
@@ -89,7 +102,7 @@ OMP 是不同宿主、不同 TUI/认证/模型选择，绝对值和 Pi A/B/D 不
 | TypeBox Value | ~217ms | 135,312 KiB |
 | 仅 subagent 工具注册 | ~208–254ms | ~134,544 KiB |
 
-结论：B 的额外 ~200ms / ~70MiB 不来自 store 恢复或最小 SDK/工具注册；主要来自候选扩展自身加载/初始化，需在预算冻结前定位和优化。
+结论：B 的额外 ~200ms / ~70MiB 不来自 store 恢复或最小 SDK/工具注册；clean-path 对照显示主要来自安装路径解析到第二份 SDK 1.7.0。必须修复安装/peer 解析后才能做公平的候选性能比较。
 
 ## 7. 结论
 

@@ -289,7 +289,7 @@
 | 1.6.1 follow-up | **PASS**：`FOLLOW_OK`、同 session、cleanup confirmed | `docs/evidence/p0-a/2026-11-28-pi161-resume-followup.md` |
 | 1.6.1 resume | **PASS**：failed 源 run resume 为 `RESUME_OK` | 同上 |
 | 1.6.1 cancelled → resume | **PASS**：取消保留 sessionPath，resume 输出 `RESUME_AFTER_CANCEL` | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
-| P0-08 A/B/D 初测（5 样本） | **初测**：B 339ms/206,928KiB；A 201ms/164,304KiB；D 150ms/133,424KiB | `docs/evidence/p0-08/2026-11-28-initial-baseline.md` |
+| P0-08 A/B/D 初测（5 样本） | **初测**：B 安装路径 339ms/206,928KiB；clean path 211–233ms/134,752–136,384KiB；A 201ms/164,304KiB；D 150ms/133,424KiB | `docs/evidence/p0-08/2026-11-28-initial-baseline.md` |
 | P0-08 C（OMP） | **暂定**：首次输出 282–300ms，RSS 368–375MiB；SIGKILL 退出 | `docs/evidence/p0-08/baseline-C-omp-3samples-2026-11-28.json` |
 | 1.6.1 dashboard 20x40 | **PASS**：单栏 fallback、打开/关闭/退出 0 | `docs/evidence/p0-runtime/2026-11-28-pi161-narrow-dashboard.md` |
 | 1.6.1 HUD belowEditor 120x40 | **PASS**：`Subagents:` + running 行 | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |
