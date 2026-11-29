@@ -40,8 +40,12 @@
       "note": "10s peak, not long-task steady"
     },
     "renderP95Ms": {
-      "status": "unmeasured",
-      "note": "component-only; real PTY first dashboard frame 54.6ms, not card 2ms endpoint"
+      "status": "measured-component-body-in-real-tui",
+      "toolCard": 2,
+      "inspector100": 15,
+      "measuredToolCard": 0.0274,
+      "measuredInspector100": 0.2019,
+      "note": "Pi TUI overlay component body; outer tool-card shell/terminal paint excluded"
     },
     "concurrencyReadyMaxMs": {
       "status": "active",
@@ -72,7 +76,7 @@
     },
     "missing": {
       "longTask": "blocked",
-      "realRendererPty": "partial: redraw measured, card/inspector 2/15ms endpoint not"
+      "realRendererPty": "partial: component body measured in real TUI overlay; outer shell/terminal paint excluded"
     },
     "tokens": {
       "maxExtraInput": 500,
@@ -216,6 +220,12 @@
       "idleFrames5s": 3,
       "dashboardFrames5s": 1,
       "firstFrameMs": 54.6
+    },
+    "renderTui": {
+      "samples": 522,
+      "width": 108,
+      "cardP95Ms": 0.0274,
+      "inspectorP95Ms": 0.2019
     }
   },
   "evidence": [
@@ -231,6 +241,8 @@
     "docs/evidence/p0-08/2026-11-30-long-task.md",
     "docs/evidence/p0-08/2026-11-30-renderer-token-redraw.md",
     "docs/evidence/p0-08/pty-redraw-2026-11-30.json",
-    "docs/evidence/p0-08/token-overhead-2026-11-30.json"
+    "docs/evidence/p0-08/token-overhead-2026-11-30.json",
+    "docs/evidence/p0-08/2026-11-30-real-tui-render.md",
+    "docs/evidence/p0-08/render-tui-2026-11-30.json"
   ]
 }
