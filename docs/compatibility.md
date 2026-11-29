@@ -292,7 +292,7 @@
 | P0-08 A/B/D 随机 20 对 | **PASS（初测）**：B 159ms/136,144KiB；A 206ms/164,792KiB；D 149ms/134,112KiB；B−A −46.5ms | `docs/evidence/p0-08/random-20pairs-2026-11-29.json` |
 | P0-08 C（OMP）清洁 3 次 | **PASS（初测）**：255–264ms，370,944–388,432KiB，exit 0 | `docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json` |
 | P0-08 render P95 | **PASS（组件级）**：card 0.0035ms，inspector 0.029ms | `docs/evidence/p0-08/render-p95-2026-11-29.json` |
-| P0-08 1/2/4 并发 + 10s cleanup | **PASS（初测）**：无残留进程，handles 0，FD 15 稳定 | `docs/evidence/p0-08/concurrency-cleanup-2026-11-29.json` |
+| P0-08 1/2/4 并发 + 60s cleanup | **PASS（初测）**：无残留进程，handles 0，FD 15 稳定 | `docs/evidence/p0-08/concurrency-cleanup-2026-11-29.json` |
 | P0-08 C（OMP） | **暂定**：首次输出 282–300ms，RSS 368–375MiB；SIGKILL 退出 | `docs/evidence/p0-08/baseline-C-omp-3samples-2026-11-28.json` |
 | 1.6.1 dashboard 20x40 | **PASS**：单栏 fallback、打开/关闭/退出 0 | `docs/evidence/p0-runtime/2026-11-28-pi161-narrow-dashboard.md` |
 | 1.6.1 HUD belowEditor 120x40 | **PASS**：`Subagents:` + running 行 | `docs/evidence/p0-runtime/2026-11-28-hud-below-editor.md` |

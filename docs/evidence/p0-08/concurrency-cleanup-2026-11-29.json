@@ -2,36 +2,43 @@
   "samples": [
     {
       "n": 1,
-      "readyMs": 332,
+      "readyMs": 340,
       "before": {
-        "rss": 173867008,
+        "rss": 173850624,
         "handles": 1,
         "fds": 14
       },
       "parentActive": {
-        "rss": 174522368,
+        "rss": 174456832,
         "handles": 0,
         "fds": 14
       },
-      "parentDeltaRss": 655360,
+      "parentDeltaRss": 606208,
       "runners": [
         {
-          "pid": 36713,
-          "rss": 174400
+          "pid": 62121,
+          "rss": 175728
         }
       ],
-      "runnerRssSum": 174400,
+      "runnerRssSum": 175728,
       "cleanup": [
         {
           "waitMs": 1000,
-          "rss": 174784512,
+          "rss": 174866432,
           "handles": 0,
           "fds": 15,
           "alive": []
         },
         {
           "waitMs": 10000,
-          "rss": 174784512,
+          "rss": 174866432,
+          "handles": 0,
+          "fds": 15,
+          "alive": []
+        },
+        {
+          "waitMs": 60000,
+          "rss": 174882816,
           "handles": 0,
           "fds": 15,
           "alive": []
@@ -43,40 +50,47 @@
     },
     {
       "n": 2,
-      "readyMs": 434,
+      "readyMs": 408,
       "before": {
-        "rss": 174882816,
+        "rss": 174948352,
         "handles": 1,
         "fds": 15
       },
       "parentActive": {
-        "rss": 175243264,
+        "rss": 175423488,
         "handles": 0,
         "fds": 15
       },
-      "parentDeltaRss": 360448,
+      "parentDeltaRss": 475136,
       "runners": [
         {
-          "pid": 40136,
-          "rss": 177168
+          "pid": 78810,
+          "rss": 178128
         },
         {
-          "pid": 40135,
-          "rss": 178192
+          "pid": 78811,
+          "rss": 178704
         }
       ],
-      "runnerRssSum": 355360,
+      "runnerRssSum": 356832,
       "cleanup": [
         {
           "waitMs": 1000,
-          "rss": 175292416,
+          "rss": 175472640,
           "handles": 0,
           "fds": 15,
           "alive": []
         },
         {
           "waitMs": 10000,
-          "rss": 175292416,
+          "rss": 175472640,
+          "handles": 0,
+          "fds": 15,
+          "alive": []
+        },
+        {
+          "waitMs": 60000,
+          "rss": 142344192,
           "handles": 0,
           "fds": 15,
           "alive": []
@@ -88,48 +102,55 @@
     },
     {
       "n": 4,
-      "readyMs": 499,
+      "readyMs": 532,
       "before": {
-        "rss": 175325184,
+        "rss": 142360576,
         "handles": 1,
         "fds": 15
       },
       "parentActive": {
-        "rss": 175374336,
+        "rss": 142753792,
         "handles": 0,
         "fds": 15
       },
-      "parentDeltaRss": 49152,
+      "parentDeltaRss": 393216,
       "runners": [
         {
-          "pid": 44005,
-          "rss": 180528
+          "pid": 95348,
+          "rss": 190064
         },
         {
-          "pid": 44002,
-          "rss": 179040
+          "pid": 95347,
+          "rss": 176672
         },
         {
-          "pid": 44003,
-          "rss": 188176
+          "pid": 95349,
+          "rss": 177472
         },
         {
-          "pid": 44004,
-          "rss": 179536
+          "pid": 95350,
+          "rss": 177344
         }
       ],
-      "runnerRssSum": 727280,
+      "runnerRssSum": 721552,
       "cleanup": [
         {
           "waitMs": 1000,
-          "rss": 175407104,
+          "rss": 136806400,
           "handles": 0,
           "fds": 15,
           "alive": []
         },
         {
           "waitMs": 10000,
-          "rss": 175407104,
+          "rss": 136806400,
+          "handles": 0,
+          "fds": 15,
+          "alive": []
+        },
+        {
+          "waitMs": 60000,
+          "rss": 135348224,
           "handles": 0,
           "fds": 15,
           "alive": []

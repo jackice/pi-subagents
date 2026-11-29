@@ -72,7 +72,7 @@ OMP 是不同宿主、不同 TUI/认证/模型选择，绝对值和 Pi A/B/D 不
 - C 只有暂定采样，未 clean exit；OMP 宿主/认证/TUI 不同，需要单独方法。
 - 未做 20 对、随机交替、冷/热 cache 分层。
 - 未测 render P95（card 2ms / 100 行 inspector 15ms）。
-- 未测 1/2/4 并发、cleanup 后 10s/60s 资源计数、detached 启动。
+- 已测 1/2/4 并发、cleanup 后 1s/10s/60s 资源计数。
 - 未测 token 额外开销。
 - 无 Reviewer verdict，未写 `performance-budget.json`。
 
@@ -106,7 +106,7 @@ OMP 是不同宿主、不同 TUI/认证/模型选择，绝对值和 Pi A/B/D 不
 
 ## 7. 结论
 
-初测显示安装路径会造成 B 的双份 SDK 假回归；中立路径修复后 B 在 20 对随机采样中为 159ms/136,144KiB，优于 A（206ms/164,792KiB）并接近 D（149ms/134,112KiB）。C 已 clean 采样，render P95 与并发/10s cleanup 已补。P0-08 仍未通过：需 60s cleanup、真实 Pi renderer/PTY、预算与 Reviewer。
+初测显示安装路径会造成 B 的双份 SDK 假回归；中立路径修复后 B 在 20 对随机采样中为 159ms/136,144KiB，优于 A（206ms/164,792KiB）并接近 D（149ms/134,112KiB）。C 已 clean 采样，render P95 与并发/10s cleanup 已补。P0-08 仍未通过：需真实 Pi renderer/PTY、预算与 Reviewer。
 
 原始：
 

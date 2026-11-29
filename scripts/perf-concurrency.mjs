@@ -82,7 +82,7 @@ async function sample(n) {
   await Promise.all(handles.map((handle) => handle.abort().catch(() => undefined)));
   await Promise.all(handles.map((handle) => handle.result.catch(() => undefined)));
   const cleanup = [];
-  for (const waitMs of [1000, 10000]) {
+  for (const waitMs of [1000, 10000, 60000]) {
     await new Promise((resolve) => setTimeout(resolve, waitMs));
     cleanup.push({
       waitMs,
