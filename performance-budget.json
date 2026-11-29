@@ -41,7 +41,7 @@
     },
     "renderP95Ms": {
       "status": "unmeasured",
-      "note": "component-only; no gate; component targets were 2ms/15ms but are not acceptance"
+      "note": "component-only; real PTY first dashboard frame 54.6ms, not card 2ms endpoint"
     },
     "concurrencyReadyMaxMs": {
       "status": "active",
@@ -71,10 +71,17 @@
       "note": "socket/timer counts are explicit; active phase proves leases n, not socket presence"
     },
     "missing": {
-      "tokens": "blocked",
-      "uiRedraw": "blocked",
       "longTask": "blocked",
-      "realRendererPty": "blocked"
+      "realRendererPty": "partial: redraw measured, card/inspector 2/15ms endpoint not"
+    },
+    "tokens": {
+      "maxExtraInput": 500,
+      "measured": 262
+    },
+    "uiRedraw": {
+      "maxHz": 10,
+      "idleFrames5s": 3,
+      "dashboardFrames5s": 1
     }
   },
   "measured": {
@@ -199,6 +206,16 @@
       ],
       "leasesAfter5s": 0,
       "alive": 0
+    },
+    "tokens": {
+      "D": 422,
+      "B": 684,
+      "delta": 262
+    },
+    "ptyRedraw": {
+      "idleFrames5s": 3,
+      "dashboardFrames5s": 1,
+      "firstFrameMs": 54.6
     }
   },
   "evidence": [
@@ -211,6 +228,9 @@
     "docs/evidence/p0-08/concurrency-socket-timer-2026-11-30.json",
     "docs/evidence/p0-08/serial100-2026-11-30.json",
     "docs/evidence/p0-08/long-task-300s-2026-11-30.json",
-    "docs/evidence/p0-08/2026-11-30-long-task.md"
+    "docs/evidence/p0-08/2026-11-30-long-task.md",
+    "docs/evidence/p0-08/2026-11-30-renderer-token-redraw.md",
+    "docs/evidence/p0-08/pty-redraw-2026-11-30.json",
+    "docs/evidence/p0-08/token-overhead-2026-11-30.json"
   ]
 }

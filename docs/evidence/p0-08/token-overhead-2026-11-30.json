@@ -1,0 +1,35 @@
+{
+  "D": {
+    "input": 422,
+    "output": 6,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "reasoning": 0,
+    "totalTokens": 428,
+    "cost": {
+      "input": 0.0000422,
+      "output": 0.000003,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0.0000452,
+      "totalFromProvider": false
+    }
+  },
+  "B": {
+    "input": 684,
+    "output": 6,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "reasoning": 0,
+    "totalTokens": 690,
+    "cost": {
+      "input": 0.00006840000000000001,
+      "output": 0.000003,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0.00007140000000000001,
+      "totalFromProvider": false
+    }
+  },
+  "deltaInput": 262
+}

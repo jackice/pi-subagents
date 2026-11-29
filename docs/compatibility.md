@@ -291,6 +291,7 @@
 | 1.6.1 cancelled → resume | **PASS**：取消保留 sessionPath，resume 输出 `RESUME_AFTER_CANCEL` | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
 | P0-02 dispose/thinking（1.6.1） | **PASS（faux 切片）**：listener 3→0；thinking effective `high`；缓存 timer 未触发 | `docs/evidence/p0-b/2026-11-30-dispose-thinking.md` |
 | P0-08 300s 长任务 | **partial**：无残留、lease 0；非多小时 | `docs/evidence/p0-08/2026-11-30-long-task.md` |
+| P0-08 token/PTY 重绘 | **PASS（partial）**：+262 tokens；idle 0.6Hz、dashboard 0.2Hz；首帧 54.6ms | `docs/evidence/p0-08/2026-11-30-renderer-token-redraw.md` |
 | P0-08 独立评审（首次） | **FAIL**：方法/端点/render/cleanup/预算需重做 | `docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md` |
 | P0-08 editor-ready 30 对（最终） | **初测**：B 230.5ms/136,528KiB；A 278.15/157,720；D 225.55/131,592；B−D +4.3ms；绝对门槛 270/295 排除 A | `docs/evidence/p0-08/2026-11-30-editor-ready-30pairs-final.md` |
 | P0-08 C（OMP）清洁 3 次 | **仅参考**：OMP 19.1.1 不同 host/TUI/provider；255–264ms，370,944–388,432KiB，exit 0 | `docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json` |
