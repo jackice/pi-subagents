@@ -9,5 +9,6 @@ export async function register(runtime, manifest) {
     ...(slow ? { tokensPerSecond: 1 } : {}),
   });
   runtime.registerNativeProvider(faux.provider);
-  faux.setResponses([fauxAssistantMessage(slow ? 'SLOW'.repeat(100) : (process.env.PI_SUBAGENTS_TEST_OUTPUT ?? 'DETACHED_REAL_DONE'))]);
+  const slowRepeat = Number(process.env.PI_SUBAGENTS_TEST_SLOW_REPEAT ?? 100);
+  faux.setResponses([fauxAssistantMessage(slow ? 'SLOW'.repeat(slowRepeat) : (process.env.PI_SUBAGENTS_TEST_OUTPUT ?? 'DETACHED_REAL_DONE'))]);
 }

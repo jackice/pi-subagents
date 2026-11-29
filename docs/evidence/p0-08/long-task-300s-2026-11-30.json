@@ -1,0 +1,307 @@
+{
+  "durationMs": 308448,
+  "samples": [
+    {
+      "elapsedMs": 10336,
+      "parentRss": 174440448,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175664
+        }
+      ]
+    },
+    {
+      "elapsedMs": 20340,
+      "parentRss": 174538752,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175680
+        }
+      ]
+    },
+    {
+      "elapsedMs": 30344,
+      "parentRss": 174555136,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175712
+        }
+      ]
+    },
+    {
+      "elapsedMs": 40348,
+      "parentRss": 168067072,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175744
+        }
+      ]
+    },
+    {
+      "elapsedMs": 50351,
+      "parentRss": 168083456,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175760
+        }
+      ]
+    },
+    {
+      "elapsedMs": 60354,
+      "parentRss": 168083456,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175808
+        }
+      ]
+    },
+    {
+      "elapsedMs": 70357,
+      "parentRss": 168083456,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175840
+        }
+      ]
+    },
+    {
+      "elapsedMs": 80362,
+      "parentRss": 168132608,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175856
+        }
+      ]
+    },
+    {
+      "elapsedMs": 90365,
+      "parentRss": 168132608,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175904
+        }
+      ]
+    },
+    {
+      "elapsedMs": 100369,
+      "parentRss": 168132608,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 175920
+        }
+      ]
+    },
+    {
+      "elapsedMs": 110371,
+      "parentRss": 135102464,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 120375,
+      "parentRss": 135184384,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 130379,
+      "parentRss": 135774208,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 140383,
+      "parentRss": 135970816,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 150386,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 160390,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 170394,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 180396,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 190399,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 200403,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 210407,
+      "parentRss": 135987200,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 143440
+        }
+      ]
+    },
+    {
+      "elapsedMs": 220410,
+      "parentRss": 134823936,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 141904
+        }
+      ]
+    },
+    {
+      "elapsedMs": 230414,
+      "parentRss": 135495680,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 141936
+        }
+      ]
+    },
+    {
+      "elapsedMs": 240418,
+      "parentRss": 135495680,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 141952
+        }
+      ]
+    },
+    {
+      "elapsedMs": 250421,
+      "parentRss": 135708672,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 141968
+        }
+      ]
+    },
+    {
+      "elapsedMs": 260425,
+      "parentRss": 135872512,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 142000
+        }
+      ]
+    },
+    {
+      "elapsedMs": 270430,
+      "parentRss": 135872512,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 142016
+        }
+      ]
+    },
+    {
+      "elapsedMs": 280435,
+      "parentRss": 135872512,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 142032
+        }
+      ]
+    },
+    {
+      "elapsedMs": 290439,
+      "parentRss": 135872512,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 142064
+        }
+      ]
+    },
+    {
+      "elapsedMs": 300442,
+      "parentRss": 135872512,
+      "runners": [
+        {
+          "pid": 88880,
+          "rss": 142096
+        }
+      ]
+    }
+  ],
+  "leasesAfter5s": 0,
+  "alive": []
+}

@@ -1,0 +1,269 @@
+# P0-02 dispose/thinking probe raw output
+# date: 2026-11-30
+# cwd: probes/p0-b
+# command: node dispose-and-thinking.mjs
+# node: v25.9.0
+# pi binary: ../../.baseline/pi161/node_modules/.bin/pi --version -> n/a
+# sdk: @earendil-works/pi-coding-agent 1.7.0, @earendil-works/pi-ai 1.7.0
+# git: 6e87a74 (working tree; probe untracked)
+# exit: 0
+#
+{
+  "checks": {
+    "disposeIdle": {
+      "listenersBeforeDispose": 3,
+      "listenersAfterDispose": 0,
+      "agentUnsubscribedAfterDispose": true,
+      "disposeError": null,
+      "abortAfterDisposeError": null,
+      "promptAfterDisposeError": null,
+      "listenerCallsAfterPostDispose": [
+        0,
+        0,
+        0
+      ],
+      "resourcesAtCreate": {
+        "resources": {
+          "FSReqPromise": 1
+        },
+        "handles": {}
+      },
+      "resourceDeltaBeforeToAfter": {
+        "resources": {
+          "FSReqPromise": -1
+        },
+        "handles": {}
+      }
+    },
+    "disposeInflightTool": {
+      "disposeCalls": 1,
+      "disposeError": null,
+      "toolStarted": true,
+      "toolCompleted": true,
+      "canaryExists": true,
+      "promptError": null,
+      "listenerCallsAtDisposeEnd": 12,
+      "listenerCallsAfterWait": 12,
+      "listenerEventsAfterDispose": 0,
+      "eventsAtDisposeEnd": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_end",
+        "tool_execution_start"
+      ],
+      "listenersAfter": 0,
+      "resourceDeltaBeforeToAfter": {
+        "resources": {},
+        "handles": {}
+      }
+    },
+    "disposeCycles": {
+      "cycles": 5,
+      "firstCycle": {
+        "resources": {
+          "FSReqPromise": 1
+        },
+        "handles": {}
+      },
+      "lastCycle": {
+        "resources": {
+          "FSReqPromise": 1
+        },
+        "handles": {}
+      },
+      "resourceDeltaFirstToLast": {
+        "resources": {},
+        "handles": {}
+      },
+      "resourceDeltaBeforeToAfter": {
+        "resources": {},
+        "handles": {}
+      }
+    },
+    "disposeCacheWarmerTimer": {
+      "cacheWarmingMode": "idle",
+      "statusBeforeDispose": {
+        "state": "inactive",
+        "reason": "cache lifetime unavailable"
+      },
+      "resourcesWhileIdle": {
+        "resources": {},
+        "handles": {}
+      },
+      "resourceDeltaIdleToAfterDispose": {
+        "resources": {},
+        "handles": {}
+      }
+    },
+    "thinkingNonReasoningModel": {
+      "requested": "high",
+      "resolvedSessionThinkingLevel": "off",
+      "supportsThinking": false,
+      "availableLevels": [
+        "off"
+      ],
+      "effectiveProviderReasoningOption": {
+        "reasoning": null
+      },
+      "topLevelTypes": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "streamEventTypes": [
+        "text_start",
+        "text_delta",
+        "text_delta",
+        "text_end"
+      ],
+      "thinkingStreamEvents": [],
+      "thinkingLevelChangedEvents": [],
+      "assistantContentTypes": [
+        "text"
+      ]
+    },
+    "thinkingReasoningModel": {
+      "requested": "high",
+      "resolvedSessionThinkingLevel": "high",
+      "supportsThinking": true,
+      "availableLevels": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "effectiveProviderReasoningOption": {
+        "reasoning": "high"
+      },
+      "topLevelTypes": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "streamEventTypes": [
+        "thinking_start",
+        "thinking_delta",
+        "thinking_delta",
+        "thinking_end",
+        "text_start",
+        "text_delta",
+        "text_end"
+      ],
+      "thinkingStreamEvents": [
+        "thinking_start",
+        "thinking_delta",
+        "thinking_delta",
+        "thinking_end"
+      ],
+      "thinkingLevelChangedEvents": [],
+      "assistantContentTypes": [
+        "thinking",
+        "text"
+      ],
+      "thinkingBlockTexts": [
+        "P0B_THINKING_VISIBLE"
+      ]
+    },
+    "thinkingLevelTransitions": {
+      "initialRequested": "off",
+      "resolvedAfterOff": "off",
+      "afterSetThinkingLevelMax": "high",
+      "effectiveProviderReasoningPerRequest": [
+        null,
+        "high"
+      ],
+      "availableLevels": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "levelChangeEventCount": 1,
+      "levelChangeEventLevels": [
+        "high"
+      ],
+      "topLevelTypes": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled",
+        "thinking_level_changed",
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_update",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "streamEventTypes": [
+        "text_start",
+        "text_delta",
+        "text_delta",
+        "text_end",
+        "text_start",
+        "text_delta",
+        "text_delta",
+        "text_end"
+      ],
+      "thinkingStreamEvents": [],
+      "supportsThinking": true
+    }
+  },
+  "errors": [],
+  "status": "RAN"
+}
