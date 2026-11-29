@@ -40,3 +40,24 @@ Pairwise（逐对差值）：
 - token、UI redraw、长任务、100 串行；
 - 1/2/4 每档仍单样本，未随机重复；
 - budget 需复审冻结。
+
+## 第三次评审（P008Review）
+
+verdict：**blocked**；specCompliance fail，codeQuality pass。
+
+已修复：
+
+- 6s ready floor 消除，ready 203–310ms；
+- auth 临时目录清理；
+- paired RSS 改为逐对；
+- lease 路径与释放修复，活跃 n→cleanup 0；
+- runner peak 10s；
+- render 标 unmeasured/not a gate。
+
+仍阻断：
+
+- 绝对 editor-ready 300/320 仍放过 A；预算已收紧为 270/295，A 278.15/298.3 将失败；
+- 1/2/4 并发仍单样本，budget 标 blocked；
+- socket/listener/timer 未显式枚举，activeHandles 降为 informational；
+- 10s runner peak 不是 long-task；
+- token、UI redraw、长任务、100 串行、真实 PTY 仍 blocked。

@@ -3,7 +3,14 @@
   "status": "proposed",
   "frozen": false,
   "piVersion": "1.6.1",
-  "hardware": "macOS arm64, Darwin 25.6.0",
+  "hardware": {
+    "os": "macOS arm64, Darwin 25.6.0",
+    "productVersion": "26.7.3",
+    "cpu": "Apple M5 Pro",
+    "ramBytes": 51539607552,
+    "network": "PI_OFFLINE=1; no model prompt",
+    "auth": "sample agentDir copies source auth; deleted in finally"
+  },
   "review": {
     "previous": "P008Review fail 2026-11-29",
     "reReview": "pending"
@@ -12,8 +19,8 @@
     "editorReadyMs": {
       "endpoint": "monotonic spawn -> ZQ echoed",
       "pairs": 30,
-      "medianMax": 300,
-      "p95Max": 320
+      "medianMax": 270,
+      "p95Max": 295
     },
     "idleRssKiB": {
       "endpoint": "ready+10s+5x1Hz",
@@ -27,37 +34,42 @@
       "idleRssP95MaxKiB": 20000
     },
     "runnerRssKiB": {
-      "medianMax": 210000,
-      "fourPeakSumMax": 800000
+      "medianMax": 200000,
+      "fourPeakSumMax": 800000,
+      "sampleWindowMs": 10000,
+      "note": "10s peak, not long-task steady"
     },
     "renderP95Ms": {
       "status": "unmeasured",
-      "componentToolCard": 2,
-      "componentInspector100": 15,
-      "note": "component-only; not a gate"
+      "note": "component-only; no gate; component targets were 2ms/15ms but are not acceptance"
     },
     "concurrencyReadyMaxMs": {
-      "1": 450,
-      "2": 550,
-      "4": 700
+      "status": "blocked",
+      "note": "single sample per n; not a frozen gate",
+      "observed": {
+        "1": 318,
+        "2": 400,
+        "4": 532
+      }
     },
     "cleanup": {
       "alive": 0,
-      "activeHandles": 0,
       "fdDeltaMax": 1,
       "leases": 0,
       "checkSeconds": [
         1,
         10,
         60
-      ]
+      ],
+      "activeHandles": "informational; socket/listener/timer not enumerated"
     },
     "missing": {
       "tokens": "blocked",
       "uiRedraw": "blocked",
       "longTask": "blocked",
       "serial100": "blocked",
-      "realRendererPty": "blocked"
+      "realRendererPty": "blocked",
+      "concurrency": "blocked: single sample per n"
     }
   },
   "measured": {
@@ -113,12 +125,32 @@
       "toolCard": 0.0036,
       "inspector100": 0.0252,
       "status": "component-only, not a gate"
+    },
+    "C": {
+      "host": "OMP 19.1.1 different host/TUI/provider",
+      "firstOutputMs": [
+        255,
+        260,
+        264
+      ],
+      "rssMedianKiB": [
+        370944,
+        372784,
+        388432
+      ],
+      "exitStatus": 0
+    },
+    "runnerMedianKiB": {
+      "1": 175136,
+      "2": 175600,
+      "4": 189232
     }
   },
   "evidence": [
     "docs/evidence/p0-08/2026-11-30-editor-ready-30pairs-final.md",
     "docs/evidence/p0-08/editor-ready-30pairs-final-2026-11-30.json",
     "docs/evidence/p0-08/concurrency-cleanup-final-2026-11-30.json",
-    "docs/evidence/p0-08/render-p95-fixed-2026-11-30.json"
+    "docs/evidence/p0-08/render-p95-fixed-2026-11-30.json",
+    "docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json"
   ]
 }
