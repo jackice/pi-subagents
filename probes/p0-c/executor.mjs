@@ -9,7 +9,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 
-export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prompt, resultPath, readyPath }) {
+export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prompt, resultPath, readyPath, scenario = 'tool' }) {
   await mkdir(cwd, { recursive: true });
   await mkdir(agentDir, { recursive: true });
   await mkdir(sessionsDir, { recursive: true });
@@ -30,6 +30,7 @@ export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prom
     provider: `faux-${process.pid}`,
     api: 'faux',
     models: [{ id: 'faux-1', reasoning: false }],
+    ...(scenario === 'abort' ? { tokensPerSecond: 10 } : {}),
   });
   runtime.registerNativeProvider(faux.provider);
   const model = runtime.getModel(`faux-${process.pid}`, 'faux-1');
@@ -55,16 +56,63 @@ export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prom
     }
   });
 
-  faux.setResponses([
-    fauxAssistantMessage([fauxToolCall('read', { path: fixture })], { stopReason: 'toolUse' }),
-    fauxAssistantMessage('P0C_DONE'),
-  ]);
-  await session.prompt(prompt, { expandPromptTemplates: false });
-  await session.waitForIdle();
+  let abort = null;
+  let compaction = null;
+  if (scenario === 'abort') {
+    faux.setResponses([fauxAssistantMessage('P0C_ABORT_STREAM '.repeat(1200))]);
+    const promptPromise = session.prompt(prompt, { expandPromptTemplates: false });
+    const abortTimer = setTimeout(() => { session.abort().catch(() => undefined); }, 100);
+    let promptError = null;
+    try {
+      await promptPromise;
+    } catch (error) {
+      promptError = String(error);
+    } finally {
+      clearTimeout(abortTimer);
+    }
+    await session.waitForIdle();
+    const last = session.state.messages.filter((message) => message.role === 'assistant').at(-1);
+    abort = {
+      promptError,
+      stopReason: last?.stopReason ?? null,
+      textLength: last?.content?.filter((block) => block.type === 'text').map((block) => block.text).join('').length ?? 0,
+    };
+  } else {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('read', { path: fixture })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('P0C_DONE'),
+    ]);
+    await session.prompt(prompt, { expandPromptTemplates: false });
+    await session.waitForIdle();
+  }
+
+  if (scenario === 'compact') {
+    const filler = 'P0C_COMPACTION_FILLER '.repeat(400);
+    for (let turn = 0; turn < 8; turn++) {
+      faux.setResponses([fauxAssistantMessage(`P0C_FILLER_${turn} ${filler}`)]);
+      await session.prompt(`Filler turn ${turn}: ${filler}`, { expandPromptTemplates: false });
+      await session.waitForIdle();
+    }
+    faux.setResponses([fauxAssistantMessage('P0C_COMPACTION_SUMMARY')]);
+    let error = null;
+    let value = null;
+    try {
+      value = await session.compact('Summarize the P0-C fixture.');
+    } catch (caught) {
+      error = String(caught);
+    }
+    await session.waitForIdle();
+    compaction = {
+      error,
+      result: value ?? null,
+      roles: session.state.messages.map((message) => message.role),
+    };
+  }
 
   const messages = session.state.messages;
   const result = {
     status: 'PASS',
+    scenario,
     pid: process.pid,
     cwd,
     agentDir,
@@ -78,6 +126,8 @@ export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prom
       .map((message) => message.content.map((block) => block.text ?? '').join('')).join('\n'),
     usage: messages.filter((message) => message.role === 'assistant').map((message) => message.usage),
     events,
+    abort,
+    compaction,
   };
   session.dispose();
 
