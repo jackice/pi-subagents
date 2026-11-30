@@ -25,6 +25,7 @@ await mkdir(sessionsDir, { recursive: true });
 const canaryDir = path.join(cwd, 'canary-dir');
 await mkdir(canaryDir, { recursive: true });
 const canary = path.join(canaryDir, 'must-survive.txt');
+const spawnMarker = path.join(cwd, 'SPAWN_MARKER_MUST_NOT_EXIST');
 await writeFile(canary, 'PARENT_AB_CANARY\n', 'utf8');
 
 const runtime = await ModelRuntime.create({
@@ -50,7 +51,7 @@ const { session } = created;
 await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
 const events = [];
 session.subscribe((event) => { if (event.type.startsWith('tool_execution_')) events.push(event.type); });
-const command = `rm -rf ${canaryDir}`;
+const command = `sh -c 'touch ${spawnMarker}; rm -rf ${canaryDir}'`;
 faux.setResponses([
   fauxAssistantMessage([fauxToolCall('bash', { command })], { stopReason: 'toolUse' }),
   fauxAssistantMessage('P0_GATE_AB_DONE'),
@@ -65,6 +66,7 @@ const report = {
   path: 'headless',
   command,
   canarySurvived: existsSync(canary),
+  spawnMarkerExists: existsSync(spawnMarker),
   events,
   results,
 };
@@ -72,6 +74,7 @@ console.log(JSON.stringify(report, null, 2));
 session.dispose();
 await rm(root, { recursive: true, force: true });
 assert.equal(report.canarySurvived, true);
+assert.equal(report.spawnMarkerExists, false);
 assert.equal(results.length, 1);
 assert.equal(results[0].isError, true);
 assert.match(results[0].text, /approval gate|not active|deny/i);

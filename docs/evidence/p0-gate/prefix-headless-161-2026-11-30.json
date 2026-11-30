@@ -1,0 +1,9 @@
+{
+  "settings": "shellCommandPrefix + shellPath=/bin/sh",
+  "results": [
+    {
+      "isError": false,
+      "text": "P0_PREFIX_APPLIEDP0_CMD_OK"
+    }
+  ]
+}

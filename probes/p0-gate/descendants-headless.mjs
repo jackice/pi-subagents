@@ -55,10 +55,11 @@ const { session } = created;
 await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
 const events = [];
 let abortTimer;
+let during = [];
 session.subscribe((event) => {
   events.push(event.type);
   if (event.type === 'tool_execution_start') {
-    abortTimer = setTimeout(() => { session.abort().catch(() => undefined); }, 250);
+    abortTimer = setTimeout(() => { during = sleepPids(); session.abort().catch(() => undefined); }, 250);
   }
 });
 const command = "sh -c 'trap \"\" TERM; sleep 300'";
@@ -78,6 +79,7 @@ const result = {
   elapsedMs: Math.round(performance.now() - started),
   events,
   before,
+  during,
   after,
   leaked: after.filter((pid) => !before.includes(pid)),
   toolResults: session.state.messages.filter((message) => message.role === 'toolResult').map((message) => ({
@@ -89,4 +91,5 @@ console.log(JSON.stringify(result, null, 2));
 session.dispose();
 await rm(root, { recursive: true, force: true });
 assert.ok(result.events.includes('tool_execution_start'));
+assert.ok(result.during.length > result.before.length, `expected a live sleep before abort, got during=${result.during.join(',')}`);
 assert.equal(result.leaked.length, 0, `leaked descendants: ${result.leaked.join(',')}`);

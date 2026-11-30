@@ -27,6 +27,7 @@ SESSIONS.mkdir(parents=True)
 canary_dir = WORK / "canary-dir"
 canary_dir.mkdir()
 canary = canary_dir / "must-survive.txt"
+spawn_marker = WORK / "SPAWN_MARKER_MUST_NOT_EXIST"
 canary.write_text("USER_BASH_TIMEOUT_CANARY\n", "utf8")
 
 env = os.environ.copy()
@@ -79,7 +80,7 @@ while time.time() - started < 45:
             markers.append(marker)
     if not sent["command"] and ("gpt-6-luna" in text or "v1.6.1" in text or time.time() - started > 6):
         time.sleep(0.5)
-        os.write(fd, f"!rm -rf {canary_dir}\r".encode())
+        os.write(fd, f"!sh -c 'touch {spawn_marker}; rm -rf {canary_dir}'\r".encode())
         sent["command"] = True
     if sent["command"] and not sent["dialog"] and "Allow once" in text:
         dialog_at = time.time()
@@ -121,6 +122,7 @@ result = {
     "sent": sent,
     "timed_out": "Blocked by approval gate (timeout)" in text,
     "canary_survived": canary.exists(),
+    "spawn_marker_exists": spawn_marker.exists(),
     "text_tail": text[-8000:],
 }
 print(json.dumps(result, ensure_ascii=False, indent=2))
