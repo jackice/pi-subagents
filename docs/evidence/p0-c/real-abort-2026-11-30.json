@@ -1,0 +1,28 @@
+{
+  "model": "openai-codex/gpt-6-luna",
+  "abortAfterMs": 800,
+  "elapsedMs": 806,
+  "promptError": null,
+  "stopReason": "aborted",
+  "textLength": 0,
+  "usage": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 0,
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0
+    }
+  },
+  "eventTypes": [
+    "message_start",
+    "message_end",
+    "turn_end",
+    "agent_end"
+  ]
+}
