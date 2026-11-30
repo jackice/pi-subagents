@@ -1,0 +1,40 @@
+{
+  "model": "faux/faux-cache",
+  "promptCache": {
+    "short": 20,
+    "long": 3600
+  },
+  "calls": 1,
+  "scheduled": {
+    "status": {
+      "state": "scheduled",
+      "nextWarmAt": 1796025063664,
+      "decision": {
+        "phase": "idle",
+        "warmCost": 0.000035,
+        "missCost": 34.999965,
+        "continuationProbability": 0.15,
+        "expectedSavings": 5.24995975,
+        "economicsAvailable": true,
+        "action": "warm"
+      },
+      "extensionOverride": false
+    },
+    "resources": {}
+  },
+  "disposed": {
+    "status": {
+      "state": "inactive",
+      "reason": "inactive"
+    },
+    "resources": {}
+  },
+  "afterWait": {
+    "status": {
+      "state": "inactive",
+      "reason": "inactive"
+    },
+    "resources": {},
+    "calls": 1
+  }
+}
