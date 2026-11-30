@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "status": "ready-to-freeze",
-  "frozen": false,
+  "status": "frozen",
+  "frozen": true,
   "piVersion": "1.6.1",
   "hardware": {
     "os": "macOS arm64, Darwin 25.6.0",
@@ -20,9 +20,7 @@
     "fixed": [
       "all measured gates"
     ],
-    "remaining": [
-      "user signoff to freeze"
-    ]
+    "remaining": []
   },
   "thresholds": {
     "editorReadyMs": {
@@ -405,5 +403,10 @@
     "docs/evidence/p0-08/2026-11-30-daily-active-hud.md",
     "docs/evidence/p0-08/real-daily-reviewer-2026-11-30.json",
     "docs/evidence/p0-08/daily-D-usage-2026-11-30.json"
+  ],
+  "frozenAt": "2026-11-30",
+  "signedOffBy": [
+    "user",
+    "P008Review"
   ]
 }
