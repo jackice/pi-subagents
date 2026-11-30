@@ -30,6 +30,45 @@ export default function secondExtension(pi) {
       v: 1, id: overId, method: 'listAgents', params: { blob: 'x'.repeat(140 * 1024) }, epoch: hello.epoch,
     });
     const oversize = await overReply;
+    if (process.env.P0_SPAWN_AGENT) {
+      const spawnId = 'packed-spawn';
+      const spawnReply = new Promise((resolve) => {
+        pi.events.on(`${PREFIX}reply:${spawnId}`, resolve);
+      });
+      pi.events.emit(`${PREFIX}request`, {
+        v: 1, id: spawnId, method: 'spawn', params: { agent: process.env.P0_SPAWN_AGENT, task: process.env.P0_SPAWN_TASK ?? 'run facade probe', mode: 'background' }, epoch: hello.epoch,
+      });
+      const spawned = await spawnReply;
+      let waited = null;
+      if (spawned?.ok === true) {
+        const waitId = 'packed-wait';
+        const waitReply = new Promise((resolve) => {
+          pi.events.on(`${PREFIX}reply:${waitId}`, resolve);
+        });
+        pi.events.emit(`${PREFIX}request`, { v: 1, id: waitId, method: 'wait', params: { runId: spawned.result.runId }, epoch: hello.epoch });
+        waited = await waitReply;
+      }
+      let followed = null;
+      let followedWait = null;
+      if (waited?.ok === true) {
+        const followId = 'packed-follow';
+        const followReply = new Promise((resolve) => {
+          pi.events.on(`${PREFIX}reply:${followId}`, resolve);
+        });
+        pi.events.emit(`${PREFIX}request`, { v: 1, id: followId, method: 'followUp', params: { runId: waited.result.runId, task: 'follow up from packed extension' }, epoch: hello.epoch });
+        followed = await followReply;
+        if (followed?.ok === true) {
+          const followWaitId = 'packed-follow-wait';
+          const followWaitReply = new Promise((resolve) => {
+            pi.events.on(`${PREFIX}reply:${followWaitId}`, resolve);
+          });
+          pi.events.emit(`${PREFIX}request`, { v: 1, id: followWaitId, method: 'wait', params: { runId: followed.result.runId }, epoch: hello.epoch });
+          followedWait = await followWaitReply;
+        }
+      }
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, spawned, waited, followed, followedWait }, null, 2));
+      return;
+    }
     async function call(id, method, params) {
       const reply = new Promise((resolve) => {
         pi.events.on(`${PREFIX}reply:${id}`, resolve);
