@@ -5,7 +5,7 @@ tmp="$(mktemp -d /tmp/p0-typecheck-XXXXXX)"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 npm init -y >/dev/null
-npm install @earendil-works/pi-coding-agent@1.6.1 @earendil-works/pi-ai@1.6.1 typescript@5 @types/node --no-audit --no-fund >/dev/null 2>&1
+npm install @earendil-works/pi-coding-agent@1.6.1 @earendil-works/pi-ai@1.6.1 typescript@5.9.3 @types/node --no-audit --no-fund >/dev/null 2>&1
 cp "$root/signatures.ts" "$root/negative.ts" "$root/tsconfig.json" "$root/tsconfig.negative.json" .
 echo '## sdk version'
 node -p "JSON.parse(require('fs').readFileSync('node_modules/@earendil-works/pi-coding-agent/package.json', 'utf8')).version"

@@ -1,15 +1,44 @@
 {
-  "createdPid": 70999,
-  "openedPid": 71007,
-  "sessionId": "01a22b7b-c81f-709b-b774-8accd2c65208",
+  "createdPid": 18132,
+  "openedPid": 18357,
+  "sessionId": "01a22b88-0baa-7034-bd4a-5050a6313a80",
+  "createdEntryIds": [
+    "17a0402c",
+    "34e195b2",
+    "a8961719",
+    "5ef33c27",
+    "4905141e",
+    "eac5af70",
+    "444343d7"
+  ],
+  "beforeOpenEntryIds": [
+    "17a0402c",
+    "34e195b2",
+    "a8961719",
+    "5ef33c27",
+    "4905141e",
+    "eac5af70",
+    "444343d7"
+  ],
+  "afterTurnEntryIds": [
+    "17a0402c",
+    "34e195b2",
+    "a8961719",
+    "5ef33c27",
+    "4905141e",
+    "eac5af70",
+    "444343d7",
+    "d7ef5973",
+    "1c56ef4a"
+  ],
   "createdEntryCount": 7,
   "beforeOpenEntryCount": 7,
   "afterTurnEntryCount": 9,
   "createdToolResults": 1,
   "oldToolResultsAfterOpen": 1,
-  "createdLeafId": "3854bfed",
-  "beforeOpenLeafId": "3854bfed",
-  "afterTurnLeafId": "795795e5",
+  "createdLeafId": "444343d7",
+  "beforeOpenLeafId": "444343d7",
+  "afterTurnLeafId": "1c56ef4a",
   "identityStable": true,
   "noReplay": true
 }

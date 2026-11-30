@@ -293,6 +293,10 @@
 | P0-02 真实 provider dispose | **PASS（单次）**：luna 流式 prompt 后 dispose，无 socket 残留 | `docs/evidence/p0-b/2026-11-30-real-provider-dispose.md` |
 | P0-02 real thinking | **PASS**：luna thinking+text，reasoning 18 tokens | `docs/evidence/p0-b/2026-11-30-real-cache-thinking.md` |
 | P0-02 cache timer | **PASS（faux）**：scheduled→dispose→inactive，越过调度点未 warm；真实 provider 仍 provider-limited | `docs/evidence/p0-b/2026-11-30-faux-cache-timer.md` |
+| P0-02 pre-dispatch | **PASS**：直接+嵌套 `ctx.executeTool` 均 block，canary=0 | `docs/evidence/p0-b/predispatch-nested-2026-11-30.json` |
+| P0-02 跨进程 identity | **PASS**：两个 PID 共享 sessionId/entry ids，无重放 | `docs/evidence/p0-b/cross-process-identity-2026-11-30.json` |
+| P0-02 TS 签名编译 | **PASS**：SDK 1.6.1 + tsc 5.9.3 exit 0，negative control TS2322 | `docs/evidence/p0-b/typecheck-2026-11-30.txt` |
+| P0-02 总门禁 | **passed**：独立复审 PASS；cache lifetime 仍 provider-limited | `docs/evidence/p0-b/2026-11-30-review-gaps.md` |
 | P0-08 2h clean abort | **PASS（faux）**：7,504,721ms，12 点，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-multihour-clean.md` |
 | P0-08 real luna 1h clean abort | **PASS**：3,605,093ms，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-real-hour-clean-luna.md` |
 | P0-08 real daily reviewer | **PASS（B/D paired usage）**：B 5670/46 + D 434/127；不是 token 500 对照 | `docs/evidence/p0-08/2026-11-30-daily-active-hud.md` |
