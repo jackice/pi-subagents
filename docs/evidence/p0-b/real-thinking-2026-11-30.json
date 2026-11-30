@@ -1,0 +1,32 @@
+{
+  "model": "openai-codex/gpt-6-luna",
+  "requested": "high",
+  "resolved": "high",
+  "supportsThinking": true,
+  "available": [
+    "off",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "assistantText": "",
+  "contentTypes": [],
+  "usage": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 0,
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0
+    }
+  },
+  "events": []
+}
