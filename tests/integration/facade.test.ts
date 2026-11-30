@@ -21,6 +21,8 @@ function makeHarness() {
     list: () => [run('r1')],
     get: (id: string) => id === 'r1' ? run('r1') : undefined,
     cancel: async (id: string) => run(id),
+    wait: async (id: string) => run(id),
+    reuse: (source: AgentRun) => ({ ...run(`reused-${source.runId}`), reusedFrom: { runId: source.runId, attemptId: source.attemptId } }),
     steer: async () => undefined,
     create: (input: { agent: { id: string }; task: string; mode: string; cwd: string }, onCreate?: (created: AgentRun) => void) => {
       const created = run(`spawned-${input.agent.id}`);
@@ -115,6 +117,45 @@ test('facade spawn/spawnMany register child context and reject unknown fields', 
     const bad = await h.request('spawn', { agent: 'probe', task: 'x', extra: true });
     assert.equal(bad.ok, false);
     assert.equal((bad.error as { code: string }).code, 'INVALID_REQUEST');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('facade wait/reuse/resume/followUp enforce state and register children', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-control-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    const succeeded = { ...run('succeeded'), sessionPath: '/tmp/session-ok.jsonl' };
+    const failed = { ...run('failed'), state: 'failed' as const, sessionPath: '/tmp/session-failed.jsonl' };
+    h.service.list = () => [succeeded, failed];
+    h.service.get = (id: string) => id === 'succeeded' ? succeeded : id === 'failed' ? failed : undefined;
+    h.service.wait = async (id: string) => id === 'succeeded' ? succeeded : failed;
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: (runId: string) => { h.registrations.push(runId); } },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+    });
+    const hello = await h.request('hello');
+    h.setEpoch((hello.result as { epoch: string }).epoch);
+    const waited = await h.request('wait', { runId: 'succeeded' });
+    assert.equal(waited.ok, true);
+    assert.equal((waited.result as AgentRun).state, 'succeeded');
+    const reused = await h.request('reuse', { runId: 'succeeded' });
+    assert.equal(reused.ok, true);
+    assert.equal((reused.result as AgentRun).reusedFrom?.runId, 'succeeded');
+    const follow = await h.request('followUp', { runId: 'succeeded', task: 'next' });
+    assert.equal(follow.ok, true);
+    const resume = await h.request('resume', { runId: 'failed', task: 'again' });
+    assert.equal(resume.ok, true);
+    assert.equal(h.registrations.length, 2);
+    const invalid = await h.request('followUp', { runId: 'failed', task: 'wrong' });
+    assert.equal(invalid.ok, false);
+    assert.equal((invalid.error as { code: string }).code, 'INVALID_STATE');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
