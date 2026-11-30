@@ -16,10 +16,6 @@ export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prom
   if (resultPath) await mkdir(path.dirname(resultPath), { recursive: true });
   if (readyPath) await mkdir(path.dirname(readyPath), { recursive: true });
   await writeFile(fixture, 'P0C_FIXTURE_CONTENT\n', 'utf8');
-  if (readyPath) {
-    await writeFile(readyPath, JSON.stringify({ type: 'ready', pid: process.pid, at: Date.now() }), 'utf8');
-  }
-
   const runtime = await ModelRuntime.create({
     allowModelNetwork: false,
     refreshOnCreate: false,
@@ -48,6 +44,11 @@ export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prom
   });
   const { session } = created;
   await session.bindExtensions({ mode: 'print', onError: (error) => { throw error; } });
+  const activeTools = session.getActiveToolNames();
+  if (!activeTools.includes('read')) throw new Error(`expected read tool, got ${activeTools.join(',')}`);
+  if (readyPath) {
+    await writeFile(readyPath, JSON.stringify({ type: 'ready', pid: process.pid, at: Date.now(), activeTools }), 'utf8');
+  }
 
   const events = [];
   session.subscribe((event) => {
@@ -126,6 +127,7 @@ export async function executeAttempt({ cwd, agentDir, sessionsDir, fixture, prom
       .map((message) => message.content.map((block) => block.text ?? '').join('')).join('\n'),
     usage: messages.filter((message) => message.role === 'assistant').map((message) => message.usage),
     events,
+    rssMiB: Number((process.memoryUsage().rss / 1024 / 1024).toFixed(1)),
     abort,
     compaction,
   };

@@ -1,5 +1,5 @@
-// P0-03 evidence probe: compaction and abort across foreground, detached, and
-// a clean-installed packed runner (no repository node_modules symlink).
+// P0-03 evidence probe: compaction and abort from a clean installed pack.
+// Foreground and detached both run inside the same clean app with SDK 1.6.1.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -7,7 +7,6 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { executeAttempt } from './executor.mjs';
 
 const run = promisify(execFile);
 const root = await mkdtemp(path.join(tmpdir(), 'p0c-scenarios-'));
@@ -36,20 +35,31 @@ async function waitForFile(file, timeoutMs = 15000) {
   return JSON.parse(await readFile(file, 'utf8'));
 }
 
-async function foreground(scenario) {
+async function foreground(appDir, scenario) {
   const manifest = manifestFor('foreground', scenario);
   await mkdir(manifest.cwd, { recursive: true });
-  return executeAttempt(manifest);
+  await mkdir(path.dirname(manifest.resultPath), { recursive: true });
+  const script = `
+    import { executeAttempt } from 'p0-c-probe/executor.mjs';
+    const manifest = JSON.parse(process.argv[1]);
+    const result = await executeAttempt(manifest);
+    console.log(JSON.stringify(result));
+  `;
+  const { stdout } = await run(process.execPath, ['--input-type=module', '-e', script, JSON.stringify(manifest)], {
+    cwd: appDir, maxBuffer: 20 * 1024 * 1024,
+  });
+  return { result: JSON.parse(stdout), ready: await waitForFile(manifest.readyPath) };
 }
 
-async function detached(scenario, runnerPath, label) {
-  const manifest = manifestFor(label, scenario);
+async function detached(appDir, scenario) {
+  const manifest = manifestFor('detached', scenario);
   await mkdir(manifest.cwd, { recursive: true });
   await mkdir(path.dirname(manifest.readyPath), { recursive: true });
-  const manifestPath = path.join(root, `${label}-${scenario}-manifest.json`);
+  const manifestPath = path.join(root, `detached-${scenario}-manifest.json`);
   await writeFile(manifestPath, JSON.stringify(manifest), 'utf8');
-  const child = spawn(process.execPath, [runnerPath, manifestPath], {
-    cwd: path.dirname(runnerPath), stdio: ['ignore', 'inherit', 'inherit'],
+  const runner = path.join(appDir, 'node_modules', 'p0-c-probe', 'runner.mjs');
+  const child = spawn(process.execPath, [runner, manifestPath], {
+    cwd: appDir, stdio: ['ignore', 'inherit', 'inherit'],
   });
   const exitPromise = new Promise((resolve, reject) => {
     child.on('exit', (code, signal) => code === 0 ? resolve() : reject(new Error(`runner code=${code} signal=${signal}`)));
@@ -57,7 +67,7 @@ async function detached(scenario, runnerPath, label) {
   });
   const ready = await waitForFile(manifest.readyPath);
   await exitPromise;
-  return { ready, result: JSON.parse(await readFile(manifest.resultPath, 'utf8')) };
+  return { result: JSON.parse(await readFile(manifest.resultPath, 'utf8')), ready };
 }
 
 const packOut = await run('npm', ['pack', '--json', '--pack-destination', root], { cwd: probeDir });
@@ -67,8 +77,10 @@ const appDir = path.join(root, 'clean-app');
 await mkdir(appDir, { recursive: true });
 await run('npm', ['init', '-y'], { cwd: appDir });
 await run('npm', ['install', tarball, '@earendil-works/pi-coding-agent@1.6.1', '@earendil-works/pi-ai@1.6.1', '--no-audit', '--no-fund'], { cwd: appDir, maxBuffer: 20 * 1024 * 1024 });
-const cleanRunner = path.join(appDir, 'node_modules', 'p0-c-probe', 'runner.mjs');
-const sdkReal = await run('node', ['-e', "const fs=require('fs');const p='node_modules/@earendil-works/pi-coding-agent';console.log(fs.lstatSync(p).isSymbolicLink()?'symlink':'directory');console.log(JSON.parse(fs.readFileSync(p+'/package.json','utf8')).version)"], { cwd: appDir }).then(({ stdout }) => stdout.trim().split('\n'));
+const sdk = await run('node', ['-e', "const fs=require('fs');const p='node_modules/@earendil-works/pi-coding-agent';console.log(fs.lstatSync(p).isSymbolicLink()?'symlink':'directory');console.log(JSON.parse(fs.readFileSync(p+'/package.json','utf8')).version)"], { cwd: appDir }).then(({ stdout }) => {
+  const [kind, version] = stdout.trim().split('\n');
+  return { kind, version };
+});
 
 const normalize = (result) => ({
   status: result.status,
@@ -92,17 +104,23 @@ const normalize = (result) => ({
   authContent: result.authFile?.content ?? null,
 });
 
+const reports = [];
 for (const scenario of ['compact', 'abort']) {
-  const fg = await foreground(scenario);
-  const direct = await detached(scenario, path.join(probeDir, 'runner.mjs'), 'detached-direct');
-  const packed = await detached(scenario, cleanRunner, 'detached-clean-packed');
-  const all = { foreground: normalize(fg), detached: normalize(direct.result), cleanPacked: normalize(packed.result) };
+  const fg = await foreground(appDir, scenario);
+  const det = await detached(appDir, scenario);
+  const all = { foreground: normalize(fg.result), detached: normalize(det.result) };
   assert.deepEqual(all.detached, all.foreground, `${scenario}: detached must equal foreground`);
-  assert.deepEqual(all.cleanPacked, all.foreground, `${scenario}: clean packed must equal foreground`);
   assert.equal(all.foreground.authContent?.trim(), '{}');
   if (scenario === 'compact') assert.ok(all.foreground.compaction?.result, 'compact must return a result');
   if (scenario === 'abort') assert.equal(all.foreground.abort?.stopReason, 'aborted');
-  console.log(JSON.stringify({ scenario, sdk: { kind: sdkReal[0], version: sdkReal[1] }, pids: { foreground: fg.pid, detached: direct.result.pid, cleanPacked: packed.result.pid }, all }, null, 2));
+  reports.push({
+    scenario, sdk,
+    pids: { foreground: fg.result.pid, detached: det.result.pid },
+    rssMiB: { foreground: fg.result.rssMiB, detached: det.result.rssMiB },
+    ready: { foreground: fg.ready, detached: det.ready },
+    all,
+  });
 }
+console.log(JSON.stringify(reports, null, 2));
 
 await rm(root, { recursive: true, force: true });
