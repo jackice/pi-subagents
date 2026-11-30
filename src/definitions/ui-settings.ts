@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export type HighlightMode = 'inverse' | 'bold' | 'underline';
 export type DashboardSort = 'time' | 'agent' | 'state';
-export type ThemeColor = 'success' | 'error' | 'warning' | 'info' | 'muted' | 'accent' | 'text';
+export type ThemeColor = 'success' | 'error' | 'warning' | 'muted' | 'accent';
 
 export const DASHBOARD_COLORS: Readonly<Record<string, ThemeColor>> = {
   succeeded: 'success',
@@ -12,8 +12,8 @@ export const DASHBOARD_COLORS: Readonly<Record<string, ThemeColor>> = {
   cancelled: 'muted',
   interrupted: 'warning',
   cancelling: 'warning',
-  running: 'info',
-  starting: 'info',
+  running: 'accent',
+  starting: 'accent',
   queued: 'muted',
 };
 
@@ -29,7 +29,7 @@ export interface UiSettings {
 
 const HIGHLIGHTS = new Set<HighlightMode>(['inverse', 'bold', 'underline']);
 const SORTS = new Set<DashboardSort>(['time', 'agent', 'state']);
-const COLORS = new Set<ThemeColor>(['success', 'error', 'warning', 'info', 'muted', 'accent', 'text']);
+const COLORS = new Set<ThemeColor>(['success', 'error', 'warning', 'muted', 'accent']);
 
 function readJson(file: string): unknown {
   if (!existsSync(file)) return undefined;

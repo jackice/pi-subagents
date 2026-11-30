@@ -299,6 +299,7 @@
 | P0-08 独立评审（首次） | **FAIL**：方法/端点/render/cleanup/预算需重做 | `docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md` |
 | P0-08 独立评审（第 6 次） | **PASS**：daily/active HUD/render boundary/UDS/luna 1h 全部复核 | `performance-budget.json` |
 | P0-08 预算冻结 | **PASS**：`frozen:true`，用户/P008Review 签收 | `performance-budget.json` |
+| P0-06 真实 dashboard cancel | **PASS**：活跃 run，c/y → cancelled；主题 `info` 崩溃修复 | `docs/evidence/p0-runtime/2026-11-30-dashboard-real-cancel.md` |
 | P0-08 editor-ready 30 对（最终） | **初测**：B 230.5ms/136,528KiB；A 278.15/157,720；D 225.55/131,592；B−D +4.3ms；绝对门槛 270/295 排除 A | `docs/evidence/p0-08/2026-11-30-editor-ready-30pairs-final.md` |
 | P0-08 C（OMP）清洁 3 次 | **仅参考**：OMP 19.1.1 不同 host/TUI/provider；255–264ms，370,944–388,432KiB，exit 0 | `docs/evidence/p0-08/baseline-C-clean-3samples-2026-11-29.json` |
 | P0-08 1/2/4 并发 ×5 | **PASS（初测）**：ready 333/382/470ms，lease/fd 0，无残留 | `docs/evidence/p0-08/concurrency-repeat-5x-2026-11-30.json` |

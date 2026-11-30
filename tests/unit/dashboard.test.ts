@@ -89,12 +89,12 @@ test('dashboard applies configured colors and sort', async () => {
       }, undefined, () => undefined);
       return 'closed';
     },
-  }, 'Colors', () => runs, {}, { sort: 'state', colors: { succeeded: 'accent', running: 'info' } });
+  }, 'Colors', () => runs, {}, { sort: 'state', colors: { succeeded: 'accent', running: 'accent' } });
   const first = component?.render(100).join('\n') ?? '';
   assert.match(first, /o sort \(state\)/);
   assert.ok(first.indexOf('runner') < first.indexOf('worker'));
   assert.match(first, /<accent>/);
-  assert.match(first, /<info>/);
+  assert.match(first, /<accent>/);
   component?.handleInput?.('o');
   const second = component?.render(100).join('\n') ?? '';
   assert.match(second, /o sort \(time\)/);

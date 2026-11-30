@@ -27,7 +27,7 @@
 | 字段 | 值 | 默认 |
 |---|---|---|
 | `sort` | `time` / `agent` / `state` | `time` |
-| `colors.<state>` | `success` / `error` / `warning` / `info` / `muted` / `accent` / `text` | 见下 |
+| `colors.<state>` | `success` / `error` / `warning` / `muted` / `accent` | 见下 |
 
 默认颜色：
 
@@ -38,8 +38,8 @@
 | cancelled | muted |
 | interrupted | warning |
 | cancelling | warning |
-| running | info |
-| starting | info |
+| running | accent |
+| starting | accent |
 | queued | muted |
 
 ## 交互
