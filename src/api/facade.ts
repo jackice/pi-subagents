@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-a
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { loadAgentDefinitions } from '../definitions/agents.ts';
 import type { AgentRun, RunMode, SubagentService } from '../runtime/subagent-service.ts';
+import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 
 export const API_PREFIX = 'jackice:subagents:v1:';
 const MAX_BYTES = 128 * 1024;
@@ -102,7 +103,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
 
   const dispatch = async (method: string, params: unknown): Promise<unknown> => {
     const ctx = context();
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'cancel', 'steer'] };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach'] };
     if (method === 'listAgents') {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
     }
@@ -125,6 +126,35 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'inspect') {
       strictKeys(params, ['runId'], 'inspect params');
+      return serialize(run(params.runId));
+    }
+    if (method === 'wait') {
+      strictKeys(params, ['runId'], 'wait params');
+      return serialize(await deps.service.wait(textParam(params.runId, 'runId', 128)));
+    }
+    if (method === 'reuse') {
+      strictKeys(params, ['runId'], 'reuse params');
+      return serialize(deps.service.reuse(run(params.runId)));
+    }
+    if (method === 'resume' || method === 'followUp') {
+      strictKeys(params, ['runId', 'task', 'mode'], `${method} params`);
+      const previous = run(params.runId);
+      const key = method === 'followUp' ? 'followUp' : 'resumable';
+      const allowed = method === 'followUp' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
+      if (!allowed.includes(previous.state)) throw new ApiError('INVALID_STATE', `run is not ${key} in state ${previous.state}`);
+      if (previous.sessionPath === undefined) throw new ApiError('NO_SESSION', 'run has no resumable session');
+      const agent = findAgent(definitions(ctx), previous.agentId);
+      const task = textParam(params.task, 'task', 64 * 1024);
+      const mode = (params.mode ?? previous.mode) as RunMode;
+      if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
+      return serialize(deps.service.create({ agent, task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId, ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())));
+    }
+    if (method === 'reattach') {
+      strictKeys(params, ['runId'], 'reattach params');
+      const previous = run(params.runId);
+      const attachment = await reattachDetachedRun(previous, deps.agentDir());
+      if (attachment.kind !== 'handle') throw new ApiError('REATTACH_FAILED', `reattach returned ${attachment.kind}`);
+      deps.service.reattach(previous, attachment.handle);
       return serialize(run(params.runId));
     }
     if (method === 'cancel') {
@@ -156,7 +186,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         const cached = seen.get(id);
         if (cached !== undefined) { reply(cached); return; }
         const method = textParam(raw.method, 'method', 64);
-        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer'].includes(method);
+        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach'].includes(method);
         if (mutating) {
           if (typeof raw.epoch !== 'string' || raw.epoch !== epoch) throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
