@@ -1,0 +1,8 @@
+{
+  "name": "p0-api-second-extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "files": ["index.js", "README.md"]
+}

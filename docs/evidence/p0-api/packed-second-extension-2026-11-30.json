@@ -1,0 +1,33 @@
+{
+  "hello": {
+    "v": 1,
+    "id": "packed-hello",
+    "epoch": "053ecb47-b1ee-4d13-9065-0e1dda49932f",
+    "ok": true,
+    "result": {
+      "epoch": "053ecb47-b1ee-4d13-9065-0e1dda49932f",
+      "methods": [
+        "hello",
+        "listAgents",
+        "spawn",
+        "spawnMany",
+        "list",
+        "inspect",
+        "wait",
+        "cancel",
+        "steer",
+        "reuse",
+        "resume",
+        "followUp",
+        "reattach"
+      ]
+    }
+  },
+  "list": {
+    "v": 1,
+    "id": "packed-list",
+    "epoch": "053ecb47-b1ee-4d13-9065-0e1dda49932f",
+    "ok": true,
+    "result": []
+  }
+}
