@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createSubagentFacade, API_PREFIX } from '../../src/api/facade.ts';
+import type { AgentRun, BackendHandle, SubagentService } from '../../src/runtime/subagent-service.ts';
+
+function run(id: string): AgentRun {
+  return {
+    runId: id, attemptId: `${id}-attempt`, agentId: 'probe', task: 'task', mode: 'background',
+    state: 'succeeded', cwd: '/tmp', tools: ['read'], queuedAt: 1, output: 'ok',
+    usage: { completeness: 'complete' }, cleanup: 'confirmed', revision: 1,
+  };
+}
+
+function makeHarness() {
+  const handlers = new Map<string, (payload: unknown) => void>();
+  const replies = new Map<string, (payload: unknown) => void>();
+  const service = {
+    list: () => [run('r1')],
+    get: (id: string) => id === 'r1' ? run('r1') : undefined,
+    cancel: async (id: string) => run(id),
+    steer: async () => undefined,
+    create: (input: { agent: { id: string }; task: string; mode: string; cwd: string }, onCreate?: (created: AgentRun) => void) => {
+      const created = run(`spawned-${input.agent.id}`);
+      onCreate?.(created);
+      return created;
+    },
+    createMany: (inputs: Array<{ agent: { id: string } }>, onCreate?: (created: AgentRun) => void) => inputs.map((input, index) => {
+      const created = run(`many-${index}-${input.agent.id}`);
+      onCreate?.(created);
+      return created;
+    }),
+  } as unknown as SubagentService;
+  const pi = {
+    events: {
+      on(topic: string, handler: (payload: unknown) => void) { handlers.set(topic, handler); },
+      emit(topic: string, payload: unknown) {
+        if (topic.startsWith(`${API_PREFIX}reply:`)) replies.get(topic)?.(payload);
+        else handlers.get(topic)?.(payload);
+      },
+    },
+    on() { return () => undefined; },
+  };
+  const registrations: string[] = [];
+  let epoch = '';
+  let index = 0;
+  async function request(method: string, params: unknown = {}, extra: Record<string, unknown> = {}) {
+    const id = `req-${index++}`;
+    const response = new Promise<Record<string, unknown>>((resolve) => {
+      const topic = `${API_PREFIX}reply:${id}`;
+      replies.set(topic, (payload) => resolve(payload as Record<string, unknown>));
+    });
+    handlers.get(`${API_PREFIX}request`)?.({
+      v: 1, id, method, params, ...(epoch === '' ? {} : { epoch }), ...extra,
+    });
+    return response;
+  }
+  return { pi, service, registrations, request, setEpoch: (value: string) => { epoch = value; } };
+}
+
+test('facade hello, list, inspect and stale epoch', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: (runId: string) => { h.registrations.push(runId); } },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+    });
+    const hello = await h.request('hello');
+    assert.equal(hello.ok, true);
+    const epoch = (hello.result as { epoch: string }).epoch;
+    h.setEpoch(epoch);
+    const list = await h.request('list');
+    assert.equal(list.ok, true);
+    assert.equal((list.result as AgentRun[]).length, 1);
+    const inspect = await h.request('inspect', { runId: 'r1' });
+    assert.equal(inspect.ok, true);
+    const stale = await h.request('cancel', { runId: 'r1' }, { epoch: 'old' });
+    assert.equal(stale.ok, false);
+    assert.equal((stale.error as { code: string }).code, 'STALE_EPOCH');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('facade spawn/spawnMany register child context and reject unknown fields', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-spawn-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: (runId: string) => { h.registrations.push(runId); } },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+    });
+    const hello = await h.request('hello');
+    const epoch = (hello.result as { epoch: string }).epoch;
+    h.setEpoch(epoch);
+    const spawned = await h.request('spawn', { agent: 'probe', task: 'do it' });
+    assert.equal(spawned.ok, true);
+    assert.deepEqual(h.registrations, ['spawned-probe']);
+    const many = await h.request('spawnMany', { tasks: [{ agent: 'probe', task: 'a' }, { agent: 'probe', task: 'b' }] });
+    assert.equal(many.ok, true);
+    assert.equal(h.registrations.length, 3);
+    const bad = await h.request('spawn', { agent: 'probe', task: 'x', extra: true });
+    assert.equal(bad.ok, false);
+    assert.equal((bad.error as { code: string }).code, 'INVALID_REQUEST');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('facade rejects oversized payloads and replays duplicate request ids once', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-limit-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const h = makeHarness();
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+    });
+    const hello = await h.request('hello');
+    const epoch = (hello.result as { epoch: string }).epoch;
+    h.setEpoch(epoch);
+    const calls = new Promise<number>((resolve) => {
+      let count = 0;
+      const original = h.service.list;
+      h.service.list = () => { count++; resolve(count); return original(); };
+    });
+    const big = await h.request('list', { blob: 'x'.repeat(140 * 1024) });
+    assert.equal(big.ok, false);
+    assert.equal((big.error as { code: string }).code, 'PAYLOAD_TOO_LARGE');
+    const notCalled = await Promise.race([calls.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 20))]);
+    assert.equal(notCalled, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,190 @@
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import type { AgentDefinition } from '../definitions/agents.ts';
+import { loadAgentDefinitions } from '../definitions/agents.ts';
+import type { AgentRun, RunMode, SubagentService } from '../runtime/subagent-service.ts';
+
+export const API_PREFIX = 'jackice:subagents:v1:';
+const MAX_BYTES = 128 * 1024;
+const MAX_SEEN = 128;
+
+type SdkRegistrar = { register(runId: string, ctx: ExtensionContext, agentDir: string): void };
+
+export interface FacadeDeps {
+  service: SubagentService;
+  sdk: SdkRegistrar;
+  agentDir(): string;
+  getContext(): ExtensionContext | undefined;
+}
+
+interface Reply {
+  v: 1;
+  id: string;
+  epoch: string;
+  ok: boolean;
+  result?: unknown;
+  error?: { code: string; message: string };
+}
+
+class ApiError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+  }
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function strictKeys(value: Record<string, unknown>, allowed: readonly string[], what: string): void {
+  for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new ApiError('INVALID_REQUEST', `${what} has unknown field ${key}`);
+}
+
+function assertSize(value: unknown): void {
+  if (Buffer.byteLength(JSON.stringify(value), 'utf8') > MAX_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE', 'message exceeds 128 KiB');
+}
+
+function textParam(value: unknown, name: string, max = 32 * 1024): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || Buffer.byteLength(value, 'utf8') > max) {
+    throw new ApiError('INVALID_REQUEST', `${name} must be a non-empty string up to ${max} bytes`);
+  }
+  return value;
+}
+
+function findAgent(agents: readonly AgentDefinition[], id: unknown): AgentDefinition {
+  const name = textParam(id, 'agent', 64);
+  const agent = agents.find((candidate) => candidate.id === name);
+  if (agent === undefined) throw new ApiError('AGENT_NOT_FOUND', `agent not found: ${name}`);
+  return agent;
+}
+
+function serialize(run: AgentRun): AgentRun {
+  return { ...run, usage: { ...run.usage } };
+}
+
+export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
+  if (typeof pi.events?.on !== 'function') return;
+  let epoch = randomUUID();
+  const seen = new Map<string, Reply>();
+
+  const context = (): ExtensionContext => {
+    const ctx = deps.getContext();
+    if (ctx === undefined) throw new ApiError('NOT_READY', 'session is not ready');
+    return ctx;
+  };
+  const definitions = (ctx: ExtensionContext): AgentDefinition[] => loadAgentDefinitions({
+    agentDir: deps.agentDir(),
+    cwd: ctx.cwd,
+    projectTrusted: ctx.isProjectTrusted(),
+  });
+  const run = (runId: unknown): AgentRun => {
+    const id = textParam(runId, 'runId', 128);
+    const found = deps.service.get(id);
+    if (found === undefined) throw new ApiError('RUN_NOT_FOUND', `run not found: ${id}`);
+    return found;
+  };
+  const spawn = (ctx: ExtensionContext, params: Record<string, unknown>): AgentRun => {
+    const agent = findAgent(definitions(ctx), params.agent);
+    const task = textParam(params.task, 'task', 64 * 1024);
+    const mode = (params.mode ?? 'background') as RunMode;
+    if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
+    const outputSchema = params.outputSchema;
+    if (outputSchema !== undefined && !record(outputSchema)) throw new ApiError('INVALID_REQUEST', 'outputSchema must be an object');
+    return deps.service.create({
+      agent, task, mode, cwd: ctx.cwd,
+      ...(outputSchema === undefined ? {} : { outputSchema }),
+    }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
+  };
+
+  const dispatch = async (method: string, params: unknown): Promise<unknown> => {
+    const ctx = context();
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'cancel', 'steer'] };
+    if (method === 'listAgents') {
+      return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
+    }
+    if (method === 'list') return deps.service.list().map(serialize);
+    if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
+    if (method === 'spawn') {
+      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema'], 'spawn params');
+      return serialize(spawn(ctx, params));
+    }
+    if (method === 'spawnMany') {
+      strictKeys(params, ['tasks', 'mode'], 'spawnMany params');
+      if (!Array.isArray(params.tasks) || params.tasks.length === 0) throw new ApiError('INVALID_REQUEST', 'tasks must be a non-empty array');
+      const agents = definitions(ctx);
+      const inputs = params.tasks.map((item) => {
+        if (!record(item)) throw new ApiError('INVALID_REQUEST', 'task must be an object');
+        strictKeys(item, ['agent', 'task'], 'task');
+        return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode: 'background' as const, cwd: ctx.cwd };
+      });
+      return deps.service.createMany(inputs, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())).map(serialize);
+    }
+    if (method === 'inspect') {
+      strictKeys(params, ['runId'], 'inspect params');
+      return serialize(run(params.runId));
+    }
+    if (method === 'cancel') {
+      strictKeys(params, ['runId'], 'cancel params');
+      return serialize(await deps.service.cancel(textParam(params.runId, 'runId', 128)));
+    }
+    if (method === 'steer') {
+      strictKeys(params, ['runId', 'message'], 'steer params');
+      await deps.service.steer(textParam(params.runId, 'runId', 128), textParam(params.message, 'message', 32 * 1024));
+      return { accepted: true };
+    }
+    throw new ApiError('UNKNOWN_METHOD', `unknown method: ${method}`);
+  };
+
+  const reply = (value: Reply): void => {
+    pi.events.emit(`${API_PREFIX}reply:${value.id}`, value);
+  };
+
+  pi.events.on(`${API_PREFIX}request`, (raw: unknown) => {
+    void (async () => {
+      let id = '';
+      try {
+        if (record(raw) && typeof raw.id === 'string') id = raw.id;
+        assertSize(raw);
+        if (!record(raw)) throw new ApiError('INVALID_REQUEST', 'request must be an object');
+        strictKeys(raw, ['v', 'id', 'method', 'params', 'epoch'], 'request');
+        if (raw.v !== 1) throw new ApiError('UNSUPPORTED_VERSION', 'request version must be 1');
+        id = textParam(raw.id, 'id', 128);
+        const cached = seen.get(id);
+        if (cached !== undefined) { reply(cached); return; }
+        const method = textParam(raw.method, 'method', 64);
+        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer'].includes(method);
+        if (mutating) {
+          if (typeof raw.epoch !== 'string' || raw.epoch !== epoch) throw new ApiError('STALE_EPOCH', 'request epoch is stale');
+        } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
+          throw new ApiError('STALE_EPOCH', 'request epoch is stale');
+        }
+        const result = await dispatch(method, raw.params ?? {});
+        const out: Reply = { v: 1, id, epoch, ok: true, result };
+        seen.set(id, out);
+        if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
+        reply(out);
+      } catch (error) {
+        const code = error instanceof ApiError ? error.code : 'INTERNAL_ERROR';
+        const out: Reply = { v: 1, id, epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
+        if (id.length > 0) {
+          seen.set(id, out);
+          if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
+        }
+        reply(out);
+      }
+    })();
+  });
+
+  pi.on('session_start', () => {
+    epoch = randomUUID();
+    seen.clear();
+  });
+}
+
+export function facadeAgentDir(agentDir: string): string {
+  return path.resolve(agentDir);
+}

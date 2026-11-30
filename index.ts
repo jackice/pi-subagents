@@ -9,6 +9,7 @@ import { SubagentService } from './src/runtime/subagent-service.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
+import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
 import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseRunId, parseSteer } from './src/integration/run-commands.ts';
@@ -587,6 +588,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       if (restored !== undefined) store.save(restored);
     }
   }
+  createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext });
   if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
