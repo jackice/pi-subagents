@@ -83,8 +83,12 @@ try:
     os.waitpid(pid, 0)
 except ChildProcessError:
     pass
+spinner = re.compile("[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]")
+spinner_updates = len(spinner.findall(ANSI.sub("", raw.decode("utf-8", "replace"))))
+(ROOT / "raw.log").write_bytes(bytes(raw))
 print(json.dumps({
     "activeFrames8s": active_frames,
+    "spinnerUpdates": spinner_updates,
     "activeHz": round(active_frames / 8.0, 3),
     "promptAt": prompt_at,
     "sent": sent,

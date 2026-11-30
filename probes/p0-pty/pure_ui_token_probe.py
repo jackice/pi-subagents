@@ -3,7 +3,7 @@ from pathlib import Path
 PI=os.environ['PI_BIN']; AGENT=os.environ.get('PI_SUBAGENTS_TEST_AGENT_DIR') or os.path.expanduser('~/.pi/agent'); EXT=os.environ['PI_SUBAGENTS_EXT']
 ROOT=Path(tempfile.mkdtemp(prefix='p0-pure-ui-')); WORK=ROOT/'work'; SESS=ROOT/'sessions'; WORK.mkdir(); SESS.mkdir()
 env=os.environ.copy(); env.update({'PI_CODING_AGENT_DIR':AGENT,'PI_CODING_AGENT_SESSION_DIR':str(SESS),'PI_OFFLINE':'1','TERM':'xterm-256color'})
-argv=[PI,'--no-extensions','-e',EXT,'--no-skills','--no-prompt-templates','--no-themes','--no-context-files','--no-mcp','--tui-mode','regular','--model','openai-codex/gpt-6-luna']
+argv=[PI,'--no-extensions','-e',EXT,'--no-skills','--no-prompt-templates','--no-themes','--no-context-files','--no-mcp','--session-dir',str(SESS),'--tui-mode','regular','--model','openai-codex/gpt-6-luna']
 pid,fd=pty.fork()
 if pid==0: os.chdir(WORK); os.execvpe(PI,argv,env)
 fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',40,120,0,0)); raw=bytearray(); t=time.time(); sent=False
