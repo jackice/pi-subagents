@@ -36,10 +36,14 @@
 
 ## 3. TypeScript 签名编译
 
+- 命令：`bash probes/p0-b/typecheck/run.sh`
 - SDK：`@earendil-works/pi-coding-agent@1.6.1`、`@earendil-works/pi-ai@1.6.1`
-- `tsc --noEmit` exit 0
-- 覆盖：`createAgentSession`、`DefaultResourceLoader`、`defineTool`、`ctx.executeTool`、`bindExtensions`、`steer`、`compact`、`dispose`
-- `skipLibCheck:true`，避免 SDK 自身 JSON import 声明阻塞；调用侧仍做严格检查。
+- TypeScript：5.9.3
+- 解析声明：`node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.d.ts`
+- `tsc -p tsconfig.json --noEmit` exit 0
+- 覆盖：`createAgentSession`、`DefaultResourceLoader`、`defineTool`、`ctx.executeTool`、`bindExtensions`、`steer`、`thinkingLevel`、`setThinkingLevel`、`compact`、`SessionManager.open`、`dispose`
+- 负控制：`negative.ts` 报 `TS2322`，exit 2，证明 checker 有效
+- `skipLibCheck:true` 仅跳过依赖声明内部检查；`strict:true` 仍检查调用侧
 
 证据：`typecheck-2026-11-30.txt`
 

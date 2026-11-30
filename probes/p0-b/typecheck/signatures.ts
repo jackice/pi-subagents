@@ -54,6 +54,11 @@ export async function typecheckPublicApi(): Promise<void> {
   const session = created.session;
   await session.bindExtensions({ mode: 'print', onError: (error) => { console.error(error); } });
   await session.steer('continue');
+  session.setThinkingLevel('high');
+  const level: string = session.thinkingLevel;
+  void level;
   await session.compact('summarize');
+  const reopened = SessionManager.open('/tmp/p0-typecheck-session.jsonl', '/tmp/p0-typecheck-sessions', '/tmp/p0-typecheck');
+  void reopened;
   session.dispose();
 }

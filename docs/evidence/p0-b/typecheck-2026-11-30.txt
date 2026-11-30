@@ -1,0 +1,21 @@
+## sdk version
+1.6.1
+## tsc version
+Version 5.9.3
+## tsc showConfig
+        "moduleResolution": "nodenext",
+        "strict": true,
+        "skipLibCheck": true,
+        "strictNullChecks": true,
+        "strictFunctionTypes": true,
+        "strictBindCallApply": true,
+        "strictPropertyInitialization": true,
+        "strictBuiltinIteratorReturn": true,
+    "include": [
+## resolved SDK declarations
+/private/tmp/p0-typecheck-y5PJgj/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.d.ts
+## compile public signatures
+exit=0
+## negative control
+negative.ts(3,14): error TS2322: Type '(options?: CreateAgentSessionOptions | undefined) => Promise<CreateAgentSessionResult>' is not assignable to type 'number'.
+exit=2
