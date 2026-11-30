@@ -1,0 +1,15 @@
+{
+  "timeoutMs": 60,
+  "elapsedMs": 61.9,
+  "first": {
+    "decision": "timeout",
+    "promptCalls": 1,
+    "cancelled": 1,
+    "authorization": null
+  },
+  "second": {
+    "decision": "timeout",
+    "cancelled": 1
+  },
+  "pendingCount": 0
+}
