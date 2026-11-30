@@ -291,7 +291,8 @@
 | 1.6.1 cancelled → resume | **PASS**：取消保留 sessionPath，resume 输出 `RESUME_AFTER_CANCEL` | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
 | P0-02 dispose/thinking（1.6.1） | **PASS（faux 切片）**：listener 3→0；thinking effective `high`；缓存 timer 未触发 | `docs/evidence/p0-b/2026-11-30-dispose-thinking.md` |
 | P0-02 真实 provider dispose | **PASS（单次）**：luna 流式 prompt 后 dispose，无 socket 残留 | `docs/evidence/p0-b/2026-11-30-real-provider-dispose.md` |
-| P0-02 cache timer / real thinking | **BLOCKED**：cache idle 60s 无输出；luna thinking assistant 空 | `docs/evidence/p0-b/2026-11-30-real-cache-thinking.md` |
+| P0-02 real thinking | **PASS**：luna thinking+text，reasoning 18 tokens | `docs/evidence/p0-b/2026-11-30-real-cache-thinking.md` |
+| P0-02 cache timer | **BLOCKED/provider-limited**：cache lifetime unavailable | 同上 |
 | P0-08 2h clean abort | **PASS（faux）**：7,504,721ms，12 点，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-multihour-clean.md` |
 | P0-08 real luna 1h clean abort | **PASS**：3,605,093ms，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-real-hour-clean-luna.md` |
 | P0-08 real daily reviewer | **PASS（B/D paired usage）**：B 5670/46 + D 434/127；不是 token 500 对照 | `docs/evidence/p0-08/2026-11-30-daily-active-hud.md` |

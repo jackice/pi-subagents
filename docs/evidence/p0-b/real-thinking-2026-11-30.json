@@ -12,21 +12,33 @@
     "xhigh",
     "max"
   ],
-  "assistantText": "",
-  "contentTypes": [],
+  "assistantText": "THINK_OK",
+  "contentTypes": [
+    "thinking",
+    "text"
+  ],
   "usage": {
-    "input": 0,
-    "output": 0,
+    "input": 73,
+    "output": 27,
     "cacheRead": 0,
     "cacheWrite": 0,
-    "totalTokens": 0,
+    "reasoning": 18,
+    "totalTokens": 100,
     "cost": {
-      "input": 0,
-      "output": 0,
+      "input": 0.0000073,
+      "output": 0.0000135,
       "cacheRead": 0,
       "cacheWrite": 0,
-      "total": 0
+      "total": 0.0000208,
+      "totalFromProvider": false
     }
   },
-  "events": []
+  "events": [
+    {
+      "type": "thinking_start"
+    },
+    {
+      "type": "thinking_end"
+    }
+  ]
 }

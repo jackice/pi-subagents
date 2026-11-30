@@ -9,6 +9,15 @@ import {
   SettingsManager,
 } from '@earendil-works/pi-coding-agent';
 
+
+try {
+  const sdkEntry = import.meta.resolve('@earendil-works/pi-coding-agent');
+  const dispatcher = await import(new URL('./core/http-dispatcher.js', sdkEntry).href);
+  dispatcher.configureHttpDispatcher();
+} catch {
+  // Older SDKs may not expose the dispatcher.
+}
+
 const realAgent = path.join(homedir(), '.pi', 'agent');
 const root = await mkdtemp(path.join(tmpdir(), 'p0-real-cache-'));
 const agentDir = path.join(root, 'agent');

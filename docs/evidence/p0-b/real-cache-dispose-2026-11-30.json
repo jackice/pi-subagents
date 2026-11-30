@@ -1,0 +1,33 @@
+{
+  "model": "openai-codex/gpt-6-luna",
+  "mode": "idle",
+  "before": {
+    "status": {
+      "state": "inactive",
+      "reason": "cache lifetime unavailable"
+    },
+    "resources": {
+      "TCPSocketWrap": 1,
+      "Timeout": 1
+    }
+  },
+  "afterDispose": {
+    "status": {
+      "state": "inactive",
+      "reason": "inactive"
+    },
+    "resources": {
+      "TCPSocketWrap": 1,
+      "Immediate": 1
+    }
+  },
+  "afterWait": {
+    "status": {
+      "state": "inactive",
+      "reason": "inactive"
+    },
+    "resources": {
+      "TCPSocketWrap": 1
+    }
+  }
+}
