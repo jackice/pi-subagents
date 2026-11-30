@@ -111,11 +111,12 @@
 - 用户决定：**接受 O_EXCL claim + lease 作为受控例外**（2026-11-30）
 - 影响：P0-04 锁选型；stale lock 仅在显式 takeover/release 路径删除，仍需身份/epoch 校验。
 
-## R2R3-OMP-01 — R2/R3 与 OMP 处理方式
+## R2R3-DESIGN-01 — R2/R3 与 nicobailon 设计
 
-- 事实：OMP 使用自有 `BashTool`（`oh-my-pi/packages/coding-agent/src/tools/bash.ts`）和自有执行器；审批决策 `BashTool.approval` 与命令执行在同一宿主内，不经过 Pi SDK 的 `createLocalShellOperations`，因此没有 Pi 1.6.x 的 `fsAccess` → `spawn` 异步窗口。
-- 此前已按 OMP 对齐的是 **审批策略语义**：critical patterns、`ruleSegments`、`hasBashApprovalShellControl`、`resolveApproval` 差分；记录在 `pi-approval-gate/docs/superpowers/plans/2026-11-27-configurable-policy.md`。
-- 未记录过“把 OMP 自有 Bash 执行器移植进 Pi Gate”的决定；Pi SDK 的 R2/R3 不能靠策略移植消除。
+- 事实：当时的调整依据是 `nicobailon/pi-subagents` 的设计：显式 child extension、capability ceiling、structured delegation、前台 native session、独立 background runner；见计划 §1.1 与 `docs/standalone-background.md`、`docs/extension-api.md`。
+- 已采纳的 nicobailon 语义：命令取消按 exact tuple 定位；`cancel_requested` 只是请求，`cancelled` 才表示 backend 已 settle；stale id 不会命中后续命令；取消不自动等于副作用已消失。
+- 未采纳/不能由该设计消除：nicobailon 的 command.cancel 最终仍调用 Pi 原生 bash cancellation，不能消除 Pi SDK `signal.aborted` → `await fsAccess(cwd)` → `spawn` 的微窗口；launcher 只改变 runner 运行位置，不改变该执行边界。
+- OMP 对齐另属审批策略语义（critical patterns/ruleSegments/hasBashApprovalShellControl），不是 R2/R3 的执行器方案。
 - 可选路径：
   1. Pi SDK 上游增加同步 pre-spawn hook；
   2. Gate 通过公开 `BashToolOptions.operations` 接入独立审计的 shell 执行边界（需单独实施计划、等价回归）；
