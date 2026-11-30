@@ -121,4 +121,9 @@
   1. Pi SDK 上游增加同步 pre-spawn hook；
   2. Gate 通过公开 `BashToolOptions.operations` 接入独立审计的 shell 执行边界（需单独实施计划、等价回归）；
   3. 用户显式接受 R2/R3 残余风险，或 Bash 档位 blocked。
-- 当前决定：**按上游限制记录，不声称授权-spawn 原子性**；未选择 2，未接受残余风险。
+- 用户决定：**按 nicobailon 语义收口，接受 R2/R3 残余风险**（2026-11-30）。
+  - 不声称授权-spawn 原子性；
+  - 取消回执区分 `cancel_requested` 与 `cancelled`；
+  - 已授权命令在 fsAccess→spawn 微窗口内仍可能启动，可能产生不可回滚副作用；
+  - deny/timeout 路径仍要求 spawn=0；
+  - 不复制第二套 shell runner。
