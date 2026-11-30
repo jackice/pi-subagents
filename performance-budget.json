@@ -90,7 +90,8 @@
       "parentSockets": "3 Unix baseline; informational"
     },
     "missing": {
-      "realRendererPty": "partial: component body measured in real TUI overlay; outer shell/terminal paint excluded"
+      "realRendererPty": "partial: component body measured in real TUI overlay; outer shell/terminal paint excluded",
+      "realModelHourTask": "partial: luna 1h6m stability; clean abort/single-run lease cleanup not measured"
     },
     "tokens": {
       "maxExtraInput": 500,
@@ -306,6 +307,17 @@
       "durationMs": 10000,
       "hudSetWidgetCalls": 1,
       "hz": 0.1
+    },
+    "realModelHourLuna": {
+      "samples": 9,
+      "elapsedMs": 4001086,
+      "parentRssMiB": 136,
+      "runnerRssMiB": [
+        154,
+        170
+      ],
+      "cleanAbort": false,
+      "note": "manual stop after 1h6m; lease count includes stale runs"
     }
   },
   "evidence": [
@@ -335,6 +347,8 @@
     "docs/evidence/p0-08/pure-ui-token-2026-11-30.json",
     "docs/evidence/p0-08/pure-ui-token-sdk-2026-11-30.json",
     "docs/evidence/p0-08/2026-11-30-active-hud.md",
-    "docs/evidence/p0-08/active-hud-2026-11-30.json"
+    "docs/evidence/p0-08/active-hud-2026-11-30.json",
+    "docs/evidence/p0-08/2026-11-30-real-hour-luna.md",
+    "docs/evidence/p0-08/real-hour-luna-2026-11-30.json"
   ]
 }
