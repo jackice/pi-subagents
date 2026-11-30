@@ -2,10 +2,10 @@
   "hello": {
     "v": 1,
     "id": "packed-hello",
-    "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
+    "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
     "ok": true,
     "result": {
-      "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
+      "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
       "methods": [
         "hello",
         "listAgents",
@@ -26,18 +26,60 @@
   "list": {
     "v": 1,
     "id": "packed-list",
-    "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
+    "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
     "ok": true,
     "result": []
   },
   "oversize": {
     "v": 1,
     "id": "packed-oversize",
-    "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
+    "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
     "ok": false,
     "error": {
       "code": "PAYLOAD_TOO_LARGE",
       "message": "message exceeds 128 KiB"
+    }
+  },
+  "missing": {
+    "wait": {
+      "v": 1,
+      "id": "packed-wait-missing",
+      "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
+      "ok": false,
+      "error": {
+        "code": "RUN_NOT_FOUND",
+        "message": "run not found: missing"
+      }
+    },
+    "resume": {
+      "v": 1,
+      "id": "packed-resume-missing",
+      "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
+      "ok": false,
+      "error": {
+        "code": "RUN_NOT_FOUND",
+        "message": "run not found: missing"
+      }
+    },
+    "followUp": {
+      "v": 1,
+      "id": "packed-follow-missing",
+      "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
+      "ok": false,
+      "error": {
+        "code": "RUN_NOT_FOUND",
+        "message": "run not found: missing"
+      }
+    },
+    "reattach": {
+      "v": 1,
+      "id": "packed-reattach-missing",
+      "epoch": "f16d7015-6fbe-4400-b47e-921fc3a83bc5",
+      "ok": false,
+      "error": {
+        "code": "RUN_NOT_FOUND",
+        "message": "run not found: missing"
+      }
     }
   }
 }

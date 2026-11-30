@@ -130,7 +130,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'wait') {
       strictKeys(params, ['runId'], 'wait params');
-      return serialize(await deps.service.wait(textParam(params.runId, 'runId', 128)));
+      const target = run(params.runId);
+      return serialize(await deps.service.wait(target.runId));
     }
     if (method === 'reuse') {
       strictKeys(params, ['runId'], 'reuse params');

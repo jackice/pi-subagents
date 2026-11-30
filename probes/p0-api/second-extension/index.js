@@ -30,6 +30,19 @@ export default function secondExtension(pi) {
       v: 1, id: overId, method: 'listAgents', params: { blob: 'x'.repeat(140 * 1024) }, epoch: hello.epoch,
     });
     const oversize = await overReply;
-    await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize }, null, 2));
+    async function call(id, method, params) {
+      const reply = new Promise((resolve) => {
+        pi.events.on(`${PREFIX}reply:${id}`, resolve);
+      });
+      pi.events.emit(`${PREFIX}request`, { v: 1, id, method, params, epoch: hello.epoch });
+      return reply;
+    }
+    const missing = {
+      wait: await call('packed-wait-missing', 'wait', { runId: 'missing' }),
+      resume: await call('packed-resume-missing', 'resume', { runId: 'missing', task: 'x' }),
+      followUp: await call('packed-follow-missing', 'followUp', { runId: 'missing', task: 'x' }),
+      reattach: await call('packed-reattach-missing', 'reattach', { runId: 'missing' }),
+    };
+    await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, missing }, null, 2));
   });
 }
