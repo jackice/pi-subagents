@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "proposed",
+  "status": "ready-to-freeze",
   "frozen": false,
   "piVersion": "1.6.1",
   "hardware": {
@@ -16,18 +16,12 @@
   },
   "review": {
     "previous": "P008Review blocked 2026-11-30 (5th)",
-    "reReview": "pending",
+    "current": "P008Review pass 2026-11-30 (6th)",
     "fixed": [
-      "UDS",
-      "runner median",
-      "render boundary",
-      "active HUD",
-      "pure UI",
-      "real luna 1h clean",
-      "paired daily"
+      "all measured gates"
     ],
     "remaining": [
-      "budget freeze"
+      "user signoff to freeze"
     ]
   },
   "thresholds": {
@@ -372,7 +366,8 @@
         "output": 46,
         "cacheRead": 5376,
         "modelRequests": 2
-      }
+      },
+      "note": "B/D paired usage, different task shape; token maxExtraInput 500 still refers to same-prompt 422/684"
     }
   },
   "evidence": [
