@@ -26,7 +26,8 @@ jackice:subagents:v1:request {method:"listAgents", epoch}
 - `hello.ok=true`；
 - `hello.result.methods` 包含全部 13 个方法；
 - `listAgents.ok=true`；
-- `listAgents.result=[]`（临时 agentDir 无角色）。
+- `listAgents.result=[]`（临时 agentDir 无角色）；
+- 140 KiB 请求返回 `PAYLOAD_TOO_LARGE`。
 
 原始：`packed-second-extension-2026-11-30.json`。
 

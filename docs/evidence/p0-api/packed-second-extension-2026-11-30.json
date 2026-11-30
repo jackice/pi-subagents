@@ -2,10 +2,10 @@
   "hello": {
     "v": 1,
     "id": "packed-hello",
-    "epoch": "053ecb47-b1ee-4d13-9065-0e1dda49932f",
+    "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
     "ok": true,
     "result": {
-      "epoch": "053ecb47-b1ee-4d13-9065-0e1dda49932f",
+      "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
       "methods": [
         "hello",
         "listAgents",
@@ -26,8 +26,18 @@
   "list": {
     "v": 1,
     "id": "packed-list",
-    "epoch": "053ecb47-b1ee-4d13-9065-0e1dda49932f",
+    "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
     "ok": true,
     "result": []
+  },
+  "oversize": {
+    "v": 1,
+    "id": "packed-oversize",
+    "epoch": "65f7b808-cf00-404c-96ab-3e99dddf594b",
+    "ok": false,
+    "error": {
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "message exceeds 128 KiB"
+    }
   }
 }
