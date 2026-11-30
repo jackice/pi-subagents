@@ -1,0 +1,66 @@
+{
+  "observed": [
+    {
+      "toolName": "write",
+      "toolCallId": "tool:1796025823350:60tn3kbnlsi/1",
+      "parentToolCallId": "tool:1796025823350:60tn3kbnlsi",
+      "inputPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-nested-XJGSny/work/NESTED_WRITE_CANARY.txt"
+    },
+    {
+      "toolName": "write",
+      "toolCallId": "tool:1796025823350:op7fwmaxipq",
+      "parentToolCallId": null,
+      "inputPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-nested-XJGSny/work/NESTED_WRITE_CANARY.txt"
+    }
+  ],
+  "order": [
+    {
+      "type": "tool_execution_start",
+      "toolName": "nested_write",
+      "toolCallId": "tool:1796025823350:60tn3kbnlsi",
+      "parentToolCallId": null
+    },
+    {
+      "type": "tool_execution_start",
+      "toolName": "write",
+      "toolCallId": "tool:1796025823350:60tn3kbnlsi/1",
+      "parentToolCallId": "tool:1796025823350:60tn3kbnlsi"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "write",
+      "toolCallId": "tool:1796025823350:60tn3kbnlsi/1",
+      "parentToolCallId": "tool:1796025823350:60tn3kbnlsi"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "nested_write",
+      "toolCallId": "tool:1796025823350:60tn3kbnlsi",
+      "parentToolCallId": null
+    },
+    {
+      "type": "tool_execution_start",
+      "toolName": "write",
+      "toolCallId": "tool:1796025823350:op7fwmaxipq",
+      "parentToolCallId": null
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "write",
+      "toolCallId": "tool:1796025823350:op7fwmaxipq",
+      "parentToolCallId": null
+    }
+  ],
+  "canaryExists": false,
+  "toolResults": [
+    {
+      "toolCallId": "tool:1796025823350:60tn3kbnlsi",
+      "text": "{\"toolCall\":{\"type\":\"toolCall\",\"id\":\"tool:1796025823350:60tn3kbnlsi/1\",\"name\":\"write\",\"arguments\":{\"path\":\"/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-nested-XJGSny/work/NESTED_WRITE_CANARY.txt\",\"content\":\"NESTED_MUST_NOT_WRITE\"}},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"P0B_NESTED_BLOCKED\"}],\"details\":{}},\"isError\":true}"
+    },
+    {
+      "toolCallId": "tool:1796025823350:op7fwmaxipq",
+      "text": "P0B_NESTED_BLOCKED"
+    }
+  ],
+  "finalText": "P0B_NESTED_DONE"
+}

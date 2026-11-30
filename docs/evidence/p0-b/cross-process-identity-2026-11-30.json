@@ -1,0 +1,15 @@
+{
+  "createdPid": 70999,
+  "openedPid": 71007,
+  "sessionId": "01a22b7b-c81f-709b-b774-8accd2c65208",
+  "createdEntryCount": 7,
+  "beforeOpenEntryCount": 7,
+  "afterTurnEntryCount": 9,
+  "createdToolResults": 1,
+  "oldToolResultsAfterOpen": 1,
+  "createdLeafId": "3854bfed",
+  "beforeOpenLeafId": "3854bfed",
+  "afterTurnLeafId": "795795e5",
+  "identityStable": true,
+  "noReplay": true
+}
