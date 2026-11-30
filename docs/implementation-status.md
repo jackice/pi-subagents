@@ -1,6 +1,6 @@
 # 实施状态
 
-- 更新：2026-11-28
+- 更新：2026-11-30
 - 当前阶段：**P0 证据与最小产品 shell；完整 runtime 未实现**
 - P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
 - 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；搜索高亮与 dashboard 颜色/排序可配置；进程树清理可用；真实付费 smoke 已通过 foreground/detached/follow-up/reuse/structured/parallel/resume/reattach/HUD/Inspector/steer/cancel/tool-card/cancel 孤儿清理/自然完成孤儿清理；deepseek-flash 与混合模型 parallel 通过。
@@ -12,7 +12,7 @@
 |---|---|---|
 | G0-Core / R0 | blocked | P0-01/P0-07 未通过；P0-03 PASS 不足以解锁 R0 |
 | G0-Detached | blocked | U07 后端选型/容量预算未冻结 |
-| G0-Write/Bash | blocked | P0-05 未执行；Gate 实际 0.2.0 需重验 |
+| G0-Write/Bash | blocked | P0-05 PASS（R2/R3 残余风险已签收）；native write/edit、worktree/lease 未验 |
 | G0-UI | blocked | P0-06 未执行 |
 | G0-Resources | blocked | P0-07 静态部分已采集，运行/许可/模板未验 |
 | G0-Control | blocked | P0-02/P0-04 PASS；P0-06 未完成 |
