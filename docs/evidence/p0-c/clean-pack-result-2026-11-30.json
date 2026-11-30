@@ -1,0 +1,53 @@
+{
+  "status": "PASS",
+  "pid": 72282,
+  "cwd": "/tmp/p0c-clean-OuP74p/work",
+  "agentDir": "/tmp/p0c-clean-OuP74p/agent",
+  "sessionFile": "/tmp/p0c-clean-OuP74p/sessions/2026-11-30T07-57-00-268Z_01a22b75-09ec-7212-be24-929726b009d3.jsonl",
+  "authFile": {
+    "exists": true,
+    "content": "{}"
+  },
+  "finalText": "P0C_DONE",
+  "toolResultText": "P0C_FIXTURE_CONTENT\n",
+  "usage": [
+    {
+      "input": 0,
+      "output": 13,
+      "cacheRead": 0,
+      "cacheWrite": 204,
+      "totalTokens": 217,
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+      }
+    },
+    {
+      "input": 0,
+      "output": 2,
+      "cacheRead": 204,
+      "cacheWrite": 25,
+      "totalTokens": 231,
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "tool_execution_start",
+      "toolName": "read"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolName": "read"
+    }
+  ]
+}
