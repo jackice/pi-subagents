@@ -291,7 +291,7 @@
 | 1.6.1 cancelled → resume | **PASS**：取消保留 sessionPath，resume 输出 `RESUME_AFTER_CANCEL` | `docs/evidence/p0-a/2026-11-28-pi161-cancel-resume.md` |
 | P0-02 dispose/thinking（1.6.1） | **PASS（faux 切片）**：listener 3→0；thinking effective `high`；缓存 timer 未触发 | `docs/evidence/p0-b/2026-11-30-dispose-thinking.md` |
 | P0-08 2h clean abort | **PASS（faux）**：7,504,721ms，12 点，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-multihour-clean.md` |
-| P0-08 token/PTY 重绘 | **PASS（partial）**：+262 tokens；纯 UI 0/0；idle 0.6Hz、dashboard 0.2Hz；首帧 54.6ms | `docs/evidence/p0-08/2026-11-30-renderer-token-redraw.md` |
+| P0-08 token/PTY 重绘 | **PASS（partial）**：+262 tokens；纯 UI 0/0；idle 0.6Hz、dashboard 0.2Hz、active HUD 0.1Hz | `docs/evidence/p0-08/2026-11-30-renderer-token-redraw.md` |
 | P0-08 真实 TUI render | **PASS（组件体）**：card 0.027ms、inspector 0.202ms P95 | `docs/evidence/p0-08/2026-11-30-real-tui-render.md` |
 | P0-08 独立评审（首次） | **FAIL**：方法/端点/render/cleanup/预算需重做 | `docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md` |
 | P0-08 editor-ready 30 对（最终） | **初测**：B 230.5ms/136,528KiB；A 278.15/157,720；D 225.55/131,592；B−D +4.3ms；绝对门槛 270/295 排除 A | `docs/evidence/p0-08/2026-11-30-editor-ready-30pairs-final.md` |
