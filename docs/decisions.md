@@ -103,3 +103,10 @@
 - 推荐：新独立仓库不复用该 fork；本地目录 `pi-subagents`，远端名称待定；npm 名 `@jackice/pi-subagents`。
 - 用户决定：**pending**
 - 影响：P0-A 提交、P6-03 pack/发布。
+
+## P0-04-LOCK-01 — advisory lock 例外
+
+- 备选：修改计划接受 O_EXCL claim + lease；引入原生 advisory lock 依赖；改用 Linux flock/SO_PEERCRED。
+- 事实：macOS 无 `flock` CLI，Node 无内置 flock；当前实现为 `open(...,'wx')` claim + controller lease/epoch。
+- 用户决定：**接受 O_EXCL claim + lease 作为受控例外**（2026-11-30）
+- 影响：P0-04 锁选型；stale lock 仅在显式 takeover/release 路径删除，仍需身份/epoch 校验。

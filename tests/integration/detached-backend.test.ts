@@ -8,6 +8,9 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
+import { randomUUID } from 'node:crypto';
+import { ControllerLeaseStore } from '../../src/runtime/lease.ts';
+import { RemoteControlExecutor, UdsClient } from '../../src/transport/uds.ts';
 
 const agent = parseAgentMarkdown('---\nname: detached\ndescription: Detached\ntools: read\n---\nRun detached.\n', '/agents/detached.md');
 
@@ -139,6 +142,46 @@ test('detached child survives the parent process exit', async () => {
   } finally {
     if (previous === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
     else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previous;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('takeover invalidates the old detached controller and the new epoch can cancel', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-takeover-'));
+  const previousProvider = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  const previousSlow = process.env.PI_SUBAGENTS_TEST_SLOW;
+  try {
+    process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
+    process.env.PI_SUBAGENTS_TEST_SLOW = '1';
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const ctx = { model: { provider: 'faux-detached-takeover', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const runId = 'run-takeover';
+    const attemptId = 'attempt-takeover';
+    const handle = await startDetachedRun({
+      runId, attemptId, agent, task: 'slow takeover', mode: 'background', cwd,
+    }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
+    const base = path.join(agentDir, 'subagents', 'runs', runId, 'attempts', attemptId);
+    const manifest = JSON.parse(await readFile(path.join(base, 'manifest.json'), 'utf8'));
+    const leases = new ControllerLeaseStore(path.join(base, 'lease'));
+    const takeover = leases.acquire({ leaseId: 'lease-2', epoch: 2, sessionId: runId, nonce: 'takeover' }, { takeover: true, ttlMs: 60_000 });
+    await assert.rejects(() => handle.abort(), (error: unknown) => /STALE|stale/i.test(String(error)));
+    const client = new UdsClient(manifest.socketPath);
+    const executor = new RemoteControlExecutor(client, { leaseId: takeover.leaseId, epoch: takeover.epoch });
+    try {
+      await executor.abort(randomUUID());
+      const result = await handle.result;
+      assert.equal(result.error, 'cancelled');
+    } finally {
+      executor.close();
+    }
+  } finally {
+    if (previousProvider === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+    else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previousProvider;
+    if (previousSlow === undefined) delete process.env.PI_SUBAGENTS_TEST_SLOW;
+    else process.env.PI_SUBAGENTS_TEST_SLOW = previousSlow;
     await rm(root, { recursive: true, force: true });
   }
 });

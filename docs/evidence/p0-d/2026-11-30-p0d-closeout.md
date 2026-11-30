@@ -5,7 +5,7 @@
 
 ## 回归
 
-- `npm test`：127 tests / 127 pass / 0 fail；
+- `npm test`：128 tests / 128 pass / 0 fail；
 - 覆盖：
   - real runner + UDS + controller lease；
   - lease renewal / takeover / stale epoch；
@@ -34,6 +34,7 @@ P0-04 的最小 claim/identity/UDS/kill/reconnect 已由产品测试覆盖；等
 - `detached-runner.ts` 每次请求重读 `manifest.leasePath`，不再缓存启动时 lease；
 - `status` 返回 `runId/attemptId/nonce/pid/start`；
 - `reattachDetachedRun` 在构造 handle 前校验 status 的身份字段，不匹配直接 `dead`；
-- `npm test` 仍为 127/127 pass。
+- `npm test` 仍为 128/128 pass；
+- 新增 `detached-backend.test.ts` takeover 用例：真实 `detached-runner.ts` 下旧 epoch 立即 STALE，新 epoch 可 cancel。
 
-仍未关闭：§8.2 要求 OS advisory lock；当前为 O_EXCL claim + lease，未实现 advisory lock，需要计划 owner 例外或额外依赖。
+锁选型：用户于 2026-11-30 批准 **O_EXCL claim + lease 作为受控例外**（`docs/decisions.md` P0-04-LOCK-01）；不再要求 OS advisory lock 依赖。
