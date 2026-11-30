@@ -30,6 +30,22 @@ export default function secondExtension(pi) {
       v: 1, id: overId, method: 'listAgents', params: { blob: 'x'.repeat(140 * 1024) }, epoch: hello.epoch,
     });
     const oversize = await overReply;
+    async function call(id, method, params) {
+      const reply = new Promise((resolve) => {
+        pi.events.on(`${PREFIX}reply:${id}`, resolve);
+      });
+      pi.events.emit(`${PREFIX}request`, { v: 1, id, method, params, epoch: hello.epoch });
+      return reply;
+    }
+    if (process.env.P0_DUP_TEST) {
+      const params = { agent: process.env.P0_SPAWN_AGENT, task: 'duplicate request probe', mode: 'background' };
+      const first = await call('packed-duplicate', 'spawn', params);
+      const second = await call('packed-duplicate', 'spawn', params);
+      const listed = await call('packed-duplicate-list', 'list', {});
+      const cancelled = first?.ok === true ? await call('packed-duplicate-cancel', 'cancel', { runId: first.result.runId }) : null;
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, first, second, listed, cancelled }, null, 2));
+      return;
+    }
     if (process.env.P0_SPAWN_AGENT) {
       const spawnId = 'packed-spawn';
       const spawnReply = new Promise((resolve) => {
@@ -68,13 +84,6 @@ export default function secondExtension(pi) {
       }
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, spawned, waited, followed, followedWait }, null, 2));
       return;
-    }
-    async function call(id, method, params) {
-      const reply = new Promise((resolve) => {
-        pi.events.on(`${PREFIX}reply:${id}`, resolve);
-      });
-      pi.events.emit(`${PREFIX}request`, { v: 1, id, method, params, epoch: hello.epoch });
-      return reply;
     }
     const missing = {
       wait: await call('packed-wait-missing', 'wait', { runId: 'missing' }),

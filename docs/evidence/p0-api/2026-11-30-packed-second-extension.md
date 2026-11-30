@@ -28,6 +28,7 @@ jackice:subagents:v1:request {method:"listAgents", epoch}
 - `listAgents.ok=true`；
 - `listAgents.result=[]`（临时 agentDir 无角色）；
 - 140 KiB 请求返回 `PAYLOAD_TOO_LARGE`；
+- 同一 `requestId` 的两次 `spawn` 返回同一个 runId，未创建第二个 run。
 - `wait/resume/followUp/reattach` 对缺失 run 均返回 `RUN_NOT_FOUND`；
 - packed `spawn` → `wait` → `followUp` → `wait` 成功，终态 `succeeded`。
 
