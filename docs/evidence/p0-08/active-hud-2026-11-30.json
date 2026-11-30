@@ -6,5 +6,8 @@
   "times": [
     "1796020759184"
   ],
-  "hz": 0.09975810531751603
+  "hz": 0.09975810531751603,
+  "bundleSha256": "8c31254da5497a16d68d545018ce1fa900afd1d7523db3bbb0c17a3c48ed4918",
+  "patchedBundleSha256": "aaa5dac22ee33723d53d82b4663b0498b964bcaa8e4adf4aa2571e1e04302b5f",
+  "patch": "temporary bundle injected setWidget call counter only; production bundle hash above has no patch"
 }

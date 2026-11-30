@@ -9,25 +9,24 @@
     "cpu": "Apple M5 Pro",
     "ramBytes": 51539607552,
     "network": {
-      "baseline": "PI_OFFLINE=1; no model prompt",
-      "realModel": "openai-codex/gpt-6-luna used for token/daily/hour evidence"
+      "baseline": "PI_OFFLINE=1; no prompt",
+      "realModel": "openai-codex/gpt-6-luna used for token/daily/hour"
     },
     "auth": "sample agentDir copies source auth; deleted in finally"
   },
   "review": {
-    "previous": "P008Review final blocked 2026-11-30",
+    "previous": "P008Review blocked 2026-11-30 (5th)",
     "reReview": "pending",
     "fixed": [
-      "UDS socket counts",
-      "runner median fields",
+      "UDS",
+      "runner median",
       "render boundary",
-      "active HUD window",
-      "pure UI token",
+      "active HUD",
+      "pure UI",
       "real luna 1h clean",
-      "real daily reviewer task"
+      "paired daily"
     ],
     "remaining": [
-      "paired daily baseline",
       "budget freeze"
     ]
   },
@@ -93,11 +92,10 @@
       "note": "socket/timer counts are explicit; active phase proves leases n, not socket presence",
       "runnerSockets": 0,
       "activeRunnerSockets": "expected n while active",
-      "parentSockets": "3 Unix baseline; informational"
+      "parentSockets": "3 Unix baseline; informational",
+      "pipeWrap": "3 PipeWrap are harness stdio; excluded from gate"
     },
-    "missing": {
-      "realModelDailyTask": "partial: one real reviewer task; no paired baseline"
-    },
+    "missing": {},
     "tokens": {
       "maxExtraInput": 500,
       "measured": 262,
@@ -118,7 +116,7 @@
       "durationMsMin": 7200000,
       "leasesAfter5s": 0,
       "alive": 0,
-      "note": "faux 2h clean + real luna 1h clean; daily task one-off; paired daily baseline blocked"
+      "note": "faux 2h clean + real luna 1h clean; paired daily reviewer recorded"
     }
   },
   "measured": {
@@ -324,7 +322,7 @@
         170
       ],
       "cleanAbort": false,
-      "note": "manual stop after 1h6m; lease count includes stale runs"
+      "note": "non-clean manual stop; stale lease counted; clean run is realModelHourClean"
     },
     "realModelHourClean": {
       "runId": "real-hour-clean-1796012722714",
@@ -352,7 +350,29 @@
         "cacheRead": 5376
       },
       "cleanup": "confirmed",
-      "paired": false
+      "paired": true,
+      "D": {
+        "input": 434,
+        "output": 127,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 116,
+        "totalTokens": 561,
+        "cost": {
+          "input": 4.3400000000000005e-05,
+          "output": 6.35e-05,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0.0001069,
+          "totalFromProvider": false
+        }
+      },
+      "B": {
+        "input": 5670,
+        "output": 46,
+        "cacheRead": 5376,
+        "modelRequests": 2
+      }
     }
   },
   "evidence": [
@@ -388,6 +408,7 @@
     "docs/evidence/p0-08/2026-11-30-real-hour-clean-luna.md",
     "docs/evidence/p0-08/real-hour-clean-luna-2026-11-30.json",
     "docs/evidence/p0-08/2026-11-30-daily-active-hud.md",
-    "docs/evidence/p0-08/real-daily-reviewer-2026-11-30.json"
+    "docs/evidence/p0-08/real-daily-reviewer-2026-11-30.json",
+    "docs/evidence/p0-08/daily-D-usage-2026-11-30.json"
   ]
 }

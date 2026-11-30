@@ -1,0 +1,18 @@
+[
+  {
+    "input": 434,
+    "output": 127,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "reasoning": 116,
+    "totalTokens": 561,
+    "cost": {
+      "input": 0.000043400000000000005,
+      "output": 0.0000635,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0.0001069,
+      "totalFromProvider": false
+    }
+  }
+]
