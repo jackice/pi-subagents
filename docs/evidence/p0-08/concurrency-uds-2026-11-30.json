@@ -1,0 +1,394 @@
+{
+  "samples": [
+    {
+      "n": 1,
+      "readyMs": 336,
+      "before": {
+        "rss": 173228032,
+        "handles": {
+          "total": 1,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": [
+            "FSReqPromise"
+          ]
+        },
+        "sockets": {
+          "unix": 3,
+          "internet": 0
+        },
+        "runnerSockets": 0,
+        "fds": 14,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 174473216,
+        "handles": {
+          "total": 0,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": []
+        },
+        "sockets": {
+          "unix": 3,
+          "internet": 0
+        },
+        "runnerSockets": 1,
+        "fds": 14,
+        "leases": 1
+      },
+      "parentDeltaRss": 1245184,
+      "runners": [
+        {
+          "pid": 25920,
+          "rssMedian": 170368,
+          "rssPeak": 170416,
+          "samples": 94
+        }
+      ],
+      "runnerRssSumPeak": 170416,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1000,
+          "rss": 174718976,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10001,
+          "rss": 174718976,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 168230912,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": {
+        "total": 0,
+        "timers": 0,
+        "sockets": 0,
+        "pipes": 0,
+        "names": []
+      },
+      "afterFds": 15,
+      "fdDelta": 1,
+      "alive": []
+    },
+    {
+      "n": 2,
+      "readyMs": 377,
+      "before": {
+        "rss": 168312832,
+        "handles": {
+          "total": 1,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": [
+            "FSReqPromise"
+          ]
+        },
+        "sockets": {
+          "unix": 3,
+          "internet": 0
+        },
+        "runnerSockets": 0,
+        "fds": 15,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 178765824,
+        "handles": {
+          "total": 0,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": []
+        },
+        "sockets": {
+          "unix": 3,
+          "internet": 0
+        },
+        "runnerSockets": 2,
+        "fds": 15,
+        "leases": 2
+      },
+      "parentDeltaRss": 10452992,
+      "runners": [
+        {
+          "pid": 42905,
+          "rssMedian": 177584,
+          "rssPeak": 177584,
+          "samples": 89
+        },
+        {
+          "pid": 42906,
+          "rssMedian": 176432,
+          "rssPeak": 176464,
+          "samples": 89
+        }
+      ],
+      "runnerRssSumPeak": 354048,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1001,
+          "rss": 178765824,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10001,
+          "rss": 178765824,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60001,
+          "rss": 135806976,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": {
+        "total": 0,
+        "timers": 0,
+        "sockets": 0,
+        "pipes": 0,
+        "names": []
+      },
+      "afterFds": 15,
+      "fdDelta": 0,
+      "alive": []
+    },
+    {
+      "n": 4,
+      "readyMs": 464,
+      "before": {
+        "rss": 135970816,
+        "handles": {
+          "total": 1,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": [
+            "FSReqPromise"
+          ]
+        },
+        "sockets": {
+          "unix": 3,
+          "internet": 0
+        },
+        "runnerSockets": 0,
+        "fds": 15,
+        "leases": 0
+      },
+      "parentActive": {
+        "rss": 136921088,
+        "handles": {
+          "total": 0,
+          "timers": 0,
+          "sockets": 0,
+          "pipes": 0,
+          "names": []
+        },
+        "sockets": {
+          "unix": 3,
+          "internet": 0
+        },
+        "runnerSockets": 4,
+        "fds": 15,
+        "leases": 4
+      },
+      "parentDeltaRss": 950272,
+      "runners": [
+        {
+          "pid": 57688,
+          "rssMedian": 179376,
+          "rssPeak": 179392,
+          "samples": 83
+        },
+        {
+          "pid": 57689,
+          "rssMedian": 177264,
+          "rssPeak": 177312,
+          "samples": 83
+        },
+        {
+          "pid": 57690,
+          "rssMedian": 189232,
+          "rssPeak": 189248,
+          "samples": 83
+        },
+        {
+          "pid": 57691,
+          "rssMedian": 177472,
+          "rssPeak": 177488,
+          "samples": 83
+        }
+      ],
+      "runnerRssSumPeak": 723440,
+      "cleanup": [
+        {
+          "targetMs": 1000,
+          "elapsedMs": 1001,
+          "rss": 136937472,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 10000,
+          "elapsedMs": 10001,
+          "rss": 136937472,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        },
+        {
+          "targetMs": 60000,
+          "elapsedMs": 60000,
+          "rss": 135954432,
+          "handles": {
+            "total": 0,
+            "timers": 0,
+            "sockets": 0,
+            "pipes": 0,
+            "names": []
+          },
+          "sockets": {
+            "unix": 3,
+            "internet": 0
+          },
+          "runnerSockets": 0,
+          "fds": 15,
+          "leases": 0,
+          "alive": []
+        }
+      ],
+      "afterHandles": {
+        "total": 0,
+        "timers": 0,
+        "sockets": 0,
+        "pipes": 0,
+        "names": []
+      },
+      "afterFds": 15,
+      "fdDelta": 0,
+      "alive": []
+    }
+  ]
+}

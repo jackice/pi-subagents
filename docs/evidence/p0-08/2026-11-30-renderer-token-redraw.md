@@ -29,7 +29,7 @@ B−D = **+262 input tokens**，低于计划初始参考 ≤500。纯 UI 无 pro
 
 ## 3. 仍未完成
 
-- 真实 Pi tool-card compact render 与 100 行 inspector 的 2ms/15ms 端点；
+- 真实 TUI overlay 内 card/inspector 组件体已测（0.0274/0.2019ms）；外层 tool-card shell/终端 paint 未测。
 - 多小时长任务；
 - 预算冻结与复审。
 

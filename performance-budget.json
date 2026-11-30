@@ -12,8 +12,19 @@
     "auth": "sample agentDir copies source auth; deleted in finally"
   },
   "review": {
-    "previous": "P008Review fail 2026-11-29",
-    "reReview": "pending"
+    "previous": "P008Review fail 2026-11-30 (4th)",
+    "reReview": "pending",
+    "fixed": [
+      "UDS socket counts",
+      "runner median fields",
+      "render doc conflict"
+    ],
+    "remaining": [
+      "UI active redraw",
+      "token pure-UI JSON",
+      "real-model hour-scale",
+      "budget freeze"
+    ]
   },
   "thresholds": {
     "editorReadyMs": {
@@ -37,7 +48,8 @@
       "medianMax": 200000,
       "fourPeakSumMax": 800000,
       "sampleWindowMs": 10000,
-      "note": "10s peak, not long-task steady"
+      "note": "10s peak, not long-task steady",
+      "medianScope": "per runner"
     },
     "renderP95Ms": {
       "status": "measured-component-body-in-real-tui",
@@ -72,7 +84,10 @@
       "activeHandles": "informational; total/timers/sockets/pipes recorded",
       "sockets": 0,
       "timers": 0,
-      "note": "socket/timer counts are explicit; active phase proves leases n, not socket presence"
+      "note": "socket/timer counts are explicit; active phase proves leases n, not socket presence",
+      "runnerSockets": 0,
+      "activeRunnerSockets": "expected n while active",
+      "parentSockets": "3 Unix baseline; informational"
     },
     "missing": {
       "realRendererPty": "partial: component body measured in real TUI overlay; outer shell/terminal paint excluded"
@@ -142,7 +157,8 @@
         60
       ],
       "sockets": 0,
-      "timers": 0
+      "timers": 0,
+      "runnerSockets": 0
     },
     "renderComponentP95Ms": {
       "toolCard": 0.0036,
@@ -162,11 +178,6 @@
         388432
       ],
       "exitStatus": 0
-    },
-    "runnerMedianKiB": {
-      "1": 174224,
-      "2": 356400,
-      "4": 722144
     },
     "concurrency": {
       "samplesPerN": 5,
@@ -266,6 +277,16 @@
       ],
       "leasesAfter5s": 0,
       "alive": 0
+    },
+    "runnerMedianSumKiB": {
+      "1": 174224,
+      "2": 356400,
+      "4": 722144
+    },
+    "runnerMedianMaxKiB": {
+      "1": 174240,
+      "2": 179728,
+      "4": 197008
     }
   },
   "evidence": [
@@ -288,6 +309,7 @@
     "docs/evidence/p0-08/multihour-2h-2026-11-30.json",
     "docs/evidence/p0-08/long-task-clean-abort-300s-2026-11-30.json",
     "docs/evidence/p0-08/2026-11-30-multihour-clean.md",
-    "docs/evidence/p0-08/multihour-clean-2h-2026-11-30.json"
+    "docs/evidence/p0-08/multihour-clean-2h-2026-11-30.json",
+    "docs/evidence/p0-08/concurrency-uds-2026-11-30.json"
   ]
 }

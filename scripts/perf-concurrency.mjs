@@ -51,14 +51,18 @@ function leaseCount(agentDir) {
   return count;
 }
 
-function socketCount(pid) {
+function lsofCount(pid, selector) {
   const { execFileSync } = process.getBuiltinModule('node:child_process');
   try {
-    const text = execFileSync('lsof', ['-nP', '-a', '-p', String(pid), '-i'], { encoding: 'utf8' });
+    const text = execFileSync('lsof', ['-nP', '-a', '-p', String(pid), selector], { encoding: 'utf8' });
     return text.split('\n').filter((line) => line.trim().length > 0).length - 1;
   } catch {
     return 0;
   }
+}
+
+function socketCount(pid) {
+  return { unix: lsofCount(pid, '-U'), internet: lsofCount(pid, '-i') };
 }
 
 function handleCounts() {
@@ -77,7 +81,7 @@ function resources(agentDir, pids = []) {
     rss: process.memoryUsage().rss,
     handles: handleCounts(),
     sockets: socketCount(process.pid),
-    runnerSockets: pids.reduce((sum, pid) => sum + socketCount(pid), 0),
+    runnerSockets: pids.reduce((sum, pid) => sum + socketCount(pid).unix + socketCount(pid).internet, 0),
     fds: fds(),
     leases: leaseCount(agentDir),
   };
