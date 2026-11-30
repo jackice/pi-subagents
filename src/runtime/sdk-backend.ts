@@ -82,7 +82,7 @@ export class SdkRunBackend implements RunBackend {
     const extensionErrors = extensionsResult.errors ?? [];
     if (extensionErrors.length > 0) {
       session.dispose();
-      throw new Error(`child extension load failed: ${extensionErrors.map((error) => String(error)).join('; ')}`);
+      throw new Error(`child extension load failed: ${extensionErrors.map(formatError).join('; ')}`);
     }
     if (input.agent.tools.includes('bash') && !extensionsResult.extensions.some((extension) => extension.path.includes('pi-approval-gate'))) {
       session.dispose();
@@ -92,7 +92,7 @@ export class SdkRunBackend implements RunBackend {
     await session.bindExtensions({ mode: 'print', onError: (error) => { runtimeErrors.push(error); } });
     if (runtimeErrors.length > 0) {
       session.dispose();
-      throw new Error(`child extension runtime failed: ${runtimeErrors.map((error) => String(error)).join('; ')}`);
+      throw new Error(`child extension runtime failed: ${runtimeErrors.map(formatError).join('; ')}`);
     }
     const active = session.getActiveToolNames();
     const missing = input.agent.tools.filter((tool) => !active.includes(tool));
@@ -173,6 +173,16 @@ export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime; runn
 
 export function resolveModelForDetached(ctx: ExtensionContext, agent: AgentDefinition) {
   return resolveModel(ctx, agent);
+}
+
+
+function formatError(error: unknown): string {
+  if (error instanceof Error) return error.stack ?? `${error.name}: ${error.message}`;
+  try {
+    return JSON.stringify(error, Object.getOwnPropertyNames(error));
+  } catch {
+    return String(error);
+  }
 }
 
 function checkModelScope(agent: AgentDefinition, model: { provider: string; id: string }): void {
