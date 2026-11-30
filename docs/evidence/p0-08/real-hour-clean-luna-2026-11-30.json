@@ -1,0 +1,149 @@
+{
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-real-hour-clean-5CVJwB",
+  "runId": "real-hour-clean-1796012722714",
+  "out": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-real-hour-clean-5CVJwB/samples.json",
+  "elapsedMs": 3605093,
+  "samples": [
+    {
+      "elapsedMs": 300391,
+      "parentRss": 135774208,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 168560
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 600394,
+      "parentRss": 136282112,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 161904
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 900407,
+      "parentRss": 136544256,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 161904
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 1200410,
+      "parentRss": 136544256,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 161904
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 1500418,
+      "parentRss": 136560640,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 154992
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 1800423,
+      "parentRss": 136560640,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 154992
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 2100427,
+      "parentRss": 136527872,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 154960
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 2400433,
+      "parentRss": 136527872,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 154960
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 2700436,
+      "parentRss": 134512640,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 152480
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 3000440,
+      "parentRss": 135069696,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 152480
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 3300444,
+      "parentRss": 135135232,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 152480
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 3600001,
+      "parentRss": 135282688,
+      "runners": [
+        {
+          "pid": 37586,
+          "rss": 152480
+        }
+      ],
+      "leases": 1
+    }
+  ],
+  "leasesAfter5s": 0,
+  "alive": [],
+  "result": {
+    "error": "cancelled",
+    "sessionPath": "/Users/jackice/.pi/agent/subagents/sessions/2026-11-30T04-25-23-070Z_01a22ab3-4b7e-764e-ac60-5928e2d49c77.jsonl",
+    "usage": {
+      "completeness": "unknown"
+    }
+  }
+}
