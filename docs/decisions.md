@@ -110,3 +110,14 @@
 - 事实：macOS 无 `flock` CLI，Node 无内置 flock；当前实现为 `open(...,'wx')` claim + controller lease/epoch。
 - 用户决定：**接受 O_EXCL claim + lease 作为受控例外**（2026-11-30）
 - 影响：P0-04 锁选型；stale lock 仅在显式 takeover/release 路径删除，仍需身份/epoch 校验。
+
+## R2R3-OMP-01 — R2/R3 与 OMP 处理方式
+
+- 事实：OMP 使用自有 `BashTool`（`oh-my-pi/packages/coding-agent/src/tools/bash.ts`）和自有执行器；审批决策 `BashTool.approval` 与命令执行在同一宿主内，不经过 Pi SDK 的 `createLocalShellOperations`，因此没有 Pi 1.6.x 的 `fsAccess` → `spawn` 异步窗口。
+- 此前已按 OMP 对齐的是 **审批策略语义**：critical patterns、`ruleSegments`、`hasBashApprovalShellControl`、`resolveApproval` 差分；记录在 `pi-approval-gate/docs/superpowers/plans/2026-11-27-configurable-policy.md`。
+- 未记录过“把 OMP 自有 Bash 执行器移植进 Pi Gate”的决定；Pi SDK 的 R2/R3 不能靠策略移植消除。
+- 可选路径：
+  1. Pi SDK 上游增加同步 pre-spawn hook；
+  2. Gate 通过公开 `BashToolOptions.operations` 接入独立审计的 shell 执行边界（需单独实施计划、等价回归）；
+  3. 用户显式接受 R2/R3 残余风险，或 Bash 档位 blocked。
+- 当前决定：**按上游限制记录，不声称授权-spawn 原子性**；未选择 2，未接受残余风险。
