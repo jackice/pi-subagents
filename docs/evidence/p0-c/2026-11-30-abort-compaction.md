@@ -29,7 +29,7 @@ normalized 结果 deep-equal；仅随机 `firstKeptEntryId` 排除。
 ## ready / RSS
 
 - ready 在 `bindExtensions` 与 `activeTools` 校验（read）之后写入；
-- RSS：foreground 175.9 MiB，detached 175.8 MiB；
-- 三条 ready 均含 `activeTools:["read"]`。
+- RSS：foreground 176.2 MiB，detached 175.9 MiB；
+- 两条 ready 均含 `activeTools:["read"]`。
 
 证据：`scenarios-2026-11-30.json`
