@@ -1,0 +1,17 @@
+{
+  "runId": "f6dd245a-7097-4efa-9008-66d7ebd5dcb2",
+  "attemptId": "db8cd881-9238-47e5-9fc3-fb59279adf87",
+  "agent": "quality-reviewer",
+  "mode": "foreground",
+  "state": "succeeded",
+  "output": "REVIEW_DAILY_OK",
+  "sessionPath": "/Users/jackice/.pi/agent/subagents/sessions/2026-11-30T06-37-50-906Z_01a22b2c-91ba-7732-be3e-1e68e186cc2c.jsonl",
+  "usage": {
+    "completeness": "partial",
+    "modelRequests": 2,
+    "input": 5670,
+    "output": 46,
+    "cacheRead": 5376
+  },
+  "cleanup": "confirmed"
+}

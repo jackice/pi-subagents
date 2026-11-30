@@ -292,6 +292,8 @@
 | P0-02 dispose/thinking（1.6.1） | **PASS（faux 切片）**：listener 3→0；thinking effective `high`；缓存 timer 未触发 | `docs/evidence/p0-b/2026-11-30-dispose-thinking.md` |
 | P0-08 2h clean abort | **PASS（faux）**：7,504,721ms，12 点，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-multihour-clean.md` |
 | P0-08 real luna 1h clean abort | **PASS**：3,605,093ms，lease 0/无残留 | `docs/evidence/p0-08/2026-11-30-real-hour-clean-luna.md` |
+| P0-08 real daily reviewer | **PASS（single）**：quality-reviewer succeeded，cleanup confirmed | `docs/evidence/p0-08/2026-11-30-daily-active-hud.md` |
+| P0-08 active HUD | **PASS**：10.024s，1 次 setWidget，0.0998Hz | 同上 |
 | P0-08 token/PTY 重绘 | **PASS（partial）**：+262 tokens；纯 UI 0/0；idle 0.6Hz、dashboard 0.2Hz、active HUD 0.1Hz | `docs/evidence/p0-08/2026-11-30-renderer-token-redraw.md` |
 | P0-08 真实 TUI render | **PASS（组件体）**：card 0.027ms、inspector 0.202ms P95 | `docs/evidence/p0-08/2026-11-30-real-tui-render.md` |
 | P0-08 独立评审（首次） | **FAIL**：方法/端点/render/cleanup/预算需重做 | `docs/evidence/p0-08/2026-11-29-performance-budget-proposal.md` |

@@ -8,21 +8,26 @@
     "productVersion": "26.7.3",
     "cpu": "Apple M5 Pro",
     "ramBytes": 51539607552,
-    "network": "PI_OFFLINE=1; no model prompt",
+    "network": {
+      "baseline": "PI_OFFLINE=1; no model prompt",
+      "realModel": "openai-codex/gpt-6-luna used for token/daily/hour evidence"
+    },
     "auth": "sample agentDir copies source auth; deleted in finally"
   },
   "review": {
-    "previous": "P008Review fail 2026-11-30 (4th)",
+    "previous": "P008Review final blocked 2026-11-30",
     "reReview": "pending",
     "fixed": [
       "UDS socket counts",
       "runner median fields",
-      "render doc conflict"
+      "render boundary",
+      "active HUD window",
+      "pure UI token",
+      "real luna 1h clean",
+      "real daily reviewer task"
     ],
     "remaining": [
-      "UI active redraw",
-      "token pure-UI JSON",
-      "real-model hour-scale",
+      "paired daily baseline",
       "budget freeze"
     ]
   },
@@ -57,7 +62,8 @@
       "inspector100": 15,
       "measuredToolCard": 0.0274,
       "measuredInspector100": 0.2019,
-      "note": "Pi TUI overlay component body; outer tool-card shell/terminal paint excluded"
+      "note": "Pi TUI overlay component body; outer tool-card shell/terminal paint excluded",
+      "boundary": "component body inside real TUI overlay; outer tool-card shell/terminal paint excluded"
     },
     "concurrencyReadyMaxMs": {
       "status": "active",
@@ -90,8 +96,7 @@
       "parentSockets": "3 Unix baseline; informational"
     },
     "missing": {
-      "realRendererPty": "partial: component body measured in real TUI overlay; outer shell/terminal paint excluded",
-      "realModelDailyTask": "blocked: hour clean abort done, daily task pairing not"
+      "realModelDailyTask": "partial: one real reviewer task; no paired baseline"
     },
     "tokens": {
       "maxExtraInput": 500,
@@ -107,13 +112,13 @@
       "idleFrames5s": 3,
       "dashboardFrames5s": 1,
       "activeSetWidgetPer10s": 1,
-      "activeHz": 0.1
+      "activeHz": 0.0998
     },
     "longTask": {
       "durationMsMin": 7200000,
       "leasesAfter5s": 0,
       "alive": 0,
-      "note": "faux slow provider; real-model hour-scale still separate"
+      "note": "faux 2h clean + real luna 1h clean; daily task one-off; paired daily baseline blocked"
     }
   },
   "measured": {
@@ -199,20 +204,20 @@
         "2": 396,
         "4": 511
       },
-      "peakMedian": {
+      "cleanupLeases": 0,
+      "cleanupSockets": 0,
+      "fdDelta": 0,
+      "alive": 0,
+      "peakSumMedian": {
         "1": 174224,
         "2": 356400,
         "4": 722144
       },
-      "peakMax": {
+      "peakSumMax": {
         "1": 174272,
         "2": 357040,
         "4": 742608
-      },
-      "cleanupLeases": 0,
-      "cleanupSockets": 0,
-      "fdDelta": 0,
-      "alive": 0
+      }
     },
     "serial100": {
       "runs": 100,
@@ -304,9 +309,11 @@
       "probe": "probes/p0-b/pure-ui-token.mjs"
     },
     "uiRedrawActive": {
-      "durationMs": 10000,
+      "startedAt": 1796020758657,
+      "endedAt": 1796020768681,
+      "durationMs": 10024,
       "hudSetWidgetCalls": 1,
-      "hz": 0.1
+      "hz": 0.0998
     },
     "realModelHourLuna": {
       "samples": 9,
@@ -334,6 +341,18 @@
       "leasesAfter5s": 0,
       "alive": 0,
       "result": "cancelled"
+    },
+    "realModelDailyTask": {
+      "agent": "quality-reviewer",
+      "state": "succeeded",
+      "usage": {
+        "input": 5670,
+        "output": 46,
+        "modelRequests": 2,
+        "cacheRead": 5376
+      },
+      "cleanup": "confirmed",
+      "paired": false
     }
   },
   "evidence": [
@@ -367,6 +386,8 @@
     "docs/evidence/p0-08/2026-11-30-real-hour-luna.md",
     "docs/evidence/p0-08/real-hour-luna-2026-11-30.json",
     "docs/evidence/p0-08/2026-11-30-real-hour-clean-luna.md",
-    "docs/evidence/p0-08/real-hour-clean-luna-2026-11-30.json"
+    "docs/evidence/p0-08/real-hour-clean-luna-2026-11-30.json",
+    "docs/evidence/p0-08/2026-11-30-daily-active-hud.md",
+    "docs/evidence/p0-08/real-daily-reviewer-2026-11-30.json"
   ]
 }
