@@ -76,7 +76,9 @@ ChildProcess.prototype.spawn = function patchedSpawn(options: Parameters<typeof 
   if (this.pid !== undefined && options?.detached === true) detachedChildGroups.add(this.pid);
   return result;
 };
-const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+function currentLease(): LeaseRecord {
+  return JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+}
 const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8' }).trim();
 const launchStore = new LaunchStore(manifest.launchDir);
 launchStore.claim({ pid: process.pid, start, nonce: manifest.nonce });
@@ -146,8 +148,15 @@ async function main(): Promise<void> {
   });
   state = 'running';
   const server = await createUdsServer(manifest.socketPath, async (request) => {
-    assertLease(request.auth, lease);
-    if (request.method === 'status') return { state, runId: manifest.runId, attemptId: manifest.attemptId };
+    assertLease(request.auth, currentLease());
+    if (request.method === 'status') return {
+      state,
+      runId: manifest.runId,
+      attemptId: manifest.attemptId,
+      nonce: manifest.nonce,
+      pid: process.pid,
+      start,
+    };
     if (request.method === 'steer') {
       const params = request.params as { message?: unknown; commandId?: unknown } | undefined;
       if (typeof params?.message !== 'string' || typeof params.commandId !== 'string') throw new Error('message and commandId are required');

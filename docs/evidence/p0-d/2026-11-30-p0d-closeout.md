@@ -28,3 +28,12 @@
 ## 结论
 
 P0-04 的最小 claim/identity/UDS/kill/reconnect 已由产品测试覆盖；等待 reviewer 判定是否可关闭。
+
+## 2026-11-30 reviewer fixes
+
+- `detached-runner.ts` 每次请求重读 `manifest.leasePath`，不再缓存启动时 lease；
+- `status` 返回 `runId/attemptId/nonce/pid/start`；
+- `reattachDetachedRun` 在构造 handle 前校验 status 的身份字段，不匹配直接 `dead`；
+- `npm test` 仍为 127/127 pass。
+
+仍未关闭：§8.2 要求 OS advisory lock；当前为 O_EXCL claim + lease，未实现 advisory lock，需要计划 owner 例外或额外依赖。

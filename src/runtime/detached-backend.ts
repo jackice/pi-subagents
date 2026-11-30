@@ -169,11 +169,17 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   if (!existsSync(manifest.socketPath)) return { kind: 'dead', reason: 'runner socket missing' };
   const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
   const client = new UdsClient(manifest.socketPath);
+  let status: unknown;
   try {
-    await client.request('status', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
+    status = await client.request('status', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
   } catch (error) {
     client.close();
     return { kind: 'dead', reason: `runner is not reachable: ${String(error)}` };
+  }
+  const observed = status as { runId?: unknown; attemptId?: unknown; nonce?: unknown; pid?: unknown; start?: unknown } | null;
+  if (observed === null || observed.runId !== run.runId || observed.attemptId !== run.attemptId || observed.nonce !== manifest.nonce || observed.pid !== identity.pid || observed.start !== identity.start) {
+    client.close();
+    return { kind: 'dead', reason: 'runner identity mismatch' };
   }
   const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
   return {
