@@ -1,0 +1,12 @@
+{
+  "model": "openai-codex/gpt-6-luna",
+  "events": 6,
+  "disposedAt": 1796022216597,
+  "before": {
+    "FSReqPromise": 1
+  },
+  "after": {
+    "Timeout": 1
+  },
+  "listenerKeys": []
+}
