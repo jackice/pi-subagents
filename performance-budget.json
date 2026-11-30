@@ -75,7 +75,6 @@
       "note": "socket/timer counts are explicit; active phase proves leases n, not socket presence"
     },
     "missing": {
-      "longTask": "partial: 2h stability + separate 300s clean abort; same-run 2h clean abort missing",
       "realRendererPty": "partial: component body measured in real TUI overlay; outer shell/terminal paint excluded"
     },
     "tokens": {
@@ -86,6 +85,12 @@
       "maxHz": 10,
       "idleFrames5s": 3,
       "dashboardFrames5s": 1
+    },
+    "longTask": {
+      "durationMsMin": 7200000,
+      "leasesAfter5s": 0,
+      "alive": 0,
+      "note": "faux slow provider; real-model hour-scale still separate"
     }
   },
   "measured": {
@@ -247,6 +252,20 @@
       "durationMs": 309480,
       "leasesAfter5s": 0,
       "alive": 0
+    },
+    "longTask2hClean": {
+      "elapsedMs": 7504721,
+      "samples": 12,
+      "parentRssMiB": [
+        139.2,
+        139.7
+      ],
+      "runnerRssMiB": [
+        141.5,
+        143.2
+      ],
+      "leasesAfter5s": 0,
+      "alive": 0
     }
   },
   "evidence": [
@@ -267,6 +286,8 @@
     "docs/evidence/p0-08/render-tui-2026-11-30.json",
     "docs/evidence/p0-08/2026-11-30-multihour.md",
     "docs/evidence/p0-08/multihour-2h-2026-11-30.json",
-    "docs/evidence/p0-08/long-task-clean-abort-300s-2026-11-30.json"
+    "docs/evidence/p0-08/long-task-clean-abort-300s-2026-11-30.json",
+    "docs/evidence/p0-08/2026-11-30-multihour-clean.md",
+    "docs/evidence/p0-08/multihour-clean-2h-2026-11-30.json"
   ]
 }

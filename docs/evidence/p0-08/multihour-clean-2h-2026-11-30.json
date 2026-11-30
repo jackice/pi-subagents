@@ -1,0 +1,141 @@
+{
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-multihour-clean-1795962435375",
+  "out": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-multihour-clean-1795962435375/samples.json",
+  "elapsedMs": 7504721,
+  "samples": [
+    {
+      "elapsedMs": 300336,
+      "parentRss": 139182080,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 141536
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 600345,
+      "parentRss": 139542528,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142272
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 929083,
+      "parentRss": 139591680,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142464
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 1912602,
+      "parentRss": 139608064,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142608
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 2635740,
+      "parentRss": 139608064,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142720
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 3732600,
+      "parentRss": 139608064,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142816
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 4681604,
+      "parentRss": 139608064,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142912
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 5683601,
+      "parentRss": 139673600,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142912
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 6596871,
+      "parentRss": 139673600,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142976
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 6897159,
+      "parentRss": 139673600,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142992
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 7197170,
+      "parentRss": 139689984,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 142992
+        }
+      ],
+      "leases": 1
+    },
+    {
+      "elapsedMs": 7497182,
+      "parentRss": 139689984,
+      "runners": [
+        {
+          "pid": 5414,
+          "rss": 143184
+        }
+      ],
+      "leases": 1
+    }
+  ],
+  "leasesAfter5s": 0,
+  "alive": []
+}
