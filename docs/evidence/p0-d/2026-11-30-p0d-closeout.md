@@ -1,7 +1,7 @@
 # P0-04 closeout evidence
 
 - 日期：2026-11-30
-- 状态：待独立复审
+- 状态：**PASS**（P004Reviewer2，2026-11-30）
 
 ## 回归
 
@@ -10,7 +10,7 @@
   - real runner + UDS + controller lease；
   - lease renewal / takeover / stale epoch；
   - durable UDS reconnect / watermark；
-  - parent/runner kill 场景；
+  - 父进程正常退出的产品测试；父 SIGKILL 由 `probes/p0-d/kill-scenarios-2026-11-28.txt` 覆盖；
   - PID reuse（doctor start identity）；
   - TERM→KILL 后代；
   - orphan process group；
@@ -27,7 +27,7 @@
 
 ## 结论
 
-P0-04 的最小 claim/identity/UDS/kill/reconnect 已由产品测试覆盖；等待 reviewer 判定是否可关闭。
+P0-04 的最小 claim/identity/UDS/kill/reconnect 已由产品测试覆盖；独立复审 PASS。
 
 ## 2026-11-30 reviewer fixes
 
@@ -38,3 +38,5 @@ P0-04 的最小 claim/identity/UDS/kill/reconnect 已由产品测试覆盖；等
 - 新增 `detached-backend.test.ts` takeover 用例：真实 `detached-runner.ts` 下旧 epoch 立即 STALE，新 epoch 可 cancel。
 
 锁选型：用户于 2026-11-30 批准 **O_EXCL claim + lease 作为受控例外**（`docs/decisions.md` P0-04-LOCK-01）；不再要求 OS advisory lock 依赖。
+
+原始测试输出：`tests-2026-11-30.txt`（128/128 pass）。
