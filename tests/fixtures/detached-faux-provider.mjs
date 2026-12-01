@@ -10,5 +10,6 @@ export async function register(runtime, manifest) {
   });
   runtime.registerNativeProvider(faux.provider);
   const slowRepeat = Number(process.env.PI_SUBAGENTS_TEST_SLOW_REPEAT ?? 100);
-  faux.setResponses([fauxAssistantMessage(slow ? 'SLOW'.repeat(slowRepeat) : (process.env.PI_SUBAGENTS_TEST_OUTPUT ?? 'DETACHED_REAL_DONE'))]);
+  const responseCount = Number(process.env.PI_SUBAGENTS_TEST_RESPONSES ?? 1);
+  faux.setResponses(Array.from({ length: Number.isInteger(responseCount) && responseCount > 0 ? responseCount : 1 }, () => fauxAssistantMessage(slow ? 'SLOW'.repeat(slowRepeat) : (process.env.PI_SUBAGENTS_TEST_OUTPUT ?? 'DETACHED_REAL_DONE'))));
 }

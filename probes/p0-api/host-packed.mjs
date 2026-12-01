@@ -21,9 +21,11 @@ const loader = new DefaultResourceLoader({
 });
 await loader.reload();
 const created = await createAgentSession({ cwd, agentDir, modelRuntime: runtime, model, thinkingLevel: 'off', tools: [], resourceLoader: loader, sessionManager: SessionManager.create(cwd, sessionsDir), settingsManager: settings });
+const keepAlive = setInterval(() => undefined, 1000);
 await created.session.bindExtensions({ mode: 'print', onError: (error) => console.error('EXT_ERROR', error) });
 const deadline = Date.now() + 60000;
 while (!existsSync(process.env.P0_RESULT) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
 const result = existsSync(process.env.P0_RESULT) ? JSON.parse(await readFile(process.env.P0_RESULT, 'utf8')) : null;
 console.log(JSON.stringify({ exists: result !== null, result }, null, 2));
+clearInterval(keepAlive);
 created.session.dispose();

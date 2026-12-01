@@ -1,0 +1,118 @@
+{
+  "hello": {
+    "v": 1,
+    "id": "packed-hello",
+    "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+    "ok": true,
+    "result": {
+      "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+      "methods": [
+        "hello",
+        "listAgents",
+        "spawn",
+        "spawnMany",
+        "list",
+        "inspect",
+        "wait",
+        "cancel",
+        "steer",
+        "reuse",
+        "resume",
+        "followUp",
+        "reattach"
+      ]
+    }
+  },
+  "list": {
+    "v": 1,
+    "id": "packed-list",
+    "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+    "ok": true,
+    "result": [
+      {
+        "id": "probe",
+        "description": "Packed facade probe",
+        "tools": [
+          "read"
+        ]
+      }
+    ]
+  },
+  "oversize": {
+    "v": 1,
+    "id": "packed-oversize",
+    "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+    "ok": false,
+    "error": {
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "message exceeds 128 KiB"
+    }
+  },
+  "spawned": {
+    "v": 1,
+    "id": "packed-steer-spawn",
+    "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+    "ok": true,
+    "result": {
+      "runId": "fb7f0f98-d5db-4977-ad80-423b459ad6b4",
+      "attemptId": "6fcf9763-58f8-465a-bbd7-4d5811202b25",
+      "agentId": "probe",
+      "task": "steer probe",
+      "mode": "background",
+      "state": "starting",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796096512000,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "pending",
+      "revision": 3,
+      "startedAt": 1796096512009
+    }
+  },
+  "state": "running",
+  "steered": {
+    "v": 1,
+    "id": "packed-steer",
+    "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+    "ok": true,
+    "result": {
+      "accepted": true
+    }
+  },
+  "waited": {
+    "v": 1,
+    "id": "packed-steer-wait",
+    "epoch": "1189f9a6-9a57-42b2-8314-df4b1fe3157c",
+    "ok": true,
+    "result": {
+      "runId": "fb7f0f98-d5db-4977-ad80-423b459ad6b4",
+      "attemptId": "6fcf9763-58f8-465a-bbd7-4d5811202b25",
+      "agentId": "probe",
+      "task": "steer probe",
+      "mode": "background",
+      "state": "succeeded",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796096512000,
+      "usage": {
+        "completeness": "partial",
+        "modelRequests": 2,
+        "output": 6,
+        "cacheRead": 205,
+        "cacheWrite": 216
+      },
+      "cleanup": "confirmed",
+      "revision": 6,
+      "startedAt": 1796096512009,
+      "output": "SLOWSLOWSLOW",
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T03-41-52-303Z_01a22fb1-d12f-73f4-b0c1-79ae9880482e.jsonl",
+      "endedAt": 1796096518352
+    }
+  }
+}
