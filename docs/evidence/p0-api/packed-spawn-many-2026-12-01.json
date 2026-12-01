@@ -1,0 +1,161 @@
+{
+  "hello": {
+    "v": 1,
+    "id": "packed-hello",
+    "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+    "ok": true,
+    "result": {
+      "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+      "methods": [
+        "hello",
+        "listAgents",
+        "spawn",
+        "spawnMany",
+        "list",
+        "inspect",
+        "wait",
+        "cancel",
+        "steer",
+        "reuse",
+        "resume",
+        "followUp",
+        "reattach"
+      ]
+    }
+  },
+  "list": {
+    "v": 1,
+    "id": "packed-list",
+    "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+    "ok": true,
+    "result": [
+      {
+        "id": "probe",
+        "description": "Packed facade probe",
+        "tools": [
+          "read"
+        ]
+      }
+    ]
+  },
+  "oversize": {
+    "v": 1,
+    "id": "packed-oversize",
+    "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+    "ok": false,
+    "error": {
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "message exceeds 128 KiB"
+    }
+  },
+  "many": {
+    "v": 1,
+    "id": "packed-many",
+    "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+    "ok": true,
+    "result": [
+      {
+        "runId": "b97bb12f-b7ad-4d3c-9a72-38467ee3e55b",
+        "attemptId": "96595796-87c5-450c-803a-92da47ac6f9c",
+        "agentId": "probe",
+        "task": "many one",
+        "mode": "background",
+        "state": "starting",
+        "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+        "tools": [
+          "read"
+        ],
+        "queuedAt": 1796096011530,
+        "usage": {
+          "completeness": "unknown"
+        },
+        "cleanup": "pending",
+        "revision": 3,
+        "startedAt": 1796096011550
+      },
+      {
+        "runId": "68e463b8-dde6-4c3d-80d9-aa916550dc1f",
+        "attemptId": "19372b04-2f17-4a4d-8aff-75168867ebe6",
+        "agentId": "probe",
+        "task": "many two",
+        "mode": "background",
+        "state": "starting",
+        "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+        "tools": [
+          "read"
+        ],
+        "queuedAt": 1796096011530,
+        "usage": {
+          "completeness": "unknown"
+        },
+        "cleanup": "pending",
+        "revision": 3,
+        "startedAt": 1796096011570
+      }
+    ]
+  },
+  "waits": [
+    {
+      "v": 1,
+      "id": "packed-many-wait-b97bb12f-b7ad-4d3c-9a72-38467ee3e55b",
+      "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+      "ok": true,
+      "result": {
+        "runId": "b97bb12f-b7ad-4d3c-9a72-38467ee3e55b",
+        "attemptId": "96595796-87c5-450c-803a-92da47ac6f9c",
+        "agentId": "probe",
+        "task": "many one",
+        "mode": "background",
+        "state": "succeeded",
+        "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+        "tools": [
+          "read"
+        ],
+        "queuedAt": 1796096011530,
+        "usage": {
+          "completeness": "partial",
+          "modelRequests": 1,
+          "output": 3,
+          "cacheWrite": 204
+        },
+        "cleanup": "confirmed",
+        "revision": 6,
+        "startedAt": 1796096011550,
+        "output": "PACKED_DONE",
+        "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T03-33-31-903Z_01a22faa-2e7f-7690-b9d5-06116f7e2df0.jsonl",
+        "endedAt": 1796096011974
+      }
+    },
+    {
+      "v": 1,
+      "id": "packed-many-wait-68e463b8-dde6-4c3d-80d9-aa916550dc1f",
+      "epoch": "d781306a-1d67-4cfb-9b1c-672c418b1e8b",
+      "ok": true,
+      "result": {
+        "runId": "68e463b8-dde6-4c3d-80d9-aa916550dc1f",
+        "attemptId": "19372b04-2f17-4a4d-8aff-75168867ebe6",
+        "agentId": "probe",
+        "task": "many two",
+        "mode": "background",
+        "state": "succeeded",
+        "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+        "tools": [
+          "read"
+        ],
+        "queuedAt": 1796096011530,
+        "usage": {
+          "completeness": "partial",
+          "modelRequests": 1,
+          "output": 3,
+          "cacheWrite": 204
+        },
+        "cleanup": "confirmed",
+        "revision": 6,
+        "startedAt": 1796096011570,
+        "output": "PACKED_DONE",
+        "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T03-33-31-902Z_01a22faa-2e7d-74fa-8203-1f19c1910461.jsonl",
+        "endedAt": 1796096011957
+      }
+    }
+  ]
+}

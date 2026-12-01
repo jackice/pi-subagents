@@ -93,6 +93,12 @@ export default function secondExtension(pi) {
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, stale }, null, 2));
       return;
     }
+    if (process.env.P0_MANY_TEST) {
+      const many = await call('packed-many', 'spawnMany', { mode: 'background', tasks: [{ agent: process.env.P0_SPAWN_AGENT, task: 'many one' }, { agent: process.env.P0_SPAWN_AGENT, task: 'many two' }] });
+      const waits = many?.ok === true ? await Promise.all(many.result.map((run) => call(`packed-many-wait-${run.runId}`, 'wait', { runId: run.runId }))) : [];
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, many, waits }, null, 2));
+      return;
+    }
     if (process.env.P0_SPAWN_AGENT) {
       const spawnId = 'packed-spawn';
       const spawnReply = new Promise((resolve) => {
