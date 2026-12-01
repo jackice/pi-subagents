@@ -1,0 +1,35 @@
+[
+  {
+    "index": 0,
+    "afterBind": {
+      "CloseReq": 1,
+      "Timeout": 1
+    }
+  },
+  {
+    "index": 0,
+    "afterDispose": {}
+  },
+  {
+    "index": 1,
+    "afterBind": {
+      "CloseReq": 1,
+      "Timeout": 1
+    }
+  },
+  {
+    "index": 1,
+    "afterDispose": {}
+  },
+  {
+    "index": 2,
+    "afterBind": {
+      "CloseReq": 1,
+      "Timeout": 1
+    }
+  },
+  {
+    "index": 2,
+    "afterDispose": {}
+  }
+]
