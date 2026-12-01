@@ -119,13 +119,13 @@ test('product command confirms before writing and reports already reconciled', a
     extension({ registerCommand: (name: string, options: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, options) } as never);
     const handler = commands.get('subagents')?.handler;
     assert.ok(handler);
-    const notices: { message: string; type?: string }[] = [];
+    const notices: { message: string; type?: string | undefined }[] = [];
     let confirmed = false;
     const ctx = {
       hasUI: true,
       ui: {
         confirm: async () => { confirmed = true; return true; },
-        notify: (message: string, type?: string) => { notices.push({ message, type }); },
+        notify: (message: string, type?: string | undefined) => { notices.push({ message, type }); },
       },
     };
     await handler(`reconcile c1 --journal ${file} --reason checked`, ctx);

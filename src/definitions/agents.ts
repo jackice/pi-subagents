@@ -215,8 +215,9 @@ function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted
     const text = readFileSync(found, 'utf8');
     const frontmatter = text.match(/^---\n([\s\S]*?)\n---/);
     let description = '';
-    if (frontmatter !== null) {
-      for (const line of frontmatter[1].split('\n')) {
+    const block = frontmatter?.[1];
+    if (block !== undefined) {
+      for (const line of block.split('\n')) {
         const colon = line.indexOf(':');
         if (colon > 0 && line.slice(0, colon).trim() === 'description') description = line.slice(colon + 1).trim();
       }
@@ -240,8 +241,9 @@ function skillCatalog(agentDir: string, cwd: string, projectTrusted: boolean): s
       const frontmatter = text.match(/^---\n([\s\S]*?)\n---/);
       let name = entry.name;
       let description = '';
-      if (frontmatter !== null) {
-        for (const line of frontmatter[1].split('\n')) {
+      const block = frontmatter?.[1];
+      if (block !== undefined) {
+        for (const line of block.split('\n')) {
           const colon = line.indexOf(':');
           if (colon <= 0) continue;
           const key = line.slice(0, colon).trim();

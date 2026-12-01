@@ -5,8 +5,9 @@
 
 ## 已添加
 
-- `tsconfig.json`：NodeNext、strict、ES2024、noEmit；
-- `typescript@5.9.3`、`@types/node@24`；
+- `tsconfig.json`：NodeNext、strict、ES2024、noEmit、noUncheckedIndexedAccess、exactOptionalPropertyTypes；
+- devDependencies 固定：TypeScript 5.9.3、@types/node 24.19.4、SDK 1.6.1、typebox 1.4.7；
+- peer 范围：`@earendil-works/pi-coding-agent >=1.6.1 <2`、`typebox >=1.0.0 <2`；
 - `bun.lock`；
 - `npm run typecheck`。
 

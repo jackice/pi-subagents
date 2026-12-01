@@ -138,7 +138,7 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     cwd: manifest.cwd,
     agentDir: manifest.agentDir,
     modelRuntime: runtime,
-    model,
+    ...(model === undefined ? {} : { model }),
     thinkingLevel: 'off',
     tools: ['read', 'slow_probe'],
     customTools: [slowTool],
@@ -362,7 +362,7 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
         if (state.state !== 'running') throw new LeaseError('run is not running', 'RUN_NOT_RUNNING');
         state.steers.push(message);
         const receipt = await session.steer(message);
-        return String(receipt) === 'delivered' ? 'delivered' : 'queued';
+        return receipt === 'queued' ? 'queued' : 'unknown';
       });
     }
     if (request.method === 'cancel') {

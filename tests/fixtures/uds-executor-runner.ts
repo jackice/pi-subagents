@@ -4,6 +4,7 @@ import { createUdsServer } from '../../src/transport/uds.ts';
 const socketPath = process.argv[2];
 const readyPath = process.argv[3];
 const canary = process.argv[4];
+if (socketPath === undefined || readyPath === undefined || canary === undefined) throw new Error('missing argv');
 
 const server = await createUdsServer(socketPath, async (request) => {
   if (request.method === 'ping') return 'pong';

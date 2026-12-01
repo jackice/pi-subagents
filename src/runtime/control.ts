@@ -87,7 +87,7 @@ interface Entry {
   endedAt?: number;
   executor?: ControlExecutor;
   commands: Map<string, StoredCommand>;
-  cancelInFlight?: Promise<void>;
+  cancelInFlight?: Promise<void> | undefined;
 }
 
 const TERMINAL: ReadonlySet<RunState> = new Set([

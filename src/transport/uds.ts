@@ -180,7 +180,7 @@ export class UdsClient {
   private buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   private pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private closed = false;
-  private eventListener?: (event: UdsEventFrame) => void;
+  private eventListener: ((event: UdsEventFrame) => void) | undefined;
   private closeListeners = new Set<() => void>();
 
   constructor(socketPath: string) {
@@ -321,7 +321,7 @@ export class UdsClient {
 
 export class RemoteControlExecutor implements ControlExecutor {
   private readonly client: UdsClient;
-  private readonly auth?: LeaseCredentials;
+  private readonly auth: LeaseCredentials | undefined;
   private readonly timeoutMs: number;
 
   constructor(client: UdsClient, auth?: LeaseCredentials, timeoutMs = 30_000) {

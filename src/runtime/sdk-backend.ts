@@ -23,9 +23,9 @@ export type DetachedStarter = (input: BackendInput, ctx: ExtensionContext, agent
 
 export class SdkRunBackend implements RunBackend {
   private readonly contexts = new Map<string, ChildContext>();
-  private readonly modelRuntime?: ModelRuntime;
-  private readonly runnerPath?: string;
-  private readonly detachedStarter?: DetachedStarter;
+  private readonly modelRuntime: ModelRuntime | undefined;
+  private readonly runnerPath: string | undefined;
+  private readonly detachedStarter: DetachedStarter | undefined;
 
   constructor(contexts: Map<string, ChildContext>, options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter } = {}) {
     this.contexts = contexts;

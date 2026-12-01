@@ -21,9 +21,9 @@ export class UdsEventStream {
   private readonly client: UdsClient;
   private readonly auth: LeaseCredentials;
   private readonly onEvent: (frame: UdsEventFrame) => void;
-  private readonly onSnapshot?: (frame: UdsEventFrame) => void;
-  private readonly onGap?: (frame: UdsEventFrame) => void;
-  private readonly onReconnect?: () => void;
+  private readonly onSnapshot: ((frame: UdsEventFrame) => void) | undefined;
+  private readonly onGap: ((frame: UdsEventFrame) => void) | undefined;
+  private readonly onReconnect: (() => void) | undefined;
   private readonly reconnectDelayMs: number;
   private watermark = 0;
   private stopped = true;

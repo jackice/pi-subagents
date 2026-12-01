@@ -33,28 +33,28 @@ export interface AgentRun {
   cwd: string;
   tools: readonly string[];
   queuedAt: number;
-  startedAt?: number;
-  endedAt?: number;
-  output?: string;
-  structured?: unknown;
-  lastTool?: string;
-  outputSchema?: Record<string, unknown>;
-  error?: string;
-  sessionPath?: string;
-  parentRunId?: string;
-  reusedFrom?: { runId: string; attemptId: string };
+  startedAt?: number | undefined;
+  endedAt?: number | undefined;
+  output?: string | undefined;
+  structured?: unknown | undefined;
+  lastTool?: string | undefined;
+  outputSchema?: Record<string, unknown> | undefined;
+  error?: string | undefined;
+  sessionPath?: string | undefined;
+  parentRunId?: string | undefined;
+  reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   usage: RunUsage;
   cleanup: RunCleanup;
   revision: number;
 }
 
 export interface BackendResult {
-  output?: string;
-  structured?: unknown;
-  lastTool?: string;
-  error?: string;
+  output?: string | undefined;
+  structured?: unknown | undefined;
+  lastTool?: string | undefined;
+  error?: string | undefined;
   usage?: Partial<RunUsage>;
-  sessionPath?: string;
+  sessionPath?: string | undefined;
 }
 
 export interface BackendHandle {
@@ -70,8 +70,8 @@ export interface BackendInput {
   task: string;
   mode: RunMode;
   cwd: string;
-  sessionPath?: string;
-  outputSchema?: Record<string, unknown>;
+  sessionPath?: string | undefined;
+  outputSchema?: Record<string, unknown> | undefined;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
 }
 
@@ -115,8 +115,8 @@ export class SubagentService {
   private readonly maxConcurrent: number;
   private readonly maxQueued: number;
   private readonly maxBatch: number;
-  private readonly onUpdate?: (run: AgentRun) => void;
-  private readonly onSettled?: (run: AgentRun) => void;
+  private readonly onUpdate: ((run: AgentRun) => void) | undefined;
+  private readonly onSettled: ((run: AgentRun) => void) | undefined;
   private readonly jobs = new Map<string, Job>();
   private readonly queue: Job[] = [];
   private active = 0;
@@ -130,7 +130,7 @@ export class SubagentService {
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const now = Date.now();
     const run: AgentRun = {
@@ -244,7 +244,7 @@ export class SubagentService {
     }
   }
 
-  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
+  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
     if (inputs.length === 0) throw new SubagentRuntimeError('batch must not be empty', 'EMPTY_BATCH');
     if (inputs.length > this.maxBatch) throw new SubagentRuntimeError(`batch exceeds maxBatch=${this.maxBatch}`, 'BATCH_TOO_LARGE');
     if (this.queue.length + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
@@ -321,7 +321,7 @@ export class SubagentService {
     return snapshot;
   }
 
-  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string; parentRunId?: string; outputSchema?: Record<string, unknown> }): Promise<AgentRun> {
+  async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }): Promise<AgentRun> {
     const run = this.create(input);
     return this.wait(run.runId);
   }
