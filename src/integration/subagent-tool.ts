@@ -13,12 +13,12 @@ async function waitForeground(service: SubagentService, runId: string, signal?: 
   if (signal === undefined) return service.wait(runId);
   if (signal.aborted) {
     await service.cancel(runId);
-    return service.get(runId)!;
+    return service.wait(runId);
   }
   return new Promise<AgentRun>((resolve, reject) => {
     const onAbort = () => {
       signal.removeEventListener('abort', onAbort);
-      void service.cancel(runId).then(() => resolve(service.get(runId)!)).catch(reject);
+      void service.cancel(runId).then(() => service.wait(runId)).then(resolve).catch(reject);
     };
     signal.addEventListener('abort', onAbort, { once: true });
     service.wait(runId).then((run) => {
@@ -33,10 +33,13 @@ async function waitForeground(service: SubagentService, runId: string, signal?: 
 
 async function waitLocal(service: SubagentService, runId: string, signal?: AbortSignal) {
   if (signal === undefined) return service.wait(runId);
+  if (signal.aborted) return service.get(runId) ?? service.wait(runId);
   return new Promise<AgentRun>((resolve, reject) => {
     const onAbort = () => {
       signal.removeEventListener('abort', onAbort);
-      resolve(service.get(runId)!);
+      const run = service.get(runId);
+      if (run === undefined) void service.wait(runId).then(resolve, reject);
+      else resolve(run);
     };
     signal.addEventListener('abort', onAbort, { once: true });
     service.wait(runId).then((run) => {
@@ -111,14 +114,14 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           for (const item of raw.tasks) {
             const agent = findAgentDefinition(definitions, item.agent);
             if (agent === undefined) return text(`agent not found: ${item.agent}`, null, true);
-            if (agent.tools.includes('edit') || agent.tools.includes('write')) {
+            if (agent.tools.includes('edit') || agent.tools.includes('write') || agent.tools.includes('bash')) {
               return text(`parallel is read-only; agent has write tools: ${agent.id}`, null, true);
             }
             inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd });
           }
           const created = deps.service.createMany(inputs, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
           const runs = raw.mode === 'foreground'
-            ? await Promise.all(created.map((run) => deps.service.wait(run.runId)))
+            ? await Promise.all(created.map((run) => waitForeground(deps.service, run.runId, signal)))
             : created;
           return text(JSON.stringify(runs, null, 2), { runs });
         }

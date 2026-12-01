@@ -8,12 +8,13 @@ import { SubagentService, type BackendHandle, type BackendInput, type BackendRes
 
 const AGENT = `---\nname: worker\ndescription: Work\n tools: read\n---\nWork.\n`.replace('\n tools', '\ntools');
 
-function fakeBackend() {
+function fakeBackend(startGate?: Promise<void>) {
   const handles: Array<{ finish(result: BackendResult): void; outputSchema?: Record<string, unknown> }> = [];
   return {
     handles,
     backend: {
       async start(_input: BackendInput): Promise<BackendHandle> {
+        if (startGate !== undefined) await startGate;
         const { promise, resolve } = Promise.withResolvers<BackendResult>();
         handles.push({ finish: resolve, ...(_input.outputSchema === undefined ? {} : { outputSchema: _input.outputSchema }) });
         return { steer: async () => undefined, abort: async () => resolve({ error: 'cancelled' }), result: promise };
@@ -22,14 +23,14 @@ function fakeBackend() {
   };
 }
 
-async function setup() {
+async function setup(startGate?: Promise<void>) {
   const dir = await mkdtemp(path.join(tmpdir(), 'subagent-tool-'));
   const agentsDir = path.join(dir, 'agents');
   await mkdir(agentsDir, { recursive: true });
   await writeFile(path.join(agentsDir, 'worker.md'), AGENT, 'utf8');
   const old = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
-  const fake = fakeBackend();
+  const fake = fakeBackend(startGate);
   const released: string[] = [];
   const service = new SubagentService({ backend: fake.backend, onSettled: (run) => released.push(run.runId) });
   const sdk = { register: () => undefined, release: () => undefined };
@@ -170,6 +171,35 @@ test('aborting a background wait does not cancel the run', async () => {
     env.fake.handles[0]?.finish({ output: 'DONE' });
     const waited = await env.tool.execute('id', { action: 'wait', runId }, undefined, undefined, ctx);
     assert.match((waited.content[0] as { text?: string } | undefined)?.text ?? '', /succeeded/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('abort during backend start still returns a terminal cancelled run', async () => {
+  const gate = Promise.withResolvers<void>();
+  const env = await setup(gate.promise);
+  try {
+    const controller = new AbortController();
+    const pending = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'foreground' }, controller.signal, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    gate.resolve();
+    const result = await pending;
+    assert.equal(result.isError, true);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /cancelled/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('parallel rejects agents with bash', async () => {
+  const env = await setup();
+  try {
+    await writeFile(path.join(env.dir, 'agents', 'shell.md'), `---\nname: shell\ndescription: Shell\ntools: read, bash\n---\nShell.\n`, 'utf8');
+    const result = await env.tool.execute('id', { action: 'parallel', tasks: [{ agent: 'shell', task: 'x' }] }, undefined, undefined, ctx);
+    assert.equal(result.isError, true);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /read-only/);
   } finally {
     await env.cleanup();
   }

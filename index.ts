@@ -538,6 +538,9 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       store.save(run);
       renderHud();
     },
+    onPersist: (run) => {
+      store.save(run);
+    },
     onSettled: (run) => {
       store.save(run);
       sdk.release(run.runId);

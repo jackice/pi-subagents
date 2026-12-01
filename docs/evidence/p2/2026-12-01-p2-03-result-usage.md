@@ -30,6 +30,11 @@
 - 持久化失败时 run 改为 `failed`，error=`persist failed: ...`；
 - `tests/unit/subagent-service.test.ts` 覆盖。
 
+## 复审修复
+
+- `onPersist` 已接入 `index.ts` 的生产 `SubagentService`；
+- `RunStore.adoptDetachedResults` 的 cancelled 误判仍待 P3 收口。
+
 ## 剩余
 
 - semantic events 与 terminal commit 的 P2 专用断言；

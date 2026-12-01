@@ -45,10 +45,10 @@
 
 | task | status | 说明 |
 |---|---|---|
-| P2-01 | running | admission/capacity/dedup/store 测试已存在；workspace/cross-owner 待补 |
-| P2-02 | running | shared executor/transport/ready/events/results 已有证据；待复审 |
-| P2-03 | running | result/usage/terminal/store 与持久化失败测试已有；待复审 |
-| P2-04 | running | parent abort/foreground cancel/parallel order/control receipts 已有证据 |
+| P2-01 | passed | 本地准入/容量/dedup/store PASS；workspace 属 P4-01 |
+| P2-02 | running | shared executor/transport PASS；parallel bash 闸门已修，待复审 |
+| P2-03 | running | 持久化失败已接入生产；cancelled adopt 待 P3 |
+| P2-04 | running | 启动窗口/已 abort/parallel foreground 已修；待复审 |
 
 ## 3. P0-A 已完成产物
 
