@@ -32,6 +32,15 @@
 | P0-07 | passed | 主会话 | dotfiles `fa6604e6` | `26e1da3`（facade 实现） | `docs/evidence/p0-api/2026-11-28-event-bus.md`、`docs/evidence/p0-api/*.txt`、`docs/evidence/p0-api/2026-11-30-facade.md`、`tests/integration/facade.test.ts`、`docs/evidence/p0-api/2026-11-30-packed-second-extension.md`、`docs/evidence/p0-api/packed-second-extension-2026-11-30.json`、`docs/evidence/p0-api/2026-11-30-resume-debug.md`、`docs/evidence/p0-api/resume-debug-2026-11-30.json`、`docs/evidence/p0-api/2026-12-01-test-provider-injection.md`、`docs/evidence/p0-api/test-provider-injection-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-packed-host-resume.md`、`docs/evidence/p0-api/packed-host-resume-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-packed-host-reattach.md`、`docs/evidence/p0-api/packed-host-reattach-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-packed-new-host-reattach.md`、`docs/evidence/p0-api/packed-new-host-reattach-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-packed-old-epoch.md`、`docs/evidence/p0-api/packed-old-epoch-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-packed-spawn-many.md`、`docs/evidence/p0-api/packed-spawn-many-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-packed-reuse-steer.md`、`docs/evidence/p0-api/packed-reuse-2026-12-01.json`、`docs/evidence/p0-api/packed-steer-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-listener-cleanup.md`、`docs/evidence/p0-api/listener-cleanup-2026-12-01.json`、`docs/evidence/p0-api/2026-12-01-resources-decision.md` | 同 session 双扩展 request/reply；session 隔离；抛错 subscriber 不阻断后续 ；v1 facade hello/listAgents/spawn/spawnMany/list/inspect/wait/cancel/steer/reuse/resume/followUp/reattach 已实现；128KiB/严格字段/epoch/回复缓存；132 tests PASS；packed 第二扩展已通过 hello/listAgents；140KiB 请求返回 PAYLOAD_TOO_LARGE；packed wait/resume/followUp/reattach 缺失 run 均 RUN_NOT_FOUND；packed spawn→wait→followUp→wait 成功；同 requestId 两次 spawn 返回同一 runId；resume 非 packed 路径成功（cancel→wait→resume→succeeded）；test provider/model 显式写入 detached manifest；调试扩展 resume 成功；packed resume 成功（Node host，cancel→wait→resume→succeeded）；packed reattach 同 host 为 no-op，已标 INVALID；新 host 干净 reattach：running/error=null/endedAt=null→cancel→cancelled；packed 旧 epoch mutating 请求 STALE_EPOCH；packed spawnMany 2 runs succeeded；packed reuse/steer 成功；host keepalive 修复 exit 13；3 轮 session dispose 后 active resources 为空；skills 全部 optional；许可证缺失已由用户接受为残余风险；P007Reviewer3 PASS| P007Reviewer3 pass |核心 skill 许可证缺失为用户已接受残余；发布前另行许可审查| — |
 | P0-08 | passed | 主会话 | — | — | `docs/evidence/p0-08/2026-11-30-editor-ready-30pairs-final.md` | 全部测量门禁 PASS；预算 frozen:true；30 对/并发 5×/100 串行/2h faux+1h luna clean/token/active HUD/render 组件体 | P008Review pass | daily 配对为不同 task shape，不作为 500 token gate | — |
 
+## 3. P1
+
+| task | status | 说明 |
+|---|---|---|
+| P1-01 | running | strict tsconfig/bun.lock 已加；24 个 src 类型错误待修 |
+| P1-02 | pending | Markdown registry/strict parser |
+| P1-03 | pending | immutable snapshot/DTO |
+| P1-04 | pending | settings/doctor/migration dry-run |
+
 ## 3. P0-A 已完成产物
 
 | 产物 | 状态 | 证据 |

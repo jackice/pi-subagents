@@ -18,7 +18,8 @@
   "scripts": {
     "build": "bun build index.ts src/runner/detached-runner.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox",
     "test": "node --test tests/unit/*.test.ts tests/integration/*.test.ts",
-    "prepack": "bun run build"
+    "prepack": "bun run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "engines": {
     "node": ">=22"
@@ -26,5 +27,9 @@
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "typescript": "5.9.3"
   }
 }

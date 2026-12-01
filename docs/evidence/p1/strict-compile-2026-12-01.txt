@@ -1,0 +1,127 @@
+index.ts(381,27): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'InspectorUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+index.ts(381,128): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+index.ts(387,29): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'InspectorUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+index.ts(395,27): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'InspectorUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+index.ts(425,27): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'InspectorUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+index.ts(437,25): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'InspectorUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+index.ts(448,23): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'DashboardUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: DashboardTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+index.ts(465,23): error TS2345: Argument of type 'ExtensionUIContext' is not assignable to parameter of type 'InspectorUi'.
+  Types of property 'custom' are incompatible.
+    Type '<T>(factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: (result: T) => void) => (Component & { dispose?(): void; }) | Promise<...>, options?: { ...; } | undefined) => Promise<...>' is not assignable to type '(factory: (tui: InspectorTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void; }, options?: { ...; } | undefined) => Promise<...>'.
+      Types of parameters 'options' and 'options' are incompatible.
+        Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; } | undefined' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; } | undefined'.
+          Type '{ overlay?: boolean | undefined; overlayOptions?: { maxHeight?: string | undefined; width?: string | undefined; } | undefined; }' is not assignable to type '{ overlay?: boolean | undefined; overlayOptions?: OverlayOptions | (() => OverlayOptions) | undefined; onHandle?: ((handle: OverlayHandle) => void) | undefined; blocked?: { ...; } | undefined; }'.
+            Types of property 'overlayOptions' are incompatible.
+              Type '{ maxHeight?: string | undefined; width?: string | undefined; } | undefined' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions | (() => OverlayOptions) | undefined'.
+                  Type '{ maxHeight?: string | undefined; width?: string | undefined; }' is not assignable to type 'OverlayOptions'.
+                    Types of property 'width' are incompatible.
+                      Type 'string | undefined' is not assignable to type 'SizeValue | undefined'.
+                        Type 'string' is not assignable to type 'SizeValue | undefined'.
+src/runner/detached-runner.ts(74,55): error TS2339: Property 'spawn' does not exist on type 'ChildProcess'.
+src/runner/detached-runner.ts(75,24): error TS2339: Property 'spawn' does not exist on type 'ChildProcess'.
+src/runner/session-runner.ts(115,9): error TS2554: Expected 1 arguments, but got 0.
+src/runner/session-runner.ts(201,42): error TS2339: Property 'filter' does not exist on type 'string | (TextContent | ImageContent)[]'.
+  Property 'filter' does not exist on type 'string'.
+src/runner/session-runner.ts(201,50): error TS7006: Parameter 'block' implicitly has an 'any' type.
+src/runner/session-runner.ts(201,88): error TS7006: Parameter 'block' implicitly has an 'any' type.
+src/runner/session-runner.ts(363,16): error TS2367: This comparison appears to be unintentional because the types 'QueuedInputDisposition' and '"delivered"' have no overlap.
+src/runtime/detached-backend.ts(199,58): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'number'.
+src/runtime/sdk-backend.ts(118,43): error TS2345: Argument of type 'AgentMessage[]' is not assignable to parameter of type 'readonly { role: string; content: readonly { type: string; text?: string | undefined; }[]; }[]'.
+  Type 'AgentMessage' is not assignable to type '{ role: string; content: readonly { type: string; text?: string | undefined; }[]; }'.
+    Type 'SystemMessage' is not assignable to type '{ role: string; content: readonly { type: string; text?: string | undefined; }[]; }'.
+      Types of property 'content' are incompatible.
+        Type 'string | TextContent[]' is not assignable to type 'readonly { type: string; text?: string | undefined; }[]'.
+          Type 'string' is not assignable to type 'readonly { type: string; text?: string | undefined; }[]'.
+src/runtime/sdk-backend.ts(119,33): error TS2345: Argument of type 'AgentMessage[]' is not assignable to parameter of type 'readonly { role: string; usage?: Record<string, unknown> | undefined; }[]'.
+  Type 'AgentMessage' is not assignable to type '{ role: string; usage?: Record<string, unknown> | undefined; }'.
+    Type 'AssistantMessage' is not assignable to type '{ role: string; usage?: Record<string, unknown> | undefined; }'.
+      Types of property 'usage' are incompatible.
+        Type 'Usage' is not assignable to type 'Record<string, unknown>'.
+          Index signature for type 'string' is missing in type 'Usage'.
+src/runtime/sdk-backend.ts(122,50): error TS2345: Argument of type 'AgentMessage[]' is not assignable to parameter of type 'readonly Record<string, unknown>[]'.
+  Type 'AgentMessage' is not assignable to type 'Record<string, unknown>'.
+    Type 'SystemMessage' is not assignable to type 'Record<string, unknown>'.
+      Index signature for type 'string' is missing in type 'SystemMessage'.
+src/runtime/subagent-service.ts(417,11): error TS2367: This comparison appears to be unintentional because the types '"starting"' and '"cancelling"' have no overlap.
+src/runtime/subagent-service.ts(427,11): error TS2367: This comparison appears to be unintentional because the types '"running"' and '"cancelling"' have no overlap.
+src/runtime/subagent-service.ts(444,11): error TS2367: This comparison appears to be unintentional because the types '"starting" | "running"' and '"cancelling"' have no overlap.
+src/transport/uds.ts(108,9): error TS2322: Type 'Buffer<ArrayBufferLike>' is not assignable to type 'Buffer<ArrayBuffer>'.
+  Type 'ArrayBufferLike' is not assignable to type 'ArrayBuffer'.
+    Type 'SharedArrayBuffer' is missing the following properties from type 'ArrayBuffer': resizable, resize, detached, transfer, transferToFixedLength
+src/transport/uds.ts(229,7): error TS2322: Type 'Buffer<ArrayBufferLike>' is not assignable to type 'Buffer<ArrayBuffer>'.
+  Type 'ArrayBufferLike' is not assignable to type 'ArrayBuffer'.
+    Type 'SharedArrayBuffer' is missing the following properties from type 'ArrayBuffer': resizable, resize, detached, transfer, transferToFixedLength
