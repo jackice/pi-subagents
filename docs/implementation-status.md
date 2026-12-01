@@ -47,7 +47,7 @@
 |---|---|---|
 | P2-01 | running | admission/capacity/dedup/store 测试已存在；workspace/cross-owner 待补 |
 | P2-02 | running | shared executor/transport/ready/events/results 已有证据；待复审 |
-| P2-03 | pending | result/usage/terminal commit |
+| P2-03 | running | result/usage/terminal/store 已有证据；磁盘故障注入待补 |
 | P2-04 | pending | wait/cancel/order/F44 |
 
 ## 3. P0-A 已完成产物
