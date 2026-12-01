@@ -42,6 +42,15 @@
 | P1-03 | passed | 7 角色范围签收；snapshot 冻结；零工具；extensions loader PASS；F45 model action 冻结 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
+## 5. P3
+
+| task | status | 说明 |
+|---|---|---|
+| P3-01 | running | lease/reconnect/gap/reconcile 证据已汇总；待复审 |
+| P3-02 | pending | cancel latch/deadline/TERM/KILL/cleanup |
+| P3-03 | pending | resume/follow-up/lineage/control journal/steer |
+| P3-04 | pending | delivery/history/pagination/lease rebuild/长期 dedup |
+
 ## 4. P2
 
 | task | status | 说明 |
