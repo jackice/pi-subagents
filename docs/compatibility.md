@@ -319,10 +319,10 @@
 | `npm view pi-subagents@0.90.0 gitHead dist.integrity` | 见 §3 | R |
 | `shasum -a 256` 各文件 | 见上表 | R |
 
-未执行：`createAgentSession` 真实探针、`pack` 安装、PTY、Gate headless、前台/后台最小执行、A/C/D 性能基线。这些属于 P0-B 及之后，当前不得标记通过。
+> 历史快照（2026-11-27）：以下 P0-B/P0-C/P0-D/P0-E 项后续已执行；最新状态见 `docs/evidence/p0-a/2026-12-01-p0-a-closeout.md` 与 `docs/implementation-status.md`。
 
 ## 7. 结论
 
 - V1.3 的核心版本基线在本机**部分成立**：Pi 1.6.1 存在但不是默认 PATH；Gate 实际 0.2.0（已是 latest）而非 0.1.6；pi-ui 实际顶层 0.5.0，但用户选定最新 0.9.0 为基线。
 - 所有依赖真实 SDK/PTY/pack 的 gate 仍为 pending。
-- Pi 1.6.1 executable 已固定；仍需在 1.6.1 下完成 A/C/D、真实付费、Gate R2/R3 与 PTY 组合。
+- 历史快照（2026-11-27）：Pi 1.6.1 已固定，A/C/D 后续已由 P0-08 记录；Gate R2/R3 按 P0-05 残余风险处理。
