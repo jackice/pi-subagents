@@ -16,7 +16,7 @@
 | G0-UI | passed | P0-06 按 SCOPE-01 收窄；完整组合与版本兼容在 G4-UI |
 | G0-Resources | passed | P0-07 PASS；skills optional 与许可证残余由用户签收 |
 | G0-Control | passed | P0-02/P0-04 PASS；P0-06 按 SCOPE-01 收窄 |
-| G1 | pending | 依赖 G0-Core + Resources 与 U02 冻结 |
+| G1 | pending | P1-01/02/03/04 PASS；R0 scout/reviewer 模板已随 P1-03 范围移到 P5 |
 | G2–G6 | pending | 未开始 |
 
 ## 2. P0 任务
@@ -36,8 +36,8 @@
 
 | task | status | 说明 |
 |---|---|---|
-| P1-01 | running | src+tests strict compile PASS；唯一 tool schema PASS；clean pack PASS；待复审 |
-| P1-02 | running | 未知/version/alias 拒绝；tools 必填；legacy 字段解析；待复审 |
+| P1-01 | passed | strict 0 errors；frozen schema 快照；CI；clean pack；P1CloseReviewer PASS |
+| P1-02 | passed | tools 必填、legacy 字段解析、trust/unknown 拒绝；P1CloseReviewer PASS |
 | P1-03 | passed | 7 角色范围签收；snapshot 冻结；零工具；extensions loader PASS；F45 model action 冻结 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
