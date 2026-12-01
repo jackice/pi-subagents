@@ -154,3 +154,23 @@ test('parent abort cancels a foreground run', async () => {
     await env.cleanup();
   }
 });
+
+test('aborting a background wait does not cancel the run', async () => {
+  const env = await setup();
+  try {
+    const started = await env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'background' }, undefined, undefined, ctx);
+    const runId = JSON.parse((started.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
+    await new Promise((resolve) => setImmediate(resolve));
+    const controller = new AbortController();
+    const pending = env.tool.execute('id', { action: 'wait', runId }, controller.signal, undefined, ctx);
+    controller.abort();
+    const aborted = await pending;
+    assert.equal(aborted.isError, false);
+    assert.match((aborted.content[0] as { text?: string } | undefined)?.text ?? '', /running/);
+    env.fake.handles[0]?.finish({ output: 'DONE' });
+    const waited = await env.tool.execute('id', { action: 'wait', runId }, undefined, undefined, ctx);
+    assert.match((waited.content[0] as { text?: string } | undefined)?.text ?? '', /succeeded/);
+  } finally {
+    await env.cleanup();
+  }
+});

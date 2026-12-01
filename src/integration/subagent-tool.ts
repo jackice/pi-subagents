@@ -31,6 +31,24 @@ async function waitForeground(service: SubagentService, runId: string, signal?: 
   });
 }
 
+async function waitLocal(service: SubagentService, runId: string, signal?: AbortSignal) {
+  if (signal === undefined) return service.wait(runId);
+  return new Promise<AgentRun>((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(service.get(runId)!);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    service.wait(runId).then((run) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(run);
+    }, (error) => {
+      signal.removeEventListener('abort', onAbort);
+      reject(error);
+    });
+  });
+}
+
 function agentDir(): string {
   return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
 }
@@ -149,7 +167,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
         }
         if (raw.runId === undefined) return text('runId is required', null, true);
         if (raw.action === 'wait') {
-          const run = await deps.service.wait(raw.runId);
+          const run = await waitLocal(deps.service, raw.runId, signal);
           return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');
         }
         if (raw.action === 'cancel') {
