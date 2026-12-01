@@ -38,7 +38,7 @@
 |---|---|---|
 | P1-01 | running | src+tests strict compile PASS；唯一 tool schema PASS；clean pack PASS；待复审 |
 | P1-02 | running | 未知/version/alias 拒绝、untrusted 不加载；待复审 |
-| P1-03 | running | agent snapshot 冻结；零工具合法；extensions 格式校验；trusted ID 对账待补 |
+| P1-03 | running | snapshot 冻结；零工具；extensions 格式；缺 tool 拒绝；trusted ID 对账待补 |
 | P1-04 | pending | settings/doctor/migration dry-run |
 
 ## 3. P0-A 已完成产物

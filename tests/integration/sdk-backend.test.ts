@@ -109,3 +109,32 @@ test('validates structured output JSON against outputSchema', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('SDK backend rejects an unavailable tool before any provider request', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-backend-missing-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-missing-test', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-missing-test', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-missing', ctx, agentDir);
+    await assert.rejects(() => sdk.backend.start({
+      runId: 'run-missing',
+      attemptId: 'attempt-missing',
+      agent: { ...agent, tools: ['definitely_missing'] },
+      task: 'should not start',
+      cwd,
+      mode: 'foreground',
+    }), /child tools unavailable/);
+    assert.equal(faux.state.callCount, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
