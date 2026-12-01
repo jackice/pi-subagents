@@ -149,3 +149,9 @@
 - 事实：P0-06 已过 HUD/Inspector/dashboard/cancel/20 列/平台限制；switch/fork/tree/reload、TODO/Prompt/Tool UI 组合、pi-ui 0.9 / pi-tool-ui 1.2.3 实测尚未完成。
 - 用户决定：**收窄 P0-06 到 HUD/Inspector/dashboard/cancel/窄宽**；上述组合移到 P4-03/P4-04（2026-12-01）。
 - 影响：P0-06 可按当前范围收口；G0-UI 仅表示 P0 最小 UI，G4-UI 仍必须完成完整组合与版本兼容。
+
+## G0-WRITE-SCOPE-01 — G0-Write/Bash 范围
+
+- 事实：native write/edit 与 P0-05 Gate 已通过；worktree/lease、同 root 冲突、独立 root、无自动 merge 尚未实现/验证；计划将这些放在 P4-01。
+- 用户决定：**收窄 G0-Write/Bash 到 native write/edit + Gate**；worktree/lease 与冲突调度移到 P4-01/G4-Write（2026-12-01）。
+- 影响：G0-Write/Bash 可按当前范围收口；G4-Write 仍必须完成完整 worktree/lease 与冲突证据。
