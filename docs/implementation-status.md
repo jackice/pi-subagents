@@ -17,7 +17,8 @@
 | G0-Resources | passed | P0-07 PASS；skills optional 与许可证残余由用户签收 |
 | G0-Control | passed | P0-02/P0-04 PASS；P0-06 按 SCOPE-01 收窄 |
 | G1 | pending | P1-01/02/03/04 PASS；R0 scout/reviewer 模板已随 P1-03 范围移到 P5 |
-| G2–G6 | pending | 未开始 |
+| G2 | pending | P2-01..04 PASS；G0-Detached/U07 未冻结，真实原生只读前后台/并行安装证据待补 |
+| G3–G6 | pending | 未开始 |
 
 ## 2. P0 任务
 
@@ -46,9 +47,9 @@
 | task | status | 说明 |
 |---|---|---|
 | P2-01 | passed | 本地准入/容量/dedup/store PASS；workspace 属 P4-01 |
-| P2-02 | running | shared executor/transport PASS；parallel bash 闸门已修，待复审 |
-| P2-03 | running | 持久化失败已接入生产；cancelled adopt 待 P3 |
-| P2-04 | running | 启动窗口/已 abort/parallel foreground 已修；待复审 |
+| P2-02 | passed | shared executor/transport PASS；parallel bash 闸门与 foreground abort 已修并复审 |
+| P2-03 | passed | 单终态/usage/持久化失败已接入生产；cancelled adopt 归 P3 |
+| P2-04 | passed | 启动窗口/已 abort/parallel foreground 已修并复审 |
 
 ## 3. P0-A 已完成产物
 
