@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createSubagentFacade, API_PREFIX } from '../../src/api/facade.ts';
-import type { AgentRun, BackendHandle, SubagentService } from '../../src/runtime/subagent-service.ts';
+import { SubagentRuntimeError, type AgentRun, type BackendHandle, type SubagentService } from '../../src/runtime/subagent-service.ts';
 
 function run(id: string): AgentRun {
   return {
@@ -20,7 +20,7 @@ function makeHarness() {
   const service = {
     list: () => [run('r1')],
     get: (id: string) => id === 'r1' ? run('r1') : undefined,
-    cancel: async (id: string) => run(id),
+    cancel: async (id: string) => { if (id !== 'r1') throw new SubagentRuntimeError(`run not found: ${id}`, 'RUN_NOT_FOUND'); return run(id); },
     wait: async (id: string) => run(id),
     reuse: (source: AgentRun) => ({ ...run(`reused-${source.runId}`), reusedFrom: { runId: source.runId, attemptId: source.attemptId } }),
     steer: async () => undefined,
@@ -87,6 +87,9 @@ test('facade hello, list, inspect and stale epoch', async () => {
     const stale = await h.request('cancel', { runId: 'r1' }, { epoch: 'old' });
     assert.equal(stale.ok, false);
     assert.equal((stale.error as { code: string }).code, 'STALE_EPOCH');
+    const missingCancel = await h.request('cancel', { runId: 'missing' });
+    assert.equal(missingCancel.ok, false);
+    assert.equal((missingCancel.error as { code: string }).code, 'RUN_NOT_FOUND');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -117,6 +120,9 @@ test('facade spawn/spawnMany register child context and reject unknown fields', 
     const bad = await h.request('spawn', { agent: 'probe', task: 'x', extra: true });
     assert.equal(bad.ok, false);
     assert.equal((bad.error as { code: string }).code, 'INVALID_REQUEST');
+    const badMode = await h.request('spawnMany', { mode: 'bogus', tasks: [{ agent: 'probe', task: 'x' }] });
+    assert.equal(badMode.ok, false);
+    assert.equal((badMode.error as { code: string }).code, 'INVALID_REQUEST');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

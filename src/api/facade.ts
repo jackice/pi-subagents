@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { loadAgentDefinitions } from '../definitions/agents.ts';
-import type { AgentRun, RunMode, SubagentService } from '../runtime/subagent-service.ts';
+import { SubagentRuntimeError, type AgentRun, type RunMode, type SubagentService } from '../runtime/subagent-service.ts';
 import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 
 export const API_PREFIX = 'jackice:subagents:v1:';
@@ -71,6 +71,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
   if (typeof pi.events?.on !== 'function') return;
   let epoch = randomUUID();
   const seen = new Map<string, Reply>();
+  const pending = new Map<string, Promise<Reply>>();
 
   const context = (): ExtensionContext => {
     const ctx = deps.getContext();
@@ -117,10 +118,12 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       strictKeys(params, ['tasks', 'mode'], 'spawnMany params');
       if (!Array.isArray(params.tasks) || params.tasks.length === 0) throw new ApiError('INVALID_REQUEST', 'tasks must be a non-empty array');
       const agents = definitions(ctx);
+      const mode = (params.mode ?? 'background') as RunMode;
+      if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
       const inputs = params.tasks.map((item) => {
         if (!record(item)) throw new ApiError('INVALID_REQUEST', 'task must be an object');
         strictKeys(item, ['agent', 'task'], 'task');
-        return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode: 'background' as const, cwd: ctx.cwd };
+        return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode, cwd: ctx.cwd };
       });
       return deps.service.createMany(inputs, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())).map(serialize);
     }
@@ -155,7 +158,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const previous = run(params.runId);
       const attachment = await reattachDetachedRun(previous, deps.agentDir());
       if (attachment.kind !== 'handle') throw new ApiError('REATTACH_FAILED', `reattach returned ${attachment.kind}`);
-      deps.service.reattach(previous, attachment.handle);
+      if (!deps.service.reattach(previous, attachment.handle)) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
       return serialize(run(params.runId));
     }
     if (method === 'cancel') {
@@ -186,6 +189,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         id = textParam(raw.id, 'id', 128);
         const cached = seen.get(id);
         if (cached !== undefined) { reply(cached); return; }
+        const inFlight = pending.get(id);
+        if (inFlight !== undefined) { reply(await inFlight); return; }
         const method = textParam(raw.method, 'method', 64);
         const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach'].includes(method);
         if (mutating) {
@@ -193,13 +198,31 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
           throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         }
-        const result = await dispatch(method, raw.params ?? {});
-        const out: Reply = { v: 1, id, epoch, ok: true, result };
+        const work = (async (): Promise<Reply> => {
+          try {
+            const result = await dispatch(method, raw.params ?? {});
+            return { v: 1, id, epoch, ok: true, result };
+          } catch (error) {
+            const code = error instanceof ApiError
+              ? error.code
+              : error instanceof SubagentRuntimeError
+                ? error.code
+                : 'INTERNAL_ERROR';
+            return { v: 1, id, epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
+          }
+        })();
+        pending.set(id, work);
+        const out = await work;
+        pending.delete(id);
         seen.set(id, out);
         if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
         reply(out);
       } catch (error) {
-        const code = error instanceof ApiError ? error.code : 'INTERNAL_ERROR';
+        const code = error instanceof ApiError
+          ? error.code
+          : error instanceof SubagentRuntimeError
+            ? error.code
+            : 'INTERNAL_ERROR';
         const out: Reply = { v: 1, id, epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
         if (id.length > 0) {
           seen.set(id, out);
@@ -213,6 +236,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
   pi.on('session_start', () => {
     epoch = randomUUID();
     seen.clear();
+    pending.clear();
   });
 }
 

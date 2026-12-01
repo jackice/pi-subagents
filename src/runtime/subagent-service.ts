@@ -160,8 +160,8 @@ export class SubagentService {
     return copyRun(run);
   }
 
-  reattach(run: AgentRun, handle: BackendHandle): void {
-    if (this.jobs.has(run.runId)) return;
+  reattach(run: AgentRun, handle: BackendHandle): boolean {
+    if (this.jobs.has(run.runId)) return false;
     const copy = copyRun(run);
     copy.state = 'running';
     copy.revision += 1;
