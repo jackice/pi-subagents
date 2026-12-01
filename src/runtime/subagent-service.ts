@@ -84,6 +84,7 @@ export interface SubagentServiceOptions {
   maxConcurrent?: number;
   maxQueued?: number;
   maxBatch?: number;
+  cancelTimeoutMs?: number;
   onUpdate?: (run: AgentRun) => void;
   onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
@@ -116,6 +117,7 @@ export class SubagentService {
   private readonly maxConcurrent: number;
   private readonly maxQueued: number;
   private readonly maxBatch: number;
+  private readonly cancelTimeoutMs: number;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -128,6 +130,7 @@ export class SubagentService {
     this.maxConcurrent = options.maxConcurrent ?? 2;
     this.maxQueued = options.maxQueued ?? 8;
     this.maxBatch = options.maxBatch ?? 4;
+    this.cancelTimeoutMs = options.cancelTimeoutMs ?? 30_000;
     this.onUpdate = options.onUpdate;
     this.onPersist = options.onPersist;
     this.onSettled = options.onSettled;
@@ -379,8 +382,26 @@ export class SubagentService {
     job.run.state = 'cancelling';
     this.emit(job);
     if (job.handle === undefined) return copyRun(job.run);
-    await job.handle.abort();
-    const result = await job.handle.result.catch(() => undefined);
+    const settled = (async () => {
+      await job.handle?.abort();
+      return job.handle?.result.catch(() => undefined);
+    })();
+    let timedOut = false;
+    const result = await Promise.race([
+      settled,
+      new Promise<undefined>((resolve) => {
+        const timer = setTimeout(() => {
+          timedOut = true;
+          resolve(undefined);
+        }, this.cancelTimeoutMs);
+        timer.unref?.();
+        void settled.finally(() => clearTimeout(timer));
+      }),
+    ]);
+    if (timedOut) {
+      this.terminal(job, 'cancelled');
+      return copyRun(job.run);
+    }
     if (result?.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
     if (!this.isTerminal(job)) this.terminal(job, 'cancelled');
     return copyRun(job.run);

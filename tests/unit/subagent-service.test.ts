@@ -202,3 +202,19 @@ test('a failed terminal persist does not report success', async () => {
   assert.equal(settled.state, 'failed');
   assert.match(settled.error ?? '', /persist failed: disk full/);
 });
+
+test('cancel deadline returns a cancelled snapshot when abort hangs', async () => {
+  const service = new SubagentService({
+    backend: {
+      async start() {
+        return { steer: async () => undefined, abort: () => new Promise(() => undefined), result: new Promise(() => undefined) };
+      },
+    },
+    cancelTimeoutMs: 20,
+  });
+  const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const cancelled = await service.cancel(run.runId);
+  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.cleanup, 'unknown');
+});
