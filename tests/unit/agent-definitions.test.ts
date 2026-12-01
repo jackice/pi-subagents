@@ -21,6 +21,8 @@ test('parses old-format agent frontmatter', () => {
 
 test('rejects bad ids, wildcard tools, empty tools, unknown fields, and duplicate keys', () => {
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: read\nbogus: true\n---\nx\n'), /unknown frontmatter field: bogus/);
+  assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: read\nversion: 2\n---\nx\n'), /unknown frontmatter field: version/);
+  assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: read\nalias: old\n---\nx\n'), /unknown frontmatter field: alias/);
   assert.throws(() => parseAgentMarkdown('---\nname: Bad\ndescription: x\ntools: read\n---\nx\n'), /invalid agent id/);
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: *\n---\nx\n'), /invalid tool name/);
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: \n---\nx\n'), /tools must not be empty/);
@@ -43,6 +45,22 @@ test('loads user agents and lets trusted project override the same id', async ()
     const trusted = loadAgentDefinitions({ agentDir: path.join(root, 'agent'), cwd: path.join(root, 'work'), projectTrusted: true });
     assert.equal(trusted.find((agent) => agent.id === 'worker')?.description, 'Project worker');
     assert.deepEqual(trusted.map((agent) => agent.id), ['reviewer', 'worker']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('does not load an untrusted project agent', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-defs-'));
+  try {
+    const user = path.join(root, 'agent', 'agents');
+    const project = path.join(root, 'work', '.pi', 'agents');
+    await mkdir(user, { recursive: true });
+    await mkdir(project, { recursive: true });
+    await writeFile(path.join(user, 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(project, 'worker.md'), VALID.replace('Does the task', 'Untrusted project'), 'utf8');
+    const agents = loadAgentDefinitions({ agentDir: path.join(root, 'agent'), cwd: path.join(root, 'work'), projectTrusted: false });
+    assert.equal(agents.find((agent) => agent.id === 'worker')?.description, 'Does the task');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

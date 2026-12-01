@@ -37,7 +37,7 @@
 | task | status | 说明 |
 |---|---|---|
 | P1-01 | running | src+tests strict compile PASS；唯一 tool schema PASS；clean pack PASS；待复审 |
-| P1-02 | running | 未知 frontmatter 字段拒绝；version/alias/priority/trust 待补 |
+| P1-02 | running | 未知/version/alias 拒绝、untrusted 不加载；待复审 |
 | P1-03 | pending | immutable snapshot/DTO |
 | P1-04 | pending | settings/doctor/migration dry-run |
 
