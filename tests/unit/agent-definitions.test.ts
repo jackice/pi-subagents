@@ -210,3 +210,21 @@ test('lists optional skills as metadata and requires read', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('returns a frozen immutable agent snapshot', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-defs-'));
+  try {
+    const user = path.join(root, 'agent', 'agents');
+    await mkdir(user, { recursive: true });
+    await writeFile(path.join(user, 'worker.md'), VALID, 'utf8');
+    const agents = loadAgentDefinitions({ agentDir: path.join(root, 'agent'), cwd: path.join(root, 'work') });
+    assert.equal(Object.isFrozen(agents), true);
+    const agent = agents[0];
+    assert.ok(agent !== undefined);
+    assert.equal(Object.isFrozen(agent), true);
+    assert.equal(Object.isFrozen(agent.tools), true);
+    assert.equal(Object.isFrozen(agent.context), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

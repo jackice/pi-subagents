@@ -381,6 +381,15 @@ export interface LoadAgentDefinitionsOptions {
   projectTrusted?: boolean;
 }
 
+function freezeDefinition(definition: AgentDefinition): AgentDefinition {
+  Object.freeze(definition.tools);
+  Object.freeze(definition.skills);
+  Object.freeze(definition.optionalSkills);
+  if (definition.allowedModels !== undefined) Object.freeze(definition.allowedModels);
+  Object.freeze(definition.context);
+  return Object.freeze(definition);
+}
+
 export function loadAgentDefinitions(options: LoadAgentDefinitionsOptions): AgentDefinition[] {
   const roots: Array<{ dir: string; priority: number }> = [];
   if (options.packageRoot !== undefined) roots.push({ dir: path.join(options.packageRoot, 'agents'), priority: 0 });
@@ -401,7 +410,8 @@ export function loadAgentDefinitions(options: LoadAgentDefinitionsOptions): Agen
     for (const [id, definition] of local) byId.set(id, definition);
   }
   const definitions = [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));
-  return applySettings(definitions, options.agentDir, options.cwd, options.projectTrusted === true);
+  const resolved = applySettings(definitions, options.agentDir, options.cwd, options.projectTrusted === true);
+  return Object.freeze(resolved.map(freezeDefinition)) as AgentDefinition[];
 }
 
 export function findAgentDefinition(definitions: readonly AgentDefinition[], id: string): AgentDefinition | undefined {
