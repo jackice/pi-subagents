@@ -25,7 +25,7 @@ test('rejects bad ids, wildcard tools, empty tools, unknown fields, and duplicat
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: read\nalias: old\n---\nx\n'), /unknown frontmatter field: alias/);
   assert.throws(() => parseAgentMarkdown('---\nname: Bad\ndescription: x\ntools: read\n---\nx\n'), /invalid agent id/);
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: *\n---\nx\n'), /invalid tool name/);
-  assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: \n---\nx\n'), /tools must not be empty/);
+  assert.deepEqual(parseAgentMarkdown('---\nname: zero\ndescription: x\ntools: \n---\nx\n').tools, []);
   assert.throws(() => parseAgentMarkdown('---\nname: bad\nname: bad2\ndescription: x\ntools: read\n---\nx\n'), /duplicate frontmatter key/);
   assert.ok(new AgentDefinitionError('x', 'TEST') instanceof Error);
 });

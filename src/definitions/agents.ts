@@ -81,7 +81,6 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
   if (!ID_PATTERN.test(id)) throw new AgentDefinitionError(`invalid agent id: ${id || '<empty>'}`, 'INVALID_ID', file);
   if (description.length === 0 || description.length > 512) throw new AgentDefinitionError('description must be 1..512 characters', 'INVALID_DESCRIPTION', file);
   if (body.trim().length === 0 || Buffer.byteLength(body, 'utf8') > 32 * 1024) throw new AgentDefinitionError('instructions must be 1..32 KiB', 'INVALID_INSTRUCTIONS', file);
-  if (tools.length === 0) throw new AgentDefinitionError('tools must not be empty', 'INVALID_TOOLS', file);
   for (const tool of tools) {
     if (!/^[A-Za-z0-9_.:-]+$/.test(tool)) throw new AgentDefinitionError(`invalid tool name: ${tool}`, 'INVALID_TOOLS', file);
   }
