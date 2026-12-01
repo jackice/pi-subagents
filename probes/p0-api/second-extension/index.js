@@ -30,11 +30,11 @@ export default function secondExtension(pi) {
       v: 1, id: overId, method: 'listAgents', params: { blob: 'x'.repeat(140 * 1024) }, epoch: hello.epoch,
     });
     const oversize = await overReply;
-    async function call(id, method, params) {
+    async function call(id, method, params, requestEpoch = hello.epoch) {
       const reply = new Promise((resolve) => {
         pi.events.on(`${PREFIX}reply:${id}`, resolve);
       });
-      pi.events.emit(`${PREFIX}request`, { v: 1, id, method, params, epoch: hello.epoch });
+      pi.events.emit(`${PREFIX}request`, { v: 1, id, method, params, ...(requestEpoch === undefined ? {} : { epoch: requestEpoch }) });
       return reply;
     }
     if (process.env.P0_DUP_TEST) {
@@ -86,6 +86,11 @@ export default function secondExtension(pi) {
       const cancelled = await call('packed-reattach-run-cancel', 'cancel', { runId: process.env.P0_REATTACH_RUN_ID });
       const cancelledWait = await call('packed-reattach-run-wait', 'wait', { runId: process.env.P0_REATTACH_RUN_ID });
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, reattached, cancelled, cancelledWait }, null, 2));
+      return;
+    }
+    if (process.env.P0_OLD_EPOCH_TEST) {
+      const stale = await call('packed-old-epoch-spawn', 'spawn', { agent: process.env.P0_SPAWN_AGENT, task: 'old epoch' }, 'stale-epoch');
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, stale }, null, 2));
       return;
     }
     if (process.env.P0_SPAWN_AGENT) {

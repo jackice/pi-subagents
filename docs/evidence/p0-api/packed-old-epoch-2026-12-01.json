@@ -1,0 +1,61 @@
+{
+  "hello": {
+    "v": 1,
+    "id": "packed-hello",
+    "epoch": "73992424-40b7-42d0-998b-ec58509ef29f",
+    "ok": true,
+    "result": {
+      "epoch": "73992424-40b7-42d0-998b-ec58509ef29f",
+      "methods": [
+        "hello",
+        "listAgents",
+        "spawn",
+        "spawnMany",
+        "list",
+        "inspect",
+        "wait",
+        "cancel",
+        "steer",
+        "reuse",
+        "resume",
+        "followUp",
+        "reattach"
+      ]
+    }
+  },
+  "list": {
+    "v": 1,
+    "id": "packed-list",
+    "epoch": "73992424-40b7-42d0-998b-ec58509ef29f",
+    "ok": true,
+    "result": [
+      {
+        "id": "probe",
+        "description": "Packed facade probe",
+        "tools": [
+          "read"
+        ]
+      }
+    ]
+  },
+  "oversize": {
+    "v": 1,
+    "id": "packed-oversize",
+    "epoch": "73992424-40b7-42d0-998b-ec58509ef29f",
+    "ok": false,
+    "error": {
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "message exceeds 128 KiB"
+    }
+  },
+  "stale": {
+    "v": 1,
+    "id": "packed-old-epoch-spawn",
+    "epoch": "73992424-40b7-42d0-998b-ec58509ef29f",
+    "ok": false,
+    "error": {
+      "code": "STALE_EPOCH",
+      "message": "request epoch is stale"
+    }
+  }
+}
