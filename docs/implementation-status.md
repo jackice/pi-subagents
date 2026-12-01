@@ -36,7 +36,7 @@
 
 | task | status | 说明 |
 |---|---|---|
-| P1-01 | running | src+tests strict compile PASS（0 errors）；schema CI/pack 待补 |
+| P1-01 | running | src+tests strict compile PASS；唯一 tool schema PASS；clean pack PASS；待复审 |
 | P1-02 | pending | Markdown registry/strict parser |
 | P1-03 | pending | immutable snapshot/DTO |
 | P1-04 | pending | settings/doctor/migration dry-run |

@@ -1,50 +1,13 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { Type } from 'typebox';
 import { defineTool } from '@earendil-works/pi-coding-agent';
 import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
 import type { AgentRun, RunMode, SubagentService } from '../runtime/subagent-service.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
 import { createTextComponent, toolCardLines } from '../ui/tool-card.ts';
+import { schema, type Params } from './tool-schema.ts';
 
-const ACTION = Type.Union([
-  Type.Literal('list'),
-  Type.Literal('run'),
-  Type.Literal('status'),
-  Type.Literal('wait'),
-  Type.Literal('cancel'),
-  Type.Literal('steer'),
-  Type.Literal('resume'),
-  Type.Literal('follow_up'),
-  Type.Literal('reuse'),
-  Type.Literal('parallel'),
-]);
 
-const schema = Type.Object({
-  action: ACTION,
-  agent: Type.Optional(Type.String()),
-  task: Type.Optional(Type.String()),
-  mode: Type.Optional(Type.Union([Type.Literal('foreground'), Type.Literal('background')])),
-  runId: Type.Optional(Type.String()),
-  message: Type.Optional(Type.String()),
-  outputSchema: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
-  tasks: Type.Optional(Type.Array(Type.Object({
-    agent: Type.String(),
-    task: Type.String(),
-    outputSchema: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
-  }))),
-});
-
-type Params = {
-  action: 'list' | 'run' | 'status' | 'wait' | 'cancel' | 'steer' | 'resume' | 'follow_up' | 'reuse' | 'parallel';
-  agent?: string;
-  task?: string;
-  mode?: RunMode;
-  runId?: string;
-  message?: string;
-  outputSchema?: Record<string, unknown>;
-  tasks?: Array<{ agent: string; task: string; outputSchema?: Record<string, unknown> }>;
-};
 
 function agentDir(): string {
   return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
