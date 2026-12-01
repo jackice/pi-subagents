@@ -54,6 +54,7 @@ interface DetachedManifest {
   launchDir: string;
   leasePath: string;
   nonce: string;
+  testProviderModule?: string;
 }
 
 async function writeAtomic(file: string, value: unknown): Promise<void> {
@@ -105,7 +106,7 @@ async function main(): Promise<void> {
     allowModelNetwork: true,
     ...(existsSync(path.join(manifest.agentDir, 'models.json')) ? { modelsPath: path.join(manifest.agentDir, 'models.json') } : {}),
   });
-  const providerModule = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  const providerModule = manifest.testProviderModule ?? process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
   if (providerModule !== undefined) {
     const module = await import(pathToFileURL(providerModule).href) as { register(runtime: ModelRuntime, manifest: DetachedManifest): Promise<void> | void };
     await module.register(runtime, manifest);

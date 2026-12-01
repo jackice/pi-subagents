@@ -1,0 +1,163 @@
+{
+  "hello": {
+    "v": 1,
+    "id": "dbg-hello",
+    "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+    "ok": true,
+    "result": {
+      "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+      "methods": [
+        "hello",
+        "listAgents",
+        "spawn",
+        "spawnMany",
+        "list",
+        "inspect",
+        "wait",
+        "cancel",
+        "steer",
+        "reuse",
+        "resume",
+        "followUp",
+        "reattach"
+      ]
+    }
+  },
+  "spawned": {
+    "v": 1,
+    "id": "dbg-0",
+    "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+    "ok": true,
+    "result": {
+      "runId": "3a04c0ef-b11f-4462-8c08-2e59de8c4bb7",
+      "attemptId": "a6f27b7e-d737-4a40-b696-a5a90aa6266b",
+      "agentId": "probe",
+      "task": "slow resume debug",
+      "mode": "background",
+      "state": "starting",
+      "cwd": "/private/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088201675,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "pending",
+      "revision": 3,
+      "startedAt": 1796088201684
+    }
+  },
+  "cancelled": {
+    "v": 1,
+    "id": "dbg-7",
+    "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+    "ok": true,
+    "result": {
+      "runId": "3a04c0ef-b11f-4462-8c08-2e59de8c4bb7",
+      "attemptId": "a6f27b7e-d737-4a40-b696-a5a90aa6266b",
+      "agentId": "probe",
+      "task": "slow resume debug",
+      "mode": "background",
+      "state": "cancelled",
+      "cwd": "/private/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088201675,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "unknown",
+      "revision": 7,
+      "startedAt": 1796088201684,
+      "endedAt": 1796088205028,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T01-23-21-968Z_01a22f33-02f0-72d1-98c7-4346002ef30b.jsonl"
+    }
+  },
+  "waited": {
+    "v": 1,
+    "id": "dbg-8",
+    "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+    "ok": true,
+    "result": {
+      "runId": "3a04c0ef-b11f-4462-8c08-2e59de8c4bb7",
+      "attemptId": "a6f27b7e-d737-4a40-b696-a5a90aa6266b",
+      "agentId": "probe",
+      "task": "slow resume debug",
+      "mode": "background",
+      "state": "cancelled",
+      "cwd": "/private/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088201675,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "unknown",
+      "revision": 7,
+      "startedAt": 1796088201684,
+      "endedAt": 1796088205028
+    }
+  },
+  "resumed": {
+    "v": 1,
+    "id": "dbg-9",
+    "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+    "ok": true,
+    "result": {
+      "runId": "ae4e7686-029e-4c8a-8348-6f6c710e239b",
+      "attemptId": "9878cb4b-ff67-4097-86db-c9aa347cccc5",
+      "agentId": "probe",
+      "task": "resume debug",
+      "mode": "background",
+      "state": "starting",
+      "cwd": "/private/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088205046,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T01-23-21-968Z_01a22f33-02f0-72d1-98c7-4346002ef30b.jsonl",
+      "parentRunId": "3a04c0ef-b11f-4462-8c08-2e59de8c4bb7",
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "pending",
+      "revision": 3,
+      "startedAt": 1796088205054
+    }
+  },
+  "resumedWait": {
+    "v": 1,
+    "id": "dbg-10",
+    "epoch": "03ed1490-b382-4df9-9deb-a1d9d794df16",
+    "ok": true,
+    "result": {
+      "runId": "ae4e7686-029e-4c8a-8348-6f6c710e239b",
+      "attemptId": "9878cb4b-ff67-4097-86db-c9aa347cccc5",
+      "agentId": "probe",
+      "task": "resume debug",
+      "mode": "background",
+      "state": "succeeded",
+      "cwd": "/private/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088205046,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T01-23-21-968Z_01a22f33-02f0-72d1-98c7-4346002ef30b.jsonl",
+      "parentRunId": "3a04c0ef-b11f-4462-8c08-2e59de8c4bb7",
+      "usage": {
+        "completeness": "partial",
+        "modelRequests": 2,
+        "output": 6,
+        "cacheWrite": 425
+      },
+      "cleanup": "confirmed",
+      "revision": 6,
+      "startedAt": 1796088205054,
+      "output": "SLOWSLOWSLOW",
+      "endedAt": 1796088208398
+    }
+  }
+}

@@ -33,6 +33,7 @@ export interface DetachedManifest {
   launchDir: string;
   leasePath: string;
   nonce: string;
+  testProviderModule?: string;
 }
 
 async function waitFor(file: string, timeoutMs: number, unref = false): Promise<void> {
@@ -55,6 +56,11 @@ export async function startDetachedRun(
 ): Promise<BackendHandle> {
   const model = resolveModelForDetached(ctx, input.agent);
   const thinkingLevel = resolveThinkingForDetached(input.agent, ctx);
+  const testModelRaw = process.env.PI_SUBAGENTS_TEST_MODEL;
+  const slash = testModelRaw?.indexOf('/') ?? -1;
+  const testModel = testModelRaw !== undefined && slash > 0 && slash < testModelRaw.length - 1
+    ? { provider: testModelRaw.slice(0, slash), id: testModelRaw.slice(slash + 1) }
+    : undefined;
   const base = path.join(agentDir, 'subagents', 'runs', input.runId, 'attempts', input.attemptId);
   const launchDir = path.join(base, 'launch');
   const socketPath = path.join('/tmp', `pi-sub-${input.runId.slice(0, 8)}-${input.attemptId.slice(0, 8)}.sock`);
@@ -83,7 +89,7 @@ export async function startDetachedRun(
     agentDir,
     ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
     ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
-    model: { provider: model.provider, id: model.id },
+    model: testModel ?? { provider: model.provider, id: model.id },
     thinkingLevel,
     socketPath,
     readyPath,
@@ -94,6 +100,7 @@ export async function startDetachedRun(
     launchDir,
     leasePath: path.join(base, 'lease', 'controller.json'),
     nonce,
+    ...(process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
   };
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: 'utf8', mode: 0o600 });
   const child = spawn(process.execPath, [runnerPath, manifestPath], {
