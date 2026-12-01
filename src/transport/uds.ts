@@ -84,7 +84,7 @@ export function createUdsServer(
   }
 
   const netServer = createServer((socket) => {
-    let buffer = Buffer.alloc(0);
+    let buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
     let closed = false;
     const close = () => {
       if (closed) return;
@@ -105,7 +105,7 @@ export function createUdsServer(
           return;
         }
         if (decoded === undefined) return;
-        buffer = decoded.rest;
+        buffer = decoded.rest as Buffer<ArrayBufferLike>;
         void handleFrame(decoded.value);
       }
     });
@@ -177,7 +177,7 @@ function validateRequest(value: unknown): UdsRequest {
 export class UdsClient {
   readonly socketPath: string;
   private socket: Socket;
-  private buffer = Buffer.alloc(0);
+  private buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   private pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private closed = false;
   private eventListener?: (event: UdsEventFrame) => void;
@@ -226,7 +226,7 @@ export class UdsClient {
         return;
       }
       if (decoded === undefined) return;
-      this.buffer = decoded.rest;
+      this.buffer = decoded.rest as Buffer<ArrayBufferLike>;
       const frame = decoded.value;
       if (isRecord(frame) && frame.type === 'event') {
         if (

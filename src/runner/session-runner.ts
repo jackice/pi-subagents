@@ -107,7 +107,7 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
     description: 'Cooperative child tool for the durable UDS runner.',
     parameters: Type.Object({}),
     execute: async (_id, _params, signal) => {
-      const { promise, resolve } = Promise.withResolvers();
+      const { promise, resolve } = Promise.withResolvers<void>();
       const timer = setTimeout(resolve, manifest.slowMs);
       signal?.addEventListener('abort', () => {
         toolAborted = true;
@@ -194,11 +194,13 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
       if (toolAborted) publish({ type: 'tool_aborted', toolName: event.toolName });
     }
     if (event.type === 'message_end' && event.message?.role === 'assistant') {
-      const text = event.message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
+      const content = event.message.content;
+      const text = typeof content === 'string' ? content : content.filter((block) => block.type === 'text').map((block) => block.text).join('');
       if (text.length > 0) publish({ type: 'assistant', text });
     }
     if (event.type === 'message_end' && event.message?.role === 'user') {
-      const text = event.message.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
+      const content = event.message.content;
+      const text = typeof content === 'string' ? content : content.filter((block) => block.type === 'text').map((block) => block.text).join('');
       if (text === 'P0_STEER_MESSAGE') publish({ type: 'steer_delivered' });
     }
     if (event.type === 'agent_settled') {
@@ -360,7 +362,7 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
         if (state.state !== 'running') throw new LeaseError('run is not running', 'RUN_NOT_RUNNING');
         state.steers.push(message);
         const receipt = await session.steer(message);
-        return receipt === 'delivered' ? 'delivered' : 'queued';
+        return String(receipt) === 'delivered' ? 'delivered' : 'queued';
       });
     }
     if (request.method === 'cancel') {

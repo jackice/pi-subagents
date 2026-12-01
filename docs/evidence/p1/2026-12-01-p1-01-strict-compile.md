@@ -1,7 +1,7 @@
 # P1-01 strict compile start
 
 - 日期：2026-12-01
-- 状态：**running**
+- 状态：**PASS（src strict compile）**
 
 ## 已添加
 
@@ -12,18 +12,14 @@
 
 ## 当前结果
 
-`tsc -p tsconfig.json --noEmit` 仍有 **24** 个 src 错误。
+`tsc -p tsconfig.json --noEmit`：**0 errors**，exit 0。
 
-主要类别：
-
-- UI 适配接口不匹配（`ExtensionUIContext` vs `InspectorUi`/`DashboardUi`）；
-- `ChildProcess.prototype.spawn` 类型缺失；
-- 流式消息 content 联合类型；
-- `Buffer<ArrayBufferLike>` 与 `Buffer<ArrayBuffer>`；
-- subagent state 比较被 TS 判为无重叠。
+已修复：UI cast、ChildProcess spawn 原型、流式 content 联合、Buffer 泛型、state 比较、Promise.withResolvers。
 
 原始输出：`strict-compile-2026-12-01.txt`。
 
-## 下一步
+## 剩余
 
-逐项收窄类型，再纳入 CI；当前 P1-01 不能通过。
+- tests 未纳入 strict tsconfig；
+- schema drift/DTO CI 未接；
+- 真实 pack 待复验。

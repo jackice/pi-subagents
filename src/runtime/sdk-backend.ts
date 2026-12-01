@@ -115,11 +115,11 @@ export class SdkRunBackend implements RunBackend {
           resolve({ error: 'cancelled', ...(sessionPath === undefined ? {} : { sessionPath }) });
           return;
         }
-        const output = finalAssistantText(session.state.messages);
-        const usage = usageFrom(session.state.messages);
+        const output = finalAssistantText(session.state.messages as never);
+        const usage = usageFrom(session.state.messages as never);
         const sessionPath = sessionManager.getSessionFile();
         const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
-        const providerError = lastAssistantError(session.state.messages);
+        const providerError = lastAssistantError(session.state.messages as never);
         if (providerError !== undefined) {
           resolve({ ...base, error: providerError });
           return;

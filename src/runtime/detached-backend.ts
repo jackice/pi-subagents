@@ -196,7 +196,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
       abort: async () => { await executor.abort(randomUUID()); },
       result: (async () => {
         try {
-          return await waitForDetachedResult(resultPath, identity.pid, identity.start);
+          return await waitForDetachedResult(resultPath, identity.pid as number, identity.start as string);
         } finally {
           executor.close();
         }

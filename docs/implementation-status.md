@@ -36,7 +36,7 @@
 
 | task | status | 说明 |
 |---|---|---|
-| P1-01 | running | strict tsconfig/bun.lock 已加；24 个 src 类型错误待修 |
+| P1-01 | running | src strict compile PASS（0 errors）；tests/schema CI/pack 待补 |
 | P1-02 | pending | Markdown registry/strict parser |
 | P1-03 | pending | immutable snapshot/DTO |
 | P1-04 | pending | settings/doctor/migration dry-run |

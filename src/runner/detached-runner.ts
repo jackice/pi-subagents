@@ -71,8 +71,9 @@ if (manifestPath === undefined) {
 }
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
 const detachedChildGroups = new Set<number>();
-const originalPrototypeSpawn = ChildProcess.prototype.spawn;
-ChildProcess.prototype.spawn = function patchedSpawn(options: Parameters<typeof originalPrototypeSpawn>[0]) {
+const spawnHost = ChildProcess.prototype as unknown as { spawn: (options: any) => any };
+const originalPrototypeSpawn = spawnHost.spawn;
+spawnHost.spawn = function patchedSpawn(this: any, options: any) {
   const result = originalPrototypeSpawn.call(this, options);
   if (this.pid !== undefined && options?.detached === true) detachedChildGroups.add(this.pid);
   return result;

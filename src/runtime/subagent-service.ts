@@ -205,7 +205,7 @@ export class SubagentService {
       try {
         const result = await handle.result;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
-        if (job.run.state === 'cancelling') {
+        if ((job.run.state as RunState) === 'cancelling') {
           this.terminal(job, 'cancelled');
           return;
         }
@@ -414,7 +414,7 @@ export class SubagentService {
         },
       });
       job.handle = handle;
-      if (job.run.state === 'cancelling') {
+      if ((job.run.state as RunState) === 'cancelling') {
         try { await handle.abort(); } catch { /* abort failures leave cleanup unknown */ }
         const cancelled = await handle.result.catch(() => undefined);
         if (cancelled?.sessionPath !== undefined) job.run.sessionPath = cancelled.sessionPath;
@@ -424,7 +424,7 @@ export class SubagentService {
       job.run.state = 'running';
       this.emit(job);
       const result = await handle.result;
-      if (job.run.state === 'cancelling') {
+      if ((job.run.state as RunState) === 'cancelling') {
         this.terminal(job, 'cancelled');
         return;
       }
@@ -441,7 +441,7 @@ export class SubagentService {
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
       this.terminal(job, 'succeeded');
     } catch (error) {
-      if (job.run.state === 'cancelling') this.terminal(job, 'cancelled');
+      if ((job.run.state as RunState) === 'cancelling') this.terminal(job, 'cancelled');
       else this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
     }
   }
