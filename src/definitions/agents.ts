@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -13,6 +14,7 @@ export interface AgentDefinition {
   allowedModels?: readonly string[];
   systemPromptMode?: 'append' | 'replace';
   extensions?: readonly string[];
+  extensionPaths?: readonly string[];
   skillInstructions?: string;
   optionalSkillInstructions?: string;
   context: {
@@ -322,12 +324,24 @@ function allowedModels(settings: readonly SubagentSettings[], agentId: string): 
 
 function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: string, projectTrusted: boolean): AgentDefinition[] {
   const settings = readSubagentSettings(agentDir);
-  const allowedExtensions = new Set<string>();
+  const allowedExtensions = new Map<string, { entry: string; tools?: readonly string[]; sha256?: string }>();
   for (const setting of settings) {
-    if (Array.isArray(setting.allowedExtensions)) {
-      for (const value of setting.allowedExtensions) if (typeof value === 'string') allowedExtensions.add(value);
-    } else if (setting.allowedExtensions !== null && typeof setting.allowedExtensions === 'object') {
-      for (const key of Object.keys(setting.allowedExtensions as Record<string, unknown>)) allowedExtensions.add(key);
+    if (setting.allowedExtensions === null || typeof setting.allowedExtensions !== 'object') continue;
+    for (const [id, value] of Object.entries(setting.allowedExtensions as Record<string, unknown>)) {
+      const record = value !== null && typeof value === 'object' ? value as Record<string, unknown> : undefined;
+      const entry = typeof value === 'string' ? value : typeof record?.entry === 'string' ? record.entry : undefined;
+      if (entry === undefined) throw new AgentDefinitionError(`extension ${id} requires an entry path`, 'INVALID_EXTENSION');
+      if (!path.isAbsolute(entry)) throw new AgentDefinitionError(`extension ${id} entry must be absolute`, 'INVALID_EXTENSION');
+      if (!existsSync(entry)) throw new AgentDefinitionError(`extension ${id} entry does not exist`, 'MISSING_EXTENSION');
+      const real = realpathSync(entry);
+      if (!statSync(real).isFile()) throw new AgentDefinitionError(`extension ${id} entry is not a file`, 'INVALID_EXTENSION');
+      const tools = record === undefined ? undefined : stringList(record.tools);
+      const sha256 = typeof record?.sha256 === 'string' ? record.sha256 : undefined;
+      if (sha256 !== undefined) {
+        const actual = createHash('sha256').update(readFileSync(real)).digest('hex');
+        if (actual !== sha256) throw new AgentDefinitionError(`extension ${id} fingerprint mismatch`, 'EXTENSION_FINGERPRINT');
+      }
+      allowedExtensions.set(id, { entry: real, ...(tools === undefined ? {} : { tools }), ...(sha256 === undefined ? {} : { sha256 }) });
     }
   }
   const profiles = modelProfiles(settings);
@@ -369,6 +383,13 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
     if (definition.extensions !== undefined) {
       const unknown = definition.extensions.filter((id) => !allowedExtensions.has(id));
       if (unknown.length > 0) throw new AgentDefinitionError(`untrusted extension ids: ${unknown.join(', ')}`, 'UNTRUSTED_EXTENSION');
+      const paths = definition.extensions.map((id) => allowedExtensions.get(id)!.entry);
+      for (const id of definition.extensions) {
+        const tools = allowedExtensions.get(id)?.tools;
+        if (tools === undefined) continue;
+        for (const tool of tools) if (!definition.tools.includes(tool)) throw new AgentDefinitionError(`extension ${id} tool not declared by agent: ${tool}`, 'EXTENSION_TOOL');
+      }
+      definition.extensionPaths = paths;
     }
     if (definition.optionalSkills.some((name) => definition.skills.includes(name))) {
       throw new AgentDefinitionError('required and optional skills must not overlap', 'SKILL_OVERLAP');
@@ -421,6 +442,7 @@ function freezeDefinition(definition: AgentDefinition): AgentDefinition {
   Object.freeze(definition.optionalSkills);
   if (definition.allowedModels !== undefined) Object.freeze(definition.allowedModels);
   if (definition.extensions !== undefined) Object.freeze(definition.extensions);
+  if (definition.extensionPaths !== undefined) Object.freeze(definition.extensionPaths);
   if (definition.allowedModels !== undefined) Object.freeze(definition.allowedModels);
   Object.freeze(definition.context);
   return Object.freeze(definition);

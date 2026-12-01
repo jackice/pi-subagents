@@ -50,6 +50,7 @@ export class SdkRunBackend implements RunBackend {
     const model = resolveModel(ctx, input.agent);
     const thinkingLevel = resolveThinking(input.agent, ctx);
     const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
+    const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir,
@@ -60,7 +61,7 @@ export class SdkRunBackend implements RunBackend {
       noThemes: true,
       noContextFiles: true,
       systemPrompt: [input.agent.contextInstructions, input.agent.instructions, input.agent.skillInstructions, input.agent.optionalSkillInstructions, input.agent.inheritedSkills].filter((part) => part !== undefined).join('\n\n'),
-      ...(gatePath === undefined ? {} : { additionalExtensionPaths: [gatePath] }),
+      ...(extensionPaths.length === 0 ? {} : { additionalExtensionPaths: extensionPaths }),
     });
     await loader.reload();
     const sessionDir = path.join(agentDir, 'subagents', 'sessions');

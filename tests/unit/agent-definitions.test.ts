@@ -253,10 +253,13 @@ test('resolves only host-trusted extension ids', async () => {
   try {
     const agentDir = path.join(root, 'agent');
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const extension = path.join(root, 'gate.mjs');
+    await writeFile(extension, 'export default function () {}\n', 'utf8');
     await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID.replace('systemPromptMode: append', 'systemPromptMode: append\nextensions: gate'), 'utf8');
-    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ subagents: { allowedExtensions: ['gate'] } }), 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ subagents: { allowedExtensions: { gate: { entry: extension } } } }), 'utf8');
     const trusted = loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') });
     assert.deepEqual(trusted[0]?.extensions, ['gate']);
+    assert.equal(trusted[0]?.extensionPaths?.[0]?.endsWith('/gate.mjs'), true);
     await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID.replace('systemPromptMode: append', 'systemPromptMode: append\nextensions: other'), 'utf8');
     assert.throws(() => loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }), /untrusted extension ids: other/);
   } finally {
