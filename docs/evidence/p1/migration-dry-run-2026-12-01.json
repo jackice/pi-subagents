@@ -1,0 +1,317 @@
+{
+  "agentDir": "/Users/jackice/.pi/agent",
+  "cwd": "/Users/jackice/dev/src/github.com/jackice/pi-subagents",
+  "projectTrusted": false,
+  "files": [
+    {
+      "path": "/Users/jackice/.pi/agent/settings.json",
+      "exists": true,
+      "keys": [
+        "theme",
+        "quietStartup",
+        "tuiMode",
+        "fullscreenScrollbar",
+        "compaction",
+        "terminal",
+        "images",
+        "enableSkillCommands",
+        "defaultProvider",
+        "defaultModel",
+        "defaultThinkingLevel",
+        "packages",
+        "approvalGate",
+        "subagents",
+        "lastChangelogVersion",
+        "collapseChangelog",
+        "toolUi",
+        "extensionChangelogVersions"
+      ]
+    },
+    {
+      "path": "/Users/jackice/.pi/agent/subagents/settings.json",
+      "exists": true,
+      "keys": [
+        "approvalGateEntry"
+      ]
+    }
+  ],
+  "globalKeys": [
+    "defaultModel",
+    "defaultThinking",
+    "agentOverrides",
+    "modelScope"
+  ],
+  "agents": [
+    {
+      "id": "architect",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/architect.md",
+      "model": "openai-codex/gpt-6.1-sol",
+      "thinking": "high",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash"
+      ],
+      "requiredSkills": [
+        "brainstorming"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    },
+    {
+      "id": "integrator",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/integrator.md",
+      "model": "openai-codex/gpt-6-luna",
+      "thinking": "low",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash"
+      ],
+      "requiredSkills": [
+        "verification-before-completion"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    },
+    {
+      "id": "planner",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/planner.md",
+      "model": "openai-codex/gpt-6.1-sol",
+      "thinking": "high",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash"
+      ],
+      "requiredSkills": [
+        "writing-plans"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    },
+    {
+      "id": "quality-reviewer",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/quality-reviewer.md",
+      "model": "openai-codex/gpt-6.1-sol",
+      "thinking": "high",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash"
+      ],
+      "requiredSkills": [
+        "systematic-debugging",
+        "verification-before-completion"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    },
+    {
+      "id": "spec-reviewer",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/spec-reviewer.md",
+      "model": "openai-codex/gpt-6.1-sol",
+      "thinking": "medium",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash"
+      ],
+      "requiredSkills": [
+        "verification-before-completion"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    },
+    {
+      "id": "tester",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/tester.md",
+      "model": "openai-codex/gpt-6-luna",
+      "thinking": "low",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash",
+        "edit",
+        "write"
+      ],
+      "requiredSkills": [
+        "test-driven-development",
+        "systematic-debugging",
+        "verification-before-completion"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    },
+    {
+      "id": "worker",
+      "sourcePath": "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/agents/worker.md",
+      "model": "openai-codex/gpt-6-luna",
+      "thinking": "low",
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "bash",
+        "edit",
+        "write"
+      ],
+      "requiredSkills": [
+        "test-driven-development",
+        "systematic-debugging",
+        "verification-before-completion"
+      ],
+      "optionalSkills": [],
+      "context": {
+        "inheritProjectContext": true,
+        "inheritGlobalContext": true,
+        "inheritSkills": false
+      }
+    }
+  ],
+  "overrides": [
+    {
+      "agent": "reviewer",
+      "keys": [
+        "model",
+        "thinking"
+      ]
+    },
+    {
+      "agent": "evidence-auditor",
+      "keys": [
+        "model",
+        "thinking"
+      ]
+    },
+    {
+      "agent": "oracle",
+      "keys": [
+        "model",
+        "thinking"
+      ]
+    },
+    {
+      "agent": "architect",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills"
+      ]
+    },
+    {
+      "agent": "planner",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills"
+      ]
+    },
+    {
+      "agent": "worker",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills",
+        "defaultContext"
+      ]
+    },
+    {
+      "agent": "tester",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills"
+      ]
+    },
+    {
+      "agent": "spec-reviewer",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills",
+        "defaultContext"
+      ]
+    },
+    {
+      "agent": "quality-reviewer",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills",
+        "defaultContext"
+      ]
+    },
+    {
+      "agent": "integrator",
+      "keys": [
+        "model",
+        "thinking",
+        "inheritProjectContext",
+        "inheritGlobalContext",
+        "inheritSkills",
+        "skills"
+      ]
+    }
+  ],
+  "warnings": [
+    "worker: unmapped old fields: defaultContext",
+    "spec-reviewer: unmapped old fields: defaultContext",
+    "quality-reviewer: unmapped old fields: defaultContext"
+  ]
+}
