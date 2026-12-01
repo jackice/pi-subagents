@@ -64,6 +64,23 @@ export default function secondExtension(pi) {
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, spawned, state, cancelled, cancelledWait, resumed, resumedWait }, null, 2));
       return;
     }
+    if (process.env.P0_REATTACH_TEST) {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const spawned = await call('packed-reattach-spawn', 'spawn', { agent: process.env.P0_SPAWN_AGENT, task: 'slow reattach probe', mode: 'background' });
+      let state = spawned?.result?.state;
+      for (let index = 0; spawned?.ok === true && index < 100; index++) {
+        const inspected = await call(`packed-reattach-inspect-${index}`, 'inspect', { runId: spawned.result.runId });
+        state = inspected?.result?.state;
+        if (state === 'running') break;
+        await sleep(50);
+      }
+      await sleep(1200);
+      const reattached = await call('packed-reattach', 'reattach', { runId: spawned.result.runId });
+      const cancelled = await call('packed-reattach-cancel', 'cancel', { runId: spawned.result.runId });
+      const cancelledWait = await call('packed-reattach-wait', 'wait', { runId: spawned.result.runId });
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, spawned, state, reattached, cancelled, cancelledWait }, null, 2));
+      return;
+    }
     if (process.env.P0_SPAWN_AGENT) {
       const spawnId = 'packed-spawn';
       const spawnReply = new Promise((resolve) => {
