@@ -167,3 +167,9 @@
 - 事实：计划 §10 冻结集合为 list/run/parallel/status/wait/cancel/steer/follow_up/resume，并要求模型 action 拒绝 reuseFrom/outputSchema。
 - 用户决定：**按计划冻结，移除模型入口的 reuse 与 outputSchema，保留 facade/internal 能力**（2026-12-01）。
 - 影响：`subagent` tool schema 不再暴露 reuse/outputSchema；facade 仍可控制调用。
+
+## P1-03-ROLES-01 — F35 角色范围
+
+- 事实：当前候选 7 个用户角色已签收；旧内置 reviewer/evidence-auditor/oracle 的工具含非原生 watchdog_diff/contact_supervisor 或 fork+bash，旧包已移除，迁移本为 blocked_pending_user_decision。
+- 用户决定：**P1-03/F35 收窄到 7 个已签收角色；3 个旧内置角色移到 P5/SDD 迁移**（2026-12-01）。
+- 影响：P1-03 不再要求 10 角色齐全；P5-02/P5-04 必须补 R0 reviewer/scout 与受控降级模板。
