@@ -19,7 +19,8 @@ test('parses old-format agent frontmatter', () => {
   assert.equal(agent.instructions, 'Work carefully.');
 });
 
-test('rejects bad ids, wildcard tools, empty tools, and duplicate keys', () => {
+test('rejects bad ids, wildcard tools, empty tools, unknown fields, and duplicate keys', () => {
+  assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: read\nbogus: true\n---\nx\n'), /unknown frontmatter field: bogus/);
   assert.throws(() => parseAgentMarkdown('---\nname: Bad\ndescription: x\ntools: read\n---\nx\n'), /invalid agent id/);
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: *\n---\nx\n'), /invalid tool name/);
   assert.throws(() => parseAgentMarkdown('---\nname: bad\ndescription: x\ntools: \n---\nx\n'), /tools must not be empty/);

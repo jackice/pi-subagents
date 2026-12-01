@@ -35,6 +35,11 @@ export class AgentDefinitionError extends Error {
 }
 
 const ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
+const FRONTMATTER_KEYS = new Set([
+  'name', 'id', 'description', 'tools', 'skills', 'model', 'thinking',
+  'systemPromptMode', 'extensions', 'optionalSkills', 'allowedModels',
+  'context', 'inheritProjectContext', 'inheritGlobalContext', 'inheritSkills',
+]);
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_DEFINITIONS = 128;
 const MAX_DEPTH = 4;
@@ -59,6 +64,7 @@ function parseFrontmatter(text: string, file: string): { fields: Record<string, 
     if (colon <= 0) throw new AgentDefinitionError(`invalid frontmatter line: ${line}`, 'INVALID_FRONTMATTER', file);
     const key = line.slice(0, colon).trim();
     const value = line.slice(colon + 1).trim();
+    if (!FRONTMATTER_KEYS.has(key)) throw new AgentDefinitionError(`unknown frontmatter field: ${key}`, 'UNKNOWN_FIELD', file);
     if (key in fields) throw new AgentDefinitionError(`duplicate frontmatter key: ${key}`, 'INVALID_FRONTMATTER', file);
     fields[key] = value;
   }
