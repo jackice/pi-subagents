@@ -1,0 +1,21 @@
+{
+  "file": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-native-write-kDmHNP/work/fixture.txt",
+  "bytes": "P0_EDIT_CONTENT\n",
+  "tools": [
+    "write",
+    "edit"
+  ],
+  "results": [
+    {
+      "toolName": "write",
+      "isError": false,
+      "text": "Successfully wrote to /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-native-write-kDmHNP/work/fixture.txt"
+    },
+    {
+      "toolName": "edit",
+      "isError": false,
+      "text": "Successfully replaced 1 block(s) in /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/p0-native-write-kDmHNP/work/fixture.txt."
+    }
+  ],
+  "final": "P0_NATIVE_DONE"
+}

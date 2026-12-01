@@ -12,7 +12,7 @@
 |---|---|---|
 | G0-Core / R0 | passed | P0-01/02/03/07 全部 PASS |
 | G0-Detached | blocked | U07 后端选型/容量预算未冻结 |
-| G0-Write/Bash | blocked | P0-05 PASS（R2/R3 残余风险已签收）；native write/edit、worktree/lease 未验 |
+| G0-Write/Bash | blocked | P0-05 PASS；native write/edit PASS；worktree/lease 未验 |
 | G0-UI | passed | P0-06 按 SCOPE-01 收窄；完整组合与版本兼容在 G4-UI |
 | G0-Resources | passed | P0-07 PASS；skills optional 与许可证残余由用户签收 |
 | G0-Control | passed | P0-02/P0-04 PASS；P0-06 按 SCOPE-01 收窄 |
