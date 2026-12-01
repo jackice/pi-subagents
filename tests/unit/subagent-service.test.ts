@@ -191,3 +191,14 @@ test('cancelling during startup aborts the late backend handle', async () => {
   assert.equal(cancelled.state, 'cancelled');
   assert.equal(cancelled.sessionPath, '/tmp/late.jsonl');
 });
+
+test('a failed terminal persist does not report success', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, onPersist: () => { throw new Error('disk full'); } });
+  const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  fake.handles[0]?.finish({ output: 'DONE' });
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'failed');
+  assert.match(settled.error ?? '', /persist failed: disk full/);
+});

@@ -22,10 +22,15 @@
 - sdk-backend structured output；
 - subagent-service terminal/usage；
 - run-store persist/adopt；
-- 144/144 pass。
+- 145/145 pass。
+
+## 新增
+
+- `onPersist` 在 terminal resolve 前执行；
+- 持久化失败时 run 改为 `failed`，error=`persist failed: ...`；
+- `tests/unit/subagent-service.test.ts` 覆盖。
 
 ## 剩余
 
-- 磁盘写失败时不得误报 succeeded 的故障注入测试；
 - semantic events 与 terminal commit 的 P2 专用断言；
 - P2 reviewer。

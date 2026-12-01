@@ -85,6 +85,7 @@ export interface SubagentServiceOptions {
   maxQueued?: number;
   maxBatch?: number;
   onUpdate?: (run: AgentRun) => void;
+  onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
 }
 
@@ -116,6 +117,7 @@ export class SubagentService {
   private readonly maxQueued: number;
   private readonly maxBatch: number;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
+  private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
   private readonly jobs = new Map<string, Job>();
   private readonly queue: Job[] = [];
@@ -127,6 +129,7 @@ export class SubagentService {
     this.maxQueued = options.maxQueued ?? 8;
     this.maxBatch = options.maxBatch ?? 4;
     this.onUpdate = options.onUpdate;
+    this.onPersist = options.onPersist;
     this.onSettled = options.onSettled;
   }
 
@@ -315,7 +318,16 @@ export class SubagentService {
     const job: Job = { run, settled: promise, resolve, reject: () => undefined };
     this.jobs.set(run.runId, job);
     this.emit(job);
-    const snapshot = copyRun(run);
+    let snapshot = copyRun(run);
+    try {
+      this.onPersist?.(snapshot);
+    } catch (error) {
+      run.state = 'failed';
+      run.error = `persist failed: ${error instanceof Error ? error.message : String(error)}`;
+      run.cleanup = 'unknown';
+      run.revision += 1;
+      snapshot = copyRun(run);
+    }
     resolve(snapshot);
     this.onSettled?.(snapshot);
     return snapshot;
@@ -453,7 +465,16 @@ export class SubagentService {
     job.run.cleanup = state === 'succeeded' ? 'confirmed' : 'unknown';
     if (error !== undefined) job.run.error = error;
     job.run.revision += 1;
-    const snapshot = copyRun(job.run);
+    let snapshot = copyRun(job.run);
+    try {
+      this.onPersist?.(snapshot);
+    } catch (error) {
+      job.run.state = 'failed';
+      job.run.error = `persist failed: ${error instanceof Error ? error.message : String(error)}`;
+      job.run.cleanup = 'unknown';
+      job.run.revision += 1;
+      snapshot = copyRun(job.run);
+    }
     job.resolve(snapshot);
     try { this.emit(job); } catch { /* UI callbacks must not change run settlement */ }
     try { this.onSettled?.(snapshot); } catch { /* UI callbacks must not change run settlement */ }
