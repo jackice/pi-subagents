@@ -13,7 +13,7 @@ const VALID = `---\nname: worker\ndescription: Does the task\ntools: read, grep,
 
 test('parses old-format agent frontmatter', () => {
   const agent = parseAgentMarkdown(VALID, '/agents/worker.md');
-  assert.equal(agent.extensions, undefined);
+  assert.deepEqual(agent.extensions, []);
   const extended = parseAgentMarkdown(VALID.replace('systemPromptMode: append', 'systemPromptMode: append\nextensions: gate, todo'), '/agents/worker.md');
   assert.deepEqual(extended.extensions, ['gate', 'todo']);
   assert.throws(() => parseAgentMarkdown(VALID.replace('systemPromptMode: append', 'systemPromptMode: append\nextensions: Bad_ID'), '/agents/worker.md'), /invalid extension id/);

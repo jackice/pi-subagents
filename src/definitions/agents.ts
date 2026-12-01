@@ -115,7 +115,7 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
     optionalSkills,
     ...(allowedModels.length === 0 ? {} : { allowedModels }),
     ...(systemPromptMode === undefined ? {} : { systemPromptMode }),
-    ...(extensions.length === 0 ? {} : { extensions }),
+    extensions,
     context,
     ...(model === undefined || model.length === 0 ? {} : { model }),
     ...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),

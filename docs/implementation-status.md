@@ -38,7 +38,7 @@
 |---|---|---|
 | P1-01 | running | src+tests strict compile PASS；唯一 tool schema PASS；clean pack PASS；待复审 |
 | P1-02 | running | 未知/version/alias 拒绝；tools 必填；legacy 字段解析；待复审 |
-| P1-03 | running | snapshot 冻结；零工具；extensions entry/fingerprint + SDK loader 接入 |
+| P1-03 | running | snapshot 冻结；零工具；extensions loader/真实工具执行 PASS；F45 对账待补 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
 ## 3. P0-A 已完成产物

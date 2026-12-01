@@ -138,3 +138,46 @@ test('SDK backend rejects an unavailable tool before any provider request', asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('loads a trusted extension and executes its declared tool', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-extension-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const extension = path.join(root, 'trusted-extension.mjs');
+    await writeFile(extension, `
+      export default function trusted(pi) {
+        pi.registerTool({
+          name: 'probe_ext', label: 'Probe', description: 'Trusted probe',
+          parameters: { type: 'object', properties: {}, additionalProperties: false },
+          execute: async () => { globalThis.__p0ExtCalls = (globalThis.__p0ExtCalls ?? 0) + 1; return { content: [{ type: 'text', text: 'EXT_OK' }], details: null }; },
+        });
+      }
+    `, 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-extension-test', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-extension-test', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('probe_ext', {})], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('EXTENSION_DONE'),
+    ]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-ext', ctx, agentDir);
+    const handle = await sdk.backend.start({
+      runId: 'run-ext', attemptId: 'attempt-ext',
+      agent: { ...agent, tools: ['read', 'probe_ext'], extensionPaths: [extension] },
+      task: 'call the trusted tool', cwd, mode: 'foreground',
+    });
+    const result = await handle.result;
+    assert.equal(result.error, undefined);
+    assert.equal(result.output, 'EXTENSION_DONE');
+    assert.equal((globalThis as { __p0ExtCalls?: number }).__p0ExtCalls, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
