@@ -43,3 +43,15 @@ Pi 进程因临时 agentDir 无 openai-codex API key 以 exit 1 结束；facade 
 - `wait/resume/followUp/reattach` 的 packed 调用；
 - 128 KiB/重复 request 的跨扩展集成；
 - 资源/listener 清理。
+
+
+## Evidence history
+
+早期 packed 证据曾被后续运行覆盖。以下提交保留对应原始 JSON：
+
+- `64e1c67`：spawn→wait→followUp→wait；
+- `c040936`：missing wait/resume/followUp/reattach → RUN_NOT_FOUND；
+- `175d58e`：spawnMany；
+- `cafb7c3`：reuse / steer。
+
+当前工作树里的 `packed-second-extension-2026-11-30.json` 只对应最后一次运行，不应单独作为全部方法的证据。

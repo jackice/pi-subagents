@@ -2,10 +2,10 @@
   "hello": {
     "v": 1,
     "id": "packed-hello",
-    "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+    "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
     "ok": true,
     "result": {
-      "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+      "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
       "methods": [
         "hello",
         "listAgents",
@@ -26,7 +26,7 @@
   "list": {
     "v": 1,
     "id": "packed-list",
-    "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+    "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
     "ok": true,
     "result": [
       {
@@ -41,7 +41,7 @@
   "oversize": {
     "v": 1,
     "id": "packed-oversize",
-    "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+    "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
     "ok": false,
     "error": {
       "code": "PAYLOAD_TOO_LARGE",
@@ -51,11 +51,11 @@
   "reattached": {
     "v": 1,
     "id": "packed-reattach-run",
-    "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+    "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
     "ok": true,
     "result": {
-      "runId": "b7ff78df-45bc-4cb5-af54-5349c5435a24",
-      "attemptId": "7eb4e08b-9e6a-4cad-b4db-806e44c9f9e5",
+      "runId": "834f9ee2-921c-41da-8937-dacb13f8bf2c",
+      "attemptId": "ebfede94-834b-4dd3-8b30-fa2706804d07",
       "agentId": "probe",
       "task": "new host reattach probe",
       "mode": "background",
@@ -64,25 +64,23 @@
       "tools": [
         "read"
       ],
-      "queuedAt": 1796091426093,
+      "queuedAt": 1796100052500,
       "usage": {
         "completeness": "unknown"
       },
       "cleanup": "pending",
-      "revision": 8,
-      "startedAt": 1796091426103,
-      "endedAt": 1796091426427,
-      "error": "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload()."
+      "revision": 6,
+      "startedAt": 1796100052511
     }
   },
   "cancelled": {
     "v": 1,
     "id": "packed-reattach-run-cancel",
-    "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+    "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
     "ok": true,
     "result": {
-      "runId": "b7ff78df-45bc-4cb5-af54-5349c5435a24",
-      "attemptId": "7eb4e08b-9e6a-4cad-b4db-806e44c9f9e5",
+      "runId": "834f9ee2-921c-41da-8937-dacb13f8bf2c",
+      "attemptId": "ebfede94-834b-4dd3-8b30-fa2706804d07",
       "agentId": "probe",
       "task": "new host reattach probe",
       "mode": "background",
@@ -91,26 +89,25 @@
       "tools": [
         "read"
       ],
-      "queuedAt": 1796091426093,
+      "queuedAt": 1796100052500,
       "usage": {
         "completeness": "unknown"
       },
       "cleanup": "unknown",
-      "revision": 11,
-      "startedAt": 1796091426103,
-      "endedAt": 1796091431511,
-      "error": "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",
-      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T02-17-06-391Z_01a22f64-3657-763a-b12d-163fdba029ce.jsonl"
+      "revision": 9,
+      "startedAt": 1796100052511,
+      "endedAt": 1796100057121,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T04-40-52-812Z_01a22fe7-d74c-735f-8828-b7c11204ef9e.jsonl"
     }
   },
   "cancelledWait": {
     "v": 1,
     "id": "packed-reattach-run-wait",
-    "epoch": "a03b6117-4632-486d-9977-798baea07d13",
+    "epoch": "f2fa0a18-8666-45c1-b582-e7527a435572",
     "ok": true,
     "result": {
-      "runId": "b7ff78df-45bc-4cb5-af54-5349c5435a24",
-      "attemptId": "7eb4e08b-9e6a-4cad-b4db-806e44c9f9e5",
+      "runId": "834f9ee2-921c-41da-8937-dacb13f8bf2c",
+      "attemptId": "ebfede94-834b-4dd3-8b30-fa2706804d07",
       "agentId": "probe",
       "task": "new host reattach probe",
       "mode": "background",
@@ -119,16 +116,15 @@
       "tools": [
         "read"
       ],
-      "queuedAt": 1796091426093,
+      "queuedAt": 1796100052500,
       "usage": {
         "completeness": "unknown"
       },
       "cleanup": "unknown",
-      "revision": 11,
-      "startedAt": 1796091426103,
-      "endedAt": 1796091431511,
-      "error": "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",
-      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T02-17-06-391Z_01a22f64-3657-763a-b12d-163fdba029ce.jsonl"
+      "revision": 8,
+      "startedAt": 1796100052511,
+      "endedAt": 1796100057121,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T04-40-52-812Z_01a22fe7-d74c-735f-8828-b7c11204ef9e.jsonl"
     }
   }
 }

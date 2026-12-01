@@ -171,6 +171,11 @@ export class SubagentService {
       existing.reject = reject;
       existing.run.state = 'running';
       existing.run.cleanup = 'pending';
+      existing.run.error = undefined;
+      existing.run.endedAt = undefined;
+      existing.run.output = undefined;
+      existing.run.structured = undefined;
+      existing.run.usage = { completeness: 'unknown' };
       existing.run.revision += 1;
       this.active += 1;
       this.emit(existing);
@@ -179,6 +184,12 @@ export class SubagentService {
     }
     const copy = copyRun(run);
     copy.state = 'running';
+    copy.cleanup = 'pending';
+    copy.error = undefined;
+    copy.endedAt = undefined;
+    copy.output = undefined;
+    copy.structured = undefined;
+    copy.usage = { completeness: 'unknown' };
     copy.revision += 1;
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     const job: Job = { run: copy, handle, settled: promise, resolve, reject };
@@ -324,6 +335,10 @@ export class SubagentService {
     return job === undefined ? undefined : copyRun(job.run);
   }
 
+  hasHandle(runId: string): boolean {
+    return this.jobs.get(runId)?.handle !== undefined;
+  }
+
   async wait(runId: string): Promise<AgentRun> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
@@ -438,10 +453,10 @@ export class SubagentService {
     job.run.cleanup = state === 'succeeded' ? 'confirmed' : 'unknown';
     if (error !== undefined) job.run.error = error;
     job.run.revision += 1;
-    this.emit(job);
     const snapshot = copyRun(job.run);
     job.resolve(snapshot);
-    this.onSettled?.(snapshot);
+    try { this.emit(job); } catch { /* UI callbacks must not change run settlement */ }
+    try { this.onSettled?.(snapshot); } catch { /* UI callbacks must not change run settlement */ }
   }
 
   private isTerminal(job: Job): boolean {
@@ -450,6 +465,6 @@ export class SubagentService {
 
   private emit(job: Job): void {
     job.run.revision += 1;
-    this.onUpdate?.(copyRun(job.run));
+    try { this.onUpdate?.(copyRun(job.run)); } catch { /* UI callbacks must not change run state */ }
   }
 }

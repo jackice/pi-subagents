@@ -28,4 +28,5 @@ while (!existsSync(process.env.P0_RESULT) && Date.now() < deadline) await new Pr
 const result = existsSync(process.env.P0_RESULT) ? JSON.parse(await readFile(process.env.P0_RESULT, 'utf8')) : null;
 console.log(JSON.stringify({ exists: result !== null, result }, null, 2));
 clearInterval(keepAlive);
+if (process.env.P0_NO_DISPOSE === '1') process.exit(0);
 created.session.dispose();
