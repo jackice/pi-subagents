@@ -161,7 +161,22 @@ export class SubagentService {
   }
 
   reattach(run: AgentRun, handle: BackendHandle): boolean {
-    if (this.jobs.has(run.runId)) return false;
+    const existing = this.jobs.get(run.runId);
+    if (existing !== undefined) {
+      if (existing.handle !== undefined) return false;
+      const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+      existing.handle = handle;
+      existing.settled = promise;
+      existing.resolve = resolve;
+      existing.reject = reject;
+      existing.run.state = 'running';
+      existing.run.cleanup = 'pending';
+      existing.run.revision += 1;
+      this.active += 1;
+      this.emit(existing);
+      this.watch(existing, handle);
+      return true;
+    }
     const copy = copyRun(run);
     copy.state = 'running';
     copy.revision += 1;
@@ -170,6 +185,11 @@ export class SubagentService {
     this.jobs.set(copy.runId, job);
     this.active += 1;
     this.emit(job);
+    this.watch(job, handle);
+    return true;
+  }
+
+  private watch(job: Job, handle: BackendHandle): void {
     void (async () => {
       try {
         const result = await handle.result;

@@ -81,6 +81,13 @@ export default function secondExtension(pi) {
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, spawned, state, reattached, cancelled, cancelledWait }, null, 2));
       return;
     }
+    if (process.env.P0_REATTACH_RUN_ID) {
+      const reattached = await call('packed-reattach-run', 'reattach', { runId: process.env.P0_REATTACH_RUN_ID });
+      const cancelled = await call('packed-reattach-run-cancel', 'cancel', { runId: process.env.P0_REATTACH_RUN_ID });
+      const cancelledWait = await call('packed-reattach-run-wait', 'wait', { runId: process.env.P0_REATTACH_RUN_ID });
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, reattached, cancelled, cancelledWait }, null, 2));
+      return;
+    }
     if (process.env.P0_SPAWN_AGENT) {
       const spawnId = 'packed-spawn';
       const spawnReply = new Promise((resolve) => {

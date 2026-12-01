@@ -553,6 +553,12 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   service.restore(stored.filter((run) => terminalStates.has(run.state)));
   for (const run of stored) {
     if (terminalStates.has(run.state)) continue;
+    if (run.mode === 'background' && process.env.PI_SUBAGENTS_TEST_SKIP_AUTO_REATTACH === '1') {
+      service.restore([run]);
+      const restored = service.get(run.runId);
+      if (restored !== undefined) store.save(restored);
+      continue;
+    }
     if (run.mode !== 'background') {
       service.restore([run]);
       const restored = service.get(run.runId);
