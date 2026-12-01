@@ -10,6 +10,8 @@ export interface AgentDefinition {
   thinking?: string;
   skills: readonly string[];
   optionalSkills: readonly string[];
+  allowedModels?: readonly string[];
+  systemPromptMode?: 'append' | 'replace';
   extensions?: readonly string[];
   skillInstructions?: string;
   optionalSkillInstructions?: string;
@@ -20,7 +22,6 @@ export interface AgentDefinition {
   };
   contextInstructions?: string;
   inheritedSkills?: string;
-  allowedModels?: readonly string[];
   sourcePath: string;
 }
 
@@ -77,8 +78,11 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
   const { fields, body } = parseFrontmatter(text, file);
   const id = (fields.name ?? fields.id ?? '').trim();
   const description = (fields.description ?? '').trim();
-  const tools = parseList(fields.tools ?? '');
+  if (fields.tools === undefined) throw new AgentDefinitionError('missing tools field', 'INVALID_TOOLS', file);
+  const tools = parseList(fields.tools);
   const skills = parseList(fields.skills ?? '');
+  const optionalSkills = parseList(fields.optionalSkills ?? '');
+  const allowedModels = parseList(fields.allowedModels ?? '');
   const extensions = parseList(fields.extensions ?? '');
   if (!ID_PATTERN.test(id)) throw new AgentDefinitionError(`invalid agent id: ${id || '<empty>'}`, 'INVALID_ID', file);
   if (description.length === 0 || description.length > 512) throw new AgentDefinitionError('description must be 1..512 characters', 'INVALID_DESCRIPTION', file);
@@ -91,15 +95,26 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
   }
   const model = fields.model?.trim();
   const thinking = fields.thinking?.trim();
+  const systemPromptMode = fields.systemPromptMode?.trim();
+  if (systemPromptMode !== undefined && systemPromptMode !== 'append' && systemPromptMode !== 'replace') {
+    throw new AgentDefinitionError(`invalid systemPromptMode: ${systemPromptMode}`, 'INVALID_SYSTEM_PROMPT_MODE', file);
+  }
+  const context = {
+    inheritProjectContext: fields.inheritProjectContext === undefined ? true : fields.inheritProjectContext === 'true',
+    inheritGlobalContext: fields.inheritGlobalContext === 'true',
+    inheritSkills: fields.inheritSkills === 'true',
+  };
   return {
     id,
     description,
     instructions: body.trim(),
     tools,
     skills,
-    optionalSkills: [],
+    optionalSkills,
+    ...(allowedModels.length === 0 ? {} : { allowedModels }),
+    ...(systemPromptMode === undefined ? {} : { systemPromptMode }),
     ...(extensions.length === 0 ? {} : { extensions }),
-    context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
+    context,
     ...(model === undefined || model.length === 0 ? {} : { model }),
     ...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
     sourcePath: file,
@@ -404,6 +419,7 @@ function freezeDefinition(definition: AgentDefinition): AgentDefinition {
   Object.freeze(definition.tools);
   Object.freeze(definition.skills);
   Object.freeze(definition.optionalSkills);
+  if (definition.allowedModels !== undefined) Object.freeze(definition.allowedModels);
   if (definition.extensions !== undefined) Object.freeze(definition.extensions);
   if (definition.allowedModels !== undefined) Object.freeze(definition.allowedModels);
   Object.freeze(definition.context);

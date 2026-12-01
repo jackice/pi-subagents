@@ -263,3 +263,17 @@ test('resolves only host-trusted extension ids', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('requires the tools key but accepts an explicit empty list', () => {
+  assert.throws(() => parseAgentMarkdown('---\nname: no-tools\ndescription: x\n---\nx\n'), /missing tools field/);
+  const zero = parseAgentMarkdown('---\nname: zero\ndescription: x\ntools: \n---\nx\n');
+  assert.deepEqual(zero.tools, []);
+});
+
+test('parses legacy context, systemPromptMode, optionalSkills, and allowedModels', () => {
+  const agent = parseAgentMarkdown('---\nname: legacy\ndescription: x\ntools: read\nsystemPromptMode: append\noptionalSkills: a, b\nallowedModels: p/m, q/n\ninheritProjectContext: false\ninheritGlobalContext: true\ninheritSkills: true\n---\nx\n', '/agents/legacy.md');
+  assert.equal(agent.systemPromptMode, 'append');
+  assert.deepEqual(agent.optionalSkills, ['a', 'b']);
+  assert.deepEqual(agent.allowedModels, ['p/m', 'q/n']);
+  assert.deepEqual(agent.context, { inheritProjectContext: false, inheritGlobalContext: true, inheritSkills: true });
+});
