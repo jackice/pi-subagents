@@ -48,7 +48,7 @@
 |---|---|---|
 | P3-01 | running | lease/reconnect/gap/reconcile 证据已汇总；待复审 |
 | P3-02 | running | latch/deadline/TERM/KILL/cleanup 已有证据；foreground quarantine 未采用 |
-| P3-03 | pending | resume/follow-up/lineage/control journal/steer |
+| P3-03 | running | resume/follow-up/lineage/control journal/steer 已有证据；待复审 |
 | P3-04 | pending | delivery/history/pagination/lease rebuild/长期 dedup |
 
 ## 4. P2
