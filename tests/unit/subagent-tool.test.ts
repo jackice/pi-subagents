@@ -16,7 +16,7 @@ function fakeBackend() {
       async start(_input: BackendInput): Promise<BackendHandle> {
         const { promise, resolve } = Promise.withResolvers<BackendResult>();
         handles.push({ finish: resolve, ...(_input.outputSchema === undefined ? {} : { outputSchema: _input.outputSchema }) });
-        return { steer: async () => undefined, abort: async () => undefined, result: promise };
+        return { steer: async () => undefined, abort: async () => resolve({ error: 'cancelled' }), result: promise };
       },
     },
   };
@@ -139,3 +139,18 @@ test('parallel runs a read-only batch and returns input order', async () => {
   }
 });
 
+
+test('parent abort cancels a foreground run', async () => {
+  const env = await setup();
+  try {
+    const controller = new AbortController();
+    const pending = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'foreground' }, controller.signal, undefined, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    const result = await pending;
+    assert.equal(result.isError, true);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /cancelled/);
+  } finally {
+    await env.cleanup();
+  }
+});

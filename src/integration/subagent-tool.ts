@@ -9,6 +9,28 @@ import { schema, type Params } from './tool-schema.ts';
 
 
 
+async function waitForeground(service: SubagentService, runId: string, signal?: AbortSignal) {
+  if (signal === undefined) return service.wait(runId);
+  if (signal.aborted) {
+    await service.cancel(runId);
+    return service.get(runId)!;
+  }
+  return new Promise<AgentRun>((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener('abort', onAbort);
+      void service.cancel(runId).then(() => resolve(service.get(runId)!)).catch(reject);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    service.wait(runId).then((run) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(run);
+    }, (error) => {
+      signal.removeEventListener('abort', onAbort);
+      reject(error);
+    });
+  });
+}
+
 function agentDir(): string {
   return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
 }
@@ -58,7 +80,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
     promptSnippet: 'subagent: delegate a task to a configured agent',
     renderCall: (args) => createTextComponent([`subagent ${args.action}${args.agent === undefined ? '' : ` ${args.agent}`}`]),
     renderResult: (result, options) => createTextComponent(toolCardLines(result, options.expanded)),
-    execute: async (_toolCallId, raw: Params, _signal, onUpdate, ctx) => {
+    execute: async (_toolCallId, raw: Params, signal, onUpdate, ctx) => {
       try {
         if (raw.action === 'list') {
           const agents = loadDefinitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
@@ -94,8 +116,8 @@ export function createSubagentTool(deps: SubagentToolDeps) {
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`run ${created.runId} ${created.state}`, created));
-          const run = mode === 'foreground' ? await deps.service.wait(created.runId) : created;
-          return text(formatRun(run), run, run.state === 'failed');
+          const run = mode === 'foreground' ? await waitForeground(deps.service, created.runId, signal) : created;
+          return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');
         }
         if (raw.action === 'status') {
           const run = raw.runId === undefined ? undefined : deps.service.get(raw.runId);
@@ -122,13 +144,13 @@ export function createSubagentTool(deps: SubagentToolDeps) {
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`${raw.action} ${created.runId} ${created.state}`, created));
-          const run = mode === 'foreground' ? await deps.service.wait(created.runId) : created;
-          return text(formatRun(run), run, run.state === 'failed');
+          const run = mode === 'foreground' ? await waitForeground(deps.service, created.runId, signal) : created;
+          return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');
         }
         if (raw.runId === undefined) return text('runId is required', null, true);
         if (raw.action === 'wait') {
           const run = await deps.service.wait(raw.runId);
-          return text(formatRun(run), run, run.state === 'failed');
+          return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');
         }
         if (raw.action === 'cancel') {
           const run = await deps.service.cancel(raw.runId);
