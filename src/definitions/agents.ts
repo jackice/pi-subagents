@@ -112,6 +112,7 @@ interface SubagentSettings {
   agentOverrides?: unknown;
   modelProfiles?: unknown;
   modelScope?: unknown;
+  allowedExtensions?: unknown;
 }
 
 function readJson(file: string): unknown {
@@ -306,6 +307,14 @@ function allowedModels(settings: readonly SubagentSettings[], agentId: string): 
 
 function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: string, projectTrusted: boolean): AgentDefinition[] {
   const settings = readSubagentSettings(agentDir);
+  const allowedExtensions = new Set<string>();
+  for (const setting of settings) {
+    if (Array.isArray(setting.allowedExtensions)) {
+      for (const value of setting.allowedExtensions) if (typeof value === 'string') allowedExtensions.add(value);
+    } else if (setting.allowedExtensions !== null && typeof setting.allowedExtensions === 'object') {
+      for (const key of Object.keys(setting.allowedExtensions as Record<string, unknown>)) allowedExtensions.add(key);
+    }
+  }
   const profiles = modelProfiles(settings);
   return definitions.map((original) => {
     let definition = { ...original, tools: [...original.tools], skills: [...original.skills], optionalSkills: [...original.optionalSkills] };
@@ -340,6 +349,10 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       const profile = profiles.get(definition.model.slice(1));
       if (profile === undefined) throw new AgentDefinitionError(`unknown model profile: ${definition.model}`, 'UNKNOWN_PROFILE');
       definition.model = profile;
+    }
+    if (definition.extensions !== undefined) {
+      const unknown = definition.extensions.filter((id) => !allowedExtensions.has(id));
+      if (unknown.length > 0) throw new AgentDefinitionError(`untrusted extension ids: ${unknown.join(', ')}`, 'UNTRUSTED_EXTENSION');
     }
     if (definition.optionalSkills.some((name) => definition.skills.includes(name))) {
       throw new AgentDefinitionError('required and optional skills must not overlap', 'SKILL_OVERLAP');

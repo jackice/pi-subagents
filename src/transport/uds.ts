@@ -94,7 +94,7 @@ export function createUdsServer(
     socket.on('error', close);
     socket.on('data', (chunk) => {
       if (closed) return;
-      buffer = Buffer.concat([buffer, chunk]);
+      buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
       for (;;) {
         let decoded;
         try {
@@ -191,7 +191,7 @@ export class UdsClient {
 
   private open(): Socket {
     const socket = createConnection(this.socketPath);
-    socket.on('data', (chunk) => this.onData(chunk));
+    socket.on('data', (chunk) => this.onData(Buffer.from(chunk)));
     socket.on('error', (error) => this.failAll(error));
     socket.on('close', () => this.failAll(new ProtocolError('connection closed', 'CONNECTION_CLOSED')));
     return socket;

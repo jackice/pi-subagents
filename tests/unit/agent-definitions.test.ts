@@ -232,3 +232,19 @@ test('returns a frozen immutable agent snapshot', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('resolves only host-trusted extension ids', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-extensions-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID.replace('systemPromptMode: append', 'systemPromptMode: append\nextensions: gate'), 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ subagents: { allowedExtensions: ['gate'] } }), 'utf8');
+    const trusted = loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') });
+    assert.deepEqual(trusted[0]?.extensions, ['gate']);
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID.replace('systemPromptMode: append', 'systemPromptMode: append\nextensions: other'), 'utf8');
+    assert.throws(() => loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }), /untrusted extension ids: other/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
