@@ -53,7 +53,7 @@ test('lists configured agents', async () => {
   try {
     const result = await env.tool.execute('id', { action: 'list' }, undefined, undefined, ctx);
     assert.equal(result.isError, false);
-    assert.match(result.content[0]?.text ?? '', /worker/);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /worker/);
   } finally {
     await env.cleanup();
   }
@@ -67,8 +67,8 @@ test('runs foreground and returns terminal output', async () => {
     env.fake.handles[0]?.finish({ output: 'DONE' });
     const result = await pending;
     assert.equal(result.isError, false);
-    assert.match(result.content[0]?.text ?? '', /"state": "succeeded"/);
-    assert.match(result.content[0]?.text ?? '', /DONE/);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /"state": "succeeded"/);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /DONE/);
   } finally {
     await env.cleanup();
   }
@@ -79,15 +79,15 @@ test('background run is steerable, inspectable, and cancellable', async () => {
   try {
     const started = await env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'background' }, undefined, undefined, ctx);
     assert.equal(started.isError, false);
-    const runId = JSON.parse(started.content[0]?.text ?? '{}').runId as string;
+    const runId = JSON.parse((started.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
     await new Promise((resolve) => setImmediate(resolve));
     const status = await env.tool.execute('id', { action: 'status', runId }, undefined, undefined, ctx);
-    assert.match(status.content[0]?.text ?? '', /running/);
+    assert.match((status.content[0] as { text?: string } | undefined)?.text ?? '', /running/);
     const steer = await env.tool.execute('id', { action: 'steer', runId, message: 'hint' }, undefined, undefined, ctx);
     assert.equal(steer.isError, false);
     env.fake.handles[0]?.finish({ output: 'DONE' });
     const waited = await env.tool.execute('id', { action: 'wait', runId }, undefined, undefined, ctx);
-    assert.match(waited.content[0]?.text ?? '', /succeeded/);
+    assert.match((waited.content[0] as { text?: string } | undefined)?.text ?? '', /succeeded/);
     const missing = await env.tool.execute('id', { action: 'status', runId: 'missing' }, undefined, undefined, ctx);
     assert.equal(missing.isError, true);
   } finally {
@@ -102,15 +102,15 @@ test('resumes a terminal run from its session path', async () => {
     await new Promise((resolve) => setImmediate(resolve));
     env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/session.jsonl' });
     const completed = await first;
-    const runId = JSON.parse(completed.content[0]?.text ?? '{}').runId as string;
+    const runId = JSON.parse((completed.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
     const resumed = env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
     await new Promise((resolve) => setImmediate(resolve));
     const resumedRunId = env.fake.handles[1] ? undefined : undefined;
     assert.equal(env.fake.handles.length, 2);
     env.fake.handles[1]?.finish({ output: 'SECOND', sessionPath: '/tmp/session.jsonl' });
     const result = await resumed;
-    assert.match(result.content[0]?.text ?? '', /SECOND/);
-    assert.match(result.content[0]?.text ?? '', /"parentRunId"/);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /SECOND/);
+    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /"parentRunId"/);
     assert.equal(resumedRunId, undefined);
   } finally {
     await env.cleanup();
@@ -124,18 +124,18 @@ test('follows up a succeeded run and reuses a result without execution', async (
     await new Promise((resolve) => setImmediate(resolve));
     env.fake.handles[0]?.finish({ output: 'FIRST', sessionPath: '/tmp/session.jsonl' });
     const completed = await first;
-    const runId = JSON.parse(completed.content[0]?.text ?? '{}').runId as string;
+    const runId = JSON.parse((completed.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
 
     const follow = env.tool.execute('id', { action: 'follow_up', runId, task: 'continue', mode: 'foreground' }, undefined, undefined, ctx);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(env.fake.handles.length, 2);
     env.fake.handles[1]?.finish({ output: 'FOLLOWED', sessionPath: '/tmp/session.jsonl' });
     const followed = await follow;
-    assert.match(followed.content[0]?.text ?? '', /FOLLOWED/);
+    assert.match((followed.content[0] as { text?: string } | undefined)?.text ?? '', /FOLLOWED/);
 
     const reused = await env.tool.execute('id', { action: 'reuse', runId }, undefined, undefined, ctx);
     assert.equal(env.fake.handles.length, 2);
-    const body = JSON.parse(reused.content[0]?.text ?? '{}');
+    const body = JSON.parse((reused.content[0] as { text?: string } | undefined)?.text ?? '{}');
     assert.equal(body.output, 'FIRST');
     assert.equal(body.usage.modelRequests, 0);
     assert.equal(body.reusedFrom.runId, runId);
@@ -154,7 +154,7 @@ test('parallel runs a read-only batch and returns input order', async () => {
       tasks: [{ agent: 'worker', task: 'a' }, { agent: 'worker', task: 'b' }],
     }, undefined, undefined, ctx);
     assert.equal(result.isError, false);
-    const runs = JSON.parse(result.content[0]?.text ?? '[]');
+    const runs = JSON.parse((result.content[0] as { text?: string } | undefined)?.text ?? '[]');
     assert.equal(runs.length, 2);
     assert.deepEqual(runs.map((run: { task: string }) => run.task), ['a', 'b']);
     await new Promise((resolve) => setImmediate(resolve));
@@ -179,7 +179,7 @@ test('passes outputSchema and returns structured output', async () => {
     env.fake.handles[0]?.finish({ output: '{"answer":42}', structured: { answer: 42 } });
     const result = await pending;
     assert.equal(result.isError, false);
-    assert.deepEqual(JSON.parse(result.content[0]?.text ?? '{}').structured, { answer: 42 });
+    assert.deepEqual(JSON.parse((result.content[0] as { text?: string } | undefined)?.text ?? '{}').structured, { answer: 42 });
   } finally {
     await env.cleanup();
   }

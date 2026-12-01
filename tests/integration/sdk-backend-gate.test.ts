@@ -39,6 +39,7 @@ test('SDK backend loads the approval gate before allowing bash', { skip: !exists
       agent,
       task: 'Run the safe command and answer SDK_GATE_DONE.',
       cwd,
+      mode: 'foreground',
       onTool: (name, phase, isError) => { if (phase === 'end') toolErrors.push({ name, ...(isError === undefined ? {} : { isError }) }); },
     });
     const result = await handle.result;

@@ -38,6 +38,7 @@ test('SDK backend runs a real child session with an exact read tool', async () =
       agent,
       task: 'Read fixture.txt and report SDK_BACKEND_DONE.',
       cwd,
+      mode: 'foreground',
       onTool: (name, phase) => tools.push(`${name}:${phase}`),
     });
     const result = await handle.result;

@@ -28,7 +28,7 @@ test('cancel is accepted, then delivered and terminal', async () => {
   const runtime = createControlRuntime();
   const abort = Promise.withResolvers<void>();
   const handle = runtime.spawn({ task: 'probe', executor: executor({ abort: () => abort.promise }) });
-  const events = [];
+  const events: any[] = [];
   runtime.subscribe((event) => events.push(event));
 
   const receipt = await runtime.cancel(handle, 'cancel-1');
@@ -75,7 +75,7 @@ test('stale attempt and command-id conflict are rejected', async () => {
 test('steer queues, then delivered, with idempotency and payload conflict', async () => {
   const runtime = createControlRuntime();
   const handle = runtime.spawn({ task: 'probe', executor: executor({ steer: async () => 'queued' }) });
-  const control = [];
+  const control: any[] = [];
   runtime.subscribe((event) => {
     if (event.type === 'control' && event.receipt?.commandId === 'steer-1') control.push(event.receipt.state);
   });

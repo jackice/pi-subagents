@@ -17,7 +17,7 @@ test('dashboard renders two panes and navigates runs/details', async () => {
       component = factory({ requestRender: () => undefined, terminal: { rows: 14 } }, { bold: (text: string) => text, fg: (_c: string, text: string) => text }, undefined, () => undefined);
       return 'closed';
     },
-  }, 'Dashboard', () => runs);
+  }, 'Dashboard', () => runs as never);
   const first = component?.render(100).join('\n') ?? '';
   assert.match(first, /Dashboard/);
   assert.match(first, /focus=runs/);

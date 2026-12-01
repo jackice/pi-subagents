@@ -99,7 +99,7 @@ test('real child session runs in a UDS process under a controller lease', async 
     const runnerResult = JSON.parse(await readFile(resultPath, 'utf8'));
     assert.equal(runnerResult.state, 'cancelled');
     assert.ok(runnerResult.steers.includes('P0_REAL_STEER'));
-    assert.ok(runnerResult.events.some((event) => event.type === 'tool_execution_start' && event.toolName === 'slow_probe'));
+    assert.ok(runnerResult.events.some((event: { type?: string; toolName?: string }) => event.type === 'tool_execution_start' && event.toolName === 'slow_probe'));
     assert.ok(!runnerResult.finalText);
 
     const controls = path.join(journalRoot, 'runs', handle.runId, 'attempts', handle.attemptId, 'controls.jsonl');

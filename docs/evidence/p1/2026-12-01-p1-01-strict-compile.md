@@ -12,7 +12,7 @@
 
 ## 当前结果
 
-`tsc -p tsconfig.json --noEmit`：**0 errors**，exit 0。
+`tsc -p tsconfig.json --noEmit`（含 tests）：**0 errors**，exit 0。
 
 已修复：UI cast、ChildProcess spawn 原型、流式 content 联合、Buffer 泛型、state 比较、Promise.withResolvers。
 
@@ -20,6 +20,6 @@
 
 ## 剩余
 
-- tests 未纳入 strict tsconfig；
+- tests 已纳入 strict tsconfig；
 - schema drift/DTO CI 未接；
 - 真实 pack 待复验。

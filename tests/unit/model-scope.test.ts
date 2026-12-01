@@ -3,6 +3,7 @@ import test from 'node:test';
 import { resolveModelForDetached } from '../../src/runtime/sdk-backend.ts';
 
 const agent = {
+  optionalSkills: [],
   id: 'worker', description: 'x', instructions: 'x', tools: ['read'], skills: [],
   context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
   sourcePath: '/agent.md',

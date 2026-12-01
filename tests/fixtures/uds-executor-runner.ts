@@ -8,7 +8,7 @@ const canary = process.argv[4];
 const server = await createUdsServer(socketPath, async (request) => {
   if (request.method === 'ping') return 'pong';
   if (request.method === 'steer') {
-    const message = request.params?.message;
+    const message = (request.params as { message?: unknown } | undefined)?.message;
     if (typeof message !== 'string') throw new Error('message required');
     writeFileSync(`${canary}.steer`, message, 'utf8');
     return 'queued';
@@ -17,7 +17,7 @@ const server = await createUdsServer(socketPath, async (request) => {
     writeFileSync(`${canary}.cancel`, 'cancel', 'utf8');
     // Integration fixture: a real delay makes the accepted→delivered receipt
     // visible across the process boundary.
-    const { promise, resolve } = Promise.withResolvers();
+    const { promise, resolve } = Promise.withResolvers<void>();
     setTimeout(resolve, 100);
     await promise;
     return 'cancelled';
