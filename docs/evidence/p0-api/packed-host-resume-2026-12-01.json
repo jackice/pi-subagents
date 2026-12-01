@@ -1,0 +1,189 @@
+{
+  "hello": {
+    "v": 1,
+    "id": "packed-hello",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": {
+      "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+      "methods": [
+        "hello",
+        "listAgents",
+        "spawn",
+        "spawnMany",
+        "list",
+        "inspect",
+        "wait",
+        "cancel",
+        "steer",
+        "reuse",
+        "resume",
+        "followUp",
+        "reattach"
+      ]
+    }
+  },
+  "list": {
+    "v": 1,
+    "id": "packed-list",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": [
+      {
+        "id": "probe",
+        "description": "Packed facade probe",
+        "tools": [
+          "read"
+        ]
+      }
+    ]
+  },
+  "oversize": {
+    "v": 1,
+    "id": "packed-oversize",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": false,
+    "error": {
+      "code": "PAYLOAD_TOO_LARGE",
+      "message": "message exceeds 128 KiB"
+    }
+  },
+  "spawned": {
+    "v": 1,
+    "id": "packed-resume-spawn",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": {
+      "runId": "e822e668-f349-4d0f-872e-7df586610b6b",
+      "attemptId": "b8c9f005-43cc-4b71-8079-72beecbcccf3",
+      "agentId": "probe",
+      "task": "slow resume probe",
+      "mode": "background",
+      "state": "starting",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088865404,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "pending",
+      "revision": 3,
+      "startedAt": 1796088865414
+    }
+  },
+  "state": "running",
+  "cancelled": {
+    "v": 1,
+    "id": "packed-resume-cancel",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": {
+      "runId": "e822e668-f349-4d0f-872e-7df586610b6b",
+      "attemptId": "b8c9f005-43cc-4b71-8079-72beecbcccf3",
+      "agentId": "probe",
+      "task": "slow resume probe",
+      "mode": "background",
+      "state": "cancelled",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088865404,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "unknown",
+      "revision": 7,
+      "startedAt": 1796088865414,
+      "endedAt": 1796088868761,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T01-34-25-698Z_01a22f3d-23a2-74c8-a1ff-b210de7dcf82.jsonl"
+    }
+  },
+  "cancelledWait": {
+    "v": 1,
+    "id": "packed-resume-cancel-wait",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": {
+      "runId": "e822e668-f349-4d0f-872e-7df586610b6b",
+      "attemptId": "b8c9f005-43cc-4b71-8079-72beecbcccf3",
+      "agentId": "probe",
+      "task": "slow resume probe",
+      "mode": "background",
+      "state": "cancelled",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088865404,
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "unknown",
+      "revision": 7,
+      "startedAt": 1796088865414,
+      "endedAt": 1796088868761
+    }
+  },
+  "resumed": {
+    "v": 1,
+    "id": "packed-resume",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": {
+      "runId": "6915b7e2-ed41-42f4-adf5-9c5b9b1b15b4",
+      "attemptId": "e9474fd3-3435-4a67-abcc-09349c7b50e1",
+      "agentId": "probe",
+      "task": "resume after cancel",
+      "mode": "background",
+      "state": "starting",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088868780,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T01-34-25-698Z_01a22f3d-23a2-74c8-a1ff-b210de7dcf82.jsonl",
+      "parentRunId": "e822e668-f349-4d0f-872e-7df586610b6b",
+      "usage": {
+        "completeness": "unknown"
+      },
+      "cleanup": "pending",
+      "revision": 3,
+      "startedAt": 1796088868788
+    }
+  },
+  "resumedWait": {
+    "v": 1,
+    "id": "packed-resume-wait",
+    "epoch": "6a19f5cf-d473-4797-8b84-7b8b6d567c08",
+    "ok": true,
+    "result": {
+      "runId": "6915b7e2-ed41-42f4-adf5-9c5b9b1b15b4",
+      "attemptId": "e9474fd3-3435-4a67-abcc-09349c7b50e1",
+      "agentId": "probe",
+      "task": "resume after cancel",
+      "mode": "background",
+      "state": "succeeded",
+      "cwd": "/tmp/p0-api-run3-CYzMr4/work",
+      "tools": [
+        "read"
+      ],
+      "queuedAt": 1796088868780,
+      "sessionPath": "/tmp/p0-api-run3-CYzMr4/agent/subagents/sessions/2026-12-01T01-34-25-698Z_01a22f3d-23a2-74c8-a1ff-b210de7dcf82.jsonl",
+      "parentRunId": "e822e668-f349-4d0f-872e-7df586610b6b",
+      "usage": {
+        "completeness": "partial",
+        "modelRequests": 2,
+        "output": 6,
+        "cacheWrite": 423
+      },
+      "cleanup": "confirmed",
+      "revision": 6,
+      "startedAt": 1796088868788,
+      "output": "SLOWSLOWSLOW",
+      "endedAt": 1796088872149
+    }
+  }
+}

@@ -46,6 +46,24 @@ export default function secondExtension(pi) {
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, first, second, listed, cancelled }, null, 2));
       return;
     }
+    if (process.env.P0_RESUME_TEST) {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const spawned = await call('packed-resume-spawn', 'spawn', { agent: process.env.P0_SPAWN_AGENT, task: 'slow resume probe', mode: 'background' });
+      let state = spawned?.result?.state;
+      for (let index = 0; spawned?.ok === true && index < 100; index++) {
+        const inspected = await call(`packed-resume-inspect-${index}`, 'inspect', { runId: spawned.result.runId });
+        state = inspected?.result?.state;
+        if (state === 'running') break;
+        await sleep(50);
+      }
+      await sleep(1200);
+      const cancelled = await call('packed-resume-cancel', 'cancel', { runId: spawned.result.runId });
+      const cancelledWait = await call('packed-resume-cancel-wait', 'wait', { runId: spawned.result.runId });
+      const resumed = await call('packed-resume', 'resume', { runId: spawned.result.runId, task: 'resume after cancel' });
+      const resumedWait = resumed?.ok === true ? await call('packed-resume-wait', 'wait', { runId: resumed.result.runId }) : null;
+      await writeFile(process.env.P0_RESULT, JSON.stringify({ hello, list, oversize, spawned, state, cancelled, cancelledWait, resumed, resumedWait }, null, 2));
+      return;
+    }
     if (process.env.P0_SPAWN_AGENT) {
       const spawnId = 'packed-spawn';
       const spawnReply = new Promise((resolve) => {
