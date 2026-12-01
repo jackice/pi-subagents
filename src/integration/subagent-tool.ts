@@ -67,14 +67,14 @@ export function createSubagentTool(deps: SubagentToolDeps) {
         if (raw.action === 'parallel') {
           if (raw.tasks === undefined || raw.tasks.length === 0) return text('tasks are required for parallel', null, true);
           const definitions = loadDefinitions(ctx);
-          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; outputSchema?: Record<string, unknown> }> = [];
+          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string }> = [];
           for (const item of raw.tasks) {
             const agent = findAgentDefinition(definitions, item.agent);
             if (agent === undefined) return text(`agent not found: ${item.agent}`, null, true);
             if (agent.tools.includes('edit') || agent.tools.includes('write')) {
               return text(`parallel is read-only; agent has write tools: ${agent.id}`, null, true);
             }
-            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd, ...(item.outputSchema === undefined ? {} : { outputSchema: item.outputSchema }) });
+            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd });
           }
           const created = deps.service.createMany(inputs, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
           const runs = raw.mode === 'foreground'
@@ -90,7 +90,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${raw.agent}`, null, true);
           const mode = raw.mode ?? 'foreground';
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: ctx.cwd, ...(raw.outputSchema === undefined ? {} : { outputSchema: raw.outputSchema }) },
+            { agent, task: raw.task, mode, cwd: ctx.cwd },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`run ${created.runId} ${created.state}`, created));
@@ -102,13 +102,6 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (raw.runId !== undefined && run === undefined) return text(`run not found: ${raw.runId}`, null, true);
           const runs = run === undefined ? deps.service.list() : [run];
           return text(JSON.stringify(runs, null, 2), { runs });
-        }
-        if (raw.action === 'reuse') {
-          if (raw.runId === undefined) return text('runId is required for reuse', null, true);
-          const source = deps.service.get(raw.runId);
-          if (source === undefined) return text(`run not found: ${raw.runId}`, null, true);
-          const run = deps.service.reuse(source);
-          return text(formatRun(run), run);
         }
         if (raw.action === 'resume' || raw.action === 'follow_up') {
           if (raw.runId === undefined || raw.task === undefined || raw.task.trim().length === 0) {
@@ -125,7 +118,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${previous.agentId}`, null, true);
           const mode = raw.mode ?? previous.mode;
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId, ...(raw.outputSchema === undefined ? (previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) : { outputSchema: raw.outputSchema }) },
+            { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`${raw.action} ${created.runId} ${created.state}`, created));

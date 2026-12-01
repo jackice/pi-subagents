@@ -161,3 +161,9 @@
 - 事实：settings doctor 输出 7 个已加载角色、10 个 overrides、warnings 0；defaultContext=fresh 已按 canonical 接受。
 - 用户决定：**批准全部 7 个角色当前 effective 配置**（2026-12-01）。
 - 影响：P1-04 可收口；后续角色权限变化需重新签收。
+
+## P1-03-F45-01 — model-facing action 冻结
+
+- 事实：计划 §10 冻结集合为 list/run/parallel/status/wait/cancel/steer/follow_up/resume，并要求模型 action 拒绝 reuseFrom/outputSchema。
+- 用户决定：**按计划冻结，移除模型入口的 reuse 与 outputSchema，保留 facade/internal 能力**（2026-12-01）。
+- 影响：`subagent` tool schema 不再暴露 reuse/outputSchema；facade 仍可控制调用。
