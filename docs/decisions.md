@@ -155,3 +155,9 @@
 - 事实：native write/edit 与 P0-05 Gate 已通过；worktree/lease、同 root 冲突、独立 root、无自动 merge 尚未实现/验证；计划将这些放在 P4-01。
 - 用户决定：**收窄 G0-Write/Bash 到 native write/edit + Gate**；worktree/lease 与冲突调度移到 P4-01/G4-Write（2026-12-01）。
 - 影响：G0-Write/Bash 可按当前范围收口；G4-Write 仍必须完成完整 worktree/lease 与冲突证据。
+
+## P1-04-ROLES-01 — 逐角色有效配置签收
+
+- 事实：settings doctor 输出 7 个已加载角色、10 个 overrides、warnings 0；defaultContext=fresh 已按 canonical 接受。
+- 用户决定：**批准全部 7 个角色当前 effective 配置**（2026-12-01）。
+- 影响：P1-04 可收口；后续角色权限变化需重新签收。
