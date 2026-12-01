@@ -218,3 +218,19 @@ test('cancel deadline returns a cancelled snapshot when abort hangs', async () =
   assert.equal(cancelled.state, 'cancelled');
   assert.equal(cancelled.cleanup, 'unknown');
 });
+
+test('parallel background runs keep independent results', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, maxConcurrent: 2 });
+  const runs = service.createMany([
+    { agent, task: 'a', mode: 'background', cwd: '/tmp' },
+    { agent, task: 'b', mode: 'background', cwd: '/tmp' },
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  fake.handles[0]?.finish({ output: 'A' });
+  fake.handles[1]?.finish({ output: 'B' });
+  const first = await service.wait(runs[0]?.runId as string);
+  const second = await service.wait(runs[1]?.runId as string);
+  assert.equal(first.output, 'A');
+  assert.equal(second.output, 'B');
+});

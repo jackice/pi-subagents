@@ -134,12 +134,21 @@ export class CommandJournal {
 
   private trim(): void {
     const records = [...this.load().values()];
-    const keep = records.slice(-Math.max(1, Math.floor(records.length / 2)));
+    const keepCount = Math.max(1, Math.floor(records.length / 2));
+    const keep = records.slice(-keepCount);
+    const stubs: CommandRecord[] = records.slice(0, -keepCount).map((record) => ({
+      commandId: record.commandId,
+      kind: record.kind,
+      payload: '',
+      state: 'completed',
+      result: 'trimmed',
+      timestamp: record.timestamp,
+    }));
     const dir = path.dirname(this.file);
     const tmp = `${this.file}.${process.pid}.${randomUUID()}.tmp`;
     const fd = openSync(tmp, 'w', 0o600);
     try {
-      for (const record of keep) writeSync(fd, `${JSON.stringify(record)}\n`, undefined, 'utf8');
+      for (const record of [...stubs, ...keep]) writeSync(fd, `${JSON.stringify(record)}\n`, undefined, 'utf8');
       fsyncSync(fd);
     } finally {
       closeSync(fd);

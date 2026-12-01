@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatHistory, parseRunId, parseSteer } from '../../src/integration/run-commands.ts';
+import { formatHistory, parseHistoryArgs, parseRunId, parseSteer } from '../../src/integration/run-commands.ts';
 import type { AgentRun } from '../../src/runtime/subagent-service.ts';
 
 const base: AgentRun = {
@@ -26,4 +26,22 @@ test('formats terminal history newest-first as provided', () => {
   assert.equal(lines.length, 2);
   assert.match(lines[0] ?? '', /12345678\s+worker\s+succeeded\s+3s/);
   assert.match(lines[1] ?? '', /aaaaaaaa\s+worker\s+failed/);
+});
+
+test('parses history pagination arguments', () => {
+  assert.deepEqual(parseHistoryArgs(''), { limit: 20, offset: 0 });
+  assert.deepEqual(parseHistoryArgs('5 2'), { limit: 5, offset: 2 });
+  assert.throws(() => parseHistoryArgs('0'), /Usage/);
+  assert.throws(() => parseHistoryArgs('5 -1'), /Usage/);
+  assert.throws(() => parseHistoryArgs('5 2 1'), /Usage/);
+});
+
+test('formats history with an offset', () => {
+  const lines = formatHistory([
+    base,
+    { ...base, runId: 'aaaaaaaa', state: 'failed', output: undefined },
+    { ...base, runId: 'bbbbbbbb', state: 'cancelled', output: undefined },
+  ], 1, 1);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0] ?? '', /aaaaaaaa/);
 });

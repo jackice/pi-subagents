@@ -12,7 +12,7 @@ import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
-import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseRunId, parseSteer } from './src/integration/run-commands.ts';
+import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
@@ -458,12 +458,13 @@ async function dashboard(service: SubagentService, ctx: ExtensionCommandContext)
   }, loadUiSettings().dashboard);
 }
 
-async function history(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {
+async function history(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('history requires an interactive Pi TUI', 'error');
     return;
   }
-  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.list()), inspectorOptions());
+  const { limit, offset } = parseHistoryArgs(args);
+  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.list(), limit, offset), inspectorOptions());
 }
 
 async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -644,7 +645,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         return;
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {
-        await history(service, ctx);
+        await history(service, trimmed.slice('history'.length), ctx);
         return;
       }
       if (trimmed === 'cancel' || trimmed.startsWith('cancel ')) {

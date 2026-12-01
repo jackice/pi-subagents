@@ -59,3 +59,19 @@ test('keeps accepting new commands after 300 historical requests', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('trim keeps old command ids for dedup', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'command-journal-'));
+  const file = path.join(root, 'commands.jsonl');
+  try {
+    const journal = new CommandJournal(file, { maxBytes: 600 });
+    for (let index = 0; index < 40; index += 1) {
+      journal.append({ commandId: `c${index}`, kind: 'steer', payload: 'hi', state: 'accepted', timestamp: index });
+    }
+    const records = new CommandJournal(file).load();
+    assert.notEqual(records.get('c0'), undefined);
+    assert.equal(records.get('c39')?.state, 'accepted');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
