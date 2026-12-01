@@ -325,6 +325,7 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       const override = (setting.agentOverrides as Record<string, unknown>)[definition.id];
       if (override === null || typeof override !== 'object') continue;
       const record = override as Record<string, unknown>;
+      if (record.defaultContext !== undefined && record.defaultContext !== 'fresh') throw new AgentDefinitionError(`unsupported defaultContext: ${String(record.defaultContext)}`, 'UNSUPPORTED_CONTEXT');
       if (typeof record.model === 'string') definition.model = record.model;
       if (typeof record.thinking === 'string') definition.thinking = record.thinking;
       const tools = stringList(record.tools);

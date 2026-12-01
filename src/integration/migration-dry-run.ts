@@ -64,7 +64,7 @@ export function migrationDryRun(options: { agentDir: string; cwd: string; projec
     ? []
     : Object.entries(overrides).map(([agent, value]) => {
       const keys = Object.keys(record(value) ?? {});
-      const unmapped = keys.filter((key) => !['model', 'thinking', 'tools', 'skills', 'optionalSkills', 'inheritProjectContext', 'inheritGlobalContext', 'inheritSkills'].includes(key));
+      const unmapped = keys.filter((key) => !['model', 'thinking', 'tools', 'skills', 'optionalSkills', 'inheritProjectContext', 'inheritGlobalContext', 'inheritSkills', 'defaultContext'].includes(key));
       if (unmapped.length > 0) warnings.push(`${agent}: unmapped old fields: ${unmapped.join(', ')}`);
       return { agent, keys };
     });

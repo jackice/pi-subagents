@@ -10,7 +10,3 @@ quality-reviewer model=openai-codex/gpt-6.1-sol thinking=high tools=read,grep,fi
 spec-reviewer model=openai-codex/gpt-6.1-sol thinking=medium tools=read,grep,find,ls,bash required=verification-before-completion optional=- extensions=- project=true global=true skills=false
 tester model=openai-codex/gpt-6-luna thinking=low tools=read,grep,find,ls,bash,edit,write required=test-driven-development,systematic-debugging,verification-before-completion optional=- extensions=- project=true global=true skills=false
 worker model=openai-codex/gpt-6-luna thinking=low tools=read,grep,find,ls,bash,edit,write required=test-driven-development,systematic-debugging,verification-before-completion optional=- extensions=- project=true global=true skills=false
-warnings:
-- worker: unmapped old fields: defaultContext
-- spec-reviewer: unmapped old fields: defaultContext
-- quality-reviewer: unmapped old fields: defaultContext

@@ -90,6 +90,21 @@ test('rejects duplicate ids in one root and skips symlinked files', async () => 
   }
 });
 
+test('accepts defaultContext fresh and rejects other values', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-settings-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), VALID, 'utf8');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ subagents: { agentOverrides: { worker: { defaultContext: 'fresh' } } } }), 'utf8');
+    assert.equal(loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') })[0]?.id, 'worker');
+    await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ subagents: { agentOverrides: { worker: { defaultContext: 'fork' } } } }), 'utf8');
+    assert.throws(() => loadAgentDefinitions({ agentDir, cwd: path.join(root, 'work') }), /unsupported defaultContext: fork/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('applies user overrides and preloads required skills', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'agent-settings-'));
   try {

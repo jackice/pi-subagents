@@ -20,13 +20,11 @@
 
 - agents: 7
 - overrides: 10
-- warnings:
-  - worker: `defaultContext`
-  - spec-reviewer: `defaultContext`
+- warnings: 无
+- `defaultContext: fresh` 已按 canonical fresh 接受；其他值拒绝
 
 原始：`settings-doctor-2026-12-01.txt`。
 
 ## 剩余
 
-- 逐角色有效配置用户签收；
-- `defaultContext` 的迁移决策。
+- 逐角色有效配置用户签收。
