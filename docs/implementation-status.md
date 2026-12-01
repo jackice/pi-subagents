@@ -41,6 +41,15 @@
 | P1-03 | passed | 7 角色范围签收；snapshot 冻结；零工具；extensions loader PASS；F45 model action 冻结 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
+## 4. P2
+
+| task | status | 说明 |
+|---|---|---|
+| P2-01 | running | admission/capacity/dedup/store 测试已存在；workspace/cross-owner 待补 |
+| P2-02 | pending | shared executor/transport/ready/events/results |
+| P2-03 | pending | result/usage/terminal commit |
+| P2-04 | pending | wait/cancel/order/F44 |
+
 ## 3. P0-A 已完成产物
 
 | 产物 | 状态 | 证据 |
