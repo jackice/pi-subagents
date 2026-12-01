@@ -10,6 +10,7 @@ export interface AgentDefinition {
   thinking?: string;
   skills: readonly string[];
   optionalSkills: readonly string[];
+  extensions?: readonly string[];
   skillInstructions?: string;
   optionalSkillInstructions?: string;
   context: {
@@ -78,11 +79,15 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
   const description = (fields.description ?? '').trim();
   const tools = parseList(fields.tools ?? '');
   const skills = parseList(fields.skills ?? '');
+  const extensions = parseList(fields.extensions ?? '');
   if (!ID_PATTERN.test(id)) throw new AgentDefinitionError(`invalid agent id: ${id || '<empty>'}`, 'INVALID_ID', file);
   if (description.length === 0 || description.length > 512) throw new AgentDefinitionError('description must be 1..512 characters', 'INVALID_DESCRIPTION', file);
   if (body.trim().length === 0 || Buffer.byteLength(body, 'utf8') > 32 * 1024) throw new AgentDefinitionError('instructions must be 1..32 KiB', 'INVALID_INSTRUCTIONS', file);
   for (const tool of tools) {
     if (!/^[A-Za-z0-9_.:-]+$/.test(tool)) throw new AgentDefinitionError(`invalid tool name: ${tool}`, 'INVALID_TOOLS', file);
+  }
+  for (const extension of extensions) {
+    if (!/^[a-z][a-z0-9-]*$/.test(extension)) throw new AgentDefinitionError(`invalid extension id: ${extension}`, 'INVALID_EXTENSIONS', file);
   }
   const model = fields.model?.trim();
   const thinking = fields.thinking?.trim();
@@ -93,6 +98,7 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
     tools,
     skills,
     optionalSkills: [],
+    ...(extensions.length === 0 ? {} : { extensions }),
     context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
     ...(model === undefined || model.length === 0 ? {} : { model }),
     ...(thinking === undefined || thinking.length === 0 ? {} : { thinking }),
@@ -384,6 +390,7 @@ function freezeDefinition(definition: AgentDefinition): AgentDefinition {
   Object.freeze(definition.tools);
   Object.freeze(definition.skills);
   Object.freeze(definition.optionalSkills);
+  if (definition.extensions !== undefined) Object.freeze(definition.extensions);
   if (definition.allowedModels !== undefined) Object.freeze(definition.allowedModels);
   Object.freeze(definition.context);
   return Object.freeze(definition);
