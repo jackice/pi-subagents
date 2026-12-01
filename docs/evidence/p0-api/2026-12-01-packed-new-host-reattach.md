@@ -23,7 +23,7 @@ Host B：
 
 | 项 | 结果 |
 |---|---|
-| runId | `b7ff78df-…` |
+| runId | `834f9ee2-…` |
 | reattach | ok |
 | reattach state | `running` |
 | cancel | `cancelled` |
