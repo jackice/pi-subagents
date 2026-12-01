@@ -39,7 +39,7 @@
 | P1-01 | running | src+tests strict compile PASS；唯一 tool schema PASS；clean pack PASS；待复审 |
 | P1-02 | running | 未知/version/alias 拒绝、untrusted 不加载；待复审 |
 | P1-03 | running | snapshot 冻结；零工具；缺 tool 拒绝；extensions trusted ID 对账 PASS |
-| P1-04 | running | migration dry-run PASS；settings doctor/逐角色签收待补 |
+| P1-04 | running | migration dry-run + settings doctor PASS；逐角色签收/defaultContext 待补 |
 
 ## 3. P0-A 已完成产物
 
