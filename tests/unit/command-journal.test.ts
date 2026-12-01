@@ -42,3 +42,20 @@ test('reconciliation records accepted-only commands and is idempotent', async ()
   assert.throws(() => journal.reconcile('c2', 'abandon', 'user', 'done'), /completed/);
   await rm(root, { recursive: true, force: true });
 });
+
+test('keeps accepting new commands after 300 historical requests', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'command-journal-'));
+  const file = path.join(root, 'commands.jsonl');
+  try {
+    const journal = new CommandJournal(file);
+    for (let index = 0; index < 350; index += 1) {
+      journal.append({ commandId: `c${index}`, kind: 'steer', payload: 'hi', state: 'accepted', timestamp: index });
+    }
+    journal.append({ commandId: 'c351', kind: 'cancel', payload: 'cancel', state: 'accepted', timestamp: 351 });
+    const records = new CommandJournal(file).load();
+    assert.equal(records.size, 351);
+    assert.equal(records.get('c351')?.state, 'accepted');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

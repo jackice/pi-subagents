@@ -49,7 +49,7 @@
 | P3-01 | running | lease/reconnect/gap/reconcile 证据已汇总；待复审 |
 | P3-02 | running | latch/deadline/TERM/KILL/cleanup 已有证据；foreground quarantine 未采用 |
 | P3-03 | running | resume/follow-up/lineage/control journal/steer 已有证据；待复审 |
-| P3-04 | pending | delivery/history/pagination/lease rebuild/长期 dedup |
+| P3-04 | running | 351 条 dedup/lease rebuild 已有；pagination 与 trim 后旧 requestId 未解决 |
 
 ## 4. P2
 
