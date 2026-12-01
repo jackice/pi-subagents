@@ -127,3 +127,11 @@
   - 已授权命令在 fsAccess→spawn 微窗口内仍可能启动，可能产生不可回滚副作用；
   - deny/timeout 路径仍要求 spawn=0；
   - 不复制第二套 shell runner。
+
+## P0-07-RES-01 — skills required/optional 与许可
+
+- 事实：7 个核心 skill 的 SHA256 与 migration-report §7 一致；brainstorming 存在；核心 skill 目录没有 LICENSE 文件。
+- 用户决定：
+  - **全部 skills 按 optional 按需加载，不新增 required**；
+  - **接受 skill 为本地/用户自备资源，许可证缺失作为残余风险记录**（2026-12-01）。
+- 影响：P0-07 资源/skills 半部分按 optional + accepted residual 收口；后续发布若包含这些 skill，需要单独许可审查。
