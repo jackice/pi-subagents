@@ -143,3 +143,9 @@
   - **接受 0600 + uid + lease 作为 macOS 受控替代**；
   - **接受 10x2 为上游限制，要求 20 列路径通过**（2026-12-01）。
 - 影响：P0-06 不因 macOS peer credential 或 10x2 阻塞；Linux SO_PEERCRED 留作未来平台验证。
+
+## P0-06-SCOPE-01 — UI 组合范围收窄
+
+- 事实：P0-06 已过 HUD/Inspector/dashboard/cancel/20 列/平台限制；switch/fork/tree/reload、TODO/Prompt/Tool UI 组合、pi-ui 0.9 / pi-tool-ui 1.2.3 实测尚未完成。
+- 用户决定：**收窄 P0-06 到 HUD/Inspector/dashboard/cancel/窄宽**；上述组合移到 P4-03/P4-04（2026-12-01）。
+- 影响：P0-06 可按当前范围收口；G0-UI 仅表示 P0 最小 UI，G4-UI 仍必须完成完整组合与版本兼容。
