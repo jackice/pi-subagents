@@ -12,6 +12,11 @@
 | Pi baseline | 1.6.1 pinned | `2026-11-28-pi-1.6.1-pinned.md` |
 | SDK | `@earendil-works/pi-coding-agent` 1.6.1 | 同上 |
 | 旧包 | `pi-subagents@0.90.0` MIT | `docs/compatibility.md` §3 |
+| 旧包 bundle | `bundle/index.js` SHA256 `4ddd7de311b78afed8b43283bb4c7824bec52ba4b647493acd6c918d1c24f5a8` | 本机 backup |
+| 候选 P0-08 冻结 bundle | `bundle/index.js` SHA256 `febe148e797f006ed4ef08ba14232371d27d8af927072d7bb465a2ef08cb3a7c` | P0-08 clean 样本 |
+| 当前工作树 bundle | SHA256 `17929cb00032b1d47aff0d333fe9cdd96d56a61ec93ca59d3a6d03a59f30215a` | 2026-12-01 构建 |
+| pinned lockfile | `.baseline/pi161/package-lock.json` SHA256 `334db0b692855d255d6107926f8b9468a807529e7aa4d6143f3e18ba762c341c` | 本机 |
+| 旧包 lockfile | backup 中未发现；仅保留 registry integrity | 本机 |
 | 源码 SHA | registry `gitHead` 记录；本机无 Git checkout | 同上 |
 
 ## 2. A/B/C/D 隔离配置
@@ -34,10 +39,10 @@
 
 样本：
 
-- `baseline-A-5samples-2026-11-28.json`
-- `baseline-B-5samples-2026-11-28.json`
-- `baseline-C-clean-3samples-2026-11-29.json`
-- `baseline-D-5samples-2026-11-28.json`
+- A/B/D 的每样本隔离证据以 `docs/evidence/p0-08/editor-ready-30pairs-final-2026-11-30.json` 为准（含 `agent_dir`/`args`）；
+- 11/28 `baseline-*-5samples` 是早期样本，不含隔离字段，不作为隔离证明；
+- C 由 `scripts/perf-omp.py` 单独采样，引用 `baseline-C-clean-3samples-2026-11-29.json`；
+- D 引用 `baseline-D-5samples-2026-11-28.json`。
 
 P0-08 已冻结预算；A/C/D 只作为基线，不用于候选门禁。
 
@@ -47,8 +52,9 @@ P0-08 已冻结预算；A/C/D 只作为基线，不用于候选门禁。
 
 - 10 overrides / 7 agents；
 - 真实调用分布：run 229、workflow 44、status 36、resume 25、steer 13 等；
-- 支持：run/status/resume/steer/workflow/structured/reuse/worktree 等；
-- 未支持/降级：ambient extensions、autoResume/auto-wake、部分扩展工具、fork 等，逐项记录。
+- 已实现 action：`list/run/parallel/status/wait/cancel/steer/follow_up/resume`；
+- 未支持/未验：`workflow`、`worktree`、`guide`、`models`、`stop`、`kill` 等旧 action；
+- 降级：ambient extensions、autoResume/auto-wake、部分扩展工具、fork 等，逐项记录。
 
 ## 4. SDD
 

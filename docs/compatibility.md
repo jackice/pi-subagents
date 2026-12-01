@@ -2,7 +2,7 @@
 
 - 采集日期：2026-11-27
 - 采集主机：Darwin 25.6.0 / arm64
-- 文档状态：**P0-01 部分证据**。A/B/C/D 隔离配置、真实 SDK/PTY/pack 探针尚未执行；不构成任何 gate 通过。
+- 文档状态：**P0-01 closeout 证据汇总**。A/B/C/D 隔离配置与版本/SHA 见 `docs/evidence/p0-a/2026-12-01-p0-a-closeout.md`；Gate/多栏属于 P0-05/P0-06。
 - 证据分类：S = v1.3 固定的上游源码快照；L = 本机静态读取；R = 本机实际命令执行。
 
 ## 1. 运行时
@@ -71,7 +71,7 @@
 
 ### 3.1 实际根导出与子路径
 
-根入口 `index.js` 仅执行版本一致性检查并按环境加载扩展；`PI_SUBAGENT_CHILD=1` 时不注册。`index.d.ts` 只声明默认导出 `registerSubagentExtension(pi)`。
+实际 loader 入口是 `bundle/index.js`（`package.json` 的 `exports["."]` 与 `pi.extensions` 指向它）；根 `index.js` 只是版本检查/加载 shim。`index.d.ts` 只声明默认导出 `registerSubagentExtension(pi)`。
 
 `package.json.exports` 实际子路径：
 
