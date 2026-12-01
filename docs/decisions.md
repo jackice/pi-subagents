@@ -135,3 +135,11 @@
   - **全部 skills 按 optional 按需加载，不新增 required**；
   - **接受 skill 为本地/用户自备资源，许可证缺失作为残余风险记录**（2026-12-01）。
 - 影响：P0-07 资源/skills 半部分按 optional + accepted residual 收口；后续发布若包含这些 skill，需要单独许可审查。
+
+## P0-06-PLATFORM-01 — peer credential 与 10x2
+
+- 事实：macOS 无 Linux `SO_PEERCRED`；现有替代为 socket 0600、owner uid 校验、controller lease。Pi 1.6.1 的 10x2 TUI 启动被上游帮助/布局占满，20 列可用；20x40 dashboard 已通过。
+- 用户决定：
+  - **接受 0600 + uid + lease 作为 macOS 受控替代**；
+  - **接受 10x2 为上游限制，要求 20 列路径通过**（2026-12-01）。
+- 影响：P0-06 不因 macOS peer credential 或 10x2 阻塞；Linux SO_PEERCRED 留作未来平台验证。
