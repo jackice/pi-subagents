@@ -143,7 +143,8 @@ export async function startDetachedRun(
 export type DetachedAttachment =
   | { kind: 'handle'; handle: BackendHandle }
   | { kind: 'terminal'; result: BackendResult }
-  | { kind: 'dead'; reason: string };
+  | { kind: 'dead'; reason: string }
+  | { kind: 'unknown'; reason: string };
 
 function processStart(pid: number): string | null {
   try {
@@ -173,7 +174,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   const identity = JSON.parse(readFileSync(identityPath, 'utf8')) as { pid?: unknown; start?: unknown };
   if (typeof identity.pid !== 'number' || typeof identity.start !== 'string') return { kind: 'dead', reason: 'identity is malformed' };
   if (processStart(identity.pid) !== identity.start) return { kind: 'dead', reason: 'runner process is not the same identity' };
-  if (!existsSync(manifest.socketPath)) return { kind: 'dead', reason: 'runner socket missing' };
+  if (!existsSync(manifest.socketPath)) return { kind: 'unknown', reason: 'runner socket missing' };
   const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
   const client = new UdsClient(manifest.socketPath);
   let status: unknown;
@@ -181,12 +182,12 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     status = await client.request('status', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
   } catch (error) {
     client.close();
-    return { kind: 'dead', reason: `runner is not reachable: ${String(error)}` };
+    return { kind: 'unknown', reason: `runner is not reachable: ${String(error)}` };
   }
   const observed = status as { runId?: unknown; attemptId?: unknown; nonce?: unknown; pid?: unknown; start?: unknown } | null;
   if (observed === null || observed.runId !== run.runId || observed.attemptId !== run.attemptId || observed.nonce !== manifest.nonce || observed.pid !== identity.pid || observed.start !== identity.start) {
     client.close();
-    return { kind: 'dead', reason: 'runner identity mismatch' };
+    return { kind: 'unknown', reason: 'runner identity mismatch' };
   }
   const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
   return {

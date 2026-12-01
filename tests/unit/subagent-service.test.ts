@@ -234,3 +234,29 @@ test('parallel background runs keep independent results', async () => {
   assert.equal(first.output, 'A');
   assert.equal(second.output, 'B');
 });
+
+test('cancel handles abort rejection and releases the slot', async () => {
+  let starts = 0;
+  const service = new SubagentService({
+    backend: {
+      async start() {
+        starts += 1;
+        if (starts === 1) return { steer: async () => undefined, abort: async () => { throw new Error('unreachable'); }, result: new Promise(() => undefined) };
+        const { promise, resolve } = Promise.withResolvers<BackendResult>();
+        setTimeout(() => resolve({ output: 'SECOND' }), 10);
+        return { steer: async () => undefined, abort: async () => undefined, result: promise };
+      },
+    },
+    maxConcurrent: 1,
+    cancelTimeoutMs: 20,
+  });
+  const first = service.create({ agent, task: 'first', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const second = service.create({ agent, task: 'second', mode: 'background', cwd: '/tmp' });
+  const cancelled = await service.cancel(first.runId);
+  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.cleanup, 'unknown');
+  const settled = await service.wait(second.runId);
+  assert.equal(settled.state, 'succeeded');
+  assert.equal(settled.output, 'SECOND');
+});

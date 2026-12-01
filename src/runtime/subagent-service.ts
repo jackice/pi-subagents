@@ -97,6 +97,8 @@ interface Job {
   settled: Promise<AgentRun>;
   resolve: (run: AgentRun) => void;
   reject: (error: unknown) => void;
+  slotReleased?: boolean;
+  cancelTimer?: NodeJS.Timeout;
 }
 
 export class SubagentRuntimeError extends Error {
@@ -227,8 +229,7 @@ export class SubagentService {
       } catch (error) {
         this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
       } finally {
-        this.active -= 1;
-        this.pump();
+        this.releaseSlot(job);
       }
     })();
   }
@@ -381,10 +382,19 @@ export class SubagentService {
     }
     job.run.state = 'cancelling';
     this.emit(job);
-    if (job.handle === undefined) return copyRun(job.run);
+    if (job.handle === undefined) {
+      job.cancelTimer = setTimeout(() => {
+        if (!this.isTerminal(job)) {
+          this.terminal(job, 'cancelled');
+          this.releaseSlot(job);
+        }
+      }, this.cancelTimeoutMs);
+      job.cancelTimer.unref?.();
+      return copyRun(job.run);
+    }
     const settled = (async () => {
-      await job.handle?.abort();
-      return job.handle?.result.catch(() => undefined);
+      try { await job.handle?.abort(); } catch { /* timeout handles cleanup */ }
+      try { return await job.handle?.result; } catch { return undefined; }
     })();
     let timedOut = false;
     const result = await Promise.race([
@@ -395,11 +405,12 @@ export class SubagentService {
           resolve(undefined);
         }, this.cancelTimeoutMs);
         timer.unref?.();
-        void settled.finally(() => clearTimeout(timer));
+        void settled.finally(() => clearTimeout(timer)).catch(() => undefined);
       }),
     ]);
     if (timedOut) {
       this.terminal(job, 'cancelled');
+      this.releaseSlot(job);
       return copyRun(job.run);
     }
     if (result?.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
@@ -414,14 +425,20 @@ export class SubagentService {
     }));
   }
 
+  private releaseSlot(job: Job): void {
+    if (job.slotReleased === true) return;
+    job.slotReleased = true;
+    this.active -= 1;
+    this.pump();
+  }
+
   private pump(): void {
     while (this.active < this.maxConcurrent && this.queue.length > 0) {
       const job = this.queue.shift();
       if (job === undefined) return;
       this.active += 1;
       void this.execute(job).finally(() => {
-        this.active -= 1;
-        this.pump();
+        this.releaseSlot(job);
       });
     }
   }
@@ -481,6 +498,7 @@ export class SubagentService {
 
   private terminal(job: Job, state: RunState, error?: string): void {
     if (this.isTerminal(job)) return;
+    if (job.cancelTimer !== undefined) clearTimeout(job.cancelTimer);
     job.run.state = state;
     job.run.endedAt = Date.now();
     job.run.cleanup = state === 'succeeded' ? 'confirmed' : 'unknown';

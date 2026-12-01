@@ -463,8 +463,14 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
     ctx.ui.notify('history requires an interactive Pi TUI', 'error');
     return;
   }
-  const { limit, offset } = parseHistoryArgs(args);
-  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.list(), limit, offset), inspectorOptions());
+  let parsed: { limit: number; offset: number };
+  try {
+    parsed = parseHistoryArgs(args);
+  } catch (error) {
+    ctx.ui.notify(error instanceof RunCommandError ? error.message : HISTORY_USAGE, 'error');
+    return;
+  }
+  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.list(), parsed.limit, parsed.offset), inspectorOptions());
 }
 
 async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -588,15 +594,13 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         };
         store.save(adopted);
         service.restore([adopted]);
-      } else {
+      } else if (attachment.kind === 'dead') {
         service.restore([run]);
         const restored = service.get(run.runId);
         if (restored !== undefined) store.save(restored);
       }
     } catch {
-      service.restore([run]);
-      const restored = service.get(run.runId);
-      if (restored !== undefined) store.save(restored);
+      // 临时 IPC/身份失败不等于 runner 已死亡，保留原记录等待下次尝试。
     }
   }
   createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext });

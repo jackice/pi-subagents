@@ -140,8 +140,8 @@ export class CommandJournal {
       commandId: record.commandId,
       kind: record.kind,
       payload: '',
-      state: 'completed',
-      result: 'trimmed',
+      state: record.state,
+      ...(record.result === undefined ? {} : { result: record.result }),
       timestamp: record.timestamp,
     }));
     const dir = path.dirname(this.file);
