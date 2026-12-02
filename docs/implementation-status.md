@@ -19,7 +19,9 @@
 | G1 | pending | P1-01/02/03/04 PASS；R0 scout/reviewer 模板已随 P1-03 范围移到 P5 |
 | G2 | passed | P2-01..04 PASS；U07 冻结；P0-C 真实安装/packed 等价证据 |
 | G3 | passed | 独立复审 PASS：reattach 订阅/strict start/watermark/unknown 注册/lease takeover/崩溃映射 |
-| G4–G6 | pending | 未开始 |
+| G4 | blocked | P4-02 Gate R2/R3 上游 |
+| G5 | pending | P5 全通过，依赖 G4 |
+| G6 | pending | P6-01/02/04/05 未收口 |
 
 ## 2. P0 任务
 
@@ -51,7 +53,7 @@
 | P6-02 | pending | 双上游/长任务/性能 |
 | P6-03 | passed | typecheck/test/build/pack clean install 切片通过 |
 | P6-04 | pending | 用户隔离试用/迁移回滚 |
-| P6-05 | running | README/CHANGELOG 已更新；schema/compatibility/final reviewer 待补 |
+| P6-05 | running | README/CHANGELOG/schema/compatibility 已更新；final reviewer 已执行，待修复复核 |
 
 ## 7. P5
 

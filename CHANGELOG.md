@@ -16,6 +16,8 @@
 
 ### Changed
 
+- model-facing tool action set frozen to list/run/status/wait/cancel/steer/resume/follow_up/parallel; reuse and outputSchema are facade-only;
+
 - approval gate entry supports source/version checks and fails closed;
 - reattach restores snapshot/events and registers unknown availability;
 - parallel batches reject `bash` as mutating.

@@ -55,7 +55,9 @@ delegation.
 
 ## Runtime
 
-The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cancel`, `steer`, `resume`, `follow_up`, and `reuse`.
+The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cancel`, `steer`, `resume`, and `follow_up`; `reuse` is facade-only.
+
+> Build boundary: the 2026-11-28 installed package predates the model-facing action freeze. Rebuild from this source to get the current contract.
 
 - Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2`, `maxQueued=8`, `maxBatch=4`.
 - Trusted API `spawn worktree:true` creates an isolated git worktree under a single-writer lease; no automatic merge/cleanup.
@@ -64,9 +66,9 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 - Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; every attempt also writes `runs/<runId>/attempts/<attemptId>/run.json`. Completed detached results are adopted after restart; unknown attachments stay read-only instead of becoming terminal.
 - Runs carry session/branch ownership; history/HUD/list/restore filter by owner.
 - `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt.
-- `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
+- Facade `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
 - `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`/`bash`.
-- `run` and `parallel` accept `outputSchema`; final output must be strict JSON and is validated before the run succeeds.
+- Facade `spawn` accepts `outputSchema`; final output must be strict JSON and is validated before the run succeeds. The frozen model-facing tool does not accept `outputSchema`.
 - Optional skills are metadata-only and require the `read` tool.
 - A compact HUD shows active runs, states, elapsed time, and last tool; it hides when idle.
 - `/subagents inspect` opens a live-refreshing custom overlay for runtime or launch records (1s polling); it supports arrow/page scrolling, `/` filtering, and inverse highlighting of matches. Subagent tool results render as compact cards.

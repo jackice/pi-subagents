@@ -44,7 +44,7 @@ Owner checks apply to run-targeted methods. `spawn` accepts `worktree: true`.
 ## Agent frontmatter
 
 ```text
-name, description, tools, skills?, optionalSkills?, model?, thinking?,
+name|id, description, tools, skills?, optionalSkills?, model?, thinking?,
 systemPromptMode?, extensions?, allowedModels?, context?,
 inheritProjectContext?, inheritGlobalContext?, inheritSkills?
 ```
@@ -55,7 +55,7 @@ inheritProjectContext?, inheritGlobalContext?, inheritSkills?
 
 ```json
 {
-  "verdict": "pass",
+  "verdict": "pass|fail|blocked",
   "summary": "string (1..4000)",
   "findings": [
     { "severity": "critical|high|medium|low", "message": "string", "file": "string?", "line": 0 }
