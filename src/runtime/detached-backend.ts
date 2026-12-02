@@ -133,10 +133,23 @@ export async function startDetachedRun(
     executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
     return executor;
   };
+  /**
+   * 不设全程超时：等待权威结果文件；只有 runner 身份确证消失才判 interrupted。
+   * 观察层（服务/工具）负责把长时间无结果表达为 unavailable，而不是把任务判失败。
+   */
   const resultPromise = (async (): Promise<BackendResult> => {
     try {
-      await waitFor(resultPath, 24 * 60 * 60 * 1000, true);
-      return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+      for (;;) {
+        if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+        if (child.pid === undefined || childStart === null || processStart(child.pid) !== childStart) {
+          if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+          return { error: 'interrupted' };
+        }
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 250);
+          timer.unref?.();
+        });
+      }
     } finally {
       executor?.close();
       leaseStore.release(lease.leaseId);

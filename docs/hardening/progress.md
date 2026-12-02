@@ -108,6 +108,22 @@
 2. 控制动作仍是 runId 级 job 查找 + 边界 attempt 校验；服务内部复合 key 化留 H2。
 3. `status` 的 delegation 组查询与列表过滤仍为 session+branch 投影（未接 delegationRef）。
 
+## H2-01 生命周期（部分完成）
+
+| 项 | 交付 |
+|---|---|
+| prepare/start 拆分 | `SdkRunBackend.prepareInline` 只创建/绑定/校验 Session 并注册监听，**不发起模型请求**；`startInline` = prepare + run；测试证明 prepare 后 `callCount=0`、run 后 =1 |
+| ready 早于首个模型请求 | runner 改为 prepare → 建 UDS → 写 identity/ready → 再 `run()`；ready 阶段的 cancel 用 `cancelRequested` latch，取消不丢失 |
+| 拒绝静默回退 inline | background 但缺 runner/启动器 → `background execution is unavailable ... refusing to fall back to inline`，且 provider `callCount=0` |
+| 去掉 24h 全程超时 | detached 结果等待改为"有结果即取 / runner 身份确证消失 → interrupted / 否则继续等"，观察层负责表达 unavailable |
+
+未完成：
+
+1. runner claim 与 reservation token 绑定、父/runner crash gap 的 durable 撤销（H2.4）。
+2. 断线/无结果时的 `unavailable` DTO 贯通到服务与收据（当前仍用 error 字符串表达）。
+3. 私有 dispatcher/spawn patch 例外仍需 `compatibility.md` 用户批准登记（H11 例外）。
+4. 结果文件严格 schema + runId/attemptId/nonce 校验（`result.json`）。
+
 ## 下一步顺序
 
-H2-01（prepare/start、runner claim、ready、cancel latch）→ H2-02（统一工作区准入）→ H2-03（工具/模型/Gate 隔离）→ H3。
+H2.4（runner claim/reservation token 联合门禁）→ H2-02（统一工作区准入）→ H2-03（工具/模型/Gate 隔离）→ H3。

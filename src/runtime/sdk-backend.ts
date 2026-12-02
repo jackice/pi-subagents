@@ -40,13 +40,30 @@ export class SdkRunBackend implements RunBackend {
   async start(input: BackendInput): Promise<BackendHandle> {
     const context = this.contexts.get(input.runId);
     if (context === undefined) throw new Error('child context not registered');
-    if (input.mode === 'background' && this.runnerPath !== undefined && this.detachedStarter !== undefined) {
+    if (input.mode === 'background') {
+      if (this.runnerPath === undefined || this.detachedStarter === undefined) {
+        throw new Error('background execution is unavailable: detached runner is missing; refusing to fall back to inline');
+      }
       return this.detachedStarter(input, context.ctx, context.agentDir, this.runnerPath);
     }
     return this.startInline(input);
   }
 
   async startInline(input: BackendInput): Promise<BackendHandle> {
+    const prepared = await this.prepareInline(input);
+    const result = prepared.run();
+    return {
+      steer: (text) => prepared.steer(text),
+      abort: () => prepared.abort(),
+      result,
+    };
+  }
+
+  /**
+   * 只准备 Session（创建/绑定/校验/注册监听），不发起任何模型请求。
+   * 调用方在 ready handshake 完成后才 run()，保证"首个模型请求晚于 ready"。
+   */
+  async prepareInline(input: BackendInput): Promise<PreparedInline> {
     const context = this.contexts.get(input.runId);
     if (context === undefined) throw new Error('child context not registered');
     const { ctx, agentDir } = context;
@@ -105,65 +122,82 @@ export class SdkRunBackend implements RunBackend {
       throw new Error(`child tools unavailable: ${missing.join(', ')}`);
     }
     let abortRequested = false;
-    const { promise, resolve } = Promise.withResolvers<BackendResult>();
     session.subscribe((event) => {
       if (event.type === 'tool_execution_start') input.onTool?.(event.toolName, 'start');
       else if (event.type === 'tool_execution_end') input.onTool?.(event.toolName, 'end', event.isError);
     });
-    void (async () => {
-      try {
-        await session.prompt(input.task, { expandPromptTemplates: false });
-        await session.waitForIdle();
-        if (abortRequested) {
-          const sessionPath = sessionManager.getSessionFile();
-          resolve({ error: 'cancelled', ...(sessionPath === undefined ? {} : { sessionPath }) });
-          return;
-        }
-        const output = finalAssistantText(session.state.messages as never);
-        const usage = usageFrom(session.state.messages as never);
-        const sessionPath = sessionManager.getSessionFile();
-        const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
-        const providerError = lastAssistantError(session.state.messages as never);
-        if (providerError !== undefined) {
-          resolve({ ...base, error: providerError });
-          return;
-        }
-        if (input.outputSchema === undefined) {
-          resolve(base);
-          return;
-        }
-        let structured: unknown;
+    const run = (): Promise<BackendResult> => {
+      const { promise, resolve } = Promise.withResolvers<BackendResult>();
+      void (async () => {
         try {
-          structured = JSON.parse(output) as unknown;
-        } catch {
-          resolve({ ...base, error: 'structured output is not valid JSON' });
-          return;
+          await session.prompt(input.task, { expandPromptTemplates: false });
+          await session.waitForIdle();
+          if (abortRequested) {
+            const sessionPath = sessionManager.getSessionFile();
+            resolve({ error: 'cancelled', ...(sessionPath === undefined ? {} : { sessionPath }) });
+            return;
+          }
+          const output = finalAssistantText(session.state.messages as never);
+          const usage = usageFrom(session.state.messages as never);
+          const sessionPath = sessionManager.getSessionFile();
+          const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
+          const providerError = lastAssistantError(session.state.messages as never);
+          if (providerError !== undefined) {
+            resolve({ ...base, error: providerError });
+            return;
+          }
+          if (input.outputSchema === undefined) {
+            resolve(base);
+            return;
+          }
+          let structured: unknown;
+          try {
+            structured = JSON.parse(output) as unknown;
+          } catch {
+            resolve({ ...base, error: 'structured output is not valid JSON' });
+            return;
+          }
+          if (!Value.Check(input.outputSchema as never, structured)) {
+            resolve({ ...base, error: 'structured output does not match schema' });
+            return;
+          }
+          resolve({ ...base, structured });
+        } catch (error) {
+          const sessionPath = sessionManager.getSessionFile();
+          resolve({
+            error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
+            ...(sessionPath === undefined ? {} : { sessionPath }),
+          });
+        } finally {
+          session.dispose();
         }
-        if (!Value.Check(input.outputSchema as never, structured)) {
-          resolve({ ...base, error: 'structured output does not match schema' });
-          return;
-        }
-        resolve({ ...base, structured });
-      } catch (error) {
-        const sessionPath = sessionManager.getSessionFile();
-        resolve({
-          error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
-          ...(sessionPath === undefined ? {} : { sessionPath }),
-        });
-      } finally {
-        session.dispose();
-      }
-    })();
+      })();
+      return promise;
+    };
     return {
-      steer: async (text) => { await session.steer(text); },
+      run,
+      steer: async (text: string) => { await session.steer(text); },
       abort: async () => {
         abortRequested = true;
-        await session.abort();
-        await session.waitForIdle();
+        try {
+          await session.abort();
+          await session.waitForIdle();
+        } catch {
+          // 尚未 prompt 时 abort 可能无目标；保持 cancelled 语义由 run() 观察 abortRequested
+        }
       },
-      result: promise,
+      sessionPath: () => sessionManager.getSessionFile(),
+      dispose: () => session.dispose(),
     };
   }
+}
+
+export interface PreparedInline {
+  run(): Promise<BackendResult>;
+  steer(text: string): Promise<void>;
+  abort(): Promise<void>;
+  sessionPath(): string | undefined;
+  dispose(): void;
 }
 
 export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter; settings?: Record<string, unknown> } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {

@@ -181,3 +181,73 @@ test('loads a trusted extension and executes its declared tool', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T12] background without a detached runner fails closed instead of running inline', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-bg-missing-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-bg-missing', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-bg-missing', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([fauxAssistantMessage('SHOULD_NOT_RUN')]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-bg-missing', ctx, agentDir);
+    await assert.rejects(
+      sdk.backend.start({
+        runId: 'run-bg-missing',
+        attemptId: 'attempt-bg-missing',
+        agent,
+        task: 'do it',
+        cwd,
+        mode: 'background',
+      }),
+      /background execution is unavailable/,
+    );
+    assert.equal(faux.state.callCount, 0, 'no provider request may be issued when the runner is missing');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T12] prepare creates a session without any provider request; run starts exactly one', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-prepare-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const fixture = path.join(cwd, 'fixture.txt');
+    await writeFile(fixture, 'PREPARE_FIXTURE\n', 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-prepare', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-prepare', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([fauxAssistantMessage('PREPARED_RUN_DONE')]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-prepare', ctx, agentDir);
+    const prepared = await sdk.backend.prepareInline({
+      runId: 'run-prepare',
+      attemptId: 'attempt-prepare',
+      agent,
+      task: 'answer PREPARED_RUN_DONE',
+      cwd,
+      mode: 'foreground',
+    });
+    assert.equal(faux.state.callCount, 0, 'prepare must not call the provider');
+    const result = await prepared.run();
+    assert.equal(result.error, undefined);
+    assert.equal(result.output, 'PREPARED_RUN_DONE');
+    assert.equal(faux.state.callCount, 1, 'run performs exactly one provider request');
+    sdk.release('run-prepare');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -146,7 +146,7 @@ async function main(): Promise<void> {
       try { send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event }); } catch { /* ignore broken subscriber */ }
     }
   };
-  const handle = await sdk.backend.startInline({
+  const prepared = await sdk.backend.prepareInline({
     runId: manifest.runId,
     attemptId: manifest.attemptId,
     agent: manifest.agent,
@@ -168,6 +168,7 @@ async function main(): Promise<void> {
   });
   state = 'running';
   publish({ type: 'state', state });
+  let cancelRequested = false;
   const once = createCommandOnce(commandJournal);
   const server = await createUdsServer(manifest.socketPath, async (request, context: UdsRequestContext) => {
     assertLease(request.auth, currentLease());
@@ -210,7 +211,7 @@ async function main(): Promise<void> {
       const params = request.params as { message?: unknown; commandId?: unknown } | undefined;
       if (typeof params?.message !== 'string' || typeof params.commandId !== 'string') throw new Error('message and commandId are required');
       return once(params.commandId, 'steer', params.message, async () => {
-        await handle.steer(params.message as string);
+        await prepared.steer(params.message as string);
         return 'queued';
       });
     }
@@ -218,9 +219,10 @@ async function main(): Promise<void> {
       const params = request.params as { commandId?: unknown } | undefined;
       const commandId = typeof params?.commandId === 'string' ? params.commandId : randomUUID();
       return once(commandId, 'cancel', '', async () => {
+        cancelRequested = true;
         state = 'cancelling';
         publish({ type: 'state', state });
-        await handle.abort();
+        await prepared.abort();
         return 'cancelled';
       });
     }
@@ -229,7 +231,10 @@ async function main(): Promise<void> {
   launchStore.markReady(process.pid, start);
   await writeAtomic(manifest.identityPath, { runId: manifest.runId, attemptId: manifest.attemptId, pid: process.pid, start, nonce: manifest.nonce });
   await writeAtomic(manifest.readyPath, { pid: process.pid });
-  const result = await handle.result;
+  // ready 表示可接受控制；首个模型请求必须在此之后，且 ready 阶段的取消不能丢失。
+  const result = cancelRequested
+    ? { error: 'cancelled', ...(prepared.sessionPath() === undefined ? {} : { sessionPath: prepared.sessionPath() }) }
+    : await prepared.run();
   state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
   await cleanupShellProcesses();
   await writeAtomic(manifest.resultPath, {
