@@ -43,6 +43,16 @@
 | P1-03 | passed | 7 角色范围签收；snapshot 冻结；零工具；extensions loader PASS；F45 model action 冻结 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
+## 6. P4
+
+| task | status | 说明 |
+|---|---|---|
+| P4-01 | running | WorktreeManager/lease 核心已实现；待接入 spawn 与 run 生命周期 |
+| P4-02 | pending | Gate loader/version/source/guard |
+| P4-03 | pending | pi-ui card/HUD/Inspector + live control |
+| P4-04 | pending | pi-tool-ui 可选 renderer |
+| P4-05 | pending | 公共 API 全控制方法 |
+
 ## 5. P3
 
 | task | status | 说明 |
