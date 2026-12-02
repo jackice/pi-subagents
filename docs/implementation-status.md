@@ -52,7 +52,7 @@
 | P6-01 | passed | 独立安全 Reviewer PASS（aaeff77）；非阻断 follow-up 已记录 |
 | P6-02 | passed | 冻结预算 + 当前并发清理 smoke；2h/luna/30-pair 复用 P0-08 |
 | P6-03 | passed | typecheck/test/build/pack clean install 切片通过 |
-| P6-04 | pending | 用户隔离试用/迁移回滚 |
+| P6-04 | running | 隔离安装+真实 TUI help 通过；等待用户签收生产切换 |
 | P6-05 | passed | README/CHANGELOG/schema/compatibility 完成；最终 Reviewer PASS |
 
 ## 7. P5
