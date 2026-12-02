@@ -217,12 +217,25 @@
 
 测试：`tests/unit/review-package.test.ts` 5 项（含 rename+空格/中文/未跟踪/删除、证据不得落仓库内、unborn、symlink 不跟随且降级 coverage）。
 
+### H3-02a 证据注入与复核：完成
+
+| 项 | 行为 |
+|---|---|
+| 角色判定 | 内置 `reviewer` + 既有绑定的 `spec-reviewer`/`quality-reviewer`（显式集合，不按名字含 review） |
+| 证据落点 | `subagents/runs/<runId>/attempts/<attemptId>/review/`（attempt 私有目录，仓库外） |
+| prompt 注入 | 仅附包路径、HEAD、coverage、文件数、fingerprint 与"不得跑 git/bash、证据不足须 blocked"的指令；完整 diff 不重复注入 |
+| 非 git / 不安全目录 | 不阻断执行，但 prompt 明确 `Unavailable` 并要求 `verdict: blocked` |
+| 事后复核 | 执行结束按同预算重建指纹（不落盘）：指纹变化或 coverage 变差 → 结果带 `review evidence changed during execution`，不得当作 PASS |
+| 普通角色 | 不生成证据目录 |
+
+测试：`tests/integration/review-evidence.test.ts`（证据落盘与指纹、非审查角色无证据、非 git 降级、执行中证据漂移使结果失效）。全量 262 pass。
+
 未完成：
 
-1. 把证据接入 reviewer 角色的 admission（reviewer 提示词只带路径与摘要）与 `Review: PASS/FAIL/BLOCKED` 解析。
-2. verdict 前复核一次 fingerprint；变化即拒绝 PASS/reuse。
-3. `/subagents sdd init|bind|reuse` 窄命令与 SDD store 绑定。
+1. `parseReviewReport` 与 `REVIEW_SCHEMA` 接入 reviewer 的 outputSchema（当前 reviewer 无结构化 schema，UI 显示 `Review: unverified`）。
+2. `/subagents sdd init|bind|reuse` 窄命令与 SDD store 的 node/correlation 绑定。
+3. chain 顺序与 fail→fix→fresh review 的真实 Skill 演练。
 
 ## 下一步顺序
 
-H3-02a 第二块（reviewer 证据注入 + verdict 复核）→ Sdd 窄命令 → H3-03（Skill 单一来源与迁移）→ H4。
+SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移）→ H4。

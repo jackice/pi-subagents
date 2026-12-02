@@ -58,6 +58,8 @@ export interface BuildReviewEvidenceOptions {
   outputDir: string;
   label: string;
   signal?: AbortSignal | undefined;
+  /** 复核用途：只计算指纹，不落盘。 */
+  write?: boolean | undefined;
 }
 
 /**
@@ -133,9 +135,11 @@ export async function buildReviewEvidence(options: BuildReviewEvidenceOptions): 
     reasons,
     fingerprint,
   };
-  await mkdir(outputDir, { recursive: true, mode: 0o700 });
-  atomicWriteFile(file, renderMarkdown(evidence, topLevel.trim()));
-  atomicWriteFile(manifestFile, JSON.stringify({ ...evidence, diff: undefined }, null, 2));
+  if (options.write !== false) {
+    await mkdir(outputDir, { recursive: true, mode: 0o700 });
+    atomicWriteFile(file, renderMarkdown(evidence, topLevel.trim()));
+    atomicWriteFile(manifestFile, JSON.stringify({ ...evidence, diff: undefined }, null, 2));
+  }
   return evidence;
 }
 

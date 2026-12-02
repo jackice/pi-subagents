@@ -12,6 +12,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
+import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
 
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
@@ -71,6 +72,7 @@ export class SdkRunBackend implements RunBackend {
     const thinkingLevel = resolveThinking(input.agent, ctx);
     const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
     const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
+    const review = await prepareReviewEvidence(input, agentDir);
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir,
@@ -80,7 +82,14 @@ export class SdkRunBackend implements RunBackend {
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      systemPrompt: [input.agent.contextInstructions, input.agent.instructions, input.agent.skillInstructions, input.agent.optionalSkillInstructions, input.agent.inheritedSkills].filter((part) => part !== undefined).join('\n\n'),
+      systemPrompt: [
+        input.agent.contextInstructions,
+        input.agent.instructions,
+        input.agent.skillInstructions,
+        input.agent.optionalSkillInstructions,
+        input.agent.inheritedSkills,
+        review.prompt,
+      ].filter((part) => part !== undefined && part.length > 0).join('\n\n'),
       ...(extensionPaths.length === 0 ? {} : { additionalExtensionPaths: extensionPaths }),
       extensionFactories: [{
         name: 'subagents-capability',
@@ -166,6 +175,11 @@ export class SdkRunBackend implements RunBackend {
             resolve({ ...base, error: providerError });
             return;
           }
+          const evidenceChange = await review.recheck();
+          if (evidenceChange !== undefined) {
+            resolve({ ...base, error: evidenceChange });
+            return;
+          }
           if (freshOutput === undefined) {
             resolve({ ...base, error: 'no new assistant message for this execution' });
             return;
@@ -218,6 +232,65 @@ export class SdkRunBackend implements RunBackend {
       dispose: () => session.dispose(),
     };
   }
+}
+
+/** 内置 reviewer 与既有 SDD 绑定的审查角色（不是"名字里含 review"）。 */
+const REVIEW_ROLE_IDS = new Set(['reviewer', 'spec-reviewer', 'quality-reviewer']);
+
+interface ReviewPreparation {
+  prompt: string;
+  recheck: () => Promise<string | undefined>;
+}
+
+/**
+ * 为审查角色准备 Git 证据（H3-02a）：证据写入 attempt 私有目录，prompt 只给路径与摘要。
+ * 采集失败/目录不安全/非 git：不阻断执行，但明确要求 verdict=blocked。
+ */
+async function prepareReviewEvidence(input: BackendInput, agentDir: string): Promise<ReviewPreparation> {
+  if (!REVIEW_ROLE_IDS.has(input.agent.id)) return { prompt: '', recheck: async () => undefined };
+  const outputDir = path.join(agentDir, 'subagents', 'runs', input.runId, 'attempts', input.attemptId, 'review');
+  let evidence: ReviewEvidence;
+  try {
+    evidence = await buildReviewEvidence({ cwd: input.cwd, outputDir, label: input.attemptId });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      prompt: [
+        '## Git review evidence',
+        '',
+        `Unavailable: ${reason}`,
+        'Do not run git or bash. Only an explicit review of files you actually read is acceptable;',
+        'otherwise answer with verdict "blocked" and state that git evidence is unavailable.',
+      ].join('\n'),
+      recheck: async () => undefined,
+    };
+  }
+  const summary = [
+    '## Git review evidence',
+    '',
+    `- package: \`${evidence.file}\``,
+    `- head: ${evidence.head ?? '(unborn)'}`,
+    `- coverage: ${evidence.coverage}`,
+    `- files: ${evidence.files.length}`,
+    `- fingerprint: ${evidence.fingerprint}`,
+    '',
+    'Read the package file with your read tool. Do not run git or bash.',
+    'If coverage is incomplete or the package cannot be read, answer with verdict "blocked" and give the reason.',
+    'Do not claim PASS without the evidence above.',
+  ].join('\n');
+  return {
+    prompt: summary,
+    recheck: async () => {
+      try {
+        const current = await buildReviewEvidence({ cwd: input.cwd, outputDir, label: `${input.attemptId}-recheck`, write: false });
+        if (current.fingerprint !== evidence.fingerprint) return 'review evidence changed during execution; verdict must not be trusted';
+        if (current.coverage !== 'complete') return 'review evidence coverage became incomplete during execution';
+        return undefined;
+      } catch (error) {
+        return `review evidence could not be re-verified: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  };
 }
 
 export interface PreparedInline {
