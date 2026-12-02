@@ -3,7 +3,7 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0–P6 tasks complete; G4 accepts the documented R2/R3 race under R2R3-DESIGN-01.** On
+> Status: **P0–P6 and G0–G6 complete; the documented R2/R3 race is accepted under R2R3-DESIGN-01.** On
 > 2026-11-28 the owner authorized removing `pi-subagents@0.90.0`; the candidate is
 > installed and its `subagent` tool is active. Background runs use detached child
 > processes, terminal runs can resume from native sessions, and a restarted parent

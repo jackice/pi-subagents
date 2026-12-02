@@ -10,7 +10,7 @@
 
 - P0–P6 全部任务行已收口；全量测试 **187/187 pass**。
 - 生产入口：`0.0.0-p0.1`（当前 pack）。
-- G4 已按 R2R3-DESIGN-01 接受 R2/R3 残余风险；G5 等待用户场景/签收；G6 等待 G5。
+- G4 已按 R2R3-DESIGN-01 接受 R2/R3 残余风险；G5、G6 均已通过并由用户签收。
 - 上游修复请求：`docs/upstream/2026-12-02-pi-pre-spawn-abort.md`。
 - 旧包备份：
   - `~/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`
@@ -31,7 +31,7 @@
 | G3 | passed | 独立复审 PASS：reattach 订阅/strict start/watermark/unknown 注册/lease takeover/崩溃映射 |
 | G4 | passed | P4-01/03/04/05 PASS；P4-02 R2/R3 按 R2R3-DESIGN-01 接受残余风险 |
 | G5 | passed | 包内 skills 在 temp agentDir 被发现；真实 luna TDD+reviewer 任务 PASS |
-| G6 | pending | 全矩阵已跑；等待用户最终签收 |
+| G6 | passed | 全矩阵通过；用户签收已知非阻断残余 |
 
 ## 2. P0 任务
 
