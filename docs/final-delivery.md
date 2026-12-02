@@ -135,6 +135,7 @@
 ## 4. 生产状态
 
 - npm 生产入口：`npm:@jackice/pi-subagents@0.1.0`
+- Gate 路径：`~/.pi/agent/npm/node_modules/@jackice/pi-approval-gate/index.ts`
 - 用户已签收 G6；
 - 备份保留：
   - `~/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`
