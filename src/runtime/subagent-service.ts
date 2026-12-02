@@ -57,6 +57,8 @@ export interface AgentRun {
   worktreeLease?: string | undefined;
   worktreeRoot?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
+  /** SDD 节点身份（仅受信 delivery 绑定使用）。 */
+  nodeId?: string | undefined;
   /** 业务 verdict（与执行 state 独立）。 */
   verdict?: 'pass' | 'fail' | 'blocked' | undefined;
   /** 复用审计：源 attempt 与任务/schema/agent/node 摘要的稳定指纹。 */
@@ -119,6 +121,7 @@ export interface RunInput {
   parentRunId?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   outputSchema?: Record<string, unknown> | undefined;
+  nodeId?: string | undefined;
 }
 
 const MUTATING_TOOLS = ['edit', 'write', 'bash'] as const;
@@ -324,6 +327,7 @@ export class SubagentService {
         runId: run.runId,
         initialAttemptId: run.attemptId,
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
+        ...(request.items[index]?.nodeId === undefined ? {} : { nodeId: request.items[index]?.nodeId as string }),
       })),
       createdAt: Date.now(),
     };
@@ -382,6 +386,7 @@ export class SubagentService {
       ...(input.worktreeLease === undefined ? {} : { worktreeLease: input.worktreeLease }),
       ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
+      ...(input.nodeId === undefined ? {} : { nodeId: input.nodeId }),
       ...((input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? REVIEW_SCHEMA }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',

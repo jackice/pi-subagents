@@ -16,6 +16,8 @@ export interface AdmissionMember {
   agentId: string;
   runId: string;
   initialAttemptId: string;
+  /** SDD 节点关联（普通批次缺省）。 */
+  nodeId?: string;
 }
 
 export interface AdmissionOwner {
@@ -192,6 +194,7 @@ export function validateAdmission(record: AdmissionRecord): void {
     safeId(member.runId, 'runId', invalid);
     safeId(member.initialAttemptId, 'initialAttemptId', invalid);
     if (member.name !== undefined && Buffer.byteLength(member.name, 'utf8') > 80) invalid('member name exceeds 80 bytes');
+    if (member.nodeId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(member.nodeId)) invalid(`unsafe nodeId ${member.nodeId}`);
     if (runIds.has(member.runId)) invalid(`duplicate runId ${member.runId}`);
     runIds.add(member.runId);
   });
@@ -219,7 +222,7 @@ function canonical(record: AdmissionRecord): unknown {
     goal: record.goal,
     mode: record.mode,
     owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
-    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId })),
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, nodeId: member.nodeId })),
     createdAt: record.createdAt,
   };
 }

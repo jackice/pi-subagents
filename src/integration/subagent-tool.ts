@@ -9,6 +9,8 @@ import { resolveTaskOrigin } from './delegation.ts';
 import { deriveControlId, deriveDelegationId, deriveRequestId, digestOf, type TaskOrigin } from '../runtime/identity.ts';
 import { schema, validateTaskParams, TaskValidationError, type Params, type TaskItem } from './tool-schema.ts';
 import { createTextComponent, toolCardLines } from '../ui/tool-card.ts';
+import { SddStore, SddError } from './sdd.ts';
+import { sddRoot, schemaForRole } from './sdd-command.ts';
 
 export interface SubagentToolDeps {
   service: SubagentService;
@@ -261,6 +263,10 @@ async function runBatch(
   const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
   if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
   if (validated.deliveryId !== undefined && deps.admissions === undefined) return errorText('SDD_BINDING_UNAVAILABLE: no admission store configured');
+  const delivery = validated.deliveryId === undefined
+    ? undefined
+    : resolveDelivery(ctx.cwd, validated.deliveryId, origin.ownerSessionId, resolvedItems, validated.items);
+  if (delivery !== undefined && 'error' in delivery) return errorText(delivery.error);
   const delegationId = deriveDelegationId(origin, 'run');
   const requestId = deriveRequestId(origin, 'run', -1);
   const requestDigest = digestOf({ action: 'run', goal: validated.goal, mode: validated.mode, items: validated.items.map((item) => ({ agent: item.agent, task: item.task, name: item.name ?? null, nodeId: item.nodeId ?? null })), deliveryId: validated.deliveryId ?? null });
@@ -283,14 +289,23 @@ async function runBatch(
         agent: entry.agent,
         task: entry.item.task,
         mode: validated.mode,
-        cwd: ctx.cwd,
+        cwd: delivery === undefined ? ctx.cwd : delivery.worktree,
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
+        ...(entry.item.nodeId === undefined ? {} : { nodeId: entry.item.nodeId }),
+        ...(delivery === undefined ? {} : { worktreePath: delivery.worktree }),
         ...ownerOf(ctx),
       })),
     }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return errorText(message.includes('PERSISTENCE_FAILED') ? message : `PERSISTENCE_FAILED: ${message}`);
+  }
+  if (delivery !== undefined) {
+    try {
+      receiptDispatch(delivery.store, admitted.admission, validated.items);
+    } catch (error) {
+      return errorText(error instanceof SddError ? `${error.code}: ${error.message}` : String(error));
+    }
   }
   const receipt: TaskReceipt = {
     version: 1,
@@ -325,6 +340,63 @@ async function runBatch(
     onUpdate?.(text(receiptText(receipt), receipt));
   }
   return text(receiptText(receipt), receipt, failed);
+}
+
+type DeliveryResolution = { store: SddStore; worktree: string } | { error: string };
+
+/**
+ * SDD 交付绑定校验（H3-02a B）：owner、节点绑定、角色/schema、工作树与派发一次。
+ * 只索引已提交 admission/attempt；不在此处派发任何任务。
+ */
+function resolveDelivery(cwd: string, deliveryId: string, ownerSessionId: string, resolvedItems: ReadonlyArray<{ item: TaskItem; agent: AgentDefinition }>, items: readonly TaskItem[]): DeliveryResolution {
+  let store: SddStore;
+  try {
+    store = new SddStore(sddRoot(cwd), deliveryId);
+  } catch (error) {
+    return { error: `SDD_BINDING_UNAVAILABLE: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  const identity = store.readIdentity();
+  if (identity === undefined) return { error: `SDD_DELIVERY_NOT_INITIALIZED: run /subagents sdd init ${deliveryId} first` };
+  if (identity.owner !== undefined && identity.owner.sessionId !== ownerSessionId) return { error: 'SDD_DELIVERY_FORBIDDEN: delivery belongs to another session' };
+  const bindings = store.readBindings();
+  const dispatches = store.readDispatches();
+  if (items.some((item) => item.nodeId === undefined)) return { error: 'SDD_NODE_REQUIRED: every item in a delivery batch needs nodeId' };
+  const seen = new Set<string>();
+  for (const entry of resolvedItems) {
+    const nodeId = entry.item.nodeId as string;
+    if (seen.has(nodeId)) return { error: `SDD_NODE_DUPLICATE: ${nodeId}` };
+    seen.add(nodeId);
+    const binding = bindings[nodeId];
+    if (binding === undefined) return { error: `SDD_NODE_NOT_BOUND: ${nodeId}` };
+    if (binding.agentId !== entry.agent.id) return { error: `SDD_NODE_ROLE_MISMATCH: ${nodeId} is bound to ${binding.agentId}` };
+    let expected: string;
+    try {
+      expected = SddStore.schemaHash(schemaForRole(entry.agent.id));
+    } catch (error) {
+      return { error: `SDD_SCHEMA_UNAVAILABLE: ${error instanceof Error ? error.message : String(error)}` };
+    }
+    if (binding.schemaSha256 !== expected) return { error: `SDD_SCHEMA_CHANGED: ${nodeId} was bound to another schema` };
+    const existing = dispatches[nodeId];
+    if (existing !== undefined) {
+      return { error: `SDD_NODE_ALREADY_DISPATCHED: ${nodeId} already dispatched as ${existing.runId}/${existing.attemptId}` };
+    }
+  }
+  const worktree = identity.git?.worktree ?? identity.base;
+  return { store, worktree };
+}
+
+/** 把已提交 admission 的成员写入节点派发索引（幂等；重复派发同一 attempt 允许）。 */
+function receiptDispatch(store: SddStore, admission: AdmissionRecord, items: readonly TaskItem[]): void {
+  for (const member of admission.members) {
+    if (member.nodeId === undefined) continue;
+    const existing = store.readDispatches()[member.nodeId];
+    if (existing !== undefined) {
+      if (existing.runId === member.runId && existing.attemptId === member.initialAttemptId) continue;
+      throw new SddError(`SDD_NODE_ALREADY_DISPATCHED: ${member.nodeId}`, 'SDD_NODE_ALREADY_DISPATCHED');
+    }
+    store.markDispatched({ nodeId: member.nodeId, runId: member.runId, attemptId: member.initialAttemptId });
+  }
+  void items;
 }
 
 export { runBatch as runTaskBatch };

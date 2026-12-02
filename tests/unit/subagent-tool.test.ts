@@ -33,10 +33,13 @@ function branchWithToolCall(toolCallId: string) {
 
 async function setup(options: { toolCallId?: string } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'task-tool-'));
+  const workDir = path.join(dir, 'work');
+  await mkdir(workDir, { recursive: true });
   const agentsDir = path.join(dir, 'agents');
   await mkdir(agentsDir, { recursive: true });
   await writeFile(path.join(agentsDir, 'worker.md'), WORKER, 'utf8');
   await writeFile(path.join(agentsDir, 'writer.md'), WRITER, 'utf8');
+  await writeFile(path.join(agentsDir, 'reviewer.md'), '---\nname: reviewer\ndescription: R\ntools: read\n---\nReview.\n', 'utf8');
   const old = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
   const fake = fakeBackend();
@@ -45,7 +48,7 @@ async function setup(options: { toolCallId?: string } = {}) {
   const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions });
   const toolCallId = options.toolCallId ?? 'call-1';
   const ctx = {
-    cwd: '/tmp',
+    cwd: workDir,
     isProjectTrusted: () => false,
     sessionManager: {
       getSessionId: () => 'test-session',
@@ -251,6 +254,85 @@ test('[T18] resume inherits the verified worktree and rejects a missing one', as
     const blocked = await env.tool.execute(env.toolCallId, { action: 'follow_up', runId: ref.runId, attemptId: (env.service.get(ref.runId)?.attemptId ?? ''), task: 'next' }, undefined, undefined, env.ctx);
     assert.equal(blocked.isError, true);
     assert.match(body(blocked), /WORKTREE_REQUIRED|UNSAFE_WORKTREE/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T57] a delivery batch requires bound nodes, runs in the delivery worktree and dispatches once', async () => {
+  const env = await setup();
+  const { SddStore } = await import('../../src/integration/sdd.ts');
+  const { sddRoot } = await import('../../src/integration/sdd-command.ts');
+  const { mkdtemp } = await import('node:fs/promises');
+  const worktree = await mkdtemp(path.join(env.dir, 'delivery-wt-'));
+  try {
+    const uninitialized = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', deliveryId: 'del-1',
+      tasks: [{ agent: 'worker', task: 'a', nodeId: 'quality-r1' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(uninitialized.isError, true);
+    assert.match(body(uninitialized), /SDD_DELIVERY_NOT_INITIALIZED/);
+
+    const store = new SddStore(sddRoot(env.ctx.cwd), 'del-1');
+    store.init({ base: worktree, owner: { sessionId: 'test-session' }, git: { root: worktree, commonDir: worktree, worktree, baseHead: null } });
+    const unbound = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', deliveryId: 'del-1',
+      tasks: [{ agent: 'worker', task: 'a', nodeId: 'quality-r1' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(unbound.isError, true);
+    assert.match(body(unbound), /SDD_NODE_NOT_BOUND/);
+
+    store.bind({ nodeId: 'quality-r1', role: 'worker', agentId: 'worker', schemaSha256: 'a'.repeat(64), round: 'r1' });
+    const schemaMismatch = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', deliveryId: 'del-1',
+      tasks: [{ agent: 'worker', task: 'a', nodeId: 'quality-r1' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(schemaMismatch.isError, true);
+    assert.match(body(schemaMismatch), /SDD_SCHEMA_CHANGED|SDD_SCHEMA_UNAVAILABLE/);
+
+    store.bind({ nodeId: 'quality-r1', role: 'worker', agentId: 'worker', schemaSha256: 'a'.repeat(64), round: 'r1' });
+    const roleMismatchStore = new SddStore(sddRoot(env.ctx.cwd), 'del-2');
+    roleMismatchStore.init({ base: worktree, owner: { sessionId: 'test-session' }, git: { root: worktree, commonDir: worktree, worktree, baseHead: null } });
+    roleMismatchStore.bind({ nodeId: 'spec-r1', role: 'writer', agentId: 'writer', schemaSha256: 'a'.repeat(64), round: 'r1' });
+    const roleMismatch = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', deliveryId: 'del-2',
+      tasks: [{ agent: 'worker', task: 'a', nodeId: 'spec-r1' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(roleMismatch.isError, true);
+    assert.match(body(roleMismatch), /SDD_NODE_ROLE_MISMATCH/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T57] a bound review node dispatches once and cannot be dispatched again', async () => {
+  const env = await setup();
+  const { SddStore } = await import('../../src/integration/sdd.ts');
+  const { sddRoot } = await import('../../src/integration/sdd-command.ts');
+  const { REVIEW_SCHEMA } = await import('../../src/definitions/review-schema.ts');
+  const { mkdtemp } = await import('node:fs/promises');
+  const worktree = await mkdtemp(path.join(env.dir, 'delivery-review-wt-'));
+  try {
+    const store = new SddStore(sddRoot(env.ctx.cwd), 'del-r');
+    store.init({ base: worktree, owner: { sessionId: 'test-session' }, git: { root: worktree, commonDir: worktree, worktree, baseHead: null } });
+    store.bind({ nodeId: 'quality-r1', role: 'reviewer', agentId: 'reviewer', schemaSha256: SddStore.schemaHash(REVIEW_SCHEMA), round: 'r1' });
+    const args = { action: 'run' as const, goal: 'review', mode: 'background' as const, deliveryId: 'del-r', tasks: [{ agent: 'reviewer' as const, task: 'review', nodeId: 'quality-r1' }] };
+    const first = await env.tool.execute(env.toolCallId, args, undefined, undefined, env.ctx);
+    assert.equal(first.isError, false, body(first));
+    const admission = env.admissions.findByRequest((await import('../../src/runtime/identity.ts')).deriveRequestId(
+      { ownerSessionId: 'test-session', originBranchId: 'entry-root', parentAssistantEntryId: 'entry-1', toolCallId: env.toolCallId }, 'run', -1))[0];
+    assert.equal(admission?.members[0]?.nodeId, 'quality-r1', 'admission records the node correlation');
+    const dispatched = store.readDispatches()['quality-r1'];
+    assert.equal(dispatched?.runId, admission?.members[0]?.runId);
+    assert.equal(dispatched?.attemptId, admission?.members[0]?.initialAttemptId);
+    const run = env.service.get((admission?.members[0]?.runId as string));
+    assert.equal(run?.cwd, worktree, 'delivery runs in its own worktree');
+    const second = await env.tool.execute(env.toolCallId, args, undefined, undefined, env.ctx);
+    assert.equal(second.isError, true);
+    assert.match(body(second), /SDD_NODE_ALREADY_DISPATCHED/);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.fake.handles.length, 1, 'the duplicate dispatch must not start another execution');
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
   } finally {
     await env.cleanup();
   }
