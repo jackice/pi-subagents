@@ -71,9 +71,18 @@
 验收：T08（跨实例容量、token 释放、死亡 reserved 回收、有 launch 证据不回收）、T10（锁互斥、budget 内 `RUNTIME_BUSY`、外来锁不删除）、T64 本地子项（dry-run/apply 前提/备份/幂等/未知保留/CLI 退出码）全部为真实文件与真实子进程断言。
 全量：**225 pass / 0 fail / 0 skipped**（一次并行下 real-runner-lease 偶发失败，单跑与连续两次全量均通过，记入 H2 复现清单）。
 
+### 服务层准入（本次新增）
+
+- `SubagentService.admitBatch(request, onCreate)`：先 `buildRun` 全部成员 → 一次性 `AdmissionStore.commit`（write-once）→ 成功后才建 job 入队并 pump。
+  - 提交失败：抛 `PERSISTENCE_FAILED`（带 `causeCode`），**不建 job、不启动模型/工具**；批无部分 Handle。
+  - 相同 `requestId`：返回已提交 admission，不重派；同 admissionId 异摘要 → `PERSISTENCE_FAILED(cause ADMISSION_CONFLICT)`。
+  - 单项注册失败：该项记 `failed` 且不启动，其余成员照常。
+  - 4 成员批在容量 2 下实测"先起 2、完成 1 再起 1"。
+- 测试：`tests/unit/admission-service.test.ts`（6 项，含提交失败 model=0、重放不重派、冲突、排队、注册失败）。
+
 未完成（下一步）：
 
-1. `service.create/createMany` 改 async admission：admission commit 成功后才允许 pump；提交失败 → `PERSISTENCE_FAILED` 且 model=0；批内逐项取槽。
+1. `task` 工具/Facade/SDD 改为调用 `admitBatch` 并传入 `delegationId/requestId/requestDigest`（H2-04）；当前它们仍走 `create/createMany` 旧路径。
 2. launch intent/manifest 与 reservation token 绑定、runner claim 同一 token（H2.4）。
 3. 队列计数（每 owner 去重、maxQueued=8）与父退出未 claim → interrupted。
 4. `/subagents doctor` 增加只读诊断与完整维修命令提示。

@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { GlobalCapacity, Reservation } from './capacity.ts';
+import { AdmissionStore, type AdmissionOwner, type AdmissionRecord } from '../storage/admission-store.ts';
+import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 
 export type RunState =
@@ -92,6 +94,34 @@ export interface RunBackend {
   start(input: BackendInput): Promise<BackendHandle>;
 }
 
+export interface RunInput {
+  agent: AgentDefinition;
+  task: string;
+  mode: RunMode;
+  cwd: string;
+  runId?: string | undefined;
+  sessionId?: string | undefined;
+  branchId?: string | undefined;
+  worktreePath?: string | undefined;
+  worktreeLease?: string | undefined;
+  worktreeRoot?: string | undefined;
+  sessionPath?: string | undefined;
+  parentRunId?: string | undefined;
+  reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
+  outputSchema?: Record<string, unknown> | undefined;
+}
+
+export interface AdmissionRequest {
+  delegationId: string;
+  goal: string;
+  mode: RunMode;
+  requestId: string;
+  requestDigest: string;
+  owner?: AdmissionOwner;
+  admissionId?: string;
+  items: ReadonlyArray<RunInput & { name?: string }>;
+}
+
 export interface SubagentServiceOptions {
   backend: RunBackend;
   maxConcurrent?: number;
@@ -99,6 +129,7 @@ export interface SubagentServiceOptions {
   maxBatch?: number;
   cancelTimeoutMs?: number;
   capacity?: GlobalCapacity;
+  admissions?: AdmissionStore;
   onUpdate?: (run: AgentRun) => void;
   onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
@@ -118,10 +149,13 @@ interface Job {
 
 export class SubagentRuntimeError extends Error {
   code: string;
-  constructor(message: string, code: string) {
+  /** 底层存储错误码（如 DURABILITY_UNCERTAIN / ADMISSION_CONFLICT），便于上层诊断 */
+  causeCode: string | undefined;
+  constructor(message: string, code: string, causeCode?: string) {
     super(message);
     this.name = 'SubagentRuntimeError';
     this.code = code;
+    this.causeCode = causeCode;
   }
 }
 
@@ -136,6 +170,7 @@ export class SubagentService {
   private readonly maxBatch: number;
   private readonly cancelTimeoutMs: number;
   private readonly capacity: GlobalCapacity | undefined;
+  private readonly admissions: AdmissionStore | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
@@ -151,13 +186,94 @@ export class SubagentService {
     this.maxBatch = options.maxBatch ?? 4;
     this.cancelTimeoutMs = options.cancelTimeoutMs ?? 30_000;
     this.capacity = options.capacity;
+    this.admissions = options.admissions;
     this.onUpdate = options.onUpdate;
     this.onPersist = options.onPersist;
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; runId?: string | undefined; sessionId?: string | undefined; branchId?: string | undefined; worktreePath?: string | undefined; worktreeLease?: string | undefined; worktreeRoot?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; reusedFrom?: { runId: string | undefined; attemptId: string } | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: RunInput, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    const run = this.buildRun(input);
+    const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+    const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
+    this.jobs.set(run.runId, job);
+    onCreate?.(copyRun(run));
+    this.queue.push(job);
+    this.emit(job);
+    this.pump();
+    return copyRun(run);
+  }
+
+  /**
+   * 批量准入：先一次性提交不可变 admission 记录，提交成功后才创建 job 并入队。
+   * - 提交失败：抛 PERSISTENCE_FAILED，不创建任何 job，不启动模型/工具
+   * - 相同 requestId + 相同摘要：返回已提交 admission（不新建 job）
+   * - 批内单项注册失败：该项记失败，其余照常（保留槽位语义）
+   */
+  admitBatch(request: AdmissionRequest, onCreate?: (run: AgentRun) => void): { admission: AdmissionRecord; runs: AgentRun[]; created: boolean } {
+    if (request.items.length === 0 || request.items.length > this.maxBatch) {
+      throw new SubagentRuntimeError(`batch size must be 1..${this.maxBatch}`, 'INVALID_BATCH');
+    }
+    if (this.admissions !== undefined) {
+      const existing = this.admissions.findByRequest(request.requestId)[0];
+      if (existing !== undefined) {
+        const runs = existing.members
+          .map((member) => this.jobs.get(member.runId)?.run)
+          .filter((run): run is AgentRun => run !== undefined)
+          .map((run) => copyRun(run));
+        return { admission: existing, runs, created: false };
+      }
+    }
+    if (this.queue.length + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    const runs = request.items.map((item) => this.buildRun(item));
+    const record: AdmissionRecord = {
+      version: 1,
+      admissionId: request.admissionId ?? request.delegationId,
+      requestId: request.requestId,
+      requestDigest: request.requestDigest,
+      delegationId: request.delegationId,
+      goal: request.goal,
+      mode: request.mode,
+      owner: request.owner ?? {},
+      members: runs.map((run, index) => ({
+        index,
+        agentId: run.agentId,
+        runId: run.runId,
+        initialAttemptId: run.attemptId,
+        ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
+      })),
+      createdAt: Date.now(),
+    };
+    if (this.admissions !== undefined) {
+      try {
+        this.admissions.commit(record);
+      } catch (error) {
+        const causeCode = error instanceof StorageError || error instanceof SubagentRuntimeError ? (error as { code?: string }).code : undefined;
+        throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED', causeCode);
+      }
+    }
+    const accepted: AgentRun[] = [];
+    request.items.forEach((item, index) => {
+      const run = runs[index] as AgentRun;
+      const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+      const job: Job = { run, agent: item.agent, settled: promise, resolve, reject };
+      this.jobs.set(run.runId, job);
+      try {
+        onCreate?.(copyRun(run));
+      } catch (error) {
+        this.terminal(job, 'failed', `registration failed: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+      this.queue.push(job);
+      this.emit(job);
+      accepted.push(copyRun(run));
+    });
+    this.pump();
+    return { admission: record, runs: accepted, created: true };
+  }
+
+  private buildRun(input: RunInput): AgentRun {
     const now = Date.now();
     const run: AgentRun = {
       runId: input.runId ?? randomUUID(),
@@ -182,14 +298,7 @@ export class SubagentService {
       cleanup: 'pending',
       revision: 1,
     };
-    const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
-    const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
-    this.jobs.set(run.runId, job);
-    onCreate?.(copyRun(run));
-    this.queue.push(job);
-    this.emit(job);
-    this.pump();
-    return copyRun(run);
+    return run;
   }
 
   registerUnknown(run: AgentRun, reason: string): void {
