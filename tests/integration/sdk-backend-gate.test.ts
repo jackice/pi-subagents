@@ -51,3 +51,45 @@ test('SDK backend loads the approval gate before allowing bash', { skip: !exists
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('dangerous bash is denied before spawn', { skip: !existsSync(gate) }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-danger-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    const canary = path.join(root, 'canary');
+    await mkdir(path.join(agentDir, 'subagents'), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+    await mkdir(canary, { recursive: true });
+    await writeFile(path.join(canary, 'keep.txt'), 'KEEP', 'utf8');
+    await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-gate-danger', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-gate-danger', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('bash', { command: `rm -rf ${canary}` })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('SDK_GATE_DENIED'),
+    ]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-gate-danger', ctx, agentDir);
+    const toolErrors: Array<{ name: string; isError?: boolean }> = [];
+    const handle = await sdk.backend.start({
+      runId: 'run-gate-danger',
+      attemptId: 'attempt-gate-danger',
+      agent,
+      task: 'Attempt the destructive command.',
+      cwd,
+      mode: 'foreground',
+      onTool: (name, phase, isError) => { if (phase === 'end') toolErrors.push({ name, ...(isError === undefined ? {} : { isError }) }); },
+    });
+    await handle.result;
+    assert.equal(toolErrors[0]?.isError, true);
+    assert.equal(existsSync(path.join(canary, 'keep.txt')), true);
+    sdk.release('run-gate-danger');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
