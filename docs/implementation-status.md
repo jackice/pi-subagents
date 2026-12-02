@@ -62,7 +62,7 @@
 | P6-01 | passed | 独立安全 Reviewer PASS（aaeff77）；非阻断 follow-up 已记录 |
 | P6-02 | passed | 冻结预算 + 当前并发清理 smoke；2h/luna/30-pair 复用 P0-08 |
 | P6-03 | passed | typecheck/test/build/pack clean install 切片通过 |
-| P6-04 | passed | 隔离试用通过；用户签收生产切换；旧候选/0.90 备份保留 |
+| P6-04 | passed | 已发布 `@jackice/pi-subagents@0.1.0` 并切换生产 npm 入口；备份保留 |
 | P6-05 | passed | README/CHANGELOG/schema/compatibility 完成；最终 Reviewer PASS |
 
 ## 7. P5

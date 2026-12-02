@@ -134,12 +134,13 @@
 
 ## 4. 生产状态
 
-- 当前本地生产入口：`~/.local/share/pi-subagents/pi-subagents-0.0.0-p0.1`
+- npm 生产入口：`npm:@jackice/pi-subagents@0.1.0`
 - 用户已签收 G6；
 - 备份保留：
   - `~/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`
   - `~/.pi/agent/backups/pi-subagents-candidate-20261202-182442`
   - `~/.pi/agent/backups/pi-subagents-candidate-20261202-183824`
+- settings 备份：`~/.pi/agent/settings.json.bak-20261202-203507`
 
 ## 5. 残余风险（已接受/非阻断）
 

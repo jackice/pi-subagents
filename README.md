@@ -17,7 +17,7 @@ delegation.
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
-- Local production currently uses the 0.0.0-p0.1 candidate path; npm package metadata is now `@jackice/pi-subagents@0.1.0`.
+- Production installs `@jackice/pi-subagents@0.1.0` from npm; the old local candidate path has been removed from settings.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
 - This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; custom colors and non-dashboard advanced views remain incomplete.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
