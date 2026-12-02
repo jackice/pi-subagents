@@ -401,6 +401,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
       await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
       return;
     }
+    if (parsed.runId !== undefined) { try { service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; } }
     const runtimeRuns = service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx));
     let launchRuns: ReturnType<typeof collectRunStatuses> = [];
     try {
@@ -649,7 +650,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
   async function restoreStoredRuns(ctx: ExtensionContext): Promise<void> {
   const sessionId = ctx.sessionManager?.getSessionId();
-  const stored = sessionId === undefined ? store.list() : store.list().filter((run) => run.sessionId === undefined || run.sessionId === sessionId);
+  const stored = sessionId === undefined ? [] : store.list().filter((run) => run.sessionId === sessionId);
   service.restore(stored.filter((run) => terminalStates.has(run.state)));
   for (const run of stored) {
     if (terminalStates.has(run.state)) continue;

@@ -1,4 +1,5 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
+import { singleLine } from './format.ts';
 
 const ACTIVE = new Set(['queued', 'starting', 'running', 'cancelling']);
 
@@ -17,7 +18,7 @@ export function formatHudLines(runs: readonly AgentRun[], width = process.stdout
   const summary = [...counts.entries()].map(([state, count]) => `${count} ${state}`).join(' · ');
   const lines = [`Subagents: ${summary}`];
   for (const run of active.slice(0, 5)) {
-    const tool = run.lastTool === undefined ? '' : ` · ${run.lastTool}`;
+    const tool = run.lastTool === undefined ? '' : ` · ${singleLine(run.lastTool)}`;
     lines.push(`${run.agentId.padEnd(16).slice(0, 16)} ${run.state.padEnd(10)} ${elapsed(run)}${tool}`.trimEnd());
   }
   if (active.length > 5) lines.push(`… +${active.length - 5} more`);

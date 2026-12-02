@@ -203,6 +203,7 @@ export class SubagentService {
 
   reattach(run: AgentRun, handle: BackendHandle): boolean {
     if (this.jobs.has(run.runId)) return false;
+    if (this.capacity !== undefined && this.capacity.tryAcquire(run.runId) === false) return false;
     const copy = copyRun(run);
     copy.state = 'running';
     copy.cleanup = 'pending';
@@ -215,7 +216,7 @@ export class SubagentService {
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
     if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') copy.state = handle.snapshot.state;
-    const job: Job = { run: copy, handle, settled: promise, resolve, reject };
+    const job: Job = { run: copy, handle, settled: promise, resolve, reject, capacityAcquired: this.capacity !== undefined };
     this.jobs.set(copy.runId, job);
     this.active += 1;
     handle.subscribe?.((event) => this.applyRemoteEvent(job, event));

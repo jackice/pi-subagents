@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 
@@ -29,11 +30,18 @@ export class GlobalCapacity {
   tryAcquire(runId: string): boolean {
     for (let index = 0; index < this.max; index += 1) {
       const slot = this.slot(index);
+      const tmp = `${slot}.${process.pid}.${randomUUID()}.tmp`;
       try {
-        const fd = openSync(slot, 'wx', 0o600);
-        try { writeSync(fd, JSON.stringify({ runId, pid: process.pid, start: processStart(process.pid) }), undefined, 'utf8'); } finally { closeSync(fd); }
+        const fd = openSync(tmp, 'wx', 0o600);
+        try {
+          writeSync(fd, JSON.stringify({ runId, pid: process.pid, start: processStart(process.pid) }), undefined, 'utf8');
+          fsyncSync(fd);
+        } finally { closeSync(fd); }
+        linkSync(tmp, slot);
+        unlinkSync(tmp);
         return true;
       } catch {
+        try { unlinkSync(tmp); } catch { /* ignore */ }
         if (!existsSync(slot)) continue;
         try {
           const record = JSON.parse(readFileSync(slot, 'utf8')) as { pid?: number; start?: string };

@@ -136,7 +136,8 @@ async function main(): Promise<void> {
     sequence += 1;
     history.push({ sequence, event });
     if (history.length > 200) history.shift();
-    const lease = currentLease();
+    let lease: LeaseRecord;
+    try { lease = currentLease(); } catch { subscribers.clear(); return; }
     for (const [send, epoch] of subscribers) {
       if (epoch !== lease.epoch) {
         subscribers.delete(send);

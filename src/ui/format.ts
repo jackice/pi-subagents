@@ -7,6 +7,10 @@ export function sanitizeText(text: string): string {
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
 }
 
+export function singleLine(text: string): string {
+  return sanitizeText(text).replace(/[\r\n\t]+/g, ' ').trim();
+}
+
 export type HighlightMode = 'inverse' | 'bold' | 'underline';
 
 export interface UiTheme {

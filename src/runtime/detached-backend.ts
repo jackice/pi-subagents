@@ -119,8 +119,10 @@ export async function startDetachedRun(
   child.unref();
   const childStart = child.pid === undefined ? null : processStart(child.pid);
   await waitFor(readyPath, 15_000).catch(async (error) => {
-    if (child.pid !== undefined) await killDescendants(child.pid, childStart === null ? {} : { expectedStart: childStart });
-    child.kill('SIGKILL');
+    if (child.pid !== undefined && childStart !== null && processStart(child.pid) === childStart) {
+      await killDescendants(child.pid, { expectedStart: childStart });
+      child.kill('SIGKILL');
+    }
     throw error;
   });
   let client: UdsClient | undefined;

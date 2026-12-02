@@ -1,5 +1,5 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { bold, highlightText, muted, statusColor, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
+import { bold, highlightText, muted, singleLine, statusColor, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
 
 export function formatRuntimeInspection(run: AgentRun): string[] {
   return [
@@ -10,16 +10,16 @@ export function formatRuntimeInspection(run: AgentRun): string[] {
     `state: ${run.state}`,
     `cwd: ${run.cwd}`,
     `tools: ${run.tools.join(', ')}`,
-    `task: ${run.task.slice(0, 500)}`,
+    `task: ${singleLine(run.task).slice(0, 500)}`,
     `usage: ${JSON.stringify(run.usage)}`,
     `cleanup: ${run.cleanup}`,
     ...(run.lastTool === undefined ? [] : [`lastTool: ${run.lastTool}`]),
     ...(run.sessionPath === undefined ? [] : [`sessionPath: ${run.sessionPath}`]),
     ...(run.parentRunId === undefined ? [] : [`parentRunId: ${run.parentRunId}`]),
     ...(run.reusedFrom === undefined ? [] : [`reusedFrom: ${run.reusedFrom.runId}/${run.reusedFrom.attemptId}`]),
-    ...(run.output === undefined ? [] : [`output: ${run.output.slice(0, 2000)}`]),
+    ...(run.output === undefined ? [] : [`output: ${singleLine(run.output).slice(0, 2000)}`]),
     ...(run.structured === undefined ? [] : [`structured: ${JSON.stringify(run.structured).slice(0, 2000)}`]),
-    ...(run.error === undefined ? [] : [`error: ${run.error}`]),
+    ...(run.error === undefined ? [] : [`error: ${singleLine(run.error)}`]),
   ];
 }
 
