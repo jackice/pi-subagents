@@ -161,7 +161,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${previous.agentId}`, null, true);
           const mode = raw.mode ?? previous.mode;
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId },
+            { agent, task: raw.task, mode, cwd: previous.cwd, runId: previous.runId, sessionPath: previous.sessionPath, parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId } },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`${raw.action} ${created.runId} ${created.state}`, created));

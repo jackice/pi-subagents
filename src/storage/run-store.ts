@@ -6,9 +6,11 @@ import type { BackendResult } from '../runtime/subagent-service.ts';
 
 export class RunStore {
   readonly file: string;
+  private readonly agentDir: string;
   private readonly runs = new Map<string, AgentRun>();
 
   constructor(agentDir: string) {
+    this.agentDir = agentDir;
     this.file = path.join(agentDir, 'subagents', 'runtime', 'runs.json');
     if (!existsSync(this.file)) return;
     try {
@@ -65,12 +67,28 @@ export class RunStore {
       closeSync(fd);
     }
     renameSync(tmp, this.file);
+    this.saveAttempt(run);
     const dirFd = openSync(dir, 'r');
     try {
       fsyncSync(dirFd);
     } finally {
       closeSync(dirFd);
     }
+  }
+
+  private saveAttempt(run: AgentRun): void {
+    const dir = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, 'run.json');
+    const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+    const fd = openSync(tmp, 'w', 0o600);
+    try {
+      writeSync(fd, JSON.stringify(run, null, 2), undefined, 'utf8');
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, file);
   }
 }
 

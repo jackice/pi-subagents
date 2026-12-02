@@ -110,8 +110,13 @@ test('resumes a terminal run from its session path', async () => {
     assert.equal(env.fake.handles.length, 2);
     env.fake.handles[1]?.finish({ output: 'SECOND', sessionPath: '/tmp/session.jsonl' });
     const result = await resumed;
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /SECOND/);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /"parentRunId"/);
+    const resultText = (result.content[0] as { text?: string } | undefined)?.text ?? '';
+    assert.match(resultText, /SECOND/);
+    assert.match(resultText, /"parentRunId"/);
+    const firstRun = JSON.parse((completed.content[0] as { text?: string } | undefined)?.text ?? '{}') as { attemptId?: string };
+    const resumedRun = JSON.parse(resultText) as { runId?: string; attemptId?: string };
+    assert.equal(resumedRun.runId, runId);
+    assert.notEqual(resumedRun.attemptId, firstRun.attemptId);
     assert.equal(resumedRunId, undefined);
   } finally {
     await env.cleanup();

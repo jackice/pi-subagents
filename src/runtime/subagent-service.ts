@@ -138,11 +138,11 @@ export class SubagentService {
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; runId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; reusedFrom?: { runId: string | undefined; attemptId: string } | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const now = Date.now();
     const run: AgentRun = {
-      runId: randomUUID(),
+      runId: input.runId ?? randomUUID(),
       attemptId: randomUUID(),
       agentId: input.agent.id,
       task: input.task,
@@ -153,6 +153,7 @@ export class SubagentService {
       queuedAt: now,
       ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
       ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
+      ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',

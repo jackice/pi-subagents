@@ -151,7 +151,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
       if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
-      return serialize(deps.service.create({ agent, task, mode, cwd: previous.cwd, sessionPath: previous.sessionPath, parentRunId: previous.runId, ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())));
+      return serialize(deps.service.create({ agent, task, mode, cwd: previous.cwd, runId: previous.runId, sessionPath: previous.sessionPath, parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId }, ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())));
     }
     if (method === 'reattach') {
       strictKeys(params, ['runId'], 'reattach params');
