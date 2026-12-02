@@ -47,7 +47,7 @@
 | task | status | 说明 |
 |---|---|---|
 | P3-01 | passed | unknown reattach 不再误判 interrupted；manifest/identity 缺失也归 unknown |
-| P3-02 | running | abort 拒绝/槽位释放/starting deadline/晚到 handle 已修；待复审 |
+| P3-02 | passed | abort 拒绝/槽位释放/starting deadline/晚到 handle 已修并有回归测试 |
 | P3-03 | blocked | detached command once/in-flight 冲突已修；resume 未保持 runId；未强制 cleanup confirmed |
 | P3-04 | blocked | pagination/trim payload 已修；RunStore 无 owner/branch 隔离 |
 
