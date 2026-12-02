@@ -57,8 +57,8 @@
 - 备选：混合（foreground in-process + background detached）；统一 detached。
 - 证据：尚未执行 P0-C/D；当前不能冻结。
 - 推荐：P0-F 按真实探针与 §12.2 预算决定；任何方案缺 detached 不得进 R1。
-- 用户决定：**pending**
-- 影响：P2、P3、P6、G0-Detached、G6。
+- 用户决定：**混合：foreground in-process + background detached；容量 2/8/4**（2026-12-02）
+- 影响：P2、P3、P6、G0-Detached、G6；P0-C/P0-D 真实探针作为依据。
 
 ## U08 — R1a/R1b 交互与迁移差异
 

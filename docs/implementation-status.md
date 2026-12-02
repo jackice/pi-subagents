@@ -11,7 +11,7 @@
 | Gate | 状态 | 说明 |
 |---|---|---|
 | G0-Core / R0 | passed | P0-01/02/03/07 全部 PASS |
-| G0-Detached | blocked | U07 后端选型/容量预算未冻结 |
+| G0-Detached | passed | U07 冻结为混合后端 + 容量 2/8/4；P0-C/P0-D PASS |
 | G0-Write/Bash | passed | P0-05 PASS；native write/edit PASS；worktree/lease 按 G0-WRITE-SCOPE-01 移到 P4-01/G4-Write |
 | G0-UI | passed | P0-06 按 SCOPE-01 收窄；完整组合与版本兼容在 G4-UI |
 | G0-Resources | passed | P0-07 PASS；skills optional 与许可证残余由用户签收 |
