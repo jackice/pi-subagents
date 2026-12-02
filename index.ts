@@ -396,7 +396,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
       await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
       return;
     }
-    const runtimeRuns = service.list();
+    const runtimeRuns = service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx));
     let launchRuns: ReturnType<typeof collectRunStatuses> = [];
     try {
       launchRuns = collectRunStatuses();
@@ -446,7 +446,7 @@ async function dashboard(service: SubagentService, ctx: ExtensionCommandContext)
     ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
     return;
   }
-  await showDashboard(ctx.ui as never, 'Subagents dashboard', () => service.list(), {
+  await showDashboard(ctx.ui as never, 'Subagents dashboard', () => service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), {
     onCancel: async (runId) => {
       const run = await service.cancel(runId);
       return run.state;
@@ -456,6 +456,13 @@ async function dashboard(service: SubagentService, ctx: ExtensionCommandContext)
       return 'steered';
     },
   }, loadUiSettings().dashboard);
+}
+
+function sessionBranchIds(ctx: ExtensionCommandContext): string[] | undefined {
+  if (ctx.sessionManager === undefined) return undefined;
+  const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
+  const leaf = ctx.sessionManager.getLeafId();
+  return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
 }
 
 async function history(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -470,7 +477,7 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
     ctx.ui.notify(error instanceof RunCommandError ? error.message : HISTORY_USAGE, 'error');
     return;
   }
-  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), ctx.sessionManager?.getLeafId() ?? undefined), parsed.limit, parsed.offset), inspectorOptions());
+  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), parsed.limit, parsed.offset), inspectorOptions());
 }
 
 async function confirmRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -502,6 +509,7 @@ async function cancelRun(service: SubagentService, args: string, ctx: ExtensionC
     ctx.ui.notify(CANCEL_USAGE, 'info');
     return;
   }
+  try { service.assertOwner(runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; }
   const run = service.get(runId);
   if (run === undefined) {
     ctx.ui.notify(`run not found: ${runId}`, 'error');
@@ -573,8 +581,14 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   function renderHud(): void {
     if (hudContext?.hasUI !== true) return;
     const sessionId = hudContext.sessionManager?.getSessionId();
-    const lines = formatHudLines(service.listFor(sessionId, hudContext.sessionManager?.getLeafId() ?? undefined));
+    const lines = formatHudLines(service.listFor(sessionId, branchIds(hudContext)));
     hudContext.ui.setWidget('subagents', lines.length === 0 ? undefined : lines, { placement: 'belowEditor' });
+  }
+  function branchIds(ctx: ExtensionContext): string[] | undefined {
+    if (ctx.sessionManager === undefined) return undefined;
+    const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
+    const leaf = ctx.sessionManager.getLeafId();
+    return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
   async function restoreStoredRuns(ctx: ExtensionContext): Promise<void> {
@@ -643,7 +657,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\nUsage: /subagents dashboard\n${HISTORY_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\nUsage: /subagents dashboard\n${HISTORY_USAGE}\n${CONFIRM_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {

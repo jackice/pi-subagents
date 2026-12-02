@@ -85,9 +85,16 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
   });
   const run = (runId: unknown): AgentRun => {
     const id = textParam(runId, 'runId', 128);
+    (deps.service as { assertOwner?: (runId: string, sessionId?: string) => void }).assertOwner?.call(deps.service, id, deps.getContext()?.sessionManager?.getSessionId());
     const found = deps.service.get(id);
     if (found === undefined) throw new ApiError('RUN_NOT_FOUND', `run not found: ${id}`);
     return found;
+  };
+  const branchIds = (ctx: ExtensionContext): string[] | undefined => {
+    if (ctx.sessionManager === undefined) return undefined;
+    const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
+    const leaf = ctx.sessionManager.getLeafId();
+    return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
   };
   const ownerOf = (ctx: ExtensionContext): { sessionId?: string; branchId?: string } => {
     if (ctx.sessionManager === undefined) return {};
@@ -114,8 +121,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
     }
     if (method === 'list') {
-      const listFor = (deps.service as { listFor?: (sessionId: string | undefined, branchId?: string) => AgentRun[] }).listFor;
-      return (listFor === undefined ? deps.service.list() : listFor.call(deps.service, ctx.sessionManager?.getSessionId(), ctx.sessionManager?.getLeafId() ?? undefined)).map(serialize);
+      const listFor = (deps.service as { listFor?: (sessionId: string | undefined, branchId?: string | readonly string[]) => AgentRun[] }).listFor;
+      return (listFor === undefined ? deps.service.list() : listFor.call(deps.service, ctx.sessionManager?.getSessionId(), branchIds(ctx))).map(serialize);
     }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     if (method === 'spawn') {
@@ -146,7 +153,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'reuse') {
       strictKeys(params, ['runId'], 'reuse params');
-      return serialize(deps.service.reuse(run(params.runId)));
+      return serialize(deps.service.reuse(run(params.runId), ownerOf(ctx)));
     }
     if (method === 'resume' || method === 'followUp') {
       strictKeys(params, ['runId', 'task', 'mode'], `${method} params`);

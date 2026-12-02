@@ -294,3 +294,22 @@ test('listFor isolates session owners and branches', () => {
   assert.deepEqual(service.listFor('s1', 'b1').map((run) => run.task), ['a']);
   assert.deepEqual(service.listFor('s2', 'b2').map((run) => run.task), ['b']);
 });
+
+test('confirmCleanup rolls back when persistence fails', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, onPersist: () => { throw new Error('disk full'); } });
+  const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/s.jsonl' });
+  await service.wait(run.runId);
+  assert.throws(() => service.confirmCleanup(run.runId), /persistence failed/);
+  assert.equal(service.get(run.runId)?.cleanup, 'unknown');
+});
+
+test('branch ancestry keeps runs visible as the leaf advances', () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp', sessionId: 's1', branchId: 'l0' });
+  assert.deepEqual(service.listFor('s1', ['root', 'l0', 'l1']).map((run) => run.task), ['a']);
+  assert.deepEqual(service.listFor('s1', ['root', 'other']).map((run) => run.task), []);
+});

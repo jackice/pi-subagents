@@ -52,6 +52,13 @@ async function waitLocal(service: SubagentService, runId: string, signal?: Abort
   });
 }
 
+function branchIds(ctx: { sessionManager?: { getLeafId(): string | null; getBranch(): Array<{ id: string }> } }): string[] | undefined {
+  if (ctx.sessionManager === undefined) return undefined;
+  const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
+  const leaf = ctx.sessionManager.getLeafId();
+  return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
+}
+
 function ownerOf(ctx: { sessionManager?: { getSessionId(): string; getLeafId(): string | null } }): { sessionId?: string; branchId?: string } {
   if (ctx.sessionManager === undefined) return {};
   const branchId = ctx.sessionManager.getLeafId();
@@ -146,10 +153,11 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           const run = mode === 'foreground' ? await waitForeground(deps.service, created.runId, signal) : created;
           return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');
         }
+        if (raw.runId !== undefined) deps.service.assertOwner(raw.runId, ctx.sessionManager?.getSessionId());
         if (raw.action === 'status') {
           const run = raw.runId === undefined ? undefined : deps.service.get(raw.runId);
           if (raw.runId !== undefined && run === undefined) return text(`run not found: ${raw.runId}`, null, true);
-          const runs = run === undefined ? deps.service.listFor(ctx.sessionManager?.getSessionId(), ctx.sessionManager?.getLeafId() ?? undefined) : [run];
+          const runs = run === undefined ? deps.service.listFor(ctx.sessionManager?.getSessionId(), branchIds(ctx)) : [run];
           return text(JSON.stringify(runs, null, 2), { runs });
         }
         if (raw.action === 'resume' || raw.action === 'follow_up') {
@@ -176,6 +184,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');
         }
         if (raw.runId === undefined) return text('runId is required', null, true);
+        if (raw.runId !== undefined) deps.service.assertOwner(raw.runId, ctx.sessionManager?.getSessionId());
         if (raw.action === 'wait') {
           const run = await waitLocal(deps.service, raw.runId, signal);
           return text(formatRun(run), run, run.state === 'failed' || run.state === 'cancelled');

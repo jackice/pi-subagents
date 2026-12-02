@@ -300,7 +300,14 @@ export class SubagentService {
     return jobs.map((job) => copyRun(job.run));
   }
 
-  reuse(source: AgentRun): AgentRun {
+  assertOwner(runId: string, sessionId: string | undefined): void {
+    const run = this.jobs.get(runId)?.run;
+    if (run?.sessionId !== undefined && sessionId !== undefined && run.sessionId !== sessionId) {
+      throw new SubagentRuntimeError('run belongs to another session', 'FORBIDDEN');
+    }
+  }
+
+  reuse(source: AgentRun, owner: { sessionId?: string; branchId?: string } = {}): AgentRun {
     if (source.state !== 'succeeded') throw new SubagentRuntimeError(`run is not reusable in state ${source.state}`, 'NOT_REUSABLE');
     if (source.cleanup !== 'confirmed') throw new SubagentRuntimeError('run cleanup is not confirmed', 'NOT_REUSABLE');
     const now = Date.now();
@@ -314,6 +321,8 @@ export class SubagentService {
       cwd: source.cwd,
       tools: source.tools,
       queuedAt: now,
+      ...(owner.sessionId === undefined ? {} : { sessionId: owner.sessionId }),
+      ...(owner.branchId === undefined ? {} : { branchId: owner.branchId }),
       startedAt: now,
       endedAt: now,
       output: source.output,
@@ -349,8 +358,9 @@ export class SubagentService {
     return this.wait(run.runId);
   }
 
-  listFor(sessionId: string | undefined, branchId?: string | undefined): AgentRun[] {
-    return this.list().filter((run) => run.sessionId === undefined || (run.sessionId === sessionId && (run.branchId === undefined || run.branchId === branchId)));
+  listFor(sessionId: string | undefined, branchId?: string | readonly string[]): AgentRun[] {
+    const allowed = branchId === undefined ? undefined : new Set(Array.isArray(branchId) ? branchId : [branchId]);
+    return this.list().filter((run) => run.sessionId === undefined || (run.sessionId === sessionId && (run.branchId === undefined || allowed === undefined || allowed.has(run.branchId))));
   }
 
   list(): AgentRun[] {
@@ -386,10 +396,17 @@ export class SubagentService {
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
     if (!this.isTerminal(job)) throw new SubagentRuntimeError(`run is not terminal in state ${job.run.state}`, 'NOT_TERMINAL');
     if (job.run.cleanup === 'confirmed') return copyRun(job.run);
+    const previous = job.run.cleanup;
     job.run.cleanup = 'confirmed';
     job.run.revision += 1;
     const snapshot = copyRun(job.run);
-    try { this.onPersist?.(snapshot); } catch { /* caller retries after storage recovers */ }
+    try {
+      this.onPersist?.(snapshot);
+    } catch (error) {
+      job.run.cleanup = previous;
+      job.run.revision -= 1;
+      throw new SubagentRuntimeError(`cleanup persistence failed: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED');
+    }
     this.emit(job);
     this.onSettled?.(snapshot);
     return snapshot;
