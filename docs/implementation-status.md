@@ -1,10 +1,20 @@
 # 实施状态
 
-- 更新：2026-11-30
-- 当前阶段：**P0 证据与最小产品 shell；完整 runtime 未实现**
+- 更新：2026-12-02
+- 当前阶段：**P0–P6 任务已完成；G4/G5/G6 仍受 Gate 上游阻塞**
 - P0-A 基线提交：`e1e780d5f8918d0089f086b79456335da33046d6`（docs only）
-- 生产状态：2026-11-28 经用户授权移除 `pi-subagents@0.90.0`；已安装候选 `0.0.0-p0.1`，`subagent` 工具 active。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；搜索高亮与 dashboard 颜色/排序可配置；进程树清理可用；真实付费 smoke 已通过 foreground/detached/follow-up/reuse/structured/parallel/resume/reattach/HUD/Inspector/steer/cancel/tool-card/cancel 孤儿清理/自然完成孤儿清理；deepseek-flash 与混合模型 parallel 通过。
+- 生产状态：2026-12-02 经用户签收，生产入口切换到当前 pack `0.0.0-p0.1`；旧候选与 0.90.0 备份保留。备份：`/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`。核心 runtime 可用；background detached、session resume、reattach/follow-up/reuse/parallel 可用；agent overrides/required skills/context inheritance/model profiles/scope/structured output/optional skills/HUD/Inspector/tool-card/live-refresh/scroll/search 可用；搜索高亮与 dashboard 颜色/排序可配置；进程树清理可用；真实付费 smoke 已通过 foreground/detached/follow-up/reuse/structured/parallel/resume/reattach/HUD/Inspector/steer/cancel/tool-card/cancel 孤儿清理/自然完成孤儿清理；deepseek-flash 与混合模型 parallel 通过。
 - 状态值：pending / running / blocked / passed。本文不把文档完成当作 gate 通过。
+
+## 0. 最终状态（2026-12-02）
+
+- P0–P6 全部任务行已收口；全量测试 **187/187 pass**。
+- 生产入口：`0.0.0-p0.1`（当前 pack）。
+- 仍阻塞：G4（P4-02 Gate R2/R3 上游）、G5（依赖 G4）、G6（依赖 G4/G5）。
+- 上游修复请求：`docs/upstream/2026-12-02-pi-pre-spawn-abort.md`。
+- 旧包备份：
+  - `~/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`
+  - `~/.pi/agent/backups/pi-subagents-candidate-20261202-182442`
 
 ## 1. 门禁总览
 
@@ -21,7 +31,7 @@
 | G3 | passed | 独立复审 PASS：reattach 订阅/strict start/watermark/unknown 注册/lease takeover/崩溃映射 |
 | G4 | blocked | P4-02 Gate R2/R3 上游 |
 | G5 | pending | P5 全通过，依赖 G4 |
-| G6 | pending | P6-01/02/04/05 未收口 |
+| G6 | blocked | P6-01/02/03/04/05 PASS；G4 blocked/G5 pending，G6 不宣称通过 |
 
 ## 2. P0 任务
 
