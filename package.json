@@ -1,6 +1,6 @@
 {
-  "name": "pi-subagents",
-  "version": "0.0.0-p0.1",
+  "name": "@jackice/pi-subagents",
+  "version": "0.1.0",
   "description": "Candidate durable subagent runtime and product commands for Pi",
   "type": "module",
   "exports": {
@@ -38,5 +38,14 @@
     "@types/node": "24.19.4",
     "typebox": "1.4.7",
     "typescript": "5.9.3"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jackice/pi-subagents.git"
+  },
+  "homepage": "https://github.com/jackice/pi-subagents",
+  "bugs": {
+    "url": "https://github.com/jackice/pi-subagents/issues"
   }
 }

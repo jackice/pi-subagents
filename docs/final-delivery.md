@@ -4,7 +4,8 @@
 - 仓库：`/Users/jackice/dev/src/github.com/jackice/pi-subagents`
 - 分支：`main`
 - 交付提交：本文档所在提交
-- 包版本：`0.0.0-p0.1`
+- npm 包：`@jackice/pi-subagents@0.1.0`
+- 当前本地生产路径仍为 `0.0.0-p0.1`
 
 ## 1. 完成范围
 
@@ -133,7 +134,7 @@
 
 ## 4. 生产状态
 
-- 生产入口：`~/.local/share/pi-subagents/pi-subagents-0.0.0-p0.1`
+- 当前本地生产入口：`~/.local/share/pi-subagents/pi-subagents-0.0.0-p0.1`
 - 用户已签收 G6；
 - 备份保留：
   - `~/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`
