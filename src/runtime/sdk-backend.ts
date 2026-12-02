@@ -1,3 +1,4 @@
+import { lstatSync, realpathSync } from 'node:fs';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Value } from 'typebox/value';
@@ -220,11 +221,25 @@ function resolveThinking(agent: AgentDefinition, ctx: ExtensionContext) {
 function findApprovalGate(agentDir: string): string {
   const settingsPath = path.join(agentDir, 'subagents', 'settings.json');
   if (existsSync(settingsPath)) {
+    let settings: { approvalGateEntry?: unknown; approvalGateVersion?: unknown; approvalGateSource?: unknown };
     try {
-      const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as { approvalGateEntry?: unknown };
-      if (typeof settings.approvalGateEntry === 'string' && existsSync(settings.approvalGateEntry)) return settings.approvalGateEntry;
+      settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as typeof settings;
     } catch {
-      // Invalid user settings fall through to the installed gate path.
+      throw new Error('invalid subagents settings for approval gate');
+    }
+    if (typeof settings.approvalGateEntry === 'string') {
+      const entry = path.resolve(settings.approvalGateEntry);
+      if (!existsSync(entry)) throw new Error(`approval gate entry does not exist: ${entry}`);
+      if (lstatSync(entry).isSymbolicLink()) throw new Error(`approval gate entry must not be a symlink: ${entry}`);
+      if (typeof settings.approvalGateSource === 'string' && realpathSync(entry) !== realpathSync(settings.approvalGateSource)) {
+        throw new Error('approval gate source does not match the configured entry');
+      }
+      if (typeof settings.approvalGateVersion === 'string') {
+        const packagePath = path.join(path.dirname(entry), 'package.json');
+        const version = existsSync(packagePath) ? (JSON.parse(readFileSync(packagePath, 'utf8')) as { version?: unknown }).version : undefined;
+        if (version !== settings.approvalGateVersion) throw new Error(`approval gate version mismatch: expected ${settings.approvalGateVersion}`);
+      }
+      return entry;
     }
   }
   const installed = path.join(agentDir, 'npm', 'node_modules', '@jackice', 'pi-approval-gate', 'index.ts');
