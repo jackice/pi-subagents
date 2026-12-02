@@ -43,6 +43,16 @@
 | P1-03 | passed | 7 角色范围签收；snapshot 冻结；零工具；extensions loader PASS；F45 model action 冻结 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
+## 8. P6
+
+| task | status | 说明 |
+|---|---|---|
+| P6-01 | pending | 全矩阵/安全 Reviewer |
+| P6-02 | pending | 双上游/长任务/性能 |
+| P6-03 | passed | typecheck/test/build/pack clean install 切片通过 |
+| P6-04 | pending | 用户隔离试用/迁移回滚 |
+| P6-05 | pending | README/CHANGELOG/schema/evidence/final reviewer |
+
 ## 7. P5
 
 | task | status | 说明 |
