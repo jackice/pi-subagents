@@ -175,7 +175,10 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       if (deps.service.hasHandle(previous.runId)) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
       const attachment = await reattachDetachedRun(previous, deps.agentDir());
       if (attachment.kind !== 'handle') throw new ApiError('REATTACH_FAILED', `reattach returned ${attachment.kind}`);
-      if (!deps.service.reattach(previous, attachment.handle)) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
+      if (!deps.service.reattach(previous, attachment.handle)) {
+        attachment.handle.close?.();
+        throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
+      }
       return serialize(run(params.runId));
     }
     if (method === 'cancel') {

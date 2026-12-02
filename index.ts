@@ -616,7 +616,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         attachment = await reattachDetachedRun(run, agentDirectory());
       }
       if (attachment.kind === 'handle') {
-        service.reattach(run, attachment.handle);
+        if (!service.reattach(run, attachment.handle)) attachment.handle.close?.();
       } else if (attachment.kind === 'terminal') {
         const adopted = {
           ...run,
@@ -636,6 +636,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         service.restore([run]);
         const restored = service.get(run.runId);
         if (restored !== undefined) store.save(restored);
+      } else if (attachment.kind === 'unknown') {
+        service.registerUnknown(run, attachment.reason);
       }
     } catch {
       // 临时 IPC/身份失败不等于 runner 已死亡，保留原记录等待下次尝试。

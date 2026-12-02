@@ -44,6 +44,7 @@ export interface AgentRun {
   parentRunId?: string | undefined;
   sessionId?: string | undefined;
   branchId?: string | undefined;
+  availability?: 'unknown' | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   usage: RunUsage;
   cleanup: RunCleanup;
@@ -63,6 +64,9 @@ export interface BackendHandle {
   steer(text: string): Promise<void>;
   abort(): Promise<void>;
   result: Promise<BackendResult>;
+  snapshot?: { state?: string; events?: number; lastTool?: string };
+  subscribe?: (listener: (event: unknown) => void) => void;
+  close?: () => void;
 }
 
 export interface BackendInput {
@@ -173,6 +177,16 @@ export class SubagentService {
     return copyRun(run);
   }
 
+  registerUnknown(run: AgentRun, reason: string): void {
+    if (this.jobs.has(run.runId)) return;
+    const copy = { ...run, availability: 'unknown' as const, error: reason, revision: run.revision + 1 };
+    const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+    const job: Job = { run: copy, settled: promise, resolve, reject };
+    this.jobs.set(copy.runId, job);
+    try { this.onPersist?.(copyRun(copy)); } catch { /* keep in-memory unknown visible */ }
+    this.emit(job);
+  }
+
   reattach(run: AgentRun, handle: BackendHandle): boolean {
     if (this.jobs.has(run.runId)) return false;
     const copy = copyRun(run);
@@ -185,12 +199,29 @@ export class SubagentService {
     copy.usage = { completeness: 'unknown' };
     copy.revision += 1;
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
+    if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
+    if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting') copy.state = handle.snapshot.state;
     const job: Job = { run: copy, handle, settled: promise, resolve, reject };
     this.jobs.set(copy.runId, job);
     this.active += 1;
+    handle.subscribe?.((event) => this.applyRemoteEvent(job, event));
     this.emit(job);
     this.watch(job, handle);
     return true;
+  }
+
+  private applyRemoteEvent(job: Job, event: unknown): void {
+    if (event === null || typeof event !== 'object' || !('type' in event)) return;
+    const type = (event as { type?: unknown }).type;
+    if (type === 'tool_start' && typeof (event as { toolName?: unknown }).toolName === 'string') {
+      job.run.lastTool = (event as unknown as { toolName: string }).toolName;
+    } else if (type === 'state') {
+      const state = (event as { state?: unknown }).state;
+      if (state === 'running' || state === 'cancelling') job.run.state = state;
+    }
+    job.run.revision += 1;
+    this.emit(job);
+    try { this.onUpdate?.(copyRun(job.run)); } catch { /* observers must not break control */ }
   }
 
   private watch(job: Job, handle: BackendHandle): void {
@@ -359,12 +390,14 @@ export class SubagentService {
   async wait(runId: string): Promise<AgentRun> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    if (job.run.availability === 'unknown') throw new SubagentRuntimeError(`run is not available: ${runId}`, 'RUN_UNAVAILABLE');
     return job.settled;
   }
 
   async steer(runId: string, text: string): Promise<void> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    if (job.run.availability === 'unknown') throw new SubagentRuntimeError('run is unavailable', 'RUN_UNAVAILABLE');
     if (job.handle === undefined || (job.run.state !== 'running' && job.run.state !== 'starting')) {
       throw new SubagentRuntimeError(`run is not steerable in state ${job.run.state}`, 'NOT_RUNNING');
     }
@@ -395,6 +428,7 @@ export class SubagentService {
   async cancel(runId: string): Promise<AgentRun> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    if (job.run.availability === 'unknown') throw new SubagentRuntimeError('run is unavailable', 'RUN_UNAVAILABLE');
     if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state)) return copyRun(job.run);
     if (job.run.state === 'queued') {
       const index = this.queue.indexOf(job);

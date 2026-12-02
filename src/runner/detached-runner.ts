@@ -207,6 +207,7 @@ async function main(): Promise<void> {
       const commandId = typeof params?.commandId === 'string' ? params.commandId : randomUUID();
       return once(commandId, 'cancel', '', async () => {
         state = 'cancelling';
+        publish({ type: 'state', state });
         await handle.abort();
         return 'cancelled';
       });
@@ -218,13 +219,13 @@ async function main(): Promise<void> {
   await writeAtomic(manifest.readyPath, { pid: process.pid });
   const result = await handle.result;
   state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
-  publish({ type: 'state', state });
   await cleanupShellProcesses();
   await writeAtomic(manifest.resultPath, {
     ...result,
     sessionPath: result.sessionPath ?? manifest.sessionPath,
     usage: result.usage ?? { completeness: 'unknown' },
   });
+  publish({ type: 'state', state });
   await server.close();
   process.exit(0);
 }
