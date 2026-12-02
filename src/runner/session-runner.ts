@@ -18,6 +18,7 @@ import { assertLease, LeaseError, type LeaseRecord } from '../runtime/lease.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
+import { createCommandOnce } from '../runtime/command-once.ts';
 import { killDescendants } from '../runtime/process-tree.ts';
 
 export interface SessionRunnerManifest {
@@ -225,63 +226,11 @@ export async function runSessionRunner(manifestPath: string): Promise<void> {
   };
 
   const commandJournal = manifest.commandsPath === undefined ? undefined : new CommandJournal(manifest.commandsPath);
-  const commandResults = new Map<string, { kind: string; payload: string; result: string }>();
-  const commandPending = new Map<string, Promise<string>>();
-  for (const [commandId, record] of commandJournal?.load() ?? new Map()) {
-    if (record.state === 'completed' && record.result !== undefined) {
-      commandResults.set(commandId, { kind: record.kind, payload: record.payload, result: record.result });
-    }
-  }
+  const once = createCommandOnce(commandJournal);
   const commandIdOf = (request: UdsRequest): string | undefined => {
     const params = request.params;
     if (params === null || typeof params !== 'object' || !('commandId' in params) || typeof params.commandId !== 'string') return undefined;
     return params.commandId;
-  };
-  const once = async (
-    commandId: string | undefined,
-    kind: 'steer' | 'cancel',
-    payload: string,
-    run: () => Promise<string>,
-  ): Promise<string> => {
-    if (commandId === undefined) return run();
-    const existing = commandResults.get(commandId);
-    if (existing !== undefined) {
-      if (existing.kind !== kind || existing.payload !== payload) {
-        throw new LeaseError('command id conflict', 'COMMAND_CONFLICT');
-      }
-      return existing.result;
-    }
-    const pending = commandPending.get(commandId);
-    if (pending !== undefined) return pending;
-    const persisted = commandJournal?.get(commandId);
-    if (persisted !== undefined) {
-      if (persisted.kind !== kind || persisted.payload !== payload) {
-        throw new LeaseError('command id conflict', 'COMMAND_CONFLICT');
-      }
-      if (persisted.state === 'completed' && persisted.result !== undefined) return persisted.result;
-      const reconciliation = commandJournal?.reconciliation(commandId);
-      if (reconciliation !== undefined) {
-        if (reconciliation.decision === 'abandon') {
-          throw new LeaseError('command was abandoned; create a new command id', 'COMMAND_ABANDONED');
-        }
-        throw new LeaseError('command remains unknown after reconciliation; create a new command id', 'COMMAND_RECONCILED_UNKNOWN');
-      }
-      throw new LeaseError('command outcome is unknown; reconcile before retry', 'COMMAND_UNKNOWN');
-    }
-    commandJournal?.append({ commandId, kind, payload, state: 'accepted', timestamp: Date.now() });
-    const promise = run().then((result) => {
-      commandJournal?.append({ commandId, kind, payload, state: 'completed', result, timestamp: Date.now() });
-      commandResults.set(commandId, { kind, payload, result });
-      if (commandResults.size > 128) commandResults.delete(commandResults.keys().next().value as string);
-      return result;
-    }).catch((error) => {
-      commandJournal?.append({ commandId, kind, payload, state: 'unknown', timestamp: Date.now() });
-      throw error;
-    }).finally(() => {
-      commandPending.delete(commandId);
-    });
-    commandPending.set(commandId, promise);
-    return promise;
   };
 
   const server = await createUdsServer(manifest.socketPath, async (request, context: UdsRequestContext) => {

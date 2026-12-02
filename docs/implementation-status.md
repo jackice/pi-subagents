@@ -48,7 +48,7 @@
 |---|---|---|
 | P3-01 | running | unknown 不再误判 interrupted；待复审 |
 | P3-02 | running | abort 拒绝/槽位释放/starting deadline 已修；待复审 |
-| P3-03 | blocked | detached-runner 未复用 command once/reconcile；resume 未保持 runId；未强制 cleanup confirmed |
+| P3-03 | blocked | detached command once/reconcile 已修；resume 未保持 runId；未强制 cleanup confirmed |
 | P3-04 | blocked | pagination/trim 已修；RunStore 无 owner/branch 隔离 |
 
 ## 4. P2

@@ -10,6 +10,7 @@ import { createUdsServer } from '../transport/uds.ts';
 import { assertLease, type LeaseRecord } from '../runtime/lease.ts';
 import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
+import { createCommandOnce } from '../runtime/command-once.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
 import { killDescendants, killProcessGroups } from '../runtime/process-tree.ts';
@@ -149,6 +150,7 @@ async function main(): Promise<void> {
     },
   });
   state = 'running';
+  const once = createCommandOnce(commandJournal);
   const server = await createUdsServer(manifest.socketPath, async (request) => {
     assertLease(request.auth, currentLease());
     if (request.method === 'status') return {
@@ -162,23 +164,19 @@ async function main(): Promise<void> {
     if (request.method === 'steer') {
       const params = request.params as { message?: unknown; commandId?: unknown } | undefined;
       if (typeof params?.message !== 'string' || typeof params.commandId !== 'string') throw new Error('message and commandId are required');
-      const existing = commandJournal.get(params.commandId);
-      if (existing?.state === 'completed') return existing.result ?? 'queued';
-      commandJournal.append({ commandId: params.commandId, kind: 'steer', payload: params.message, state: 'accepted', timestamp: Date.now() });
-      await handle.steer(params.message);
-      commandJournal.append({ commandId: params.commandId, kind: 'steer', payload: params.message, state: 'completed', result: 'queued', timestamp: Date.now() });
-      return 'queued';
+      return once(params.commandId, 'steer', params.message, async () => {
+        await handle.steer(params.message as string);
+        return 'queued';
+      });
     }
     if (request.method === 'cancel') {
       const params = request.params as { commandId?: unknown } | undefined;
       const commandId = typeof params?.commandId === 'string' ? params.commandId : randomUUID();
-      const existing = commandJournal.get(commandId);
-      if (existing?.state === 'completed') return existing.result ?? 'cancelled';
-      commandJournal.append({ commandId, kind: 'cancel', payload: '', state: 'accepted', timestamp: Date.now() });
-      state = 'cancelling';
-      await handle.abort();
-      commandJournal.append({ commandId, kind: 'cancel', payload: '', state: 'completed', result: 'cancelled', timestamp: Date.now() });
-      return 'cancelled';
+      return once(commandId, 'cancel', '', async () => {
+        state = 'cancelling';
+        await handle.abort();
+        return 'cancelled';
+      });
     }
     throw new Error(`unknown method: ${request.method}`);
   });

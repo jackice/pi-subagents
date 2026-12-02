@@ -12,11 +12,12 @@
   - starting 阶段 cancel 也挂 deadline；
   - 新增 abort 拒绝/槽位释放测试。
 - P3-04：trim tombstone 保留原 state/result，不再伪造成 completed。
+- P3-03：detached-runner 与 session-runner 共用 `createCommandOnce`，统一 accepted/unknown/reconcile/payload 冲突与 in-flight 去重。
 - `/subagents history` 非法参数返回 HISTORY_USAGE，不再抛异常。
 
 ## 仍未修
 
-- P3-03：生产 `detached-runner` 未复用 once/pending/reconciliation；resume 未保持 runId；resume 未强制 cleanup confirmed。
+- P3-03：resume 未保持 runId；resume 未强制 cleanup confirmed。
 - P3-04：RunStore/AgentRun 无 owner/session/branch，history/HUD 无法按分支隔离。
 - G3 残余：lease lock 写入顺序、PID reuse identity 校验、生产 reattach 未订阅 snapshot/gap。
 
