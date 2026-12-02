@@ -4,6 +4,10 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 
+function alive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
 function processStart(pid: number): string | null {
   try {
     const value = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
@@ -46,6 +50,7 @@ export class GlobalCapacity {
         try {
           const record = JSON.parse(readFileSync(slot, 'utf8')) as { pid?: number; start?: string };
           if (record.pid !== undefined && record.start !== undefined && processStart(record.pid) === record.start) continue;
+          if (record.pid !== undefined && record.start == null && alive(record.pid)) continue;
           unlinkSync(slot);
           index -= 1;
         } catch {

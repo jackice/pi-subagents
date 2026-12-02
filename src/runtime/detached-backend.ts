@@ -121,7 +121,7 @@ export async function startDetachedRun(
   await waitFor(readyPath, 15_000).catch(async (error) => {
     if (child.pid !== undefined && childStart !== null && processStart(child.pid) === childStart) {
       await killDescendants(child.pid, { expectedStart: childStart });
-      child.kill('SIGKILL');
+      if (processStart(child.pid) === childStart) child.kill('SIGKILL');
     }
     throw error;
   });

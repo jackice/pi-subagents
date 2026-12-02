@@ -1,4 +1,5 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
+import { singleLine } from '../ui/format.ts';
 
 export const CANCEL_USAGE = 'Usage: /subagents cancel <runId>';
 export const CONFIRM_USAGE = 'Usage: /subagents confirm <runId>';
@@ -58,6 +59,6 @@ export function formatHistory(runs: readonly AgentRun[], limit = 20, offset = 0)
   if (history.length === 0) return ['No terminal runs.'];
   return history.map((run) => {
     const duration = run.endedAt === undefined ? '-' : `${Math.max(0, Math.round((run.endedAt - (run.startedAt ?? run.queuedAt)) / 1000))}s`;
-    return `${run.runId.slice(0, 8)}  ${run.agentId.padEnd(16).slice(0, 16)} ${run.state.padEnd(11)} ${duration.padStart(5)}  ${run.output === undefined ? '' : run.output.slice(0, 80)}`.trimEnd();
+    return `${run.runId.slice(0, 8)}  ${run.agentId.padEnd(16).slice(0, 16)} ${run.state.padEnd(11)} ${duration.padStart(5)}  ${run.output === undefined ? '' : singleLine(run.output).slice(0, 80)}`.trimEnd();
   });
 }

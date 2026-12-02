@@ -150,14 +150,14 @@
   - journals/RunStore/identity/worktree root symlink/ownership 检查不完整；
   - Gate fallback 未校验 version/source；
   - branch 级 owner 与 reuse digest 未完整；
-  - `formatHistory`/tool card error/lastTool 换行折叠残余。
+  - `formatHistory`/tool card error/lastTool 换行折叠已修；
 - 取消回执不保证副作用已消失。
 
 ### 可靠性/资源
 
 - `RunStore` 全量覆写，多 session 并发可能丢记录；
-- capacity `start=null` 槽回收边界；
-- `child.kill` 在 `killDescendants` await 后未二次复核 start identity；
+- capacity `start=null` 槽回收边界已收紧；
+- `child.kill` 已在 await 后二次复核 start identity；
 - socket 临时目录未自动清理；
 - event-stream 固定 100ms 无退避重连；
 - `server.close` 可能等待客户端连接。

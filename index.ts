@@ -388,6 +388,7 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
       return;
     }
     if (parsed.runId !== undefined) {
+      try { service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; }
       const runtime = service.get(parsed.runId);
       if (runtime !== undefined) {
         await showInspector(ctx.ui as never, `${runtime.runId.slice(0, 8)} · ${runtime.agentId} · ${runtime.state}`, () => {
@@ -401,7 +402,6 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
       await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
       return;
     }
-    if (parsed.runId !== undefined) { try { service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; } }
     const runtimeRuns = service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx));
     let launchRuns: ReturnType<typeof collectRunStatuses> = [];
     try {
