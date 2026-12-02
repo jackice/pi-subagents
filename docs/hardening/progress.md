@@ -183,6 +183,25 @@
 2. `structured` 超限失败语义与 schema 严格性复核。
 3. UI 侧 `context`/`cost` 指标（H4）仍按 unknown 降级。
 
+## H3-02 结果复用收紧：核心完成
+
+| 项 | 交付 |
+|---|---|
+| 精确源 | `service.reuse(source, owner, evidence)`：`attemptId` 必须等于源 attempt；owner/分支不匹配分别 `FORBIDDEN`/`NOT_REUSABLE` |
+| 禁止链式 | 源自身带 `reusedFrom` → `NOT_REUSABLE`（只能复用原始成功尝试） |
+| 摘要一致 | 调用方可传 `expectedTaskDigest/expectedSchemaDigest/expectedAgentDigest`，与源记录计算的摘要不符即拒绝 |
+| 结果与证据 | 仍要求成功 + cleanup confirmed + 有 output/structured + worktree 证据合法 |
+| 审计 | 新记录写 `reuseKey`（源 run/attempt + 三类摘要 + node 的稳定指纹），`modelRequests=0`，源记录不被修改 |
+| Facade | `reuse` 参数支持 `attemptId` 并透传证据；`strictKeys` 同步 |
+
+测试：`tests/unit/reuse.test.ts`（成功路径 + 11 种拒绝路径）。
+
+未完成：
+
+1. review 证据指纹（HEAD/status/diff/changed files）纳入 reuse 校验 → 与 H3-02a 的 `buildReviewPackage` 一起做。
+2. `/subagents sdd reuse <deliveryId> <nodeId>` 与 SDD store 的 node/correlation 绑定。
+3. chain 顺序与 fail→fix→fresh review 的真实 Skill 演练。
+
 ## 下一步顺序
 
-H3-02（reuse 收紧：源证据/owner/schema/代码变更校验）→ H3-02a（reviewer Git 证据 + SDD 窄命令）→ H3-03（Skill 单一来源与迁移）→ H4。
+H3-02a（reviewer Git 证据 + `/subagents sdd init|bind|reuse` 窄命令）→ H3-03（Skill 单一来源与迁移）→ H4。

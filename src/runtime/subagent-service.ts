@@ -6,6 +6,7 @@ import type { GlobalCapacity, Reservation } from './capacity.ts';
 import { AdmissionStore, type AdmissionOwner, type AdmissionRecord } from '../storage/admission-store.ts';
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
+import { digestOf } from './identity.ts';
 
 export type RunState =
   | 'queued'
@@ -55,6 +56,8 @@ export interface AgentRun {
   worktreeLease?: string | undefined;
   worktreeRoot?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
+  /** 复用审计：源 attempt 与任务/schema/agent/node 摘要的稳定指纹。 */
+  reuseKey?: string | undefined;
   usage: RunUsage;
   cleanup: RunCleanup;
   revision: number;
@@ -164,6 +167,19 @@ function assertWorktreePath(worktreePath: string): void {
   if (!existsSync(worktreePath)) {
     throw new SubagentRuntimeError(`WORKTREE_REQUIRED: worktree path is missing: ${worktreePath}`, 'WORKTREE_REQUIRED');
   }
+}
+
+export interface ReuseEvidence {
+  attemptId?: string;
+  owner?: { sessionId?: string; branchId?: string };
+  expectedTaskDigest?: string;
+  expectedSchemaDigest?: string;
+  expectedAgentDigest?: string;
+  node?: { deliveryId: string; nodeId: string };
+}
+
+function normalizeTask(task: string): string {
+  return task.replace(/\r\n/g, '\n').trim();
 }
 
 export interface AdmissionRequest {
@@ -514,10 +530,38 @@ export class SubagentService {
     }
   }
 
-  reuse(source: AgentRun, owner: { sessionId?: string; branchId?: string } = {}): AgentRun {
+  /**
+   * 结果复用（H3-02）：只允许受信 SDD/API 入口传精确源证据。
+   * 校验 owner/branch/attempt、禁止链式 reuse、任务/schema/agent 摘要与工作树证据一致。
+   */
+  reuse(source: AgentRun, owner: { sessionId?: string; branchId?: string } = {}, evidence: ReuseEvidence = {}): AgentRun {
     if (source.state !== 'succeeded') throw new SubagentRuntimeError(`run is not reusable in state ${source.state}`, 'NOT_REUSABLE');
     if (source.cleanup !== 'confirmed') throw new SubagentRuntimeError('run cleanup is not confirmed', 'NOT_REUSABLE');
     if (source.output === undefined && source.structured === undefined) throw new SubagentRuntimeError('run has no reusable result', 'NOT_REUSABLE');
+    if (source.reusedFrom !== undefined) throw new SubagentRuntimeError('chained reuse is not allowed; reuse the original successful attempt', 'NOT_REUSABLE');
+    if (evidence.attemptId !== undefined && evidence.attemptId !== source.attemptId) {
+      throw new SubagentRuntimeError(`source attempt mismatch: expected ${evidence.attemptId}, found ${source.attemptId}`, 'NOT_REUSABLE');
+    }
+    const ownerSession = owner.sessionId ?? evidence.owner?.sessionId;
+    if (ownerSession !== undefined && source.sessionId !== undefined && ownerSession !== source.sessionId) {
+      throw new SubagentRuntimeError('source run belongs to another session', 'FORBIDDEN');
+    }
+    const ownerBranch = owner.branchId ?? evidence.owner?.branchId;
+    if (ownerBranch !== undefined && source.branchId !== undefined && ownerBranch !== source.branchId) {
+      throw new SubagentRuntimeError('source run belongs to another branch', 'NOT_REUSABLE');
+    }
+    const taskDigest = digestOf(normalizeTask(source.task));
+    if (evidence.expectedTaskDigest !== undefined && evidence.expectedTaskDigest !== taskDigest) {
+      throw new SubagentRuntimeError('source task no longer matches the requested reuse', 'NOT_REUSABLE');
+    }
+    const schemaDigest = digestOf(source.outputSchema ?? null);
+    if (evidence.expectedSchemaDigest !== undefined && evidence.expectedSchemaDigest !== schemaDigest) {
+      throw new SubagentRuntimeError('source output schema no longer matches the requested reuse', 'NOT_REUSABLE');
+    }
+    const agentDigest = digestOf({ agentId: source.agentId, tools: [...source.tools].sort() });
+    if (evidence.expectedAgentDigest !== undefined && evidence.expectedAgentDigest !== agentDigest) {
+      throw new SubagentRuntimeError('source agent snapshot no longer matches the requested reuse', 'NOT_REUSABLE');
+    }
     if (source.worktreeRoot !== undefined) {
       const root = path.resolve(source.worktreeRoot);
       const worktree = source.worktreePath === undefined ? undefined : path.resolve(source.worktreePath);
@@ -545,6 +589,7 @@ export class SubagentService {
       outputSchema: source.outputSchema,
       sessionPath: source.sessionPath,
       reusedFrom: { runId: source.runId, attemptId: source.attemptId },
+      reuseKey: digestOf({ sourceRun: source.runId, sourceAttempt: source.attemptId, taskDigest, schemaDigest, agentDigest, node: evidence.node ?? null }),
       usage: { completeness: 'complete', modelRequests: 0 },
       cleanup: 'confirmed',
       revision: 1,
