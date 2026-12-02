@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 import path from 'node:path';
-import type { AgentRun } from '../runtime/subagent-service.ts';
+import type { AgentDefinition } from '../definitions/agents.ts';
+import type { AgentRun, SubagentService } from '../runtime/subagent-service.ts';
 import { parseReviewReport, type ReviewReport } from '../definitions/review-schema.ts';
 
 export interface SddIdentity {
@@ -63,6 +64,53 @@ export function mapRunToCompleted(run: AgentRun): CompletedResult {
     interrupted: run.state === 'interrupted',
     ...(run.structured === undefined ? {} : { structuredOutput: run.structured }),
   };
+}
+
+export interface SddCoordinatorOptions {
+  store: SddStore;
+  service: Pick<SubagentService, 'create' | 'wait'>;
+  schemas: Readonly<Record<string, unknown>>;
+  allowedRoles: readonly string[];
+  findAgent(id: string): AgentDefinition | undefined;
+}
+
+export interface SddNodeInput {
+  role: string;
+  agentId: string;
+  task: string;
+  mode: 'foreground' | 'background';
+  cwd: string;
+  correlation: string;
+}
+
+export class SddCoordinator {
+  private readonly options: SddCoordinatorOptions;
+
+  constructor(options: SddCoordinatorOptions) {
+    this.options = options;
+  }
+
+  async execute(input: SddNodeInput): Promise<{ run: AgentRun; node: SddNode }> {
+    if (!this.options.allowedRoles.includes(input.role)) throw new SddError(`role is not allowed: ${input.role}`, 'ROLE_NOT_ALLOWED');
+    const schema = this.options.schemas[input.role];
+    if (schema === undefined) throw new SddError(`no bound schema for role: ${input.role}`, 'SCHEMA_NOT_BOUND');
+    const agent = this.options.findAgent(input.agentId);
+    if (agent === undefined) throw new SddError(`agent not found: ${input.agentId}`, 'AGENT_NOT_FOUND');
+    const created = this.options.service.create({ agent, task: input.task, mode: input.mode, cwd: input.cwd, outputSchema: schema as Record<string, unknown> });
+    const run = await this.options.service.wait(created.runId);
+    const verdict = run.structured === undefined ? undefined : SddStore.validateReviewOutput(run.structured).verdict;
+    const node = this.options.store.record({
+      role: input.role,
+      schemaSha256: SddStore.schemaHash(schema),
+      correlation: input.correlation,
+      runId: run.runId,
+      attemptId: run.attemptId,
+      state: run.state,
+      ...(run.structured === undefined ? {} : { structuredOutput: run.structured }),
+      ...(verdict === undefined ? {} : { verdict }),
+    });
+    return { run, node };
+  }
 }
 
 export class SddStore {

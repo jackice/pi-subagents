@@ -37,3 +37,38 @@ test('records and reloads correlated SDD nodes idempotently', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('trusted coordinator binds role schema and records the node', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdd-coord-'));
+  try {
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const { parseAgentMarkdown } = await import('../../src/definitions/agents.ts');
+    const { SddCoordinator } = await import('../../src/integration/sdd.ts');
+    const agent = parseAgentMarkdown('---\nname: reviewer\ndescription: R\ntools: read\n---\nReview.\n', '<test>');
+    const service = new SubagentService({
+      backend: {
+        async start() {
+          return {
+            steer: async () => undefined,
+            abort: async () => undefined,
+            result: Promise.resolve({ structured: { verdict: 'pass', summary: 'ok', findings: [] }, output: 'ok' }),
+          };
+        },
+      },
+    });
+    const store = new SddStore(root, 'delivery-2');
+    const coordinator = new SddCoordinator({
+      store,
+      service,
+      schemas: { reviewer: REVIEW_SCHEMA },
+      allowedRoles: ['reviewer'],
+      findAgent: (id) => id === 'reviewer' ? agent : undefined,
+    });
+    const { node } = await coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'review', mode: 'foreground', cwd: '/tmp', correlation: 'node-2' });
+    assert.equal(node.verdict, 'pass');
+    assert.equal(store.latest('node-2')?.schemaSha256, SddStore.schemaHash(REVIEW_SCHEMA));
+    await assert.rejects(() => coordinator.execute({ role: 'worker', agentId: 'reviewer', task: 'x', mode: 'foreground', cwd: '/tmp', correlation: 'node-3' }), /not allowed/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
