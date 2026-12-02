@@ -209,6 +209,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     sessionId: run.sessionId ?? run.runId,
     nonce: manifest.nonce,
   }, { takeover: true });
+  const observedSnapshot = snapshot as { state?: unknown; events?: unknown; lastTool?: unknown } | null;
   const buffered: unknown[] = [];
   let sink: (event: unknown) => void = (event) => { buffered.push(event); };
   const executor = new RemoteControlExecutor(new UdsClient(manifest.socketPath), { leaseId: lease.leaseId, epoch: lease.epoch });
@@ -218,6 +219,8 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     onEvent: (frame) => sink(frame.event),
     onSnapshot: (frame) => sink(frame.event),
     onGap: (frame) => sink(frame.event),
+    ...(typeof observedSnapshot?.events === 'number' ? { initialSequence: observedSnapshot.events } : {}),
+    strictStart: true,
   });
   try {
     await events.start();
@@ -226,7 +229,6 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     executor.close();
     return { kind: 'unknown', reason: `runner subscribe unavailable: ${String(error)}` };
   }
-  const observedSnapshot = snapshot as { state?: unknown; events?: unknown; lastTool?: unknown } | null;
   const abort = new AbortController();
   return {
     kind: 'handle',

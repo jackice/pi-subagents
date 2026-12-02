@@ -221,9 +221,7 @@ export class SubagentService {
       const lastTool = (event as { lastTool?: unknown }).lastTool;
       if (typeof lastTool === 'string') job.run.lastTool = lastTool;
     }
-    job.run.revision += 1;
     this.emit(job);
-    try { this.onUpdate?.(copyRun(job.run)); } catch { /* observers must not break control */ }
   }
 
   private watch(job: Job, handle: BackendHandle): void {

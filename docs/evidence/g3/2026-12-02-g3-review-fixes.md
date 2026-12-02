@@ -32,7 +32,10 @@
 - reattach snapshot/subscribe 已接入 service：snapshot/事件更新 state/lastTool；失败返回 unknown；
 - 订阅前事件先缓冲，subscribe 时 flush；snapshot 含 lastTool/events；
 - handle.close 中止 result 轮询，轮询 timer unref；
-- snapshot 在 takeover 之前用旧 lease 读取。
+- snapshot 在 takeover 之前用旧 lease 读取；
+- UdsEventStream strictStart：初始 subscribe 失败即 reject，reattach 返回 unknown；
+- initialSequence 使用 snapshot.events，避免历史重放；
+- applyRemoteEvent 去掉重复 onUpdate。
 - runner terminal publish 移到 result 落盘之后；cancel 发布 cancelling；
 - unknown 启动恢复 15×1s 后通过 `registerUnknown` 注册只读 unknown，wait/cancel/steer 明确拒绝；
 - 双控制者压力用例、PID reuse 系统注入仍属 G6。

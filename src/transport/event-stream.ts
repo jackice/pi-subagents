@@ -9,6 +9,8 @@ export interface UdsEventStreamOptions {
   onGap?: (frame: UdsEventFrame) => void;
   onReconnect?: () => void;
   reconnectDelayMs?: number;
+  initialSequence?: number;
+  strictStart?: boolean;
 }
 
 function eventType(frame: UdsEventFrame): string | undefined {
@@ -25,7 +27,8 @@ export class UdsEventStream {
   private readonly onGap: ((frame: UdsEventFrame) => void) | undefined;
   private readonly onReconnect: (() => void) | undefined;
   private readonly reconnectDelayMs: number;
-  private watermark = 0;
+  private readonly strictStart: boolean;
+  private watermark: number;
   private stopped = true;
   private connecting = false;
   private connectedOnce = false;
@@ -41,6 +44,8 @@ export class UdsEventStream {
     this.onGap = options.onGap;
     this.onReconnect = options.onReconnect;
     this.reconnectDelayMs = options.reconnectDelayMs ?? 100;
+    this.watermark = options.initialSequence ?? 0;
+    this.strictStart = options.strictStart === true;
   }
 
   get lastSequence(): number {
@@ -52,7 +57,7 @@ export class UdsEventStream {
     this.stopped = false;
     this.unsubscribeClose = this.client.onClose(() => this.scheduleReconnect());
     this.client.onEvent((frame) => this.handle(frame));
-    await this.subscribe();
+    await this.subscribe(this.strictStart);
   }
 
   stop(): void {
@@ -73,7 +78,7 @@ export class UdsEventStream {
     this.timer.unref?.();
   }
 
-  private async subscribe(): Promise<void> {
+  private async subscribe(strict = false): Promise<void> {
     if (this.stopped || this.connecting) return;
     this.connecting = true;
     try {
@@ -81,7 +86,11 @@ export class UdsEventStream {
       await this.client.request('subscribe', { afterSequence: this.watermark }, 5000, this.auth);
       if (this.connectedOnce) this.onReconnect?.();
       else this.connectedOnce = true;
-    } catch {
+    } catch (error) {
+      if (strict) {
+        this.stopped = true;
+        throw error;
+      }
       this.scheduleReconnect();
     } finally {
       this.connecting = false;
