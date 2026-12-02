@@ -119,6 +119,18 @@ export class AdmissionStore {
     return found.sort((left, right) => left.createdAt - right.createdAt || left.admissionId.localeCompare(right.admissionId));
   }
 
+  /** 重放查证：按稳定 requestId 找已提交准入（幂等索引从 admission 重建，不新增数据库）。 */
+  findByRequest(requestId: string): AdmissionRecord[] {
+    const found: AdmissionRecord[] = [];
+    for (const name of this.listNames()) {
+      const admissionId = name.endsWith('.json') ? name.slice(0, -'.json'.length) : undefined;
+      if (admissionId === undefined) continue;
+      const record = this.read(admissionId);
+      if (record !== undefined && record.requestId === requestId) found.push(record);
+    }
+    return found.sort((left, right) => left.createdAt - right.createdAt || left.admissionId.localeCompare(right.admissionId));
+  }
+
   listAll(): AdmissionRecord[] {
     const found: AdmissionRecord[] = [];
     for (const name of this.listNames()) {

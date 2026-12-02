@@ -107,6 +107,21 @@ test('[T03] corrupt admission file is quarantined and reported, not silently dro
   }
 });
 
+test('[T05] replay lookup is rebuilt from committed admissions only', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-replay-'));
+  try {
+    const store = new AdmissionStore(dir);
+    store.commit(record());
+    store.commit(record({ admissionId: 'adm-2', requestId: 'req-2', delegationId: 'del-2', createdAt: 2000 }));
+    const reopened = new AdmissionStore(dir);
+    assert.deepEqual(reopened.findByRequest('req-1').map((entry) => entry.admissionId), ['adm-1']);
+    assert.deepEqual(reopened.findByRequest('missing'), []);
+    assert.equal(reopened.findByRequest('req-2')[0]?.delegationId, 'del-2');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('[T03] committed admissions survive without the derived run index', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'admission-independent-'));
   try {

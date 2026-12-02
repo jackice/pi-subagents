@@ -35,7 +35,27 @@
 3. `restoreStoredRuns` 改为按 `runId+attemptId` 读取权威记录（当前仍走 `list()`，行为等价但未显式按 ref）。
 4. H2 会把 `result.json` 采纳收紧为严格 schema + 所有权/nonce 校验（当前保持旧兼容行为以免破坏既有测试）。
 
+## H1-02 精确身份与持久化幂等：身份层完成，服务接入待做
+
+已完成：
+
+| 项 | 交付 |
+|---|---|
+| UUIDv5 身份 | `src/runtime/identity.ts`：冻结 namespace、`deriveDelegationId/deriveRequestId/deriveControlId/deriveApiDelegationId`，name 为 canonical JSON 数组 |
+| canonical JSON + 摘要 | `canonicalJson`（键排序、拒绝非有限数/循环/不支持类型）、`digestOf` = SHA-256 |
+| 黄金向量 | `tests/unit/identity.test.ts`：向量由独立实现（Python `uuid.uuid5` + 紧凑 JSON）产生并固定 |
+| 分支身份解析 | `src/integration/delegation.ts`：`resolveTaskOrigin` 逆序精确匹配 `name + toolCall.id`，用 `parentId` 作 origin（根用 `root`），不唯一/未持久化时 fail closed |
+| 重放查证 | `AdmissionStore.findByRequest(requestId)`（从已提交 admission 重建，无新数据库） |
+
+未完成（下一步）：
+
+1. `tool execute` 接入 `resolveTaskOrigin` + `deriveRequestId`，首次提交 admission、重放返回原 receipt、异摘要 `CONFLICT`（依赖 H1-03 的 async admission）。
+2. resolved digest（首次解析的 role/worktree/schema/model/skills）单独存放；请求摘要只含规范化请求语义。
+3. Facade envelope id → `deriveApiDelegationId`；控制 commandId 稳定下发到 runner。
+4. 单批固定顺序返回、旧 attempt 不可被新控制命中（需要 H1-03 attempt/epoch）。
+
+全量：208 pass / 0 fail / 0 skipped。
+
 ## 下一步顺序
 
-H1-02（精确身份与持久化幂等）→ H1-03（容量/锁/回收）→ H1-03a（repair CLI）→ H2。
-H1-02 的第一个自包含增量：UUIDv5 namespace + RFC8785 canonical JSON + 摘要/ID 派生 + 黄金向量测试。
+H1-03（容量/锁/回收）→ H1-03a（repair CLI）→ H2；H1-02 剩余项在 H1-03 的 async admission 之上接入。
