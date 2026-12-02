@@ -10,6 +10,8 @@ export interface LeaseCredentials {
 export interface LeaseRecord extends LeaseCredentials {
   sessionId: string;
   nonce: string;
+  ownerPid?: number;
+  ownerStart?: string;
   acquiredAt: number;
   expiresAt?: number;
   renewedAt?: number;

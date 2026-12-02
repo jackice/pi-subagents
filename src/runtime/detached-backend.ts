@@ -80,6 +80,8 @@ export async function startDetachedRun(
     epoch: 1,
     sessionId: input.runId,
     nonce: randomUUID(),
+    ownerPid: process.pid,
+    ...(processStart(process.pid) === null ? {} : { ownerStart: processStart(process.pid) as string }),
   });
   const nonce = randomUUID();
   await mkdir(base, { recursive: true, mode: 0o700 });
@@ -114,8 +116,9 @@ export async function startDetachedRun(
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, NODE_USE_ENV_PROXY: '1' },
   });
   child.unref();
+  const childStart = child.pid === undefined ? null : processStart(child.pid);
   await waitFor(readyPath, 15_000).catch(async (error) => {
-    await killDescendants(child.pid as number);
+    if (child.pid !== undefined) await killDescendants(child.pid, childStart === null ? {} : { expectedStart: childStart });
     child.kill('SIGKILL');
     throw error;
   });
@@ -205,13 +208,24 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     return { kind: 'unknown', reason: `runner snapshot unavailable: ${String(error)}` };
   }
   await client.close();
+  const ownerAlive = current.ownerPid !== undefined
+    && current.ownerStart !== undefined
+    && processStart(current.ownerPid) === current.ownerStart;
+  if (ownerAlive && current.ownerPid !== process.pid) {
+    await client.close();
+    return { kind: 'unknown', reason: 'controller is still alive' };
+  }
   const leases = new ControllerLeaseStore(path.dirname(manifest.leasePath));
-  const lease = leases.acquire({
-    leaseId: `lease-${run.runId}-${randomUUID()}`,
-    epoch: current.epoch + 1,
-    sessionId: run.sessionId ?? run.runId,
-    nonce: manifest.nonce,
-  }, { takeover: true });
+  const lease = ownerAlive && current.ownerPid === process.pid
+    ? current
+    : leases.acquire({
+        leaseId: `lease-${run.runId}-${randomUUID()}`,
+        epoch: current.epoch + 1,
+        sessionId: run.sessionId ?? run.runId,
+        nonce: manifest.nonce,
+        ownerPid: process.pid,
+        ...(processStart(process.pid) === null ? {} : { ownerStart: processStart(process.pid) as string }),
+      }, { takeover: true });
   const observedSnapshot = snapshot as { state?: unknown; events?: unknown; lastTool?: unknown } | null;
   const buffered: unknown[] = [];
   let sink: (event: unknown) => void = (event) => { buffered.push(event); };

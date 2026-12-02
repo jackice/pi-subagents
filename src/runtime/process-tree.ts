@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
 
+export function processStart(pid: number): string | null {
+  try {
+    const value = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+    return value.length === 0 ? null : value;
+  } catch {
+    return null;
+  }
+}
+
 export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -41,7 +50,8 @@ function signal(pid: number, value: NodeJS.Signals): void {
   }
 }
 
-export async function killDescendants(pid: number, options: { graceMs?: number; pollMs?: number } = {}): Promise<number[]> {
+export async function killDescendants(pid: number, options: { graceMs?: number; pollMs?: number; expectedStart?: string } = {}): Promise<number[]> {
+  if (options.expectedStart !== undefined && processStart(pid) !== options.expectedStart) return [];
   const pids = descendantPids(pid);
   if (pids.length === 0) return [];
   for (const child of pids.slice().reverse()) signal(child, 'SIGTERM');

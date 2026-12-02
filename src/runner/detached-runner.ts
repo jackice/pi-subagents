@@ -91,7 +91,7 @@ let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'can
 
 async function cleanupShellProcesses(): Promise<void> {
   await killProcessGroups(detachedChildGroups);
-  await killDescendants(process.pid);
+  await killDescendants(process.pid, { expectedStart: start });
 }
 
 async function main(): Promise<void> {
@@ -128,12 +128,17 @@ async function main(): Promise<void> {
   let sequence = 0;
   let lastTool: string | undefined;
   const history: Array<{ sequence: number; event: unknown }> = [];
-  const subscribers = new Set<(value: unknown) => void>();
+  const subscribers = new Map<(value: unknown) => void, number>();
   const publish = (event: unknown): void => {
     sequence += 1;
     history.push({ sequence, event });
     if (history.length > 200) history.shift();
-    for (const send of subscribers) {
+    const lease = currentLease();
+    for (const [send, epoch] of subscribers) {
+      if (epoch !== lease.epoch) {
+        subscribers.delete(send);
+        continue;
+      }
       try { send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event }); } catch { /* ignore broken subscriber */ }
     }
   };
@@ -174,7 +179,7 @@ async function main(): Promise<void> {
       const params = request.params;
       const after = params !== null && typeof params === 'object' && 'afterSequence' in params && typeof params.afterSequence === 'number' ? params.afterSequence : undefined;
       const send = (value: unknown) => context.send(value);
-      subscribers.add(send);
+      subscribers.set(send, request.auth?.epoch ?? 0);
       context.socket.once('close', () => subscribers.delete(send));
       const minimum = history[0]?.sequence ?? sequence + 1;
       const gap = after !== undefined && (after < minimum - 1 || after > sequence);
