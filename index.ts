@@ -611,8 +611,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     }
     try {
       let attachment = await reattachDetachedRun(run, agentDirectory());
-      for (let attempt = 0; attempt < 3 && attachment.kind === 'unknown'; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
+      for (let attempt = 0; attempt < 15 && attachment.kind === 'unknown'; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
         attachment = await reattachDetachedRun(run, agentDirectory());
       }
       if (attachment.kind === 'handle') {

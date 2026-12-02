@@ -10,6 +10,7 @@ import { LaunchStore } from './launch.ts';
 import { killDescendants } from './process-tree.ts';
 import { ControllerLeaseStore, type LeaseRecord } from './lease.ts';
 import { RemoteControlExecutor, UdsClient } from '../transport/uds.ts';
+import { UdsEventStream } from '../transport/event-stream.ts';
 import type { AgentRun, BackendHandle, BackendInput, BackendResult } from './subagent-service.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from './sdk-backend.ts';
 
@@ -176,17 +177,10 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   if (processStart(identity.pid) !== identity.start) return { kind: 'dead', reason: 'runner process is not the same identity' };
   if (!existsSync(manifest.socketPath)) return { kind: 'unknown', reason: 'runner socket missing' };
   const current = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
-  const leases = new ControllerLeaseStore(path.dirname(manifest.leasePath));
-  const lease = leases.acquire({
-    leaseId: `lease-${run.runId}-${randomUUID()}`,
-    epoch: current.epoch + 1,
-    sessionId: run.sessionId ?? run.runId,
-    nonce: manifest.nonce,
-  }, { takeover: true });
   const client = new UdsClient(manifest.socketPath);
   let status: unknown;
   try {
-    status = await client.request('status', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
+    status = await client.request('status', undefined, 5000, { leaseId: current.leaseId, epoch: current.epoch });
   } catch (error) {
     client.close();
     return { kind: 'unknown', reason: `runner is not reachable: ${String(error)}` };
@@ -196,7 +190,23 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     client.close();
     return { kind: 'unknown', reason: 'runner identity mismatch' };
   }
-  const executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
+  const leases = new ControllerLeaseStore(path.dirname(manifest.leasePath));
+  const lease = leases.acquire({
+    leaseId: `lease-${run.runId}-${randomUUID()}`,
+    epoch: current.epoch + 1,
+    sessionId: run.sessionId ?? run.runId,
+    nonce: manifest.nonce,
+  }, { takeover: true });
+  const snapshot = await client.request('snapshot', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch }).catch(() => undefined);
+  await client.close();
+  const executor = new RemoteControlExecutor(new UdsClient(manifest.socketPath), { leaseId: lease.leaseId, epoch: lease.epoch });
+  const events = new UdsEventStream({
+    client: new UdsClient(manifest.socketPath),
+    auth: { leaseId: lease.leaseId, epoch: lease.epoch },
+    onEvent: () => undefined,
+    onSnapshot: () => undefined,
+  });
+  await events.start().catch(() => undefined);
   return {
     kind: 'handle',
     handle: {
@@ -206,9 +216,11 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
         try {
           return await waitForDetachedResult(resultPath, identity.pid as number, identity.start as string);
         } finally {
+          events.stop();
           executor.close();
         }
       })(),
+      ...(snapshot === undefined ? {} : {}),
     },
   };
 }

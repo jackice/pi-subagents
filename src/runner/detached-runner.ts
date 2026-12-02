@@ -87,7 +87,7 @@ const launchStore = new LaunchStore(manifest.launchDir);
 launchStore.claim({ pid: process.pid, start, nonce: manifest.nonce });
 const eventJournal = new EventJournal(manifest.eventsPath);
 const commandJournal = new CommandJournal(manifest.commandsPath);
-let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' = 'starting';
+let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted' = 'starting';
 
 async function cleanupShellProcesses(): Promise<void> {
   await killProcessGroups(detachedChildGroups);
@@ -156,6 +156,7 @@ async function main(): Promise<void> {
     },
   });
   state = 'running';
+  publish({ type: 'state', state });
   const once = createCommandOnce(commandJournal);
   const server = await createUdsServer(manifest.socketPath, async (request, context: UdsRequestContext) => {
     assertLease(request.auth, currentLease());
@@ -175,7 +176,7 @@ async function main(): Promise<void> {
       const minimum = history[0]?.sequence ?? sequence + 1;
       const gap = after !== undefined && (after < minimum - 1 || after > sequence);
       if (gap) context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'gap', from: minimum, to: sequence, requested: after } });
-      if (after === undefined || gap) {
+      if (after === undefined || gap || history.length === 0) {
         context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'snapshot', state, events: sequence } });
       } else {
         for (const item of history) {
@@ -216,7 +217,8 @@ async function main(): Promise<void> {
   await writeAtomic(manifest.identityPath, { runId: manifest.runId, attemptId: manifest.attemptId, pid: process.pid, start, nonce: manifest.nonce });
   await writeAtomic(manifest.readyPath, { pid: process.pid });
   const result = await handle.result;
-  state = result.error === undefined ? 'succeeded' : 'failed';
+  state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
+  publish({ type: 'state', state });
   await cleanupShellProcesses();
   await writeAtomic(manifest.resultPath, {
     ...result,

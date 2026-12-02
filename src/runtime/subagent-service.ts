@@ -508,7 +508,7 @@ export class SubagentService {
         job.run.output = result.output;
         if (result.structured !== undefined) job.run.structured = result.structured;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
-        this.terminal(job, 'failed', result.error);
+        this.terminal(job, result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error);
         return;
       }
       job.run.output = result.output;
