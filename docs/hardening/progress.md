@@ -166,6 +166,23 @@
 2. Agent 快照（resolved policy/skill/model/worktree 摘要）持久化到 admission 的 `resolvedDigest`。
 3. Gate 新版本需 pack 后在 Subagents 组合中复验（H5 T63）。
 
+## H3-01 Usage 归因与输出边界：完成（模型执行层）
+
+| 项 | 交付 |
+|---|---|
+| 只归因本轮 | `captureMessageBaseline` + `messagesSince`（按消息对象身份 + 基线长度）：resume/compaction 都不会把历史算进本轮 |
+| 统计语义 | `usageSince`：无新增 assistant → `unknown`（不补零）；全部可观察且无 error/length → `complete`；缺失/异常 → `partial` 且保留已观察值；`modelRequests` 只计本轮 assistant |
+| 失败/取消 | `cancelled` 与 provider error 都带本轮已观察 usage，不丢证据 |
+| 输出边界 | `finalAssistantSince` 只取本轮最后一条 assistant；无新增 assistant 或空文本 → 明确错误（不再报 succeeded）；`capOutput` 超过 64 KiB 显式截断并标注 |
+
+测试：`tests/unit/usage-attribution.test.ts`（4 项：本轮/失败/compaction/截断）+ `sdk-backend` 的 resume 归因集成用例。全量 252 pass。
+
+未完成：
+
+1. Reuse 的 `modelRequests=0` 与历史用量仅经源引用（H3-02）。
+2. `structured` 超限失败语义与 schema 严格性复核。
+3. UI 侧 `context`/`cost` 指标（H4）仍按 unknown 降级。
+
 ## 下一步顺序
 
-H3-01/02（Usage 归因、reuse 收紧）→ H3-02a（reviewer Git 证据 + SDD 窄命令）→ H3-03（Skill 单一来源与迁移）→ H4。
+H3-02（reuse 收紧：源证据/owner/schema/代码变更校验）→ H3-02a（reviewer Git 证据 + SDD 窄命令）→ H3-03（Skill 单一来源与迁移）→ H4。

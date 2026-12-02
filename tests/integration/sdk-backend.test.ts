@@ -298,3 +298,34 @@ export default function (pi) {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T25] resumed execution reports only its own usage, not the whole history', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-usage-resume-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-usage', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-usage', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    faux.setResponses([fauxAssistantMessage('FIRST_OUTPUT')]);
+    sdk.register('run-u1', ctx, agentDir);
+    const first = await (await sdk.backend.start({ runId: 'run-u1', attemptId: 'attempt-u1', agent, task: 'first', cwd, mode: 'foreground' })).result;
+    assert.equal(first.usage?.modelRequests, 1);
+    faux.setResponses([fauxAssistantMessage('SECOND_OUTPUT')]);
+    sdk.register('run-u2', ctx, agentDir);
+    const second = await (await sdk.backend.start({ runId: 'run-u2', attemptId: 'attempt-u2', agent, task: 'second', cwd, mode: 'foreground', sessionPath: first.sessionPath })).result;
+    assert.equal(second.error, undefined);
+    assert.equal(second.output, 'SECOND_OUTPUT');
+    assert.equal(second.usage?.modelRequests, 1, 'history requests must not be re-counted');
+    assert.ok(typeof second.usage?.input === 'number', 'observed input usage is preserved for this turn');
+    sdk.release('run-u2');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

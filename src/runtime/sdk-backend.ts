@@ -139,6 +139,7 @@ export class SdkRunBackend implements RunBackend {
       throw error;
     }
 
+    const baseline = captureMessageBaseline(session.state.messages as unknown[]);
     let abortRequested = false;
     session.subscribe((event) => {
       if (event.type === 'tool_execution_start') input.onTool?.(event.toolName, 'start');
@@ -150,18 +151,27 @@ export class SdkRunBackend implements RunBackend {
         try {
           await session.prompt(input.task, { expandPromptTemplates: false });
           await session.waitForIdle();
+          const fresh = messagesSince(session.state.messages as never, baseline);
+          const usage = usageSince(fresh as never);
+          const sessionPath = sessionManager.getSessionFile();
+          const freshOutput = finalAssistantSince(session.state.messages as never, baseline);
+          const output = freshOutput === undefined ? '' : capOutput(freshOutput);
+          const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
           if (abortRequested) {
-            const sessionPath = sessionManager.getSessionFile();
-            resolve({ error: 'cancelled', ...(sessionPath === undefined ? {} : { sessionPath }) });
+            resolve({ ...base, error: 'cancelled' });
             return;
           }
-          const output = finalAssistantText(session.state.messages as never);
-          const usage = usageFrom(session.state.messages as never);
-          const sessionPath = sessionManager.getSessionFile();
-          const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
-          const providerError = lastAssistantError(session.state.messages as never);
+          const providerError = lastAssistantError(fresh as never);
           if (providerError !== undefined) {
             resolve({ ...base, error: providerError });
+            return;
+          }
+          if (freshOutput === undefined) {
+            resolve({ ...base, error: 'no new assistant message for this execution' });
+            return;
+          }
+          if (output.trim().length === 0) {
+            resolve({ ...base, error: 'assistant produced no text output' });
             return;
           }
           if (input.outputSchema === undefined) {
@@ -352,34 +362,87 @@ function lastAssistantError(messages: readonly Record<string, unknown>[]): strin
   return undefined;
 }
 
-function finalAssistantText(messages: readonly { role: string; content: readonly { type: string; text?: string }[] }[]): string {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message?.role !== 'assistant') continue;
-    return message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
-  }
-  return '';
+/** 本次执行开始前已存在的消息（对象身份 + 基线长度）：只用于归因本轮新增消息。 */
+export interface MessageBaseline {
+  objects: ReadonlySet<object>;
+  length: number;
 }
 
-function usageFrom(messages: readonly { role: string; usage?: Record<string, unknown> }[]): RunUsage {
-  const usage: RunUsage = { completeness: 'partial' };
-  let modelRequests = 0;
+export function captureMessageBaseline(messages: readonly unknown[]): MessageBaseline {
+  return {
+    objects: new Set(messages.filter((message): message is object => message !== null && typeof message === 'object')),
+    length: messages.length,
+  };
+}
+
+/** 本轮新增消息：按对象身份排除基线；compaction 导致数组变短/重排也不会把历史算进来。 */
+export function messagesSince<T>(messages: readonly T[], baseline: MessageBaseline): T[] {
+  return messages.filter((message) => !(message !== null && typeof message === 'object' && baseline.objects.has(message as unknown as object)));
+}
+
+interface UsageMessage {
+  role: string;
+  usage?: Record<string, unknown>;
+  stopReason?: unknown;
+}
+
+/**
+ * 只统计本轮可观察的 assistant usage：
+ * - 无新增 assistant → `unknown`（不补零）
+ * - 每条都有数值 usage 且无 error/length 终止 → `complete`
+ * - 缺失或异常终止 → `partial`，保留已观察值
+ */
+export function usageSince(messages: readonly UsageMessage[]): RunUsage {
+  const assistants = messages.filter((message) => message.role === 'assistant');
+  if (assistants.length === 0) return { completeness: 'unknown' };
+  let observed = 0;
+  let abnormal = false;
   let input = 0;
   let output = 0;
   let cacheRead = 0;
   let cacheWrite = 0;
-  for (const message of messages) {
-    if (message.role !== 'assistant' || message.usage === undefined) continue;
-    modelRequests += 1;
-    if (typeof message.usage.input === 'number') input += message.usage.input;
-    if (typeof message.usage.output === 'number') output += message.usage.output;
-    if (typeof message.usage.cacheRead === 'number') cacheRead += message.usage.cacheRead;
-    if (typeof message.usage.cacheWrite === 'number') cacheWrite += message.usage.cacheWrite;
+  for (const message of assistants) {
+    if (message.stopReason === 'error' || message.stopReason === 'length') abnormal = true;
+    const usage = message.usage;
+    if (usage === undefined) continue;
+    if (typeof usage.input !== 'number' && typeof usage.output !== 'number') continue;
+    observed += 1;
+    if (typeof usage.input === 'number') input += usage.input;
+    if (typeof usage.output === 'number') output += usage.output;
+    if (typeof usage.cacheRead === 'number') cacheRead += usage.cacheRead;
+    if (typeof usage.cacheWrite === 'number') cacheWrite += usage.cacheWrite;
   }
-  if (modelRequests > 0) usage.modelRequests = modelRequests;
-  if (input > 0) usage.input = input;
-  if (output > 0) usage.output = output;
-  if (cacheRead > 0) usage.cacheRead = cacheRead;
-  if (cacheWrite > 0) usage.cacheWrite = cacheWrite;
-  return usage;
+  const result: RunUsage = {
+    completeness: observed === 0 ? 'unknown' : observed === assistants.length && !abnormal ? 'complete' : 'partial',
+    modelRequests: assistants.length,
+  };
+  if (observed > 0) {
+    result.input = input;
+    result.output = output;
+  }
+  if (cacheRead > 0) result.cacheRead = cacheRead;
+  if (cacheWrite > 0) result.cacheWrite = cacheWrite;
+  return result;
+}
+
+/** 本轮新增的最后一条 assistant 文本；没有新增 assistant 返回 undefined。 */
+export function finalAssistantSince(messages: readonly { role: string; content: readonly { type: string; text?: string }[] }[], baseline: MessageBaseline): string | undefined {
+  const fresh = messagesSince(messages, baseline);
+  for (let index = fresh.length - 1; index >= 0; index -= 1) {
+    const message = fresh[index];
+    if (message?.role !== 'assistant') continue;
+    return message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
+  }
+  return undefined;
+}
+
+const MAX_OUTPUT_BYTES = 64 * 1024;
+
+/** 输出上限：超限显式截断并标注，不静默丢内容。 */
+export function capOutput(text: string): string {
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes <= MAX_OUTPUT_BYTES) return text;
+  let end = text.length;
+  while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > MAX_OUTPUT_BYTES) end -= 1;
+  return `${text.slice(0, end)}\n… (truncated at ${MAX_OUTPUT_BYTES} bytes)`;
 }
