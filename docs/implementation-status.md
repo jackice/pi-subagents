@@ -50,7 +50,7 @@
 | P5-01 | passed | 核心 Superpowers skills vendor + MIT + NOTICE；bootstrap/执行型入口未引入；资源测试通过 |
 | P5-02 | passed | reviewer/evidence-auditor/oracle builtins + review schema；用户覆盖与测试通过 |
 | P5-03 | passed | gpt-6-luna 真实 TDD + plan + fresh reviewer 任务 PASS |
-| P5-04 | running | SDD store/mapping 已实现；受信入口/chain/工作树/F36 待补 |
+| P5-04 | passed | SDD store/coordinator/chain/CLI/review package/skill 与 F36 fixture 已完成；G5 仍待 G4 |
 
 ## 6. P4
 
