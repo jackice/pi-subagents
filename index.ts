@@ -18,6 +18,8 @@ import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
+import { formatSddStatus, parseSddArgs, sddRoot } from './src/integration/sdd-command.ts';
+import { SddStore } from './src/integration/sdd.ts';
 import {
   DOCTOR_USAGE,
   DoctorCommandError,
@@ -482,6 +484,18 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
   await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), parsed.limit, parsed.offset), inspectorOptions());
 }
 
+async function sddCommand(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  let parsed: { deliveryId: string };
+  try {
+    parsed = parseSddArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
+  const store = new SddStore(sddRoot(ctx.cwd), parsed.deliveryId);
+  await showInspector(ctx.ui as never, `SDD ${parsed.deliveryId}`, () => formatSddStatus(store, store.load()), inspectorOptions());
+}
+
 async function resumeRun(service: SubagentService, sdk: ReturnType<typeof createSdkRunBackend>, args: string, ctx: ExtensionCommandContext): Promise<void> {
   let parsed: { runId: string; task?: string };
   try {
@@ -729,6 +743,10 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {
         await history(service, trimmed.slice('history'.length), ctx);
+        return;
+      }
+      if (trimmed === 'sdd' || trimmed.startsWith('sdd ')) {
+        await sddCommand(trimmed.slice('sdd'.length), ctx);
         return;
       }
       if (trimmed === 'resume' || trimmed.startsWith('resume ')) {
