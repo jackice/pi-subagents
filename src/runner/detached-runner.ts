@@ -13,6 +13,7 @@ import { CommandJournal } from '../runtime/command-journal.ts';
 import { createCommandOnce } from '../runtime/command-once.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
+import { claimReservation } from '../runtime/claim.ts';
 import { killDescendants, killProcessGroups, processStart } from '../runtime/process-tree.ts';
 
 interface DetachedManifest {
@@ -55,6 +56,7 @@ interface DetachedManifest {
   launchDir: string;
   leasePath: string;
   nonce: string;
+  reservationToken?: string;
   testProviderModule?: string;
 }
 
@@ -126,6 +128,17 @@ async function main(): Promise<void> {
     cwd: manifest.cwd,
     isProjectTrusted: () => false,
   } as never as ExtensionContext;
+  // runner 必须先 claim 父进程的容量 token；撤销或过期的 token 一律拒绝执行。
+  const claimed = claimReservation({
+    agentDir: manifest.agentDir,
+    ref: { runId: manifest.runId, attemptId: manifest.attemptId },
+    token: manifest.reservationToken,
+    executor: { pid: process.pid, start },
+  });
+  if (claimed === 'rejected') {
+    await writeAtomic(manifest.resultPath, { error: 'reservation token rejected', usage: { completeness: 'unknown' } });
+    process.exit(0);
+  }
   const sdk = createSdkRunBackend({ modelRuntime: runtime });
   sdk.register(manifest.runId, ctx, manifest.agentDir);
   let sequence = 0;

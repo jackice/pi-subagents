@@ -35,6 +35,8 @@ export interface DetachedManifest {
   launchDir: string;
   leasePath: string;
   nonce: string;
+  /** 父进程的容量占用 token；runner 必须用同一 token claim 后才能执行。 */
+  reservationToken?: string;
   testProviderModule?: string;
 }
 
@@ -107,6 +109,7 @@ export async function startDetachedRun(
     launchDir,
     leasePath: path.join(base, 'lease', 'controller.json'),
     nonce,
+    ...(input.reservation === undefined ? {} : { reservationToken: input.reservation.token }),
     ...(!testHooks || process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
   };
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: 'utf8', mode: 0o600 });

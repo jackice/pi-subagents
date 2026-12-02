@@ -117,9 +117,17 @@
 | 拒绝静默回退 inline | background 但缺 runner/启动器 → `background execution is unavailable ... refusing to fall back to inline`，且 provider `callCount=0` |
 | 去掉 24h 全程超时 | detached 结果等待改为"有结果即取 / runner 身份确证消失 → interrupted / 否则继续等"，观察层负责表达 unavailable |
 
+已补（H2.4 部分）：
+
+- 服务把 `reservation.token` 传入 `BackendInput` → manifest 持久化 `reservationToken`；runner 在 prepare 之前调用 `claimReservation`：
+  - token 匹配 → 槽绑定 runner 的 pid/start（state=claimed）
+  - token 不匹配/已撤销 → 写 `result.json {error:'reservation token rejected'}` 并退出，**零模型/工具副作用**
+  - 旧 manifest 无 token → `skipped`（兼容旧运行）
+- 测试：`tests/unit/reservation-claim.test.ts`（错误 token 不改槽、撤销后迟到 claim 拒绝、legacy skipped）。
+
 未完成：
 
-1. runner claim 与 reservation token 绑定、父/runner crash gap 的 durable 撤销（H2.4）。
+1. 父进程 spawn 前把 token 写入 launch intent（当前只在 manifest），以及 crash gap 的 durable 撤销路径。
 2. 断线/无结果时的 `unavailable` DTO 贯通到服务与收据（当前仍用 error 字符串表达）。
 3. 私有 dispatcher/spawn patch 例外仍需 `compatibility.md` 用户批准登记（H11 例外）。
 4. 结果文件严格 schema + runId/attemptId/nonce 校验（`result.json`）。

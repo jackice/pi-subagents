@@ -87,6 +87,8 @@ export interface BackendInput {
   cwd: string;
   sessionPath?: string | undefined;
   outputSchema?: Record<string, unknown> | undefined;
+  /** 父进程已占用的容量 token；runner 必须用同一 token claim 才能执行。 */
+  reservation?: { token: string } | undefined;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
 }
 
@@ -689,6 +691,7 @@ export class SubagentService {
         cwd: job.run.cwd,
         ...(job.run.sessionPath === undefined ? {} : { sessionPath: job.run.sessionPath }),
         ...(job.run.outputSchema === undefined ? {} : { outputSchema: job.run.outputSchema }),
+        ...(job.reservation === undefined ? {} : { reservation: { token: job.reservation.token } }),
         onTool: (toolName, phase) => {
           if (phase === 'start') job.run.lastTool = toolName;
           this.emit(job);
