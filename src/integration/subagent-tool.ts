@@ -157,6 +157,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
             return text(`run is not ${raw.action === 'follow_up' ? 'follow-up' : 'resumable'} in state ${previous.state}`, null, true);
           }
           if (previous.sessionPath === undefined) return text('run has no resumable session', null, true);
+          if (previous.cleanup !== 'confirmed') return text('run cleanup is not confirmed', null, true);
           const agent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
           if (agent === undefined) return text(`agent not found: ${previous.agentId}`, null, true);
           const mode = raw.mode ?? previous.mode;

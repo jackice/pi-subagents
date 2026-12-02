@@ -39,6 +39,7 @@ async function setup(startGate?: Promise<void>) {
     dir,
     fake,
     tool,
+    service,
     cleanup: async () => {
       if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = old;
@@ -104,6 +105,10 @@ test('resumes a terminal run from its session path', async () => {
     env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/session.jsonl' });
     const completed = await first;
     const runId = JSON.parse((completed.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
+    assert.equal(env.service.get(runId)?.cleanup, 'unknown');
+    const blocked = await env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
+    assert.equal(blocked.isError, true);
+    env.service.confirmCleanup(runId);
     const resumed = env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
     await new Promise((resolve) => setImmediate(resolve));
     const resumedRunId = env.fake.handles[1] ? undefined : undefined;

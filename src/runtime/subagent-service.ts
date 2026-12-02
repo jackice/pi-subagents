@@ -371,6 +371,20 @@ export class SubagentService {
     await job.handle.steer(text);
   }
 
+  confirmCleanup(runId: string): AgentRun {
+    const job = this.jobs.get(runId);
+    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    if (!this.isTerminal(job)) throw new SubagentRuntimeError(`run is not terminal in state ${job.run.state}`, 'NOT_TERMINAL');
+    if (job.run.cleanup === 'confirmed') return copyRun(job.run);
+    job.run.cleanup = 'confirmed';
+    job.run.revision += 1;
+    const snapshot = copyRun(job.run);
+    try { this.onPersist?.(snapshot); } catch { /* caller retries after storage recovers */ }
+    this.emit(job);
+    this.onSettled?.(snapshot);
+    return snapshot;
+  }
+
   async cancel(runId: string): Promise<AgentRun> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');

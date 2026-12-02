@@ -12,7 +12,7 @@ import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
-import { CANCEL_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
+import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
@@ -473,6 +473,22 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
   await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.list(), parsed.limit, parsed.offset), inspectorOptions());
 }
 
+async function confirmRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+  let runId: string;
+  try {
+    runId = parseRunId(args, CONFIRM_USAGE);
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
+  try {
+    const run = service.confirmCleanup(runId);
+    ctx.ui.notify(`cleanup confirmed for ${run.runId}`, 'info');
+  } catch (error) {
+    notifyError(ctx, error);
+  }
+}
+
 async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('cancel requires an interactive Pi TUI', 'error');
@@ -650,6 +666,10 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {
         await history(service, trimmed.slice('history'.length), ctx);
+        return;
+      }
+      if (trimmed === 'confirm' || trimmed.startsWith('confirm ')) {
+        await confirmRun(service, trimmed.slice('confirm'.length), ctx);
         return;
       }
       if (trimmed === 'cancel' || trimmed.startsWith('cancel ')) {

@@ -1,6 +1,7 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
 
 export const CANCEL_USAGE = 'Usage: /subagents cancel <runId>';
+export const CONFIRM_USAGE = 'Usage: /subagents confirm <runId>';
 export const STEER_USAGE = 'Usage: /subagents steer <runId> <message>';
 export const HISTORY_USAGE = 'Usage: /subagents history [limit] [offset]';
 

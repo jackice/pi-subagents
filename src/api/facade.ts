@@ -147,6 +147,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const allowed = method === 'followUp' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
       if (!allowed.includes(previous.state)) throw new ApiError('INVALID_STATE', `run is not ${key} in state ${previous.state}`);
       if (previous.sessionPath === undefined) throw new ApiError('NO_SESSION', 'run has no resumable session');
+      if (previous.cleanup !== 'confirmed') throw new ApiError('RESUME_UNSAFE', 'run cleanup is not confirmed');
       const agent = findAgent(definitions(ctx), previous.agentId);
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
