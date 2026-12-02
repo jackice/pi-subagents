@@ -71,6 +71,7 @@ export interface SddCoordinatorOptions {
   service: Pick<SubagentService, 'create' | 'wait'>;
   schemas: Readonly<Record<string, unknown>>;
   allowedRoles: readonly string[];
+  reviewRoles?: readonly string[];
   findAgent(id: string): AgentDefinition | undefined;
 }
 
@@ -98,7 +99,8 @@ export class SddCoordinator {
     if (agent === undefined) throw new SddError(`agent not found: ${input.agentId}`, 'AGENT_NOT_FOUND');
     const created = this.options.service.create({ agent, task: input.task, mode: input.mode, cwd: input.cwd, outputSchema: schema as Record<string, unknown> });
     const run = await this.options.service.wait(created.runId);
-    const verdict = run.structured === undefined ? undefined : SddStore.validateReviewOutput(run.structured).verdict;
+    const isReview = this.options.reviewRoles?.includes(input.role) === true;
+    const verdict = isReview && run.structured !== undefined ? SddStore.validateReviewOutput(run.structured).verdict : undefined;
     const node = this.options.store.record({
       role: input.role,
       schemaSha256: SddStore.schemaHash(schema),

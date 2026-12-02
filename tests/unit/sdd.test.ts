@@ -62,12 +62,74 @@ test('trusted coordinator binds role schema and records the node', async () => {
       service,
       schemas: { reviewer: REVIEW_SCHEMA },
       allowedRoles: ['reviewer'],
+      reviewRoles: ['reviewer'],
       findAgent: (id) => id === 'reviewer' ? agent : undefined,
     });
     const { node } = await coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'review', mode: 'foreground', cwd: '/tmp', correlation: 'node-2' });
     assert.equal(node.verdict, 'pass');
     assert.equal(store.latest('node-2')?.schemaSha256, SddStore.schemaHash(REVIEW_SCHEMA));
     await assert.rejects(() => coordinator.execute({ role: 'worker', agentId: 'reviewer', task: 'x', mode: 'foreground', cwd: '/tmp', correlation: 'node-3' }), /not allowed/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('F36 async implementation, parallel review, repair, invalid output, cancel, recovery', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdd-f36-'));
+  try {
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const { parseAgentMarkdown } = await import('../../src/definitions/agents.ts');
+    const { SddCoordinator } = await import('../../src/integration/sdd.ts');
+    const agent = (id: string) => parseAgentMarkdown(`---\nname: ${id}\ndescription: ${id}\ntools: read\n---\n${id}.\n`, '<f36>');
+    const worker = agent('worker');
+    const reviewer = agent('reviewer');
+    const spec = agent('spec-reviewer');
+    const quality = agent('quality-reviewer');
+    const workerSchema = { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } };
+    const review = (verdict: string, summary: string) => ({ verdict, summary, findings: [] });
+    const backend = {
+      async start(input: { task: string }) {
+        const { promise, resolve } = Promise.withResolvers<{ output?: string; structured?: unknown; error?: string }>();
+        if (!input.task.includes('hang')) {
+          const structured = input.task.includes('invalid') ? { verdict: 'maybe', summary: 'x', findings: [] }
+            : input.task.includes('review-fail') ? review('fail', 'first pass failed')
+            : input.task.includes('review-pass') ? review('pass', 'ok')
+            : { ok: true };
+          setImmediate(() => resolve({ output: 'done', structured }));
+        }
+        return { steer: async () => undefined, abort: async () => resolve({ error: 'cancelled' }), result: promise };
+      },
+    };
+    const service = new SubagentService({ backend });
+    const store = new SddStore(root, 'delivery-f36');
+    const coordinator = new SddCoordinator({
+      store, service,
+      schemas: { worker: workerSchema, reviewer: REVIEW_SCHEMA, 'spec-reviewer': REVIEW_SCHEMA, 'quality-reviewer': REVIEW_SCHEMA },
+      allowedRoles: ['worker', 'reviewer', 'spec-reviewer', 'quality-reviewer'],
+      reviewRoles: ['reviewer', 'spec-reviewer', 'quality-reviewer'],
+      findAgent: (id) => ({ worker, reviewer, 'spec-reviewer': spec, 'quality-reviewer': quality } as Record<string, typeof worker>)[id],
+    });
+    const implementation = await coordinator.execute({ role: 'worker', agentId: 'worker', task: 'implement', mode: 'background', cwd: '/tmp', correlation: 'impl' });
+    assert.equal(mapRunToCompleted(implementation.run).ok, true);
+    const [specNode, qualityNode] = await Promise.all([
+      coordinator.execute({ role: 'spec-reviewer', agentId: 'spec-reviewer', task: 'review-pass', mode: 'background', cwd: '/tmp', correlation: 'spec' }),
+      coordinator.execute({ role: 'quality-reviewer', agentId: 'quality-reviewer', task: 'review-pass', mode: 'background', cwd: '/tmp', correlation: 'quality' }),
+    ]);
+    assert.equal(specNode.node.verdict, 'pass');
+    assert.equal(qualityNode.node.verdict, 'pass');
+    const failed = await coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'review-fail', mode: 'background', cwd: '/tmp', correlation: 'review' });
+    assert.equal(failed.node.verdict, 'fail');
+    const repaired = await coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'review-pass', mode: 'background', cwd: '/tmp', correlation: 'review-repair' });
+    assert.equal(repaired.node.verdict, 'pass');
+    const before = store.load().length;
+    await assert.rejects(() => coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'invalid', mode: 'background', cwd: '/tmp', correlation: 'invalid' }), /verdict/);
+    assert.equal(store.load().length, before);
+    const hanging = service.create({ agent: worker, task: 'hang', mode: 'background', cwd: '/tmp' });
+    await new Promise((resolve) => setImmediate(resolve));
+    const cancelled = await service.cancel(hanging.runId);
+    assert.equal(mapRunToCompleted(cancelled).stopped, true);
+    assert.equal(new SddStore(root, 'delivery-f36').load().length, before);
+    assert.equal(new SddStore(root, 'delivery-f36').latest('review-repair')?.verdict, 'pass');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
