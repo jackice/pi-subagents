@@ -84,7 +84,7 @@
 
 1. `task` 工具/Facade/SDD 改为调用 `admitBatch` 并传入 `delegationId/requestId/requestDigest`（H2-04）；当前它们仍走 `create/createMany` 旧路径。
 2. launch intent/manifest 与 reservation token 绑定、runner claim 同一 token（H2.4）。
-3. 队列计数（每 owner 去重、maxQueued=8）与父退出未 claim → interrupted。
+3. 队列计数：已完成（`queuedCount` 注入 + `RunStore.countByState`，被拒准入不派发）；父退出未 claim → interrupted 仍待做。
 4. `/subagents doctor` 只读诊断与维修命令提示：已完成（`formatRuntimeReport`，无 launch 目录时展示锁/槽/unknown/blocker 与 `pi-subagents-repair` 命令；不写文件）。
 
 ## 下一步顺序

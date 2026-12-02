@@ -11,6 +11,7 @@ import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-ba
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
+import { AdmissionStore } from './src/storage/admission-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
@@ -627,6 +628,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   const service: SubagentService = new SubagentService({
     capacity,
+    admissions: new AdmissionStore(agentDirectory()),
+    queuedCount: () => store.countByState('queued'),
     backend: sdk.backend,
     onUpdate: (run) => {
       persistTransition(run);

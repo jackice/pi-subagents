@@ -186,3 +186,42 @@ test('[T03] a member that fails registration is marked failed without starting',
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T03] queue admission counts durable queued records across processes', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-service-maxqueued-'));
+  try {
+    const backend = new FakeBackend();
+    backend.autoResolve = false;
+    let durableQueued = 7;
+    const service = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      maxConcurrent: 1,
+      maxQueued: 8,
+      queuedCount: () => durableQueued,
+    });
+    assert.throws(
+      () => service.admitBatch(request({ delegationId: 'del-over', requestId: 'req-over', items: [
+        { agent: worker, task: 'a', mode: 'foreground' as const, cwd: '/tmp' },
+        { agent: worker, task: 'b', mode: 'foreground' as const, cwd: '/tmp' },
+      ] })),
+      (error: unknown) => error instanceof SubagentRuntimeError && error.code === 'QUEUE_FULL',
+    );
+    assert.equal(backend.starts.length, 0, 'rejected admission must not dispatch');
+    durableQueued = 6;
+    const accepted = service.admitBatch(request({ delegationId: 'del-fit', requestId: 'req-fit', items: [
+      { agent: worker, task: 'a', mode: 'foreground' as const, cwd: '/tmp' },
+      { agent: worker, task: 'b', mode: 'foreground' as const, cwd: '/tmp' },
+    ] }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(backend.starts.length, 1, 'capacity still limits live executions');
+    for (let round = 0; round < 5; round += 1) {
+      for (const deferred of backend.deferred) deferred.resolve('done');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await Promise.all(accepted.runs.map((run) => service.wait(run.runId).catch(() => undefined)));
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

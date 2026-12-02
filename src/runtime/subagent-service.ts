@@ -130,6 +130,8 @@ export interface SubagentServiceOptions {
   cancelTimeoutMs?: number;
   capacity?: GlobalCapacity;
   admissions?: AdmissionStore;
+  /** 跨进程排队计数（来自持久化记录）；缺省只统计本进程队列。 */
+  queuedCount?: () => number;
   onUpdate?: (run: AgentRun) => void;
   onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
@@ -171,6 +173,7 @@ export class SubagentService {
   private readonly cancelTimeoutMs: number;
   private readonly capacity: GlobalCapacity | undefined;
   private readonly admissions: AdmissionStore | undefined;
+  private readonly queuedCount: (() => number) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
@@ -187,13 +190,14 @@ export class SubagentService {
     this.cancelTimeoutMs = options.cancelTimeoutMs ?? 30_000;
     this.capacity = options.capacity;
     this.admissions = options.admissions;
+    this.queuedCount = options.queuedCount;
     this.onUpdate = options.onUpdate;
     this.onPersist = options.onPersist;
     this.onSettled = options.onSettled;
   }
 
   create(input: RunInput, onCreate?: (run: AgentRun) => void): AgentRun {
-    if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    if (this.queuedTotal() + 1 > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const run = this.buildRun(input);
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
@@ -225,7 +229,7 @@ export class SubagentService {
         return { admission: existing, runs, created: false };
       }
     }
-    if (this.queue.length + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    if (this.queuedTotal() + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const runs = request.items.map((item) => this.buildRun(item));
     const record: AdmissionRecord = {
       version: 1,
@@ -271,6 +275,13 @@ export class SubagentService {
     });
     this.pump();
     return { admission: record, runs: accepted, created: true };
+  }
+
+  /** 排队数 = 已持久化的 queued 记录（跨进程） ∪ 本进程队列，按 runId 去重。 */
+  private queuedTotal(): number {
+    const durability = this.queuedCount?.() ?? 0;
+    const local = this.queue.filter((job) => job.run.state === 'queued').length;
+    return Math.max(durability, local);
   }
 
   private buildRun(input: RunInput): AgentRun {

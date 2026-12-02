@@ -110,6 +110,11 @@ export class RunStore {
     return this.list();
   }
 
+  /** 当前处于某个状态的最新 attempt 数量（每 run 只算一次）。 */
+  countByState(state: AgentRun['state']): number {
+    return this.list().filter((run) => run.state === state).length;
+  }
+
   /** 显式修复派生索引，返回是否写成功。 */
   writeIndex(): boolean {
     this.ensureLoaded();
