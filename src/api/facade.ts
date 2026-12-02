@@ -166,7 +166,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'reuse') {
       strictKeys(params, ['runId', 'attemptId'], 'reuse params');
-      return serialize(deps.service.reuse(run(params.runId), ownerOf(ctx), params.attemptId === undefined ? {} : { attemptId: params.attemptId }));
+      const attemptId = typeof params.attemptId === 'string' && params.attemptId.length > 0 ? params.attemptId : undefined;
+      return serialize(deps.service.reuse(run(params.runId), ownerOf(ctx), attemptId === undefined ? {} : { attemptId }));
     }
     if (method === 'resume' || method === 'followUp') {
       strictKeys(params, ['runId', 'task', 'mode'], `${method} params`);

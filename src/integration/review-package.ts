@@ -1,57 +1,307 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import { atomicWriteFile } from '../storage/atomic.ts';
+import { digestOf } from '../runtime/identity.ts';
 
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trimEnd();
+const execFileAsync = promisify(execFile);
+
+const MAX_COMMAND_BYTES = 8 * 1024 * 1024;
+const COMMAND_TIMEOUT_MS = 10_000;
+const TOTAL_TIMEOUT_MS = 30_000;
+const MAX_UNTRACKED_FILES = 1000;
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_HASH_BYTES = 32 * 1024 * 1024;
+const HASH_CONCURRENCY = 4;
+
+export class ReviewEvidenceError extends Error {
+  readonly code: string;
+
+  constructor(message: string, code = 'REVIEW_EVIDENCE_FAILED') {
+    super(message);
+    this.name = 'ReviewEvidenceError';
+    this.code = code;
+  }
 }
 
-export interface ReviewPackage {
-  file: string;
-  head: string;
+export type FileCoverage = 'ok' | 'missing' | 'skipped' | 'unreadable';
+
+export interface ReviewFile {
+  path: string;
   status: string;
-  diff: string;
-  files: Array<{ path: string; sha256: string }>;
+  sha256?: string;
+  oldPath?: string;
+  coverage: FileCoverage;
+  reason?: string;
 }
 
-export function buildReviewPackage(cwd: string, outputDir: string, label: string): ReviewPackage {
-  const head = git(cwd, ['rev-parse', 'HEAD']);
-  const status = git(cwd, ['status', '--short']);
-  const diff = git(cwd, ['diff', 'HEAD']);
-  const names = status.split('\n').filter((line) => line.trim().length > 0 && !line.startsWith('##')).map((line) => line.slice(3).trim());
-  const files = names.map((name) => {
-    const file = path.join(cwd, name);
-    let sha256 = 'missing';
-    try { sha256 = createHash('sha256').update(readFileSync(file)).digest('hex'); } catch { /* deleted files are listed without a hash */ }
-    return { path: name, sha256 };
+export interface ReviewEvidence {
+  file: string;
+  manifestFile: string;
+  head: string | null;
+  unborn: boolean;
+  branch?: string;
+  files: ReviewFile[];
+  diff: string;
+  diffBytes: number;
+  coverage: 'complete' | 'incomplete';
+  reasons: string[];
+  fingerprint: string;
+}
+
+export interface BuildReviewEvidenceOptions {
+  cwd: string;
+  /** 证据目录；必须位于被审查仓库之外，避免污染 diff。 */
+  outputDir: string;
+  label: string;
+  signal?: AbortSignal | undefined;
+}
+
+/**
+ * 构建 reviewer 的 Git 证据（H3-02a）。
+ *
+ * - 固定 argv、无 shell、`GIT_OPTIONAL_LOCKS=0`、`--no-ext-diff/--no-textconv`
+ * - 每条命令 stdout/stderr 各 8 MiB、10s 超时；整次采集 30s deadline
+ * - 解析 `status --porcelain=v1 -z` 的 NUL 记录（含 rename/copy 原路径）
+ * - untracked 最多 1000 个、单文件 8 MiB、总读取 32 MiB；超限标记 coverage incomplete，不伪造完整
+ * - 证据写入 outputDir 的私有文件，绝不写入被审查 worktree
+ */
+export async function buildReviewEvidence(options: BuildReviewEvidenceOptions): Promise<ReviewEvidence> {
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  const reasons: string[] = [];
+  const root = await realpath(options.cwd).catch(() => {
+    throw new ReviewEvidenceError(`review cwd is not accessible: ${options.cwd}`, 'REVIEW_CWD_UNAVAILABLE');
   });
-  const safeLabel = label.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'package';
+  const outputDir = await ensureOutputOutsideRepo(options.outputDir, root);
+
+  const git = async (args: string[]): Promise<string> => {
+    const value = await runGit(root, args, deadline, options.signal, false);
+    return value ?? '';
+  };
+  const tryGit = (args: string[]): Promise<string | undefined> => runGit(root, args, deadline, options.signal, true);
+
+  const topLevel = await git(['rev-parse', '--show-toplevel']).catch((error) => {
+    throw new ReviewEvidenceError(`not a git repository: ${error instanceof Error ? error.message : String(error)}`, 'NOT_A_GIT_REPO');
+  });
+  const branchText = await tryGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = branchText === undefined ? undefined : branchText.trim();
+  const headProbe = await tryGit(['rev-parse', '--verify', 'HEAD']);
+  const unborn = headProbe === undefined;
+  const head = unborn ? null : (headProbe as string).trim();
+  if (unborn) reasons.push('unborn repository: no HEAD commit');
+
+  const statusText = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+  const entries = parseStatus(statusText);
+
+  const diffArgs = unborn
+    ? ['diff', '--no-ext-diff', '--no-textconv', '--binary', '--cached', '--']
+    : ['diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--'];
+  const diff = await git(diffArgs);
+  const unstagedUnborn = unborn ? await git(['diff', '--no-ext-diff', '--no-textconv', '--binary', '--']) : '';
+  const combinedDiff = unborn ? `${diff}\n${unstagedUnborn}` : diff;
+
+  const files = await hashEntries(root, entries, unborn, reasons);
+
+  const fingerprint = digestOf({
+    root,
+    head,
+    unborn,
+    diffSha: sha256(combinedDiff),
+    files: files.map((file) => ({ path: file.path, status: file.status, sha256: file.sha256 ?? null, coverage: file.coverage })),
+  });
+  for (const file of files) {
+    if (file.coverage === 'skipped' || file.coverage === 'unreadable') reasons.push(`${file.path}: ${file.reason ?? file.coverage}`);
+  }
+  const coverage = reasons.length === 0 && files.every((file) => file.coverage === 'ok' || file.coverage === 'missing') ? 'complete' : 'incomplete';
+
+  const safeLabel = options.label.replace(/[^A-Za-z0-9._-]/gu, '_').slice(0, 80) || 'package';
   const file = path.join(outputDir, `review-${safeLabel}.md`);
-  mkdirSync(outputDir, { recursive: true, mode: 0o700 });
-  const lines = [
-    `# Review package ${label}`,
+  const manifestFile = path.join(outputDir, `review-${safeLabel}.json`);
+  const evidence: ReviewEvidence = {
+    file,
+    manifestFile,
+    head,
+    unborn,
+    ...(branch === undefined ? {} : { branch }),
+    files,
+    diff: combinedDiff,
+    diffBytes: Buffer.byteLength(combinedDiff, 'utf8'),
+    coverage,
+    reasons,
+    fingerprint,
+  };
+  await mkdir(outputDir, { recursive: true, mode: 0o700 });
+  atomicWriteFile(file, renderMarkdown(evidence, topLevel.trim()));
+  atomicWriteFile(manifestFile, JSON.stringify({ ...evidence, diff: undefined }, null, 2));
+  return evidence;
+}
+
+async function ensureOutputOutsideRepo(outputDir: string, repoRoot: string): Promise<string> {
+  const resolved = path.resolve(outputDir);
+  // macOS 上 /var 与 /private/var 是同一目录：用真实路径比较，避免"看起来在仓库外"。
+  const realOutput = await realpathNearest(resolved);
+  const relative = path.relative(repoRoot, realOutput);
+  const inside = relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  if (inside) {
+    throw new ReviewEvidenceError(`review evidence dir must be outside the reviewed worktree: ${outputDir}`, 'EVIDENCE_DIR_INSIDE_WORKTREE');
+  }
+  return resolved;
+}
+
+/** 目标可能尚不存在：向上找到最近的已存在目录，再拼回剩余部分。 */
+async function realpathNearest(target: string): Promise<string> {
+  let current = target;
+  const suffix: string[] = [];
+  for (;;) {
+    try {
+      const real = await realpath(current);
+      return suffix.length === 0 ? real : path.join(real, ...suffix.reverse());
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return target;
+      suffix.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+async function runGit(cwd: string, args: string[], deadline: number, signal: AbortSignal | undefined, allowFailure = false): Promise<string | undefined> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new ReviewEvidenceError('review evidence collection exceeded its 30s budget', 'EVIDENCE_TIMEOUT');
+  if (signal?.aborted === true) throw new ReviewEvidenceError('review evidence collection aborted', 'EVIDENCE_ABORTED');
+  try {
+    const result = await execFileAsync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      timeout: Math.min(COMMAND_TIMEOUT_MS, remaining),
+      maxBuffer: MAX_COMMAND_BYTES,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
+    });
+    return result.stdout;
+  } catch (error) {
+    if (allowFailure) return undefined;
+    const code = (error as NodeJS.ErrnoException & { code?: string | number }).code;
+    if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+      throw new ReviewEvidenceError(`git ${args[0]} output exceeded ${MAX_COMMAND_BYTES} bytes`, 'EVIDENCE_TOO_LARGE');
+    }
+    throw new ReviewEvidenceError(`git ${args[0]} failed: ${error instanceof Error ? error.message : String(error)}`, 'GIT_COMMAND_FAILED');
+  }
+}
+
+interface StatusEntry {
+  status: string;
+  path: string;
+  oldPath?: string;
+}
+
+/** `status --porcelain=v1 -z`：记录以 NUL 分隔，rename/copy 的第二个字段是原路径。 */
+export function parseStatus(raw: string): StatusEntry[] {
+  const fields = raw.split('\u0000');
+  const entries: StatusEntry[] = [];
+  for (let index = 0; index < fields.length; index += 1) {
+    const field = fields[index];
+    if (field === undefined || field.length < 4) continue;
+    const status = field.slice(0, 2);
+    const filePath = field.slice(3);
+    if (status[0] === 'R' || status[0] === 'C') {
+      const oldPath = fields[index + 1];
+      index += 1;
+      entries.push({ status, path: filePath, ...(oldPath === undefined ? {} : { oldPath }) });
+      continue;
+    }
+    entries.push({ status, path: filePath });
+  }
+  return entries;
+}
+
+async function hashEntries(root: string, entries: StatusEntry[], unborn: boolean, reasons: string[]): Promise<ReviewFile[]> {
+  const untracked = entries.filter((entry) => entry.status === '??');
+  if (untracked.length > MAX_UNTRACKED_FILES) {
+    reasons.push(`untracked files exceed ${MAX_UNTRACKED_FILES} (${untracked.length}); evidence coverage incomplete`);
+  }
+  let totalBytes = 0;
+  const files: ReviewFile[] = [];
+  const queue = entries.slice(0, MAX_UNTRACKED_FILES * 2);
+  let cursor = 0;
+  const workers = Array.from({ length: HASH_CONCURRENCY }, async () => {
+    for (;;) {
+      const index = cursor;
+      cursor += 1;
+      const entry = queue[index];
+      if (entry === undefined) return;
+      const absolute = path.join(root, entry.path);
+      const base: ReviewFile = { path: entry.path, status: entry.status, ...(entry.oldPath === undefined ? {} : { oldPath: entry.oldPath }), coverage: 'ok' };
+      try {
+        const info = await lstat(absolute);
+        if (info.isSymbolicLink()) {
+          files.push({ ...base, coverage: 'skipped', reason: 'symlink not hashed' });
+          continue;
+        }
+        if (!info.isFile()) {
+          files.push({ ...base, coverage: 'skipped', reason: 'not a regular file' });
+          continue;
+        }
+        if (info.size > MAX_FILE_BYTES) {
+          reasons.push(`file exceeds ${MAX_FILE_BYTES} bytes: ${entry.path}`);
+          files.push({ ...base, coverage: 'skipped', reason: 'file too large' });
+          continue;
+        }
+        if (totalBytes + info.size > MAX_TOTAL_HASH_BYTES) {
+          reasons.push(`total hash budget exceeded at ${entry.path}`);
+          files.push({ ...base, coverage: 'skipped', reason: 'hash budget exceeded' });
+          continue;
+        }
+        totalBytes += info.size;
+        files.push({ ...base, sha256: sha256(readFileSync(absolute)) });
+      } catch {
+        files.push({ ...base, coverage: entry.status.includes('D') ? 'missing' : 'unreadable', reason: 'file not readable' });
+      }
+    }
+  });
+  await Promise.all(workers);
+  files.sort((left, right) => left.path.localeCompare(right.path));
+  if (unborn && entries.every((entry) => entry.status === '??')) reasons.push('unborn repository has only untracked files');
+  return files;
+}
+
+function renderMarkdown(evidence: ReviewEvidence, topLevel: string): string {
+  return [
+    '# Review evidence',
     '',
-    `- cwd: \`${cwd}\``,
-    `- HEAD: \`${head}\``,
-    '',
-    '## Status',
-    '',
-    '```text',
-    status.length === 0 ? '(clean)' : status,
-    '```',
+    `- repo: \`${topLevel}\``,
+    `- HEAD: ${evidence.head === null ? '(unborn)' : `\`${evidence.head}\``}`,
+    `- branch: ${evidence.branch ?? '(detached)'}`,
+    `- coverage: ${evidence.coverage}`,
+    ...(evidence.reasons.length === 0 ? [] : ['', '## Coverage gaps', '', ...evidence.reasons.map((reason) => `- ${reason}`)]),
     '',
     '## Files',
     '',
-    ...files.map((item) => `- \`${item.path}\` sha256=\`${item.sha256}\``),
+    ...evidence.files.map((file) => `- \`${file.path}\` status=\`${file.status}\` sha256=\`${file.sha256 ?? '-'}\` coverage=${file.coverage}${file.reason === undefined ? '' : ` (${file.reason})`}${file.oldPath === undefined ? '' : ` from \`${file.oldPath}\``}`),
     '',
     '## Diff',
     '',
     '```diff',
-    diff,
+    evidence.diff,
     '```',
     '',
-  ];
-  writeFileSync(file, lines.join('\n'), { encoding: 'utf8', mode: 0o600 });
-  return { file, head, status, diff, files };
+    `fingerprint: ${evidence.fingerprint}`,
+    '',
+  ].join('\n');
+}
+
+function sha256(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** 供测试/调用方复用：不一致的指纹说明证据已变化。 */
+export function reviewEvidenceChanged(previousFingerprint: string, current: ReviewEvidence): boolean {
+  return previousFingerprint !== current.fingerprint;
+}
+
+export function assertEvidenceDirIsSafe(outputDir: string): void {
+  if (lstatSync(outputDir, { throwIfNoEntry: false }) === undefined) return;
+  if (lstatSync(outputDir).isSymbolicLink()) throw new ReviewEvidenceError('review evidence dir must not be a symlink', 'UNSAFE_EVIDENCE_DIR');
 }

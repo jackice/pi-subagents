@@ -202,6 +202,27 @@
 2. `/subagents sdd reuse <deliveryId> <nodeId>` 与 SDD store 的 node/correlation 绑定。
 3. chain 顺序与 fail→fix→fresh review 的真实 Skill 演练。
 
+## H3-02a Git 证据采集：完成（采集层）
+
+`src/integration/review-package.ts` 重写为异步有界采集：
+
+| 项 | 行为 |
+|---|---|
+| 异步/有界 | `execFile` 固定 argv、无 shell、`GIT_OPTIONAL_LOCKS=0`、`--no-ext-diff/--no-textconv`；单命令 8 MiB/10s、整次 30s deadline、可 Abort |
+| 记录解析 | `status --porcelain=v1 -z` NUL 记录：rename/copy 单独记录原路径，空格/中文文件名不按 whitespace 切分 |
+| unborn | HEAD 不存在 → `unborn:true`、`head:null`，用 staged+unstaged diff 组合并明确标注理由 |
+| 哈希预算 | untracked ≤1000、单文件 ≤8 MiB、总读取 ≤32 MiB、4 并发；`lstat` 防 symlink 跟随（不 hash 仓库外目标）；超限/跳过/不可读 → `coverage: incomplete` 并列出原因 |
+| 证据落点 | 必须位于被审仓库之外（realpath 比较，避免 macOS `/var` 与 `/private/var` 误判），否则 `EVIDENCE_DIR_INSIDE_WORKTREE`；写 `.md` + `.json` 原子文件 |
+| 指纹 | `fingerprint = sha256(head+diff+file hashes+status)`，供 reuse/verdict 前后复核 |
+
+测试：`tests/unit/review-package.test.ts` 5 项（含 rename+空格/中文/未跟踪/删除、证据不得落仓库内、unborn、symlink 不跟随且降级 coverage）。
+
+未完成：
+
+1. 把证据接入 reviewer 角色的 admission（reviewer 提示词只带路径与摘要）与 `Review: PASS/FAIL/BLOCKED` 解析。
+2. verdict 前复核一次 fingerprint；变化即拒绝 PASS/reuse。
+3. `/subagents sdd init|bind|reuse` 窄命令与 SDD store 绑定。
+
 ## 下一步顺序
 
-H3-02a（reviewer Git 证据 + `/subagents sdd init|bind|reuse` 窄命令）→ H3-03（Skill 单一来源与迁移）→ H4。
+H3-02a 第二块（reviewer 证据注入 + verdict 复核）→ Sdd 窄命令 → H3-03（Skill 单一来源与迁移）→ H4。
