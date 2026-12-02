@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
+import type { GlobalCapacity } from './capacity.ts';
 
 export type RunState =
   | 'queued'
@@ -94,6 +97,7 @@ export interface SubagentServiceOptions {
   maxQueued?: number;
   maxBatch?: number;
   cancelTimeoutMs?: number;
+  capacity?: GlobalCapacity;
   onUpdate?: (run: AgentRun) => void;
   onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
@@ -107,6 +111,7 @@ interface Job {
   resolve: (run: AgentRun) => void;
   reject: (error: unknown) => void;
   slotReleased?: boolean;
+  capacityAcquired?: boolean;
   cancelTimer?: NodeJS.Timeout;
 }
 
@@ -129,6 +134,8 @@ export class SubagentService {
   private readonly maxQueued: number;
   private readonly maxBatch: number;
   private readonly cancelTimeoutMs: number;
+  private readonly capacity: GlobalCapacity | undefined;
+  private capacityTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -142,6 +149,7 @@ export class SubagentService {
     this.maxQueued = options.maxQueued ?? 8;
     this.maxBatch = options.maxBatch ?? 4;
     this.cancelTimeoutMs = options.cancelTimeoutMs ?? 30_000;
+    this.capacity = options.capacity;
     this.onUpdate = options.onUpdate;
     this.onPersist = options.onPersist;
     this.onSettled = options.onSettled;
@@ -328,6 +336,14 @@ export class SubagentService {
   reuse(source: AgentRun, owner: { sessionId?: string; branchId?: string } = {}): AgentRun {
     if (source.state !== 'succeeded') throw new SubagentRuntimeError(`run is not reusable in state ${source.state}`, 'NOT_REUSABLE');
     if (source.cleanup !== 'confirmed') throw new SubagentRuntimeError('run cleanup is not confirmed', 'NOT_REUSABLE');
+    if (source.output === undefined && source.structured === undefined) throw new SubagentRuntimeError('run has no reusable result', 'NOT_REUSABLE');
+    if (source.worktreeRoot !== undefined) {
+      const root = path.resolve(source.worktreeRoot);
+      const worktree = source.worktreePath === undefined ? undefined : path.resolve(source.worktreePath);
+      if (worktree === undefined || !existsSync(worktree) || (worktree !== root && !worktree.startsWith(`${root}${path.sep}`))) {
+        throw new SubagentRuntimeError('run worktree evidence is invalid', 'NOT_REUSABLE');
+      }
+    }
     const now = Date.now();
     const run: AgentRun = {
       runId: randomUUID(),
@@ -488,6 +504,7 @@ export class SubagentService {
 
   private releaseSlot(job: Job): void {
     if (job.slotReleased === true) return;
+    if (job.capacityAcquired === true) this.capacity?.release(job.run.runId);
     job.slotReleased = true;
     this.active -= 1;
     this.pump();
@@ -495,8 +512,17 @@ export class SubagentService {
 
   private pump(): void {
     while (this.active < this.maxConcurrent && this.queue.length > 0) {
-      const job = this.queue.shift();
+      const job = this.queue[0];
       if (job === undefined) return;
+      if (this.capacity !== undefined && this.capacity.tryAcquire(job.run.runId) === false) {
+        if (this.capacityTimer === undefined) {
+          this.capacityTimer = setTimeout(() => { this.capacityTimer = undefined; this.pump(); }, 250);
+          this.capacityTimer.unref?.();
+        }
+        return;
+      }
+      job.capacityAcquired = this.capacity !== undefined;
+      this.queue.shift();
       this.active += 1;
       void this.execute(job).finally(() => {
         this.releaseSlot(job);

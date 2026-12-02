@@ -13,7 +13,7 @@ import { CommandJournal } from '../runtime/command-journal.ts';
 import { createCommandOnce } from '../runtime/command-once.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
-import { killDescendants, killProcessGroups } from '../runtime/process-tree.ts';
+import { killDescendants, killProcessGroups, processStart } from '../runtime/process-tree.ts';
 
 interface DetachedManifest {
   runId: string;
@@ -71,12 +71,15 @@ if (manifestPath === undefined) {
   process.exit(2);
 }
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
-const detachedChildGroups = new Set<number>();
+const detachedChildGroups = new Map<number, string>();
 const spawnHost = ChildProcess.prototype as unknown as { spawn: (options: any) => any };
 const originalPrototypeSpawn = spawnHost.spawn;
 spawnHost.spawn = function patchedSpawn(this: any, options: any) {
   const result = originalPrototypeSpawn.call(this, options);
-  if (this.pid !== undefined && options?.detached === true) detachedChildGroups.add(this.pid);
+  if (this.pid !== undefined && options?.detached === true) {
+    const start = processStart(this.pid);
+    if (start !== null) detachedChildGroups.set(this.pid, start);
+  }
   return result;
 };
 function currentLease(): LeaseRecord {
@@ -90,7 +93,7 @@ const commandJournal = new CommandJournal(manifest.commandsPath);
 let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted' = 'starting';
 
 async function cleanupShellProcesses(): Promise<void> {
-  await killProcessGroups(detachedChildGroups);
+  await killProcessGroups(detachedChildGroups.keys(), { expectedStarts: detachedChildGroups });
   await killDescendants(process.pid, { expectedStart: start });
 }
 

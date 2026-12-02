@@ -58,7 +58,8 @@ export async function startDetachedRun(
 ): Promise<BackendHandle> {
   const model = resolveModelForDetached(ctx, input.agent);
   const thinkingLevel = resolveThinkingForDetached(input.agent, ctx);
-  const testModelRaw = process.env.PI_SUBAGENTS_TEST_MODEL;
+  const testHooks = process.env.PI_SUBAGENTS_TEST_HOOKS === '1';
+  const testModelRaw = testHooks ? process.env.PI_SUBAGENTS_TEST_MODEL : undefined;
   const slash = testModelRaw?.indexOf('/') ?? -1;
   const testModel = testModelRaw !== undefined && slash > 0 && slash < testModelRaw.length - 1
     ? { provider: testModelRaw.slice(0, slash), id: testModelRaw.slice(slash + 1) }
@@ -106,7 +107,7 @@ export async function startDetachedRun(
     launchDir,
     leasePath: path.join(base, 'lease', 'controller.json'),
     nonce,
-    ...(process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
+    ...(!testHooks || process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
   };
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: 'utf8', mode: 0o600 });
   const child = spawn(process.execPath, [runnerPath, manifestPath], {

@@ -20,6 +20,7 @@ import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
 import { formatSddStatus, parseSddArgs, sddRoot } from './src/integration/sdd-command.ts';
 import { SddStore } from './src/integration/sdd.ts';
+import { GlobalCapacity } from './src/runtime/capacity.ts';
 import {
   DOCTOR_USAGE,
   DoctorCommandError,
@@ -613,7 +614,9 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   });
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
   const worktrees = new WorktreeManager(path.join(agentDirectory(), 'worktrees'));
+  const capacity = new GlobalCapacity(path.join(agentDirectory(), 'subagents', 'runtime', 'capacity'), 2);
   const service: SubagentService = new SubagentService({
+    capacity,
     backend: sdk.backend,
     onUpdate: (run) => {
       store.save(run);
@@ -650,7 +653,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   service.restore(stored.filter((run) => terminalStates.has(run.state)));
   for (const run of stored) {
     if (terminalStates.has(run.state)) continue;
-    if (run.mode === 'background' && process.env.PI_SUBAGENTS_TEST_SKIP_AUTO_REATTACH === '1') {
+    if (run.mode === 'background' && process.env.PI_SUBAGENTS_TEST_HOOKS === '1' && process.env.PI_SUBAGENTS_TEST_SKIP_AUTO_REATTACH === '1') {
       service.restore([run]);
       const restored = service.get(run.runId);
       if (restored !== undefined) store.save(restored);

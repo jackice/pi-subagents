@@ -18,7 +18,7 @@
   ],
   "scripts": {
     "build": "bun build index.ts src/runner/detached-runner.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox",
-    "test": "node --test tests/unit/*.test.ts tests/integration/*.test.ts",
+    "test": "PI_SUBAGENTS_TEST_HOOKS=1 node --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "prepack": "bun run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify": "npm run typecheck && npm test && bun run build"

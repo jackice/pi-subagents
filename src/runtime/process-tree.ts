@@ -86,9 +86,13 @@ function groupAlive(group: number): boolean {
   }
 }
 
-export async function killProcessGroups(groups: Iterable<number>, options: { graceMs?: number; pollMs?: number } = {}): Promise<number[]> {
+export async function killProcessGroups(groups: Iterable<number>, options: { graceMs?: number; pollMs?: number; expectedStarts?: ReadonlyMap<number, string> } = {}): Promise<number[]> {
   const ownGroup = processGroupOf(process.pid);
-  const targets = [...new Set(groups)].filter((group) => group > 0 && group !== ownGroup);
+  const targets = [...new Set(groups)].filter((group) => {
+    if (group <= 0 || group === ownGroup) return false;
+    const expected = options.expectedStarts?.get(group);
+    return expected === undefined || processStart(group) === expected;
+  });
   if (targets.length === 0) return [];
   for (const group of targets) signal(-group, 'SIGTERM');
   const graceMs = options.graceMs ?? 500;
