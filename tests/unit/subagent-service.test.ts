@@ -313,3 +313,22 @@ test('branch ancestry keeps runs visible as the leaf advances', () => {
   assert.deepEqual(service.listFor('s1', ['root', 'l0', 'l1']).map((run) => run.task), ['a']);
   assert.deepEqual(service.listFor('s1', ['root', 'other']).map((run) => run.task), []);
 });
+
+test('reattach applies snapshot and subscribed events', async () => {
+  const service = new SubagentService({ backend: controlledBackend().backend });
+  let listener: ((event: unknown) => void) | undefined;
+  const attached = service.reattach({
+    runId: 'remote', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'running',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+  }, {
+    steer: async () => undefined,
+    abort: async () => undefined,
+    result: new Promise(() => undefined),
+    snapshot: { state: 'running', lastTool: 'read' },
+    subscribe: (next) => { listener = next; },
+  });
+  assert.equal(attached, true);
+  assert.equal(service.get('remote')?.lastTool, 'read');
+  listener?.({ type: 'tool_start', toolName: 'grep' });
+  assert.equal(service.get('remote')?.lastTool, 'grep');
+});

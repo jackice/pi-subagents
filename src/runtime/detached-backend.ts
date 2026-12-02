@@ -156,11 +156,15 @@ function processStart(pid: number): string | null {
   }
 }
 
-async function waitForDetachedResult(resultPath: string, pid: number, start: string): Promise<BackendResult> {
+async function waitForDetachedResult(resultPath: string, pid: number, start: string, signal?: AbortSignal): Promise<BackendResult> {
   for (;;) {
     if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+    if (signal?.aborted === true) return { error: 'interrupted' };
     if (processStart(pid) !== start) return { error: 'interrupted' };
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 250);
+      timer.unref?.();
+    });
   }
 }
 
@@ -190,6 +194,14 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     client.close();
     return { kind: 'unknown', reason: 'runner identity mismatch' };
   }
+  let snapshot: unknown;
+  try {
+    snapshot = await client.request('snapshot', undefined, 5000, { leaseId: current.leaseId, epoch: current.epoch });
+  } catch (error) {
+    await client.close();
+    return { kind: 'unknown', reason: `runner snapshot unavailable: ${String(error)}` };
+  }
+  await client.close();
   const leases = new ControllerLeaseStore(path.dirname(manifest.leasePath));
   const lease = leases.acquire({
     leaseId: `lease-${run.runId}-${randomUUID()}`,
@@ -197,22 +209,15 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     sessionId: run.sessionId ?? run.runId,
     nonce: manifest.nonce,
   }, { takeover: true });
-  let snapshot: unknown;
-  try {
-    snapshot = await client.request('snapshot', undefined, 5000, { leaseId: lease.leaseId, epoch: lease.epoch });
-  } catch (error) {
-    await client.close();
-    return { kind: 'unknown', reason: `runner snapshot unavailable: ${String(error)}` };
-  }
-  await client.close();
-  let sink: ((event: unknown) => void) | undefined;
+  const buffered: unknown[] = [];
+  let sink: (event: unknown) => void = (event) => { buffered.push(event); };
   const executor = new RemoteControlExecutor(new UdsClient(manifest.socketPath), { leaseId: lease.leaseId, epoch: lease.epoch });
   const events = new UdsEventStream({
     client: new UdsClient(manifest.socketPath),
     auth: { leaseId: lease.leaseId, epoch: lease.epoch },
-    onEvent: (frame) => sink?.(frame.event),
-    onSnapshot: (frame) => sink?.(frame.event),
-    onGap: (frame) => sink?.(frame.event),
+    onEvent: (frame) => sink(frame.event),
+    onSnapshot: (frame) => sink(frame.event),
+    onGap: (frame) => sink(frame.event),
   });
   try {
     await events.start();
@@ -221,7 +226,8 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     executor.close();
     return { kind: 'unknown', reason: `runner subscribe unavailable: ${String(error)}` };
   }
-  const observedSnapshot = snapshot as { state?: unknown; events?: unknown } | null;
+  const observedSnapshot = snapshot as { state?: unknown; events?: unknown; lastTool?: unknown } | null;
+  const abort = new AbortController();
   return {
     kind: 'handle',
     handle: {
@@ -229,15 +235,18 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
       abort: async () => { await executor.abort(randomUUID()); },
       result: (async () => {
         try {
-          return await waitForDetachedResult(resultPath, identity.pid as number, identity.start as string);
+          return await waitForDetachedResult(resultPath, identity.pid as number, identity.start as string, abort.signal);
         } finally {
           events.stop();
           executor.close();
         }
       })(),
-      ...(observedSnapshot?.state === 'running' || observedSnapshot?.state === 'starting' ? { snapshot: { state: observedSnapshot.state } } : {}),
-      subscribe: (listener: (event: unknown) => void) => { sink = listener; },
-      close: () => { events.stop(); executor.close(); },
+      ...(typeof observedSnapshot?.state === 'string' ? { snapshot: { state: observedSnapshot.state, ...(typeof observedSnapshot.lastTool === 'string' ? { lastTool: observedSnapshot.lastTool } : {}), ...(typeof observedSnapshot.events === 'number' ? { events: observedSnapshot.events } : {}) } } : {}),
+      subscribe: (listener: (event: unknown) => void) => {
+        while (buffered.length > 0) listener(buffered.shift());
+        sink = listener;
+      },
+      close: () => { abort.abort(); events.stop(); executor.close(); },
     },
   };
 }

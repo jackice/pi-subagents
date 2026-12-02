@@ -200,7 +200,7 @@ export class SubagentService {
     copy.revision += 1;
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
-    if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting') copy.state = handle.snapshot.state;
+    if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') copy.state = handle.snapshot.state;
     const job: Job = { run: copy, handle, settled: promise, resolve, reject };
     this.jobs.set(copy.runId, job);
     this.active += 1;
@@ -213,11 +213,13 @@ export class SubagentService {
   private applyRemoteEvent(job: Job, event: unknown): void {
     if (event === null || typeof event !== 'object' || !('type' in event)) return;
     const type = (event as { type?: unknown }).type;
-    if (type === 'tool_start' && typeof (event as { toolName?: unknown }).toolName === 'string') {
+    if ((type === 'tool_start' || type === 'tool_end') && typeof (event as { toolName?: unknown }).toolName === 'string') {
       job.run.lastTool = (event as unknown as { toolName: string }).toolName;
-    } else if (type === 'state') {
+    } else if (type === 'state' || type === 'snapshot') {
       const state = (event as { state?: unknown }).state;
-      if (state === 'running' || state === 'cancelling') job.run.state = state;
+      if (state === 'starting' || state === 'running' || state === 'cancelling') job.run.state = state;
+      const lastTool = (event as { lastTool?: unknown }).lastTool;
+      if (typeof lastTool === 'string') job.run.lastTool = lastTool;
     }
     job.run.revision += 1;
     this.emit(job);

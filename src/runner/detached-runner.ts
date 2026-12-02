@@ -126,6 +126,7 @@ async function main(): Promise<void> {
   const sdk = createSdkRunBackend({ modelRuntime: runtime });
   sdk.register(manifest.runId, ctx, manifest.agentDir);
   let sequence = 0;
+  let lastTool: string | undefined;
   const history: Array<{ sequence: number; event: unknown }> = [];
   const subscribers = new Set<(value: unknown) => void>();
   const publish = (event: unknown): void => {
@@ -146,6 +147,7 @@ async function main(): Promise<void> {
     ...(manifest.sessionPath === undefined ? {} : { sessionPath: manifest.sessionPath }),
     ...(manifest.outputSchema === undefined ? {} : { outputSchema: manifest.outputSchema }),
     onTool: (toolName, phase, isError) => {
+      if (phase === 'start') lastTool = toolName;
       const event = { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) };
       try {
         eventJournal.append({ runId: manifest.runId, attemptId: manifest.attemptId, sequence: sequence + 1, event });
@@ -166,6 +168,7 @@ async function main(): Promise<void> {
       attemptId: manifest.attemptId,
       state,
       events: sequence,
+      lastTool,
     };
     if (request.method === 'subscribe') {
       const params = request.params;
@@ -177,7 +180,7 @@ async function main(): Promise<void> {
       const gap = after !== undefined && (after < minimum - 1 || after > sequence);
       if (gap) context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'gap', from: minimum, to: sequence, requested: after } });
       if (after === undefined || gap || history.length === 0) {
-        context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'snapshot', state, events: sequence } });
+        context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'snapshot', state, events: sequence, lastTool } });
       } else {
         for (const item of history) {
           if (item.sequence <= after) continue;
