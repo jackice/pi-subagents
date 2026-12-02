@@ -284,3 +284,13 @@ test('a late backend handle cannot revive a cancelled starting run', async () =>
   assert.equal(service.get(run.runId)?.state, 'cancelled');
   assert.equal(aborts, 1);
 });
+
+test('listFor isolates session owners and branches', () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp', sessionId: 's1', branchId: 'b1' });
+  service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp', sessionId: 's2', branchId: 'b2' });
+  service.create({ agent, task: 'c', mode: 'background', cwd: '/tmp', sessionId: 's1', branchId: 'b3' });
+  assert.deepEqual(service.listFor('s1', 'b1').map((run) => run.task), ['a']);
+  assert.deepEqual(service.listFor('s2', 'b2').map((run) => run.task), ['b']);
+});

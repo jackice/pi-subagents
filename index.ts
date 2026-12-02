@@ -470,7 +470,7 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
     ctx.ui.notify(error instanceof RunCommandError ? error.message : HISTORY_USAGE, 'error');
     return;
   }
-  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.list(), parsed.limit, parsed.offset), inspectorOptions());
+  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), ctx.sessionManager?.getLeafId() ?? undefined), parsed.limit, parsed.offset), inspectorOptions());
 }
 
 async function confirmRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -572,11 +572,14 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   });
   function renderHud(): void {
     if (hudContext?.hasUI !== true) return;
-    const lines = formatHudLines(service.list());
+    const sessionId = hudContext.sessionManager?.getSessionId();
+    const lines = formatHudLines(service.listFor(sessionId, hudContext.sessionManager?.getLeafId() ?? undefined));
     hudContext.ui.setWidget('subagents', lines.length === 0 ? undefined : lines, { placement: 'belowEditor' });
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
-  const stored = store.list();
+  async function restoreStoredRuns(ctx: ExtensionContext): Promise<void> {
+  const sessionId = ctx.sessionManager?.getSessionId();
+  const stored = sessionId === undefined ? store.list() : store.list().filter((run) => run.sessionId === undefined || run.sessionId === sessionId);
   service.restore(stored.filter((run) => terminalStates.has(run.state)));
   for (const run of stored) {
     if (terminalStates.has(run.state)) continue;
@@ -619,11 +622,14 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       // 临时 IPC/身份失败不等于 runner 已死亡，保留原记录等待下次尝试。
     }
   }
+  }
+
   createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext });
   if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
       hudContext = ctx;
+      void restoreStoredRuns(ctx);
       renderHud();
     });
     pi.on('session_shutdown', () => {

@@ -42,6 +42,8 @@ export interface AgentRun {
   error?: string | undefined;
   sessionPath?: string | undefined;
   parentRunId?: string | undefined;
+  sessionId?: string | undefined;
+  branchId?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   usage: RunUsage;
   cleanup: RunCleanup;
@@ -138,7 +140,7 @@ export class SubagentService {
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; runId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; reusedFrom?: { runId: string | undefined; attemptId: string } | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; runId?: string | undefined; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; reusedFrom?: { runId: string | undefined; attemptId: string } | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const now = Date.now();
     const run: AgentRun = {
@@ -153,6 +155,8 @@ export class SubagentService {
       queuedAt: now,
       ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
       ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
+      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+      ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       usage: { completeness: 'unknown' },
@@ -252,7 +256,7 @@ export class SubagentService {
     }
   }
 
-  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
+  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
     if (inputs.length === 0) throw new SubagentRuntimeError('batch must not be empty', 'EMPTY_BATCH');
     if (inputs.length > this.maxBatch) throw new SubagentRuntimeError(`batch exceeds maxBatch=${this.maxBatch}`, 'BATCH_TOO_LARGE');
     if (this.queue.length + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
@@ -272,6 +276,8 @@ export class SubagentService {
           queuedAt: now,
           ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
           ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
+          ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+          ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
           usage: { completeness: 'unknown' },
           cleanup: 'pending',
@@ -341,6 +347,10 @@ export class SubagentService {
   async run(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }): Promise<AgentRun> {
     const run = this.create(input);
     return this.wait(run.runId);
+  }
+
+  listFor(sessionId: string | undefined, branchId?: string | undefined): AgentRun[] {
+    return this.list().filter((run) => run.sessionId === undefined || (run.sessionId === sessionId && (run.branchId === undefined || run.branchId === branchId)));
   }
 
   list(): AgentRun[] {

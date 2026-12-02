@@ -52,6 +52,12 @@ async function waitLocal(service: SubagentService, runId: string, signal?: Abort
   });
 }
 
+function ownerOf(ctx: { sessionManager?: { getSessionId(): string; getLeafId(): string | null } }): { sessionId?: string; branchId?: string } {
+  if (ctx.sessionManager === undefined) return {};
+  const branchId = ctx.sessionManager.getLeafId();
+  return { sessionId: ctx.sessionManager.getSessionId(), ...(branchId === null ? {} : { branchId }) };
+}
+
 function agentDir(): string {
   return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
 }
@@ -110,14 +116,14 @@ export function createSubagentTool(deps: SubagentToolDeps) {
         if (raw.action === 'parallel') {
           if (raw.tasks === undefined || raw.tasks.length === 0) return text('tasks are required for parallel', null, true);
           const definitions = loadDefinitions(ctx);
-          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string }> = [];
+          const inputs: Array<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionId?: string; branchId?: string }> = [];
           for (const item of raw.tasks) {
             const agent = findAgentDefinition(definitions, item.agent);
             if (agent === undefined) return text(`agent not found: ${item.agent}`, null, true);
             if (agent.tools.includes('edit') || agent.tools.includes('write') || agent.tools.includes('bash')) {
               return text(`parallel is read-only; agent has write tools: ${agent.id}`, null, true);
             }
-            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd });
+            inputs.push({ agent, task: item.task, mode: raw.mode ?? 'background', cwd: ctx.cwd, ...ownerOf(ctx) });
           }
           const created = deps.service.createMany(inputs, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
           const runs = raw.mode === 'foreground'
@@ -133,7 +139,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${raw.agent}`, null, true);
           const mode = raw.mode ?? 'foreground';
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: ctx.cwd },
+            { agent, task: raw.task, mode, cwd: ctx.cwd, ...ownerOf(ctx) },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`run ${created.runId} ${created.state}`, created));
@@ -143,7 +149,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
         if (raw.action === 'status') {
           const run = raw.runId === undefined ? undefined : deps.service.get(raw.runId);
           if (raw.runId !== undefined && run === undefined) return text(`run not found: ${raw.runId}`, null, true);
-          const runs = run === undefined ? deps.service.list() : [run];
+          const runs = run === undefined ? deps.service.listFor(ctx.sessionManager?.getSessionId(), ctx.sessionManager?.getLeafId() ?? undefined) : [run];
           return text(JSON.stringify(runs, null, 2), { runs });
         }
         if (raw.action === 'resume' || raw.action === 'follow_up') {
@@ -162,7 +168,7 @@ export function createSubagentTool(deps: SubagentToolDeps) {
           if (agent === undefined) return text(`agent not found: ${previous.agentId}`, null, true);
           const mode = raw.mode ?? previous.mode;
           const created = deps.service.create(
-            { agent, task: raw.task, mode, cwd: previous.cwd, runId: previous.runId, sessionPath: previous.sessionPath, parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId } },
+            { agent, task: raw.task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx), sessionPath: previous.sessionPath, parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId } },
             (run) => deps.sdk.register(run.runId, ctx, agentDir()),
           );
           onUpdate?.(text(`${raw.action} ${created.runId} ${created.state}`, created));

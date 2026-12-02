@@ -49,7 +49,7 @@
 | P3-01 | passed | unknown reattach 不再误判 interrupted；manifest/identity 缺失也归 unknown |
 | P3-02 | passed | abort 拒绝/槽位释放/starting deadline/晚到 handle 已修并有回归测试 |
 | P3-03 | passed | detached command once/in-flight、resume runId/attempt 快照、cleanup confirmed 门禁与 /subagents confirm 已修 |
-| P3-04 | blocked | pagination/trim payload 已修；RunStore 无 owner/branch 隔离 |
+| P3-04 | passed | pagination/trim payload/owner-session-branch 隔离与恢复过滤已修 |
 
 ## 4. P2
 

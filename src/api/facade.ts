@@ -89,6 +89,11 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     if (found === undefined) throw new ApiError('RUN_NOT_FOUND', `run not found: ${id}`);
     return found;
   };
+  const ownerOf = (ctx: ExtensionContext): { sessionId?: string; branchId?: string } => {
+    if (ctx.sessionManager === undefined) return {};
+    const branchId = ctx.sessionManager.getLeafId();
+    return { sessionId: ctx.sessionManager.getSessionId(), ...(branchId === null ? {} : { branchId }) };
+  };
   const spawn = (ctx: ExtensionContext, params: Record<string, unknown>): AgentRun => {
     const agent = findAgent(definitions(ctx), params.agent);
     const task = textParam(params.task, 'task', 64 * 1024);
@@ -97,7 +102,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     const outputSchema = params.outputSchema;
     if (outputSchema !== undefined && !record(outputSchema)) throw new ApiError('INVALID_REQUEST', 'outputSchema must be an object');
     return deps.service.create({
-      agent, task, mode, cwd: ctx.cwd,
+      agent, task, mode, cwd: ctx.cwd, ...ownerOf(ctx),
       ...(outputSchema === undefined ? {} : { outputSchema }),
     }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
   };
@@ -108,7 +113,10 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     if (method === 'listAgents') {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
     }
-    if (method === 'list') return deps.service.list().map(serialize);
+    if (method === 'list') {
+      const listFor = (deps.service as { listFor?: (sessionId: string | undefined, branchId?: string) => AgentRun[] }).listFor;
+      return (listFor === undefined ? deps.service.list() : listFor.call(deps.service, ctx.sessionManager?.getSessionId(), ctx.sessionManager?.getLeafId() ?? undefined)).map(serialize);
+    }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     if (method === 'spawn') {
       strictKeys(params, ['agent', 'task', 'mode', 'outputSchema'], 'spawn params');
@@ -123,7 +131,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const inputs = params.tasks.map((item) => {
         if (!record(item)) throw new ApiError('INVALID_REQUEST', 'task must be an object');
         strictKeys(item, ['agent', 'task'], 'task');
-        return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode, cwd: ctx.cwd };
+        return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode, cwd: ctx.cwd, ...ownerOf(ctx) };
       });
       return deps.service.createMany(inputs, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())).map(serialize);
     }
@@ -152,7 +160,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
       if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
-      return serialize(deps.service.create({ agent, task, mode, cwd: previous.cwd, runId: previous.runId, sessionPath: previous.sessionPath, parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId }, ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())));
+      return serialize(deps.service.create({ agent, task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx), sessionPath: previous.sessionPath, parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId }, ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }) }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())));
     }
     if (method === 'reattach') {
       strictKeys(params, ['runId'], 'reattach params');
