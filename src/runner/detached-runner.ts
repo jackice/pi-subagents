@@ -111,7 +111,7 @@ async function main(): Promise<void> {
     allowModelNetwork: true,
     ...(existsSync(path.join(manifest.agentDir, 'models.json')) ? { modelsPath: path.join(manifest.agentDir, 'models.json') } : {}),
   });
-  const providerModule = manifest.testProviderModule ?? process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  const providerModule = manifest.testProviderModule ?? (process.env.PI_SUBAGENTS_TEST_HOOKS === '1' ? process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE : undefined);
   if (providerModule !== undefined) {
     const module = await import(pathToFileURL(providerModule).href) as { register(runtime: ModelRuntime, manifest: DetachedManifest): Promise<void> | void };
     await module.register(runtime, manifest);
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     history.push({ sequence, event });
     if (history.length > 200) history.shift();
     let lease: LeaseRecord;
-    try { lease = currentLease(); } catch { subscribers.clear(); return; }
+    try { lease = currentLease(); if (lease === null || typeof lease !== 'object') throw new Error('missing lease'); } catch { subscribers.clear(); return; }
     for (const [send, epoch] of subscribers) {
       if (epoch !== lease.epoch) {
         subscribers.delete(send);
@@ -243,6 +243,7 @@ async function main(): Promise<void> {
 }
 
 main().catch(async (error) => {
+  if (existsSync(manifest.resultPath)) process.exit(1);
   try {
     await cleanupShellProcesses();
     await writeAtomic(manifest.resultPath, { error: error instanceof Error ? error.message : String(error), usage: { completeness: 'unknown' } });
