@@ -9,6 +9,32 @@ export interface SddIdentity {
   deliveryId: string;
   base: string;
   createdAt: number;
+  owner?: { sessionId: string; branchId?: string };
+  git?: { root: string; commonDir: string; worktree: string; baseHead: string | null };
+}
+
+export interface SddBinding {
+  nodeId: string;
+  role: string;
+  agentId: string;
+  schemaSha256: string;
+  round: string;
+  boundAt: number;
+}
+
+export interface SddDispatch {
+  nodeId: string;
+  runId: string;
+  attemptId: string;
+  dispatchedAt: number;
+}
+
+export interface SddReuseLink {
+  nodeId: string;
+  sourceRunId: string;
+  sourceAttemptId: string;
+  reuseKey: string;
+  linkedAt: number;
 }
 
 export interface SddNode {
@@ -133,11 +159,122 @@ export class SddStore {
     if (existsSync(this.nodesPath) && lstatSync(this.nodesPath).isSymbolicLink()) throw new SddError('sdd nodes must not be a symlink', 'UNSAFE_PATH');
   }
 
+  /** 只读：不创建 identity（status 必须无副作用）。 */
+  readIdentity(): SddIdentity | undefined {
+    if (!existsSync(this.identityPath)) return undefined;
+    try {
+      return JSON.parse(readFileSync(this.identityPath, 'utf8')) as SddIdentity;
+    } catch (error) {
+      throw new SddError(`corrupt identity: ${String(error)}`, 'CORRUPT_IDENTITY');
+    }
+  }
+
   identity(base: string): SddIdentity {
-    if (existsSync(this.identityPath)) return JSON.parse(readFileSync(this.identityPath, 'utf8')) as SddIdentity;
+    const existing = this.readIdentity();
+    if (existing !== undefined) return existing;
     const identity = { deliveryId: this.deliveryId, base, createdAt: Date.now() };
     atomicWrite(this.identityPath, JSON.stringify(identity, null, 2));
     return identity;
+  }
+
+  /**
+   * 用户显式初始化 delivery（受信安全边界）：同 ID 不同 owner/base/git 一律拒绝。
+   * 相同输入重复执行幂等。
+   */
+  init(input: { base: string; owner: { sessionId: string; branchId?: string }; git: SddIdentity['git'] }): { identity: SddIdentity; created: boolean } {
+    const candidate: SddIdentity = {
+      deliveryId: this.deliveryId,
+      base: input.base,
+      createdAt: Date.now(),
+      owner: input.owner,
+      ...(input.git === undefined ? {} : { git: input.git }),
+    };
+    const existing = this.readIdentity();
+    if (existing === undefined) {
+      atomicWrite(this.identityPath, JSON.stringify(candidate, null, 2));
+      return { identity: candidate, created: true };
+    }
+    const sameOwner = existing.owner?.sessionId === candidate.owner?.sessionId && existing.owner?.branchId === candidate.owner?.branchId;
+    const sameBase = existing.base === candidate.base;
+    const sameGit = JSON.stringify(existing.git ?? null) === JSON.stringify(candidate.git ?? null);
+    if (!sameOwner || !sameBase || !sameGit) {
+      throw new SddError('delivery already initialized with a different owner/base/worktree', 'DELIVERY_CONFLICT');
+    }
+    return { identity: existing, created: false };
+  }
+
+  get bindingsPath(): string { return path.join(this.root, 'bindings.json'); }
+  get dispatchPath(): string { return path.join(this.root, 'dispatched.json'); }
+  get reusePath(): string { return path.join(this.root, 'reuse.json'); }
+
+  /** 绑定固定角色/schema/轮次；同一节点不得改绑定。 */
+  bind(input: Omit<SddBinding, 'boundAt'>): { binding: SddBinding; created: boolean } {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(input.nodeId)) throw new SddError('invalid node id', 'INVALID_NODE');
+    if (input.schemaSha256.length !== 64) throw new SddError('schema hash must be sha256', 'INVALID_SCHEMA');
+    const bindings = this.readBindings();
+    const existing = bindings[input.nodeId];
+    if (existing !== undefined) {
+      const same = existing.role === input.role && existing.agentId === input.agentId && existing.schemaSha256 === input.schemaSha256 && existing.round === input.round;
+      if (!same) throw new SddError(`node ${input.nodeId} is already bound differently`, 'NODE_ALREADY_BOUND');
+      return { binding: existing, created: false };
+    }
+    const binding: SddBinding = { ...input, boundAt: Date.now() };
+    atomicWrite(this.bindingsPath, JSON.stringify({ ...bindings, [input.nodeId]: binding }, null, 2));
+    return { binding, created: true };
+  }
+
+  readBindings(): Record<string, SddBinding> {
+    if (!existsSync(this.bindingsPath)) return {};
+    try {
+      return JSON.parse(readFileSync(this.bindingsPath, 'utf8')) as Record<string, SddBinding>;
+    } catch (error) {
+      throw new SddError(`corrupt bindings: ${String(error)}`, 'CORRUPT_BINDINGS');
+    }
+  }
+
+  /** 一次性派发登记：同节点已派发（含 unknown）时拒绝再次派发。 */
+  markDispatched(input: Omit<SddDispatch, 'dispatchedAt'>): SddDispatch {
+    const bindings = this.readBindings();
+    if (bindings[input.nodeId] === undefined) throw new SddError(`node ${input.nodeId} is not bound`, 'NODE_NOT_BOUND');
+    const dispatches = this.readDispatches();
+    const existing = dispatches[input.nodeId];
+    if (existing !== undefined) throw new SddError(`SDD_NODE_ALREADY_DISPATCHED: ${input.nodeId}`, 'SDD_NODE_ALREADY_DISPATCHED');
+    const record: SddDispatch = { ...input, dispatchedAt: Date.now() };
+    atomicWrite(this.dispatchPath, JSON.stringify({ ...dispatches, [input.nodeId]: record }, null, 2));
+    return record;
+  }
+
+  readDispatches(): Record<string, SddDispatch> {
+    if (!existsSync(this.dispatchPath)) return {};
+    try {
+      return JSON.parse(readFileSync(this.dispatchPath, 'utf8')) as Record<string, SddDispatch>;
+    } catch (error) {
+      throw new SddError(`corrupt dispatch records: ${String(error)}`, 'CORRUPT_DISPATCH');
+    }
+  }
+
+  /** 复用登记：只记录对原始成功 attempt 的引用，不重新执行。 */
+  linkReuse(input: Omit<SddReuseLink, 'linkedAt'>): SddReuseLink {
+    const bindings = this.readBindings();
+    if (bindings[input.nodeId] === undefined) throw new SddError(`node ${input.nodeId} is not bound`, 'NODE_NOT_BOUND');
+    const links = this.readReuseLinks();
+    const existing = links[input.nodeId];
+    if (existing !== undefined) {
+      if (existing.sourceRunId === input.sourceRunId && existing.sourceAttemptId === input.sourceAttemptId) return existing;
+      throw new SddError(`node ${input.nodeId} already references another source attempt`, 'REUSE_CONFLICT');
+    }
+    const record: SddReuseLink = { ...input, linkedAt: Date.now() };
+    atomicWrite(this.reusePath, JSON.stringify({ ...links, [input.nodeId]: record }, null, 2));
+    return record;
+  }
+
+  readReuseLinks(): Record<string, SddReuseLink> {
+    if (!existsSync(this.reusePath)) return {};
+    try {
+      return JSON.parse(readFileSync(this.reusePath, 'utf8')) as Record<string, SddReuseLink>;
+    } catch (error) {
+      throw new SddError(`corrupt reuse links: ${String(error)}`, 'CORRUPT_REUSE');
+    }
   }
 
   record(input: Omit<SddNode, 'nodeId' | 'deliveryId' | 'recordedAt'>): SddNode {

@@ -19,7 +19,7 @@ import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
-import { formatSddStatus, parseSddArgs, sddRoot } from './src/integration/sdd-command.ts';
+import { SDD_USAGE, formatSddStatus, inspectDeliveryWorktree, parseSddArgs, schemaForRole, sddRoot } from './src/integration/sdd-command.ts';
 import { SddStore } from './src/integration/sdd.ts';
 import { GlobalCapacity } from './src/runtime/capacity.ts';
 import {
@@ -488,16 +488,72 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
   await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), parsed.limit, parsed.offset), inspectorOptions());
 }
 
-async function sddCommand(args: string, ctx: ExtensionCommandContext): Promise<void> {
-  let parsed: { deliveryId: string };
+async function sddCommand(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+  let parsed: ReturnType<typeof parseSddArgs>;
   try {
     parsed = parseSddArgs(args);
   } catch (error) {
-    notifyError(ctx, error);
+    ctx.ui.notify(error instanceof Error ? error.message : String(error), 'error');
+    ctx.ui.notify(SDD_USAGE, 'info');
     return;
   }
   const store = new SddStore(sddRoot(ctx.cwd), parsed.deliveryId);
-  await showInspector(ctx.ui as never, `SDD ${parsed.deliveryId}`, () => formatSddStatus(store, store.load()), inspectorOptions());
+  if (parsed.kind === 'status') {
+    await showInspector(ctx.ui as never, `SDD ${parsed.deliveryId}`, () => formatSddStatus(store, store.load()), inspectorOptions());
+    return;
+  }
+  try {
+    if (parsed.kind === 'init') {
+      const inspection = await inspectDeliveryWorktree(ctx.cwd, parsed.worktree);
+      const owner = {
+        sessionId: ctx.sessionManager.getSessionId(),
+        ...(ctx.sessionManager.getLeafId() === null ? {} : { branchId: ctx.sessionManager.getLeafId() as string }),
+      };
+      const result = store.init({
+        base: inspection.worktree,
+        owner,
+        git: { root: inspection.root, commonDir: inspection.commonDir, worktree: inspection.worktree, baseHead: inspection.baseHead },
+      });
+      ctx.ui.notify(`SDD ${parsed.deliveryId} ${result.created ? 'initialized' : 'already initialized'} at ${inspection.worktree}`, 'info');
+      return;
+    }
+    if (parsed.kind === 'bind') {
+      if (store.readIdentity() === undefined) {
+        ctx.ui.notify(`delivery is not initialized; run /subagents sdd init ${parsed.deliveryId} first`, 'error');
+        return;
+      }
+      const schema = schemaForRole(parsed.agentId);
+      const result = store.bind({
+        nodeId: parsed.nodeId,
+        role: parsed.agentId,
+        agentId: parsed.agentId,
+        schemaSha256: SddStore.schemaHash(schema),
+        round: parsed.round,
+      });
+      ctx.ui.notify(`node ${parsed.nodeId} ${result.created ? 'bound' : 'already bound'} to ${parsed.agentId} (${parsed.round})`, 'info');
+      return;
+    }
+    // reuse：只引用已提交的原始成功 attempt，不重新执行
+    const dispatch = store.readDispatches()[parsed.nodeId];
+    if (dispatch === undefined) {
+      ctx.ui.notify(`node ${parsed.nodeId} has no dispatched run`, 'error');
+      return;
+    }
+    if (dispatch.runId !== parsed.runId || dispatch.attemptId !== parsed.attemptId) {
+      ctx.ui.notify(`source does not match the dispatched attempt for ${parsed.nodeId}`, 'error');
+      return;
+    }
+    const source = service.get(parsed.runId);
+    if (source === undefined || source.attemptId !== parsed.attemptId) {
+      ctx.ui.notify('source run/attempt is not the current committed attempt', 'error');
+      return;
+    }
+    const reused = service.reuse(source, { sessionId: ctx.sessionManager.getSessionId(), ...(ctx.sessionManager.getLeafId() === null ? {} : { branchId: ctx.sessionManager.getLeafId() as string }) }, { attemptId: parsed.attemptId, node: { deliveryId: parsed.deliveryId, nodeId: parsed.nodeId } });
+    store.linkReuse({ nodeId: parsed.nodeId, sourceRunId: parsed.runId, sourceAttemptId: parsed.attemptId, reuseKey: reused.reuseKey ?? '' });
+    ctx.ui.notify(`node ${parsed.nodeId} now references ${parsed.runId}/${parsed.attemptId} (no re-execution)`, 'info');
+  } catch (error) {
+    notifyError(ctx, error);
+  }
 }
 
 async function resumeRun(service: SubagentService, sdk: ReturnType<typeof createSdkRunBackend>, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -764,7 +820,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         return;
       }
       if (trimmed === 'sdd' || trimmed.startsWith('sdd ')) {
-        await sddCommand(trimmed.slice('sdd'.length), ctx);
+        await sddCommand(service, trimmed.slice('sdd'.length), ctx);
         return;
       }
       if (trimmed === 'resume' || trimmed.startsWith('resume ')) {
