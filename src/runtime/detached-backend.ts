@@ -169,10 +169,10 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   if (existsSync(resultPath)) return { kind: 'terminal', result: JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult };
   const manifestPath = path.join(base, 'manifest.json');
   const identityPath = path.join(base, 'identity.json');
-  if (!existsSync(manifestPath) || !existsSync(identityPath)) return { kind: 'dead', reason: 'detached manifest or identity missing' };
+  if (!existsSync(manifestPath) || !existsSync(identityPath)) return { kind: 'unknown', reason: 'detached manifest or identity missing' };
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
   const identity = JSON.parse(readFileSync(identityPath, 'utf8')) as { pid?: unknown; start?: unknown };
-  if (typeof identity.pid !== 'number' || typeof identity.start !== 'string') return { kind: 'dead', reason: 'identity is malformed' };
+  if (typeof identity.pid !== 'number' || typeof identity.start !== 'string') return { kind: 'unknown', reason: 'identity is malformed' };
   if (processStart(identity.pid) !== identity.start) return { kind: 'dead', reason: 'runner process is not the same identity' };
   if (!existsSync(manifest.socketPath)) return { kind: 'unknown', reason: 'runner socket missing' };
   const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;

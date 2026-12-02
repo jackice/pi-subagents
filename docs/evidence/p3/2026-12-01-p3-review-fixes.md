@@ -5,14 +5,15 @@
 
 ## 已修
 
-- P3-01：reattach 的 socket 缺失、status 不可达、identity mismatch 归为 `unknown`；启动恢复不再把 unknown 写成 `interrupted`。
+- P3-01：reattach 的 manifest/identity 缺失、identity malformed、socket 缺失、status 不可达、identity mismatch 均归为 `unknown`；启动恢复不再把 unknown 写成 `interrupted`。
 - P3-02：
   - `abort()` 拒绝不再让 `cancel` 逃逸；
   - deadline 触发时释放执行槽；
   - starting 阶段 cancel 也挂 deadline；
-  - 新增 abort 拒绝/槽位释放测试。
-- P3-04：trim tombstone 保留原 state/result，不再伪造成 completed。
-- P3-03：detached-runner 与 session-runner 共用 `createCommandOnce`，统一 accepted/unknown/reconcile/payload 冲突与 in-flight 去重。
+  - 晚到 handle 不再复活已取消 run；
+  - 新增 abort 拒绝/槽位释放/晚到 handle 测试。
+- P3-04：trim tombstone 保留原 state/result/payload，不再伪造成 completed。
+- P3-03：detached-runner 与 session-runner 共用 `createCommandOnce`；in-flight 同 ID 不同 kind/payload 现在报 `COMMAND_CONFLICT`。
 - `/subagents history` 非法参数返回 HISTORY_USAGE，不再抛异常。
 
 ## 仍未修

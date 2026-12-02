@@ -69,7 +69,8 @@ test('trim keeps old command ids for dedup', async () => {
       journal.append({ commandId: `c${index}`, kind: 'steer', payload: 'hi', state: 'accepted', timestamp: index });
     }
     const records = new CommandJournal(file).load();
-    assert.notEqual(records.get('c0'), undefined);
+    assert.equal(records.get('c0')?.state, 'accepted');
+    assert.equal(records.get('c0')?.payload, 'hi');
     assert.equal(records.get('c39')?.state, 'accepted');
   } finally {
     await rm(root, { recursive: true, force: true });

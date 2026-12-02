@@ -139,7 +139,7 @@ export class CommandJournal {
     const stubs: CommandRecord[] = records.slice(0, -keepCount).map((record) => ({
       commandId: record.commandId,
       kind: record.kind,
-      payload: '',
+      payload: record.payload,
       state: record.state,
       ...(record.result === undefined ? {} : { result: record.result }),
       timestamp: record.timestamp,

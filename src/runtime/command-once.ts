@@ -4,7 +4,7 @@ export type CommandOnce = (commandId: string | undefined, kind: 'steer' | 'cance
 
 export function createCommandOnce(journal: CommandJournal | undefined): CommandOnce {
   const results = new Map<string, { kind: string; payload: string; result: string }>();
-  const pending = new Map<string, Promise<string>>();
+  const pending = new Map<string, { kind: 'steer' | 'cancel'; payload: string; promise: Promise<string> }>();
   for (const [commandId, record] of journal?.load() ?? new Map()) {
     if (record.state === 'completed' && record.result !== undefined) results.set(commandId, { kind: record.kind, payload: record.payload, result: record.result });
   }
@@ -16,7 +16,10 @@ export function createCommandOnce(journal: CommandJournal | undefined): CommandO
       return existing.result;
     }
     const inFlight = pending.get(commandId);
-    if (inFlight !== undefined) return inFlight;
+    if (inFlight !== undefined) {
+      if (inFlight.kind !== kind || inFlight.payload !== payload) throw new CommandJournalError('command id conflict', 'COMMAND_CONFLICT');
+      return inFlight.promise;
+    }
     const persisted = journal?.get(commandId);
     if (persisted !== undefined) {
       if (persisted.kind !== kind || persisted.payload !== payload) throw new CommandJournalError('command id conflict', 'COMMAND_CONFLICT');
@@ -38,7 +41,7 @@ export function createCommandOnce(journal: CommandJournal | undefined): CommandO
       journal?.append({ commandId, kind, payload, state: 'unknown' as CommandState, timestamp: Date.now() });
       throw error;
     }).finally(() => pending.delete(commandId));
-    pending.set(commandId, promise);
+    pending.set(commandId, { kind, payload, promise });
     return promise;
   };
 }

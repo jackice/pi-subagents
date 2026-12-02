@@ -260,3 +260,27 @@ test('cancel handles abort rejection and releases the slot', async () => {
   assert.equal(settled.state, 'succeeded');
   assert.equal(settled.output, 'SECOND');
 });
+
+test('a late backend handle cannot revive a cancelled starting run', async () => {
+  const gate = Promise.withResolvers<void>();
+  let aborts = 0;
+  const service = new SubagentService({
+    backend: {
+      async start() {
+        await gate.promise;
+        return { steer: async () => undefined, abort: async () => { aborts += 1; }, result: new Promise(() => undefined) };
+      },
+    },
+    cancelTimeoutMs: 10,
+  });
+  const run = service.create({ agent, task: 'slow start', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const accepted = await service.cancel(run.runId);
+  assert.equal(accepted.state, 'cancelling');
+  const cancelled = await service.wait(run.runId);
+  assert.equal(cancelled.state, 'cancelled');
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(service.get(run.runId)?.state, 'cancelled');
+  assert.equal(aborts, 1);
+});

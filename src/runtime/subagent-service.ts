@@ -464,6 +464,10 @@ export class SubagentService {
         },
       });
       job.handle = handle;
+      if (this.isTerminal(job)) {
+        try { await handle.abort(); } catch { /* late handle must not revive the run */ }
+        return;
+      }
       if ((job.run.state as RunState) === 'cancelling') {
         try { await handle.abort(); } catch { /* abort failures leave cleanup unknown */ }
         const cancelled = await handle.result.catch(() => undefined);
