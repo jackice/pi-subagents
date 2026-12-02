@@ -326,3 +326,17 @@
 - V1.3 的核心版本基线在本机**部分成立**：Pi 1.6.1 存在但不是默认 PATH；Gate 实际 0.2.0（已是 latest）而非 0.1.6；pi-ui 实际顶层 0.5.0，但用户选定最新 0.9.0 为基线。
 - 所有依赖真实 SDK/PTY/pack 的 gate 仍为 pending。
 - 历史快照（2026-11-27）：Pi 1.6.1 已固定，A/C/D 后续已由 P0-08 记录；Gate R2/R3 按 P0-05 残余风险处理。
+
+## 4. P6 当前实现基线（2026-12-02）
+
+| 项 | 当前值 |
+|---|---|
+| 本仓 peer | `@earendil-works/pi-coding-agent >=1.6.1 <2`；`typebox >=1.0.0 <2` |
+| 本机实际 Pi | 1.7.0 (`/Users/jackice/.bun/bin/pi`) |
+| 已装 `@jackice/pi-ui` | 0.9.3 |
+| 已装 `@jackice/pi-tool-ui` | 1.2.6 |
+| pi-tool-ui 嵌套 pi-ui | 0.9.3；另验 0.5.0 顶层共存 |
+| 已装 Gate | 0.2.0 |
+| Compressor | `dotfiles/pi/.pi/agent/extensions/pi-shell-compressor` |
+| 工具 schema | `docs/schema.md` |
+| Gate 已知限制 | R2/R3 上游 pre-spawn race |
