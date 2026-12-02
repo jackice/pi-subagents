@@ -315,6 +315,7 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promi
       agentDir: agentDirectory(),
       cwd: ctx.cwd,
       projectTrusted: ctx.isProjectTrusted(),
+      includeBuiltins: true,
     });
     if (definitions.length === 0) {
       ctx.ui.notify('no agents found', 'info');
@@ -494,7 +495,7 @@ async function resumeRun(service: SubagentService, sdk: ReturnType<typeof create
   if (!['failed', 'cancelled', 'interrupted'].includes(previous.state)) { ctx.ui.notify(`run is not resumable in state ${previous.state}`, 'error'); return; }
   if (previous.cleanup !== 'confirmed') { ctx.ui.notify('run cleanup is not confirmed', 'error'); return; }
   if (previous.sessionPath === undefined) { ctx.ui.notify('run has no resumable session', 'error'); return; }
-  const agent = loadAgentDefinitions({ agentDir: agentDirectory(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }).find((item) => item.id === previous.agentId);
+  const agent = loadAgentDefinitions({ agentDir: agentDirectory(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), includeBuiltins: true }).find((item) => item.id === previous.agentId);
   if (agent === undefined) { ctx.ui.notify(`agent not found: ${previous.agentId}`, 'error'); return; }
   const created = service.create({
     agent,

@@ -84,6 +84,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     agentDir: deps.agentDir(),
     cwd: ctx.cwd,
     projectTrusted: ctx.isProjectTrusted(),
+    includeBuiltins: true,
   });
   const run = (runId: unknown): AgentRun => {
     const id = textParam(runId, 'runId', 128);

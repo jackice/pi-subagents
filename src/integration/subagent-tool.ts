@@ -74,6 +74,7 @@ function loadDefinitions(ctx: { cwd: string; isProjectTrusted(): boolean }): Age
     agentDir: agentDir(),
     cwd: ctx.cwd,
     projectTrusted: ctx.isProjectTrusted(),
+    includeBuiltins: true,
   });
 }
 

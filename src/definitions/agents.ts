@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { BUILTIN_AGENT_MARKDOWN } from './builtin-agents.ts';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -434,6 +435,7 @@ export interface LoadAgentDefinitionsOptions {
   agentDir: string;
   cwd: string;
   projectTrusted?: boolean;
+  includeBuiltins?: boolean;
 }
 
 function freezeDefinition(definition: AgentDefinition): AgentDefinition {
@@ -454,6 +456,12 @@ export function loadAgentDefinitions(options: LoadAgentDefinitionsOptions): Agen
   roots.push({ dir: path.join(options.agentDir, 'agents'), priority: 1 });
   if (options.projectTrusted === true) roots.push({ dir: path.join(options.cwd, '.pi', 'agents'), priority: 2 });
   const byId = new Map<string, AgentDefinition>();
+  if (options.includeBuiltins === true) {
+    for (const markdown of BUILTIN_AGENT_MARKDOWN) {
+      const definition = parseAgentMarkdown(markdown, '<builtin>');
+      byId.set(definition.id, definition);
+    }
+  }
   for (const root of roots) {
     if (!existsSync(root.dir)) continue;
     if (lstatSync(root.dir).isSymbolicLink()) throw new AgentDefinitionError(`agent root must not be a symlink: ${root.dir}`, 'UNSAFE_PATH', root.dir);
