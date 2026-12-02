@@ -50,7 +50,7 @@
 | P4-01 | passed | worktree/lease、spawn 接入、lease 释放、worktree 内真实 write/edit 均完成 |
 | P4-02 | blocked | loader/version/source/guard、危险/uv/unknown spawn=0 已验；Gate R2/R3 上游竞态仍 open，需 Pi 同步 pre-spawn hook |
 | P4-03 | passed | card/HUD/Inspector/dashboard、PTY 宽度/ANSI、真实 TUI cancel/steer/resume、断线由 transport 覆盖 |
-| P4-04 | running | pi-tool-ui+TODO/Prompt/Hashline 组合已加载；Compressor/混合版本待补 |
+| P4-04 | passed | pi-tool-ui+TODO/Prompt/Hashline+Compressor 组合加载；pi-ui 0.5.0/0.9.3 混合共存已验 |
 | P4-05 | passed | 全控制方法含 confirmCleanup；owner/epoch/dedupe 已测；真实第二扩展 hello 已验 |
 
 ## 5. P3

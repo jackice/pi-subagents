@@ -11,6 +11,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PI = shutil.which("pi") or os.path.expanduser("~/.bun/bin/pi")
 BUNDLE = os.path.join(ROOT, "bundle", "index.js")
+COMPRESSOR = "/Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/extensions/pi-shell-compressor/index.ts"
 
 
 def main():
@@ -24,6 +25,7 @@ def main():
     settings = {
         "packages": [
             "npm:@jackice/pi-tool-ui",
+            "npm:@jackice/pi-ui@0.5.0",
             "npm:@jackice/pi-session-todo",
             "npm:@jackice/pi-prompt",
             "npm:@jackice/hashline",
@@ -33,7 +35,7 @@ def main():
         json.dump(settings, file)
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp(PI, [PI, "--agent-dir", agent, "--no-session", "-e", BUNDLE])
+        os.execvp(PI, [PI, "--agent-dir", agent, "--no-session", "-e", BUNDLE, "-e", COMPRESSOR])
     buffer = b""
     started = time.time()
     sent = False
@@ -63,9 +65,25 @@ def main():
         except ProcessLookupError:
             pass
         shutil.rmtree(root, ignore_errors=True)
+    def version(relative):
+        file = os.path.join(agent, "npm", "node_modules", relative, "package.json")
+        if not os.path.exists(file):
+            return None
+        with open(file, encoding="utf8") as handle:
+            return json.load(handle).get("version")
+
+    jackice_dir = os.path.join(agent, "npm", "node_modules", "@jackice")
+    listing = sorted(os.listdir(jackice_dir)) if os.path.isdir(jackice_dir) else []
+    versions = {
+        "listing": listing,
+        "top-level-pi-ui": version("@jackice/pi-ui"),
+        "tool-ui": version("@jackice/pi-tool-ui"),
+        "nested-pi-ui": version("@jackice/pi-tool-ui/node_modules/@jackice/pi-ui"),
+    }
     text = buffer.decode("utf-8", "replace")
     assert "Usage: /subagents" in text, text[-3000:]
     assert "Cannot find module" not in text, text[-3000:]
+    print(json.dumps(versions, indent=2))
     print("tool-ui combo PASS")
 
 
