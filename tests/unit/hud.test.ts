@@ -36,3 +36,12 @@ test('hud degrades to one line on narrow terminals', () => {
   assert.deepEqual(lines, ['Subagents: 2 active']);
   assert.ok(lines.every((line) => line.length <= 20));
 });
+
+test('hud never exceeds extreme narrow widths', () => {
+  const active = { ...base, state: 'running' as const, lastTool: 'read', endedAt: undefined };
+  for (const width of [0, 1, 2, 10]) {
+    for (const line of formatHudLines([active], width)) {
+      assert.ok(line.length <= width, `width ${width} line ${JSON.stringify(line)}`);
+    }
+  }
+});

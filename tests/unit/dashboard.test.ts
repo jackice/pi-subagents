@@ -119,3 +119,19 @@ test('dashboard falls back to a single pane on narrow terminals', async () => {
   assert.ok(!details.includes(' │ '));
   component?.dispose?.();
 });
+
+test('dashboard never exceeds extreme narrow widths', async () => {
+  let component: { render(width: number): readonly string[]; dispose?(): void } | undefined;
+  await showDashboard({
+    custom: async (factory) => {
+      component = factory({ requestRender: () => undefined, terminal: { rows: 20 } }, { bold: (text: string) => text, fg: (_c: string, text: string) => text }, undefined, () => undefined);
+      return 'closed';
+    },
+  }, 'Narrow', () => [base]);
+  for (const width of [0, 1, 2, 10]) {
+    for (const line of component?.render(width) ?? []) {
+      assert.ok(line.length <= width, `width ${width} line ${JSON.stringify(line)}`);
+    }
+  }
+  component?.dispose?.();
+});
