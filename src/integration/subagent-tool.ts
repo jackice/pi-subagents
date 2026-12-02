@@ -184,6 +184,9 @@ export function createTaskTool(deps: SubagentToolDeps) {
             ...(previous.sessionId === undefined ? {} : { sessionId: previous.sessionId }),
             ...(previous.branchId === undefined ? {} : { branchId: previous.branchId }),
             ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
+            ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
+            ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
+            ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
             parentRunId: previous.runId,
             reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
           }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));

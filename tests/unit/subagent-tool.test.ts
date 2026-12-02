@@ -222,3 +222,36 @@ test('[T65] resume requires a matching attempt and confirmed cleanup', async () 
     await env.cleanup();
   }
 });
+
+test('[T18] resume inherits the verified worktree and rejects a missing one', async () => {
+  const env = await setup();
+  const worktree = await (await import('node:fs/promises')).mkdtemp(path.join(env.dir, 'wt-'));
+  try {
+    const started = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'writer', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(started.isError, true, 'a background writer without a worktree must be rejected by the service policy');
+    assert.match(body(started), /WORKTREE_REQUIRED/);
+    const allowed = await env.service.admitBatch({
+      delegationId: 'del-wt', goal: 'g', mode: 'background', requestId: 'req-wt', requestDigest: 'd',
+      items: [{ agent: (await import('../../src/definitions/agents.ts')).parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: read,edit\n---\nWrite.\n', '/agents/writer.md'), task: 'a', mode: 'background', cwd: worktree, worktreePath: worktree }],
+    });
+    const ref = { runId: allowed.runs[0]?.runId as string, attemptId: allowed.runs[0]?.attemptId as string };
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/s.jsonl' });
+    await env.service.wait(ref.runId);
+    env.service.confirmCleanup(ref.runId);
+    const allowedResume = await env.tool.execute(env.toolCallId, { action: 'resume', runId: ref.runId, attemptId: ref.attemptId, task: 'next' }, undefined, undefined, env.ctx);
+    assert.equal(allowedResume.isError, false, body(allowedResume));
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+    await env.service.wait(ref.runId);
+    const { rm } = await import('node:fs/promises');
+    await rm(worktree, { recursive: true, force: true });
+    const blocked = await env.tool.execute(env.toolCallId, { action: 'follow_up', runId: ref.runId, attemptId: (env.service.get(ref.runId)?.attemptId ?? ''), task: 'next' }, undefined, undefined, env.ctx);
+    assert.equal(blocked.isError, true);
+    assert.match(body(blocked), /WORKTREE_REQUIRED|UNSAFE_WORKTREE/);
+  } finally {
+    await env.cleanup();
+  }
+});

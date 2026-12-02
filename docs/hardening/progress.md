@@ -132,6 +132,24 @@
 3. 私有 dispatcher/spawn patch 例外仍需 `compatibility.md` 用户批准登记（H11 例外）。
 4. 结果文件严格 schema + runId/attemptId/nonce 校验（`result.json`）。
 
+## H2-02 统一工作区准入：服务层完成
+
+| 项 | 交付 |
+|---|---|
+| 变更判定 | `isMutatingAgent`：写/执行工具或带未证明只读的扩展（不看 agent 名称） |
+| 统一准入 | `assertWorkspacePolicy` 在 `create` 与 `admitBatch` 入口校验：后台变更、批内变更必须有独立 worktree；单条前台变更允许父 cwd；成员不得共享同一 worktree |
+| worktree 校验 | 必须绝对路径、存在、目录、非 symlink（`UNSAFE_WORKTREE`），不可用 → `WORKTREE_REQUIRED` |
+| resume/follow-up | 继承源的 `worktreePath/Lease/Root` 并重新校验；路径缺失即拒绝，不静默回退父 cwd；facade 同步继承 |
+| 拒绝零派发 | 服务层策略拒绝发生在 buildRun/pump 之前（测试断言 `starts=[]`、`service.list()=[]`） |
+
+测试：`tests/unit/workspace-policy.test.ts`（5 项）+ `subagent-tool` 的 resume/follow-up 继承用例。全量 244 pass。
+
+未完成：
+
+1. canonical workspace reservation（Runtime 侧使用租约）尚未独立于 WorktreeManager lease；当前复用 `worktreePath/lease/root` 字段。
+2. 真实 git root/common-dir 与脏文件证据核对仍在 Facade/WorktreeManager 侧，未在服务层复算。
+3. `spawnMany` 未接入 worktree 分配（只允许只读批）。
+
 ## 下一步顺序
 
-H2.4（runner claim/reservation token 联合门禁）→ H2-02（统一工作区准入）→ H2-03（工具/模型/Gate 隔离）→ H3。
+H2-03（工具/模型/Gate 隔离：callable/source 精确核对、Gate 行为门禁、删除全局 env 判据）→ H3（SDD/Skill 迁移与 reviewer Git 证据）。

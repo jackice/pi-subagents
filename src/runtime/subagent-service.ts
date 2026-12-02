@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { GlobalCapacity, Reservation } from './capacity.ts';
@@ -113,6 +113,59 @@ export interface RunInput {
   outputSchema?: Record<string, unknown> | undefined;
 }
 
+const MUTATING_TOOLS = ['edit', 'write', 'bash'] as const;
+
+/** 变更型判定：写/执行工具，或带未证明只读的扩展（不能只按 agent 名称）。 */
+export function isMutatingAgent(agent: AgentDefinition): boolean {
+  return agent.tools.some((tool) => (MUTATING_TOOLS as readonly string[]).includes(tool)) || (agent.extensionPaths?.length ?? 0) > 0;
+}
+
+/**
+ * 统一工作区准入（H2-02）：
+ * - 只读任务可共享父 cwd
+ * - 后台或多成员中的变更任务必须有独立 worktree（已签收 U02）
+ * - 单条前台变更任务允许在父 cwd（父阻塞）
+ * - worktree 路径必须绝对、存在、是目录、非 symlink，且成员之间不重复
+ */
+export function assertWorkspacePolicy(items: ReadonlyArray<{ agent: AgentDefinition; mode: RunMode; worktreePath?: string | undefined }>): void {
+  const mutating = items.filter((item) => isMutatingAgent(item.agent));
+  if (mutating.length === 0) return;
+  for (const item of mutating) {
+    if (item.mode === 'background' && item.worktreePath === undefined) {
+      throw new SubagentRuntimeError('WORKTREE_REQUIRED: background mutating tasks require an independent worktree', 'WORKTREE_REQUIRED');
+    }
+    if (items.length > 1 && item.worktreePath === undefined) {
+      throw new SubagentRuntimeError('WORKTREE_REQUIRED: mutating tasks cannot run in a batch on the parent cwd', 'WORKTREE_REQUIRED');
+    }
+  }
+  const paths = mutating.map((item) => item.worktreePath).filter((value): value is string => value !== undefined);
+  if (new Set(paths).size !== paths.length) {
+    throw new SubagentRuntimeError('WORKTREE_REQUIRED: mutating members must not share one worktree', 'WORKTREE_REQUIRED');
+  }
+  for (const worktreePath of paths) assertWorktreePath(worktreePath);
+}
+
+function assertWorktreePath(worktreePath: string): void {
+  if (!path.isAbsolute(worktreePath)) {
+    throw new SubagentRuntimeError(`UNSAFE_WORKTREE: worktree path must be absolute: ${worktreePath}`, 'UNSAFE_WORKTREE');
+  }
+  try {
+    if (lstatSync(worktreePath).isSymbolicLink()) {
+      throw new SubagentRuntimeError(`UNSAFE_WORKTREE: worktree path must not be a symlink: ${worktreePath}`, 'UNSAFE_WORKTREE');
+    }
+    if (!lstatSync(worktreePath).isDirectory()) {
+      throw new SubagentRuntimeError(`UNSAFE_WORKTREE: worktree path is not a directory: ${worktreePath}`, 'UNSAFE_WORKTREE');
+    }
+    realpathSync(worktreePath);
+  } catch (error) {
+    if (error instanceof SubagentRuntimeError) throw error;
+    throw new SubagentRuntimeError(`WORKTREE_REQUIRED: worktree path is not usable: ${worktreePath}`, 'WORKTREE_REQUIRED');
+  }
+  if (!existsSync(worktreePath)) {
+    throw new SubagentRuntimeError(`WORKTREE_REQUIRED: worktree path is missing: ${worktreePath}`, 'WORKTREE_REQUIRED');
+  }
+}
+
 export interface AdmissionRequest {
   delegationId: string;
   goal: string;
@@ -199,6 +252,7 @@ export class SubagentService {
   }
 
   create(input: RunInput, onCreate?: (run: AgentRun) => void): AgentRun {
+    assertWorkspacePolicy([{ agent: input.agent, mode: input.mode, ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }) }]);
     if (this.queuedTotal() + 1 > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const run = this.buildRun(input);
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
@@ -231,6 +285,7 @@ export class SubagentService {
         return { admission: existing, runs, created: false };
       }
     }
+    assertWorkspacePolicy(request.items.map((item) => ({ agent: item.agent, mode: item.mode, ...(item.worktreePath === undefined ? {} : { worktreePath: item.worktreePath }) })));
     if (this.queuedTotal() + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const runs = request.items.map((item) => this.buildRun(item));
     const record: AdmissionRecord = {
