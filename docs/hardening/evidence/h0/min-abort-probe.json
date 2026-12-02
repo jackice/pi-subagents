@@ -1,0 +1,25 @@
+{
+  "checks": [
+    {
+      "id": "execute-started",
+      "ok": true,
+      "detail": {
+        "started": true,
+        "aborted": true,
+        "reason": "abort-event",
+        "promiseRejected": false
+      }
+    },
+    {
+      "id": "abort-reaches-tool-signal",
+      "ok": true,
+      "detail": {
+        "started": true,
+        "aborted": true,
+        "reason": "abort-event",
+        "promiseRejected": false
+      }
+    }
+  ],
+  "pass": true
+}

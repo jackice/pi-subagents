@@ -1,0 +1,92 @@
+{
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h0-host-contract-cJFqN2",
+  "checks": [
+    {
+      "id": "inline-extension-loaded",
+      "ok": true,
+      "detail": {
+        "extensions": [
+          "<inline:h0-inline>"
+        ]
+      }
+    },
+    {
+      "id": "subscribe-returns-unsubscribe",
+      "ok": true,
+      "detail": {
+        "typeOfReturn": "function"
+      }
+    },
+    {
+      "id": "tool-sets",
+      "ok": true,
+      "detail": {
+        "active": [
+          "read",
+          "bash",
+          "anchor_probe"
+        ],
+        "callable": [
+          "read",
+          "bash",
+          "anchor_probe"
+        ],
+        "all": [
+          {
+            "name": "read",
+            "source": "builtin:read",
+            "exposure": "direct"
+          },
+          {
+            "name": "bash",
+            "source": "builtin:bash",
+            "exposure": "direct"
+          },
+          {
+            "name": "anchor_probe",
+            "source": "<inline:h0-inline>",
+            "exposure": "direct"
+          }
+        ]
+      }
+    },
+    {
+      "id": "context-usage-shape",
+      "ok": true,
+      "detail": {
+        "tokens": 0,
+        "contextWindow": 128000,
+        "percent": 0
+      }
+    },
+    {
+      "id": "anchor-persisted-before-execute",
+      "ok": true,
+      "detail": {
+        "toolCallId": "call-anchor-1",
+        "persistedEntryId": "0860a960",
+        "parentId": "7f23a2ab",
+        "branchLength": 5,
+        "leafEqualsEntry": true
+      }
+    },
+    {
+      "id": "guard-blocked-real-dispatch",
+      "ok": true,
+      "detail": {
+        "canaryExists": false,
+        "bashResult": {
+          "toolName": "bash",
+          "isError": true,
+          "text": "[{\"type\":\"text\",\"text\":\"H0_GUARD_BLOCKED:bash\"}]"
+        },
+        "bashStartObserved": true
+      }
+    },
+    {
+      "id": "anchor-tool-result",
+      "ok": true
+    }
+  ],
+  "pass": true
+}

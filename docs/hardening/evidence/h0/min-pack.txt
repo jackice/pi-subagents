@@ -1,0 +1,58 @@
+
+> @jackice/pi-subagents@0.1.0 prepack
+> bun run build
+
+$ bun build index.ts src/runner/detached-runner.ts --outdir bundle --target node --format esm --entry-naming "[name].js" --external @earendil-works/pi-coding-agent --external typebox
+Bundled 38 modules in 5ms
+
+  index.js            217.64 KB  (entry point)
+  detached-runner.js  56.12 KB   (entry point)
+
+npm notice
+npm notice 📦  @jackice/pi-subagents@0.1.0
+npm notice Tarball Contents
+npm notice 1.1kB LICENSE
+npm notice 12.6kB README.md
+npm notice 56.1kB bundle/detached-runner.js
+npm notice 217.6kB bundle/index.js
+npm notice 1.4kB package.json
+npm notice 7.6kB skills/brainstorming/scripts/frame-template.html
+npm notice 5.8kB skills/brainstorming/scripts/helper.js
+npm notice 22.0kB skills/brainstorming/scripts/server.cjs
+npm notice 5.5kB skills/brainstorming/scripts/start-server.sh
+npm notice 2.7kB skills/brainstorming/scripts/stop-server.sh
+npm notice 10.3kB skills/brainstorming/SKILL.md
+npm notice 1.8kB skills/brainstorming/spec-document-reviewer-prompt.md
+npm notice 13.4kB skills/brainstorming/visual-companion.md
+npm notice 1.1kB skills/LICENSE
+npm notice 433B skills/NOTICE.md
+npm notice 6.4kB skills/receiving-code-review/SKILL.md
+npm notice 1.7kB skills/subagent-driven-development/SKILL.md
+npm notice 5.1kB skills/systematic-debugging/condition-based-waiting-example.ts
+npm notice 3.5kB skills/systematic-debugging/condition-based-waiting.md
+npm notice 4.3kB skills/systematic-debugging/CREATION-LOG.md
+npm notice 3.6kB skills/systematic-debugging/defense-in-depth.md
+npm notice 1.5kB skills/systematic-debugging/find-polluter.sh
+npm notice 5.3kB skills/systematic-debugging/root-cause-tracing.md
+npm notice 9.9kB skills/systematic-debugging/SKILL.md
+npm notice 653B skills/systematic-debugging/test-academic.md
+npm notice 1.9kB skills/systematic-debugging/test-pressure-1.md
+npm notice 2.3kB skills/systematic-debugging/test-pressure-2.md
+npm notice 2.7kB skills/systematic-debugging/test-pressure-3.md
+npm notice 9.9kB skills/test-driven-development/SKILL.md
+npm notice 8.3kB skills/test-driven-development/testing-anti-patterns.md
+npm notice 4.2kB skills/verification-before-completion/SKILL.md
+npm notice 2.2kB skills/writing-plans/plan-document-reviewer-prompt.md
+npm notice 8.1kB skills/writing-plans/SKILL.md
+npm notice Tarball Details
+npm notice name: @jackice/pi-subagents
+npm notice version: 0.1.0
+npm notice filename: jackice-pi-subagents-0.1.0.tgz
+npm notice package size: 117.6 kB
+npm notice unpacked size: 441.0 kB
+npm notice shasum: 339ee3d865445e88ff36c5ec4a822919b6705168
+npm notice integrity: sha512-pj2dz3Yeo4ERn[...]QzJMgFHOVlC1g==
+npm notice total files: 33
+npm notice
+jackice-pi-subagents-0.1.0.tgz
+exit=0

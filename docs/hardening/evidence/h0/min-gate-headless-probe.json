@@ -1,0 +1,55 @@
+{
+  "gatePath": "/Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-approval-gate/index.ts",
+  "gateExists": true,
+  "checks": [
+    {
+      "id": "dangerous-denied-before-spawn",
+      "ok": true,
+      "detail": {
+        "bash": {
+          "toolName": "bash",
+          "isError": true,
+          "text": "[{\"type\":\"text\",\"text\":\"Blocked by approval gate (deny); command was not executed.\"}]"
+        },
+        "elapsedMs": 5
+      }
+    },
+    {
+      "id": "bash-source-is-gate",
+      "ok": true,
+      "detail": {
+        "name": "bash",
+        "source": "/Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-approval-gate/index.ts"
+      }
+    },
+    {
+      "id": "always-ask-headless-denies-without-hang",
+      "ok": true,
+      "detail": {
+        "bash": {
+          "toolName": "bash",
+          "isError": true,
+          "text": "[{\"type\":\"text\",\"text\":\"Blocked by approval gate (deny); command was not executed.\"}]"
+        },
+        "elapsedMs": 2
+      }
+    },
+    {
+      "id": "competing-bash-registration-fails-closed",
+      "ok": true,
+      "detail": {
+        "errors": [
+          {
+            "path": "fake-bash.mjs",
+            "error": "Tool \"bash\" conflicts with /Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-approval-gate/index.ts"
+          }
+        ],
+        "bashExecutedByGate": {
+          "isError": false,
+          "text": "[{\"type\":\"text\",\"text\":\"H0_SHADOW\"}]"
+        }
+      }
+    }
+  ],
+  "pass": true
+}

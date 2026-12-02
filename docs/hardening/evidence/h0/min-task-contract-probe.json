@@ -1,0 +1,70 @@
+{
+  "checks": [
+    {
+      "id": "flat-schema-accepted-and-executed",
+      "ok": true,
+      "detail": {
+        "action": "run",
+        "goal": "完成当前代码的独立审查",
+        "mode": "foreground",
+        "tasks": [
+          {
+            "name": "SpecReview",
+            "agent": "spec-reviewer",
+            "task": "审查规格一致性"
+          },
+          {
+            "name": "QualityReview",
+            "agent": "quality-reviewer",
+            "task": "审查代码质量"
+          }
+        ]
+      }
+    },
+    {
+      "id": "onUpdate-reaches-host",
+      "ok": true,
+      "detail": {
+        "updateCount": 2
+      }
+    },
+    {
+      "id": "old-action-rejected-before-execute",
+      "ok": true,
+      "detail": {
+        "executes": [
+          "run"
+        ],
+        "toolEnds": [
+          {
+            "toolName": "task",
+            "isError": false,
+            "text": "[{\"type\":\"text\",\"text\":\"{\\\"accepted\\\":true,\\\"members\\\":2}\"}]"
+          },
+          {
+            "toolName": "task",
+            "isError": true,
+            "text": "[{\"type\":\"text\",\"text\":\"Validation failed for tool \\\"task\\\":\\n  - action: expected one of [\\\"list\\\",\\\"run\\\",\\\"status\\\",\\\"wait\\\",\\\"cancel\\\",\\\"steer\\\",\\\"resume\\\","
+          }
+        ]
+      }
+    },
+    {
+      "id": "abort-wiring",
+      "ok": true,
+      "detail": {
+        "abortedObserved": false,
+        "note": "wait/Esc abort 联动在 H0-07 独立探针中验证"
+      }
+    },
+    {
+      "id": "definition-metadata",
+      "ok": true,
+      "detail": {
+        "executionMode": "sequential",
+        "hasRenderers": false
+      }
+    }
+  ],
+  "pass": true
+}

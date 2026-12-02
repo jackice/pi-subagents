@@ -1,0 +1,46 @@
+{
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h0-fs-KFZKtg",
+  "checks": [
+    {
+      "id": "hardlink-exclusive-create",
+      "ok": true,
+      "detail": {
+        "secondError": "EEXIST",
+        "content": {
+          "pid": 29508,
+          "token": "a"
+        }
+      }
+    },
+    {
+      "id": "temp-fsync-rename-dir-fsync",
+      "ok": true,
+      "detail": {
+        "file": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h0-fs-KFZKtg/atomic/run.json"
+      }
+    },
+    {
+      "id": "rename-over-existing-is-atomic-replace",
+      "ok": true,
+      "detail": {
+        "v": 2
+      }
+    },
+    {
+      "id": "fsync-unavailable-detection",
+      "ok": true,
+      "detail": {
+        "devNullFsyncError": null
+      }
+    },
+    {
+      "id": "o-nofollow-open-available",
+      "ok": true,
+      "detail": {
+        "O_NOFOLLOW": true,
+        "O_DIRECTORY": true
+      }
+    }
+  ],
+  "pass": true
+}

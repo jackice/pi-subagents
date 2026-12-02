@@ -1,0 +1,73 @@
+
+> @jackice/pi-subagents@0.1.0 prepack
+> bun run build
+
+$ bun build index.ts src/runner/detached-runner.ts --outdir bundle --target node --format esm --entry-naming "[name].js" --external @earendil-works/pi-coding-agent --external typebox
+{
+  "root": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h0-red-lDBhyP",
+  "cases": [
+    {
+      "id": "H01 cross-process interleaved write",
+      "level": "red",
+      "expectedRecords": 100,
+      "recordsInIndex": 50,
+      "attemptFilesOnDisk": 100,
+      "dataLoss": true
+    },
+    {
+      "id": "H03 old attempt queryable",
+      "level": "red",
+      "expectedAttempts": 2,
+      "visibleThroughStore": [
+        "attempt-2"
+      ],
+      "attempt1FileOnDisk": true,
+      "storeExposesAttemptQuery": false
+    },
+    {
+      "id": "H02 release frees newer attempt slot",
+      "level": "red",
+      "slot0ExistsAfterRelease": false,
+      "slot1ExistsAfterRelease": false,
+      "expected": "only the caller-owned token/attempt slot should be released"
+    },
+    {
+      "id": "H12 UTF-16 slicing",
+      "level": "red",
+      "wrapped": [
+        "😀\ud83d",
+        "\ude00😀"
+      ],
+      "surrogateBroken": true,
+      "cjkLines": [
+        "任务委派"
+      ],
+      "cjkLineUtf16Lengths": [
+        4
+      ]
+    },
+    {
+      "id": "H17 packaged skills",
+      "level": "red",
+      "packagedSkillDirs": [
+        "brainstorming",
+        "LICENSE",
+        "NOTICE.md",
+        "receiving-code-review",
+        "subagent-driven-development",
+        "systematic-debugging",
+        "test-driven-development",
+        "verification-before-completion",
+        "writing-plans"
+      ],
+      "count": 9,
+      "piSkillsField": [
+        "./skills"
+      ]
+    }
+  ],
+  "summary": {
+    "red": 5,
+    "observe": 0
+  }
+}

@@ -1,0 +1,293 @@
+{
+  "checks": [
+    {
+      "id": "pending-before-args-complete",
+      "ok": true,
+      "detail": {
+        "lines": [
+          "",
+          "[call-pending] Preparing..."
+        ]
+      }
+    },
+    {
+      "id": "call-frame-single",
+      "ok": true,
+      "detail": {
+        "lines": [
+          "",
+          "[call] Task: H0 goal",
+          "[call] agent=reviewer"
+        ]
+      }
+    },
+    {
+      "id": "result-frame-replaces-call",
+      "ok": true,
+      "detail": {
+        "lines": [
+          "",
+          "[result] H0 RESULT (final)"
+        ]
+      }
+    },
+    {
+      "id": "shared-state-between-slots",
+      "ok": true,
+      "detail": {
+        "callStates": [
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          }
+        ],
+        "resultSawState": [
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          },
+          {
+            "callSeen": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "lastComponent-available-on-rerender",
+      "ok": true,
+      "detail": {
+        "callLastComponent": [
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true
+        ],
+        "resultLastComponent": [
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "self-shell-padding-semantics",
+      "ok": true,
+      "detail": {
+        "contentLine": "[result] H0 RESULT (final)",
+        "leftPad": 0,
+        "outerWidth": 40,
+        "renderWidths": [
+          {
+            "slot": "result",
+            "width": 40,
+            "outputPad": 2
+          },
+          {
+            "slot": "result",
+            "width": 40,
+            "outputPad": 0
+          },
+          {
+            "slot": "result",
+            "width": 40,
+            "outputPad": 1
+          },
+          {
+            "slot": "result",
+            "width": 40,
+            "outputPad": 2
+          },
+          {
+            "slot": "result",
+            "width": 40,
+            "outputPad": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "width-budget-per-pad",
+      "ok": true,
+      "detail": [
+        {
+          "pad": 0,
+          "widest": 217,
+          "exceeds": true,
+          "overflowLine": "[result] XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX (final)"
+        },
+        {
+          "pad": 1,
+          "widest": 217,
+          "exceeds": true,
+          "overflowLine": "[result] XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX (final)"
+        },
+        {
+          "pad": 2,
+          "widest": 217,
+          "exceeds": true,
+          "overflowLine": "[result] XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX (final)"
+        },
+        {
+          "pad": 4,
+          "widest": 217,
+          "exceeds": true,
+          "overflowLine": "[result] XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX (final)"
+        }
+      ]
+    },
+    {
+      "id": "default-shell-applies-padding",
+      "ok": true,
+      "detail": {
+        "lines": [
+          "",
+          "                                        ",
+          "  [call] Task: H0 goal                  ",
+          "  [call] agent=reviewer                 ",
+          "                                        "
+        ],
+        "leftPad": 2
+      }
+    },
+    {
+      "id": "leading-blank-line",
+      "ok": true,
+      "detail": {
+        "firstLineEmpty": true,
+        "totalLines": 2
+      }
+    }
+  ],
+  "observed": {
+    "renderWidths": [
+      {
+        "slot": "result",
+        "width": 40,
+        "outputPad": 2
+      },
+      {
+        "slot": "result",
+        "width": 40,
+        "outputPad": 0
+      },
+      {
+        "slot": "result",
+        "width": 40,
+        "outputPad": 1
+      },
+      {
+        "slot": "result",
+        "width": 40,
+        "outputPad": 2
+      },
+      {
+        "slot": "result",
+        "width": 40,
+        "outputPad": 4
+      }
+    ],
+    "callStatesCount": 23,
+    "resultLastComponent": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "pass": true
+}
