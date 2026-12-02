@@ -47,7 +47,7 @@
 
 | task | status | 说明 |
 |---|---|---|
-| P4-01 | running | WorktreeManager/lease 核心已实现；待接入 spawn 与 run 生命周期 |
+| P4-01 | passed | worktree/lease、spawn 接入、lease 释放、worktree 内真实 write/edit 均完成 |
 | P4-02 | pending | Gate loader/version/source/guard |
 | P4-03 | pending | pi-ui card/HUD/Inspector + live control |
 | P4-04 | pending | pi-tool-ui 可选 renderer |
