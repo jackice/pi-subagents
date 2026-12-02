@@ -56,6 +56,28 @@
 
 全量：208 pass / 0 fail / 0 skipped。
 
+## H1-03 容量/锁/回收 + H1-03a 离线维修：核心原语完成
+
+已完成：
+
+| 项 | 交付 |
+|---|---|
+| 进程间互斥 | `src/runtime/lock.ts`：硬链接独占创建（temp wx/0600 + fsync + linkSync + 目录 fsync），记录 PID/start/token；释放重读校验 token/inode；`EEXIST`=contention；`ENOTSUP/EXDEV`→`UNSUPPORTED_AGENT_DIR`；异步入口 10→100ms 退避、总 2s、AbortSignal、`RUNTIME_BUSY` |
+| token 化容量 | `src/runtime/capacity.ts`：`reserve/claim/markUnknown/release(ref,token)/get/list`；释放必须 token 匹配；`reserved` 且 owner 已死且无 launch/claim 证据才回收；`claimed`/`unknown` 一律保留 |
+| 服务接入 | 槽按 attemptRef+token 记账；从未启动或 cleanup confirmed 才释放，否则 `markUnknown` 保留；无槽时慢轮询（1s）不忙等 |
+| 离线维修 | `src/runtime/repair.ts` + `src/repair-cli.ts`：dry-run 只读；apply 需 `--offline-confirm`，检测存活 writer/executor 即拒绝；stale 锁（owner 死/PID 复用）才移除；不可读锁需 `--force-unknown-lock`；先备份锁/槽/admission 到 `subagents/quarantine/repair-<ts>/`；只释放可证明未执行的槽，其余列 `remainingUnknown`；重复运行幂等 |
+| 打包入口 | `package.json.bin.pi-subagents-repair` + build entry；`bundle/repair-cli.js` 带 node shebang 且可执行；tarball 内 `node package/bundle/repair-cli.js --dry-run` 实测可用 |
+
+验收：T08（跨实例容量、token 释放、死亡 reserved 回收、有 launch 证据不回收）、T10（锁互斥、budget 内 `RUNTIME_BUSY`、外来锁不删除）、T64 本地子项（dry-run/apply 前提/备份/幂等/未知保留/CLI 退出码）全部为真实文件与真实子进程断言。
+全量：**225 pass / 0 fail / 0 skipped**（一次并行下 real-runner-lease 偶发失败，单跑与连续两次全量均通过，记入 H2 复现清单）。
+
+未完成（下一步）：
+
+1. `service.create/createMany` 改 async admission：admission commit 成功后才允许 pump；提交失败 → `PERSISTENCE_FAILED` 且 model=0；批内逐项取槽。
+2. launch intent/manifest 与 reservation token 绑定、runner claim 同一 token（H2.4）。
+3. 队列计数（每 owner 去重、maxQueued=8）与父退出未 claim → interrupted。
+4. `/subagents doctor` 增加只读诊断与完整维修命令提示。
+
 ## 下一步顺序
 
-H1-03（容量/锁/回收）→ H1-03a（repair CLI）→ H2；H1-02 剩余项在 H1-03 的 async admission 之上接入。
+H1-02 服务接入（admission commit → 派发）→ H2-01（prepare/start、runner claim、ready）→ H2-02/03。

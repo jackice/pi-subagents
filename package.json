@@ -20,7 +20,7 @@
     "skills"
   ],
   "scripts": {
-    "build": "bun build index.ts src/runner/detached-runner.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox",
+    "build": "bun build index.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox",
     "test": "PI_SUBAGENTS_TEST_HOOKS=1 node --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "prepack": "bun run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -47,5 +47,8 @@
   "homepage": "https://github.com/jackice/pi-subagents",
   "bugs": {
     "url": "https://github.com/jackice/pi-subagents/issues"
+  },
+  "bin": {
+    "pi-subagents-repair": "./bundle/repair-cli.js"
   }
 }

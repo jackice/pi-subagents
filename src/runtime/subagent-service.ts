@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
-import type { GlobalCapacity } from './capacity.ts';
+import type { GlobalCapacity, Reservation } from './capacity.ts';
+import { processStart } from './process-tree.ts';
 
 export type RunState =
   | 'queued'
@@ -111,7 +112,7 @@ interface Job {
   resolve: (run: AgentRun) => void;
   reject: (error: unknown) => void;
   slotReleased?: boolean;
-  capacityAcquired?: boolean;
+  reservation?: Reservation;
   cancelTimer?: NodeJS.Timeout;
 }
 
@@ -203,7 +204,9 @@ export class SubagentService {
 
   reattach(run: AgentRun, handle: BackendHandle): boolean {
     if (this.jobs.has(run.runId)) return false;
-    if (this.capacity !== undefined && this.capacity.tryAcquire(run.runId) === false) return false;
+    const reservation = this.capacity?.reserve({ runId: run.runId, attemptId: run.attemptId });
+    if (this.capacity !== undefined && reservation === undefined) return false;
+    this.capacity?.claim({ runId: run.runId, attemptId: run.attemptId }, reservation?.token ?? '', { pid: process.pid, start: processStart(process.pid) });
     const copy = copyRun(run);
     copy.state = 'running';
     copy.cleanup = 'pending';
@@ -216,7 +219,7 @@ export class SubagentService {
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
     if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') copy.state = handle.snapshot.state;
-    const job: Job = { run: copy, handle, settled: promise, resolve, reject, capacityAcquired: this.capacity !== undefined };
+    const job: Job = { run: copy, handle, settled: promise, resolve, reject, ...(reservation === undefined ? {} : { reservation }) };
     this.jobs.set(copy.runId, job);
     this.active += 1;
     handle.subscribe?.((event) => this.applyRemoteEvent(job, event));
@@ -505,8 +508,19 @@ export class SubagentService {
 
   private releaseSlot(job: Job): void {
     if (job.slotReleased === true) return;
-    if (job.capacityAcquired === true) this.capacity?.release(job.run.runId);
     job.slotReleased = true;
+    const reservation = job.reservation;
+    if (reservation !== undefined && this.capacity !== undefined) {
+      // 释放必须绑定本次占用的 token；从未启动或清理已确认才真正释放，
+      // 否则保留槽为 unknown，交由对账/离线 CLI 处理（不为了继续调度默默回收）。
+      const neverStarted = job.run.startedAt === undefined;
+      const confirmed = job.run.cleanup === 'confirmed';
+      if (neverStarted || confirmed) {
+        this.capacity.release(reservation.ref, reservation.token);
+      } else {
+        this.capacity.markUnknown(reservation.ref, reservation.token, `cleanup ${job.run.cleanup} after ${job.run.state}`);
+      }
+    }
     this.active -= 1;
     this.pump();
   }
@@ -515,14 +529,23 @@ export class SubagentService {
     while (this.active < this.maxConcurrent && this.queue.length > 0) {
       const job = this.queue[0];
       if (job === undefined) return;
-      if (this.capacity !== undefined && this.capacity.tryAcquire(job.run.runId) === false) {
-        if (this.capacityTimer === undefined) {
-          this.capacityTimer = setTimeout(() => { this.capacityTimer = undefined; this.pump(); }, 250);
-          this.capacityTimer.unref?.();
+      let reservation: Reservation | undefined;
+      if (this.capacity !== undefined) {
+        try {
+          reservation = this.capacity.reserve({ runId: job.run.runId, attemptId: job.run.attemptId });
+        } catch {
+          reservation = undefined;
         }
-        return;
+        if (reservation === undefined) {
+          // 无可用槽：保持 queued，慢轮询等待其它进程释放（不忙轮询）。
+          if (this.capacityTimer === undefined) {
+            this.capacityTimer = setTimeout(() => { this.capacityTimer = undefined; this.pump(); }, 1000);
+            this.capacityTimer.unref?.();
+          }
+          return;
+        }
       }
-      job.capacityAcquired = this.capacity !== undefined;
+      if (reservation !== undefined) job.reservation = reservation;
       this.queue.shift();
       this.active += 1;
       void this.execute(job).finally(() => {

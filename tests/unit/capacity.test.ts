@@ -1,24 +1,163 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { rm } from 'node:fs/promises';
 import { GlobalCapacity } from '../../src/runtime/capacity.ts';
+import { LOCK_WAIT_BUDGET_MS, RuntimeLockError, readRuntimeLock, runtimeLockPath, withRuntimeLock, withRuntimeLockAsync } from '../../src/runtime/lock.ts';
 
-test('global capacity is shared across service instances and reclaims stale slots', async () => {
+const ref = (runId: string, attemptId = 'attempt-1') => ({ runId, attemptId });
+
+test('[T08] global capacity is shared across instances and rejects over-capacity', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'capacity-'));
   try {
     const first = new GlobalCapacity(root, 1);
     const second = new GlobalCapacity(root, 1);
-    assert.equal(first.tryAcquire('r1'), true);
-    assert.equal(second.tryAcquire('r2'), false);
-    first.release('r1');
-    assert.equal(second.tryAcquire('r2'), true);
-    second.release('r2');
-    await writeFile(path.join(root, 'slot-0.json'), JSON.stringify({ runId: 'stale', pid: 999999, start: 'gone' }), 'utf8');
-    assert.equal(first.tryAcquire('r3'), true);
-    first.release('r3');
+    const held = first.reserve(ref('r1'));
+    assert.ok(held);
+    assert.equal(second.reserve(ref('r2')), undefined);
+    assert.equal(first.release(held.ref, held.token), true);
+    const next = second.reserve(ref('r2'));
+    assert.ok(next);
+    assert.equal(second.reserve(ref('r3')), undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('[T08] release requires the owning token', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-token-'));
+  try {
+    const capacity = new GlobalCapacity(root, 2);
+    const first = capacity.reserve(ref('r1'));
+    assert.ok(first);
+    assert.equal(capacity.release(first.ref, 'not-the-token'), false);
+    assert.ok(capacity.get(first.ref), 'slot must survive a mismatched release');
+    const second = capacity.reserve(ref('r2'));
+    assert.ok(second);
+    assert.equal(capacity.release(first.ref, 'not-the-token'), false);
+    assert.equal(capacity.release(second.ref, second.token), true);
+    assert.equal(capacity.get(first.ref)?.state, 'reserved');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T08] a dead reserved slot with no launch evidence is reclaimed; claimed/unknown are kept', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-reclaim-'));
+  try {
+    const capacity = new GlobalCapacity(root, 2);
+    await mkdir(capacity.dir, { recursive: true });
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), JSON.stringify({
+      version: 1, ref: ref('dead-run'), token: 'dead-token', slot: 0, state: 'reserved',
+      pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    const claimed = capacity.reserve(ref('live-run'));
+    assert.ok(claimed);
+    assert.equal(claimed.slot, 0, 'dead reserved slot must be reusable');
+    assert.equal(capacity.claim(claimed.ref, claimed.token, { pid: 999999, start: 'gone' }), true);
+    assert.equal(capacity.release(claimed.ref, claimed.token), true);
+
+    await writeFile(path.join(capacity.dir, 'slot-1.json'), JSON.stringify({
+      version: 1, ref: ref('claimed-dead'), token: 'claimed-token', slot: 1, state: 'claimed',
+      pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    const second = capacity.reserve(ref('other-run'));
+    assert.equal(second?.slot, 0, 'claimed dead slot must not be recycled');
+    assert.equal(capacity.get(ref('claimed-dead'))?.state, 'claimed');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T08] reserved slot with launch evidence is never reclaimed', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-evidence-'));
+  try {
+    const capacity = new GlobalCapacity(root, 1);
+    await mkdir(capacity.dir, { recursive: true });
+    await mkdir(path.join(root, 'subagents', 'runs', 'with-intent', 'attempts', 'attempt-1', 'launch'), { recursive: true });
+    await writeFile(path.join(root, 'subagents', 'runs', 'with-intent', 'attempts', 'attempt-1', 'launch', 'launch.json'), '{}', 'utf8');
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), JSON.stringify({
+      version: 1, ref: ref('with-intent'), token: 'pending', slot: 0, state: 'reserved',
+      pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    assert.equal(capacity.reserve(ref('new-run')), undefined, 'launch evidence blocks reclaim');
+    assert.equal(capacity.get(ref('with-intent'))?.token, 'pending');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T10] runtime lock excludes other holders and releases only its own token', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'lock-'));
+  try {
+    let inner: unknown;
+    withRuntimeLock(root, () => {
+      try {
+        withRuntimeLock(root, () => undefined);
+      } catch (error) {
+        inner = error;
+      }
+      const state = readRuntimeLock(root);
+      assert.equal(state?.record?.pid, process.pid);
+    });
+    assert.equal(inner instanceof RuntimeLockError, true);
+    assert.equal((inner as RuntimeLockError).code, 'LOCK_HELD');
+    assert.equal(existsSync(runtimeLockPath(root)), false, 'lock must be removed on release');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T10] async lock wait gives up with RUNTIME_BUSY inside the budget', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'lock-busy-'));
+  try {
+    withRuntimeLock(root, () => {
+      // 同步持锁期间无法调用异步入口；用独立进程模拟持锁。
+    });
+    const child = spawn(process.execPath, ['-e', `
+import { withRuntimeLock } from ${JSON.stringify(path.resolve('src/runtime/lock.ts'))};
+withRuntimeLock(${JSON.stringify(root)}, () => {
+  process.stdout.write('HELD\\n');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+});
+`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise<void>((resolve, reject) => {
+      child.stdout?.once('data', (chunk: Buffer) => (chunk.toString().includes('HELD') ? resolve() : reject(new Error(chunk.toString()))));
+      child.once('error', reject);
+    });
+    const started = Date.now();
+    let error: unknown;
+    try {
+      await withRuntimeLockAsync(root, () => undefined, { budgetMs: 300 });
+    } catch (caught) {
+      error = caught;
+    }
+    const elapsed = Date.now() - started;
+    assert.equal(error instanceof RuntimeLockError, true);
+    assert.equal((error as RuntimeLockError).code, 'RUNTIME_BUSY');
+    assert.ok(elapsed >= 250 && elapsed < 2000, `budgeted wait should be bounded, took ${elapsed}ms`);
+    child.kill('SIGKILL');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T10] lock record carries pid/start/token and never deletes a foreign lock', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'lock-foreign-'));
+  try {
+    await mkdir(path.join(root, 'subagents', 'runtime'), { recursive: true });
+    await writeFile(runtimeLockPath(root), JSON.stringify({ version: 1, pid: 1, start: 'init', token: 'foreign', createdAt: 1 }), 'utf8');
+    assert.throws(() => withRuntimeLock(root, () => undefined), (error: unknown) => error instanceof RuntimeLockError && error.code === 'LOCK_HELD');
+    assert.equal(readRuntimeLock(root)?.record?.token, 'foreign', 'foreign lock must be preserved');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T08] lock wait budget constant is the documented 2s', () => {
+  assert.equal(LOCK_WAIT_BUDGET_MS, 2000);
 });

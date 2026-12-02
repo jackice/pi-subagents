@@ -1,75 +1,200 @@
-import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { atomicWriteFile, ensurePrivateDir } from '../storage/atomic.ts';
+import { isAlive, processStart } from './process-tree.ts';
+import { withRuntimeLock, withRuntimeLockAsync } from './lock.ts';
 
-function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+export interface AttemptRef {
+  runId: string;
+  attemptId: string;
 }
 
-function processStart(pid: number): string | null {
-  try {
-    const value = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
-    return value.length === 0 ? null : value;
-  } catch {
-    return null;
-  }
+export type SlotState = 'reserved' | 'claimed' | 'unknown';
+
+export interface ReservationRecord {
+  version: 1;
+  ref: AttemptRef;
+  token: string;
+  slot: number;
+  state: SlotState;
+  /** 绑定进程：inline 为父 Pi，detached 为 runner */
+  pid: number;
+  start: string | null;
+  createdAt: number;
+  updatedAt: number;
+  reason?: string;
 }
 
+export interface Reservation extends ReservationRecord {
+  /** 释放/认领必须原样带回 */
+  readonly token: string;
+}
+
+export interface ReservationOptions {
+  /** 由调用方注入的额外证据（launch intent / claim），用于判断 reserved 是否可安全回收。 */
+  hasLaunchEvidence?: (ref: AttemptRef) => boolean;
+}
+
+/**
+ * 全局执行槽（容量）。slot 文件是容量的唯一事实：
+ * - 每个槽按 `ref + token` 绑定，释放必须匹配 token
+ * - `reserved` 但父进程已死且没有任何 launch 证据 → 可回收（从未执行）
+ * - `claimed`/`unknown` 一律保留（需要进程树/清理证据，交由对账与离线 CLI）
+ */
 export class GlobalCapacity {
   readonly dir: string;
   readonly max: number;
+  private readonly agentDir: string;
 
-  constructor(dir: string, max: number) {
-    this.dir = path.resolve(dir);
+  constructor(agentDir: string, max: number) {
+    this.agentDir = agentDir;
+    this.dir = path.join(agentDir, 'subagents', 'runtime', 'capacity');
     this.max = max;
-    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
   }
 
-  private slot(index: number): string {
-    return path.join(this.dir, `slot-${index}.json`);
+  /** 同步占槽（需在 runtime lock 内调用；本方法自己加锁）。 */
+  reserve(ref: AttemptRef, options: ReservationOptions = {}): Reservation | undefined {
+    return withRuntimeLock(this.agentDir, () => this.reserveLocked(ref, options));
   }
 
-  tryAcquire(runId: string): boolean {
-    for (let index = 0; index < this.max; index += 1) {
-      const slot = this.slot(index);
-      const tmp = `${slot}.${process.pid}.${randomUUID()}.tmp`;
+  /** 异步入口：锁外有界退避，锁仍不可用则 RUNTIME_BUSY。 */
+  async reserveAsync(ref: AttemptRef, options: ReservationOptions & { signal?: AbortSignal } = {}): Promise<Reservation | undefined> {
+    return withRuntimeLockAsync(this.agentDir, () => this.reserveLocked(ref, options), { signal: options.signal });
+  }
+
+  /** runner/inline 启动后把 reserved 绑定到真实执行进程。token 必须匹配。 */
+  claim(ref: AttemptRef, token: string, executor: { pid: number; start: string | null }): boolean {
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.findLocked(ref);
+      if (record === undefined || record.token !== token) return false;
+      record.state = 'claimed';
+      record.pid = executor.pid;
+      record.start = executor.start;
+      record.updatedAt = Date.now();
+      this.write(record);
+      return true;
+    });
+  }
+
+  /** 标记证据不足（保留槽与工作区使用预留）。 */
+  markUnknown(ref: AttemptRef, token: string, reason: string): boolean {
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.findLocked(ref);
+      if (record === undefined || record.token !== token) return false;
+      record.state = 'unknown';
+      record.reason = reason;
+      record.updatedAt = Date.now();
+      this.write(record);
+      return true;
+    });
+  }
+
+  /** 只在 token 匹配时释放；不匹配说明槽已被新占用，拒绝删除。 */
+  release(ref: AttemptRef, token: string): boolean {
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.findLocked(ref);
+      if (record === undefined || record.token !== token) return false;
+      unlinkSync(this.slotPath(record.slot));
+      return true;
+    });
+  }
+
+  get(ref: AttemptRef): ReservationRecord | undefined {
+    for (const record of this.list()) {
+      if (record.ref.runId === ref.runId && record.ref.attemptId === ref.attemptId) return record;
+    }
+    return undefined;
+  }
+
+  list(): ReservationRecord[] {
+    const found: ReservationRecord[] = [];
+    let names: string[];
+    try {
+      names = readdirSync(this.dir).sort();
+    } catch {
+      return found;
+    }
+    for (const name of names) {
+      if (!/^slot-\d+\.json$/u.test(name)) continue;
       try {
-        const fd = openSync(tmp, 'wx', 0o600);
-        try {
-          writeSync(fd, JSON.stringify({ runId, pid: process.pid, start: processStart(process.pid) }), undefined, 'utf8');
-          fsyncSync(fd);
-        } finally { closeSync(fd); }
-        linkSync(tmp, slot);
-        unlinkSync(tmp);
-        return true;
+        const parsed = JSON.parse(readFileSync(path.join(this.dir, name), 'utf8')) as ReservationRecord;
+        if (parsed.version !== 1 || typeof parsed.slot !== 'number' || typeof parsed.token !== 'string') continue;
+        found.push(parsed);
       } catch {
-        try { unlinkSync(tmp); } catch { /* ignore */ }
-        if (!existsSync(slot)) continue;
-        try {
-          const record = JSON.parse(readFileSync(slot, 'utf8')) as { pid?: number; start?: string };
-          if (record.pid !== undefined && record.start !== undefined && processStart(record.pid) === record.start) continue;
-          if (record.pid !== undefined && record.start == null && alive(record.pid)) continue;
-          unlinkSync(slot);
-          index -= 1;
-        } catch {
-          // corrupt slot is treated as stale
-          try { unlinkSync(slot); } catch { /* ignore */ }
-          index -= 1;
-        }
+        // 损坏槽由 doctor/离线 CLI 处理；读取方不擅自删除
       }
     }
-    return false;
+    return found;
   }
 
-  release(runId: string): void {
-    for (let index = 0; index < this.max; index += 1) {
-      const slot = this.slot(index);
-      try {
-        const record = JSON.parse(readFileSync(slot, 'utf8')) as { runId?: string };
-        if (record.runId === runId) unlinkSync(slot);
-      } catch { /* absent */ }
+  activeCount(): number {
+    return this.list().filter((record) => record.state !== 'unknown').length;
+  }
+
+  private reserveLocked(ref: AttemptRef, options: ReservationOptions): Reservation | undefined {
+    const records = this.list();
+    const occupied = new Map<number, ReservationRecord>();
+    for (const record of records) occupied.set(record.slot, record);
+    for (let slot = 0; slot < this.max; slot += 1) {
+      const existing = occupied.get(slot);
+      if (existing === undefined) {
+        return this.writeReservation(slot, ref, 'reserved');
+      }
+      if (!this.isReclaimableLocked(existing, options)) continue;
+      unlinkSync(this.slotPath(slot));
+      return this.writeReservation(slot, ref, 'reserved');
     }
+    return undefined;
+  }
+
+  /** 只回收"确证从未执行"的 reserved：owner 已死且没有 launch/claim 证据。 */
+  private isReclaimableLocked(record: ReservationRecord, options: ReservationOptions): boolean {
+    if (record.state !== 'reserved') return false;
+    if (record.pid === process.pid) return false;
+    const alive = isAlive(record.pid);
+    const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
+    if (sameIdentity) return false;
+    if (options.hasLaunchEvidence?.(record.ref) === true) return false;
+    if (this.defaultHasLaunchEvidence(record.ref)) return false;
+    return true;
+  }
+
+  private defaultHasLaunchEvidence(ref: AttemptRef): boolean {
+    const base = path.join(this.agentDir, 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId);
+    return existsSync(path.join(base, 'launch', 'launch.json')) || existsSync(path.join(base, 'launch', 'claim.json'));
+  }
+
+  private writeReservation(slot: number, ref: AttemptRef, state: SlotState): Reservation {
+    const now = Date.now();
+    const record: ReservationRecord = {
+      version: 1,
+      ref,
+      token: randomUUID(),
+      slot,
+      state,
+      pid: process.pid,
+      start: processStart(process.pid),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.write(record);
+    return record;
+  }
+
+  private write(record: ReservationRecord): void {
+    ensurePrivateDir(this.dir);
+    atomicWriteFile(this.slotPath(record.slot), JSON.stringify(record, null, 2));
+  }
+
+  private findLocked(ref: AttemptRef): ReservationRecord | undefined {
+    for (const record of this.list()) {
+      if (record.ref.runId === ref.runId && record.ref.attemptId === ref.attemptId) return record;
+    }
+    return undefined;
+  }
+
+  private slotPath(slot: number): string {
+    return path.join(this.dir, `slot-${slot}.json`);
   }
 }

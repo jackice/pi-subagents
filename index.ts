@@ -615,7 +615,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   });
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
   const worktrees = new WorktreeManager(path.join(agentDirectory(), 'worktrees'));
-  const capacity = new GlobalCapacity(path.join(agentDirectory(), 'subagents', 'runtime', 'capacity'), 2);
+  const capacity = new GlobalCapacity(agentDirectory(), 2);
   // 只有状态转移才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
   const persistedState = new Map<string, string>();
   function persistTransition(run: AgentRun, force = false): void {
