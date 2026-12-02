@@ -87,6 +87,27 @@
 3. 队列计数：已完成（`queuedCount` 注入 + `RunStore.countByState`，被拒准入不派发）；父退出未 claim → interrupted 仍待做。
 4. `/subagents doctor` 只读诊断与维修命令提示：已完成（`formatRuntimeReport`，无 launch 目录时展示锁/槽/unknown/blocker 与 `pi-subagents-repair` 命令；不写文件）。
 
+## H2-04 统一 Task 工具（模型入口）：已完成主体
+
+| 项 | 交付 |
+|---|---|
+| 唯一 schema | `tool-schema.ts` 改为 8 action（无 `parallel`）、`additionalProperties:false`、tasks 1..4 且嵌套项封闭 |
+| 执行前校验 | `validateTaskParams`：按 action 精确字段、goal 1024B、task/message 64KiB、批次文本 256KiB、nodeId 需 deliveryId、runId/attemptId 安全格式 |
+| 稳定身份 | `run` 走 `resolveTaskOrigin`（未持久化 → `IDENTITY_UNAVAILABLE` fail closed）+ `deriveDelegationId/deriveRequestId` + `digestOf` |
+| 准入先于派发 | 统一走 `admitBatch`；持久化失败 → `PERSISTENCE_FAILED` 且零派发；同 toolCall 重放不二次执行 |
+| 收据 | `TaskReceipt`（delegationId/goal/mode/items[index,name,agentId,ref,outcome]）；前台按输入顺序等待并返回真实 terminal，后台返回 `admitted` |
+| 精确控制 | `wait/cancel/steer/resume/follow_up` 必须带 `attemptId` 且与当前 attempt 匹配，否则 `attempt mismatch`；control receipt 带稳定 commandId 与 state |
+| 策略前置 | 后台 mutating / 读写混批 → `WORKTREE_REQUIRED`（H2-02 完整策略仍待做） |
+| 注册 | `index.ts` 只注册 `task`；Agent 列表命令改读 `task` 激活状态 |
+
+测试：`tests/unit/{tool-schema,subagent-tool}.test.ts` 共 13 项（schema 拒旧 action、字节上限、重放不重派、mutating 拒绝、身份 fail closed、attempt 不匹配拒绝、resume 需 cleanup confirmed）。
+
+未完成：
+
+1. `facade`/SDD/`chain` 仍走 `create/createMany` 旧入口（H3）；`deliveryId` 目前只做格式与准入校验，未接 SDD 绑定。
+2. 控制动作仍是 runId 级 job 查找 + 边界 attempt 校验；服务内部复合 key 化留 H2。
+3. `status` 的 delegation 组查询与列表过滤仍为 session+branch 投影（未接 delegationRef）。
+
 ## 下一步顺序
 
-H1-02 服务接入（admission commit → 派发）→ H2-01（prepare/start、runner claim、ready）→ H2-02/03。
+H2-01（prepare/start、runner claim、ready、cancel latch）→ H2-02（统一工作区准入）→ H2-03（工具/模型/Gate 隔离）→ H3。

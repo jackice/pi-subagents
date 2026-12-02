@@ -1,28 +1,52 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Value } from 'typebox/value';
-import { ACTION_VALUES, schema, type Params } from '../../src/integration/tool-schema.ts';
+import { ACTION_VALUES, MAX_GOAL_BYTES, MAX_REQUEST_BYTES, schema, validateTaskParams, type Params } from '../../src/integration/tool-schema.ts';
 
-const FROZEN_ACTIONS = ['cancel', 'follow_up', 'list', 'parallel', 'resume', 'run', 'status', 'steer', 'wait'] as const;
-const FROZEN_PROPERTIES = ['action', 'agent', 'message', 'mode', 'runId', 'task', 'tasks'];
+const FROZEN_ACTIONS = ['cancel', 'follow_up', 'list', 'resume', 'run', 'status', 'steer', 'wait'] as const;
+const FROZEN_PROPERTIES = ['action', 'agent', 'attemptId', 'delegationId', 'deliveryId', 'goal', 'message', 'mode', 'runId', 'task', 'tasks'];
 
-test('the action and property sets match the frozen contract', () => {
+test('[T65] the action and property sets match the frozen contract', () => {
   assert.deepEqual([...ACTION_VALUES].sort(), [...FROZEN_ACTIONS].sort());
   assert.deepEqual(Object.keys(schema.properties).sort(), FROZEN_PROPERTIES.sort());
+  assert.equal('parallel' in schema.properties, false);
 });
 
-test('the single tool schema accepts every declared action', () => {
+test('[T65] the host schema accepts every declared action and rejects legacy ones', () => {
   assert.equal(new Set(ACTION_VALUES).size, ACTION_VALUES.length);
   for (const action of ACTION_VALUES) {
     assert.equal(Value.Check(schema, { action }), true, action);
   }
-});
-
-test('the tool schema rejects an undeclared action', () => {
+  assert.equal(Value.Check(schema, { action: 'parallel' }), false);
   assert.equal(Value.Check(schema, { action: 'workflow' }), false);
+  assert.equal(Value.Check(schema, { action: 'run', mode: 'foreground', tasks: [], goal: 'g' }), false, 'empty batch must be rejected by schema');
+  assert.equal(Value.Check(schema, { action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'a', task: 't', cwd: '/tmp' }] }), false, 'unknown nested fields must be rejected');
 });
 
-test('the Params type is derived from the declared action set', () => {
-  const value: Params = { action: 'parallel', tasks: [{ agent: 'scout', task: 'inspect' }] };
-  assert.equal(value.action, 'parallel');
+test('[T65] validateTaskParams asks for the exact fields per action', () => {
+  assert.deepEqual(validateTaskParams({ action: 'list' }), { kind: 'list' });
+  assert.throws(() => validateTaskParams({ action: 'run', mode: 'foreground', tasks: [{ agent: 'a', task: 't' }] }), /goal is required/);
+  assert.throws(() => validateTaskParams({ action: 'run', goal: 'g', tasks: [{ agent: 'a', task: 't' }] }), /mode must be/);
+  assert.throws(() => validateTaskParams({ action: 'run', goal: 'g', mode: 'foreground' }), /tasks must contain/);
+  assert.throws(() => validateTaskParams({ action: 'wait', runId: 'r' }), /attemptId is required/);
+  assert.throws(() => validateTaskParams({ action: 'cancel', runId: 'r', attemptId: 'a', message: 'x' }), /unexpected fields/);
+  assert.throws(() => validateTaskParams({ action: 'steer', runId: 'r', attemptId: 'a' }), /message is required/);
+  assert.throws(() => validateTaskParams({ action: 'status', delegationId: 'd', runId: 'r', attemptId: 'a' }), /mutually exclusive/);
+  assert.throws(() => validateTaskParams({ action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'a', task: 't', nodeId: 'n1' }] }), /nodeId requires deliveryId/);
+});
+
+test('[T65] validateTaskParams enforces byte and batch limits without truncating', () => {
+  assert.throws(() => validateTaskParams({ action: 'run', goal: 'x'.repeat(MAX_GOAL_BYTES + 1), mode: 'foreground', tasks: [{ agent: 'a', task: 't' }] }), /goal exceeds/);
+  assert.throws(() => validateTaskParams({ action: 'run', goal: 'g', mode: 'foreground', tasks: [1, 2, 3, 4, 5].map((index) => ({ agent: 'a', task: `t${index}` })) }), /exceeds 4 items/);
+  const big = 'x'.repeat(MAX_REQUEST_BYTES);
+  assert.throws(() => validateTaskParams({ action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'a', task: big }] }), /exceeds/);
+  const ok = validateTaskParams({ action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'a', task: 't', name: 'N' }] });
+  assert.deepEqual(ok.kind === 'run' ? ok.items : [], [{ agent: 'a', task: 't', name: 'N' }]);
+});
+
+test('[T65] the Params type is derived from the declared action set', () => {
+  const value: Params = { action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'scout', task: 'inspect' }] };
+  assert.equal(value.action, 'run');
+  const legacy: Params = { action: 'status', runId: 'r', attemptId: 'a' };
+  assert.equal(legacy.action, 'status');
 });

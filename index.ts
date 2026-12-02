@@ -8,7 +8,7 @@ import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
 import { SubagentService, type AgentRun } from './src/runtime/subagent-service.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
-import { createSubagentTool } from './src/integration/subagent-tool.ts';
+import { createTaskTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { AdmissionStore } from './src/storage/admission-store.ts';
@@ -327,8 +327,8 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promi
       return;
     }
     const lines = definitions.map((agent) => `${agent.id}  model=${agent.model ?? 'inherit'} thinking=${agent.thinking ?? 'default'} tools=${agent.tools.join(',')}`);
-    const toolState = pi.getActiveTools().includes('subagent') ? 'active' : 'inactive';
-    await ctx.ui.select(`Agents (${definitions.length})  subagent tool: ${toolState}\n\n${lines.join('\n')}`, ['Close']);
+    const toolState = pi.getActiveTools().includes('task') ? 'active' : 'inactive';
+    await ctx.ui.select(`Agents (${definitions.length})  task tool: ${toolState}\n\n${lines.join('\n')}`, ['Close']);
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -714,7 +714,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
 
   createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
-  if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
+  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory()) }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
       hudContext = ctx;

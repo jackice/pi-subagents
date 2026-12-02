@@ -3,44 +3,66 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createSubagentTool } from '../../src/integration/subagent-tool.ts';
+import { createTaskTool } from '../../src/integration/subagent-tool.ts';
+import { AdmissionStore } from '../../src/storage/admission-store.ts';
 import { SubagentService, type BackendHandle, type BackendInput, type BackendResult } from '../../src/runtime/subagent-service.ts';
 
-const AGENT = `---\nname: worker\ndescription: Work\n tools: read\n---\nWork.\n`.replace('\n tools', '\ntools');
+const WORKER = '---\nname: worker\ndescription: Work\ntools: read\n---\nWork.\n';
+const WRITER = '---\nname: writer\ndescription: Write\ntools: read,edit\n---\nWrite.\n';
 
-function fakeBackend(startGate?: Promise<void>) {
-  const handles: Array<{ finish(result: BackendResult): void; outputSchema?: Record<string, unknown> }> = [];
+function fakeBackend() {
+  const handles: Array<{ finish(result: BackendResult): void; input: BackendInput }> = [];
   return {
     handles,
     backend: {
-      async start(_input: BackendInput): Promise<BackendHandle> {
-        if (startGate !== undefined) await startGate;
+      async start(input: BackendInput): Promise<BackendHandle> {
         const { promise, resolve } = Promise.withResolvers<BackendResult>();
-        handles.push({ finish: resolve, ...(_input.outputSchema === undefined ? {} : { outputSchema: _input.outputSchema }) });
+        handles.push({ finish: resolve, input });
         return { steer: async () => undefined, abort: async () => resolve({ error: 'cancelled' }), result: promise };
       },
     },
   };
 }
 
-async function setup(startGate?: Promise<void>) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'subagent-tool-'));
+function branchWithToolCall(toolCallId: string) {
+  return [
+    { id: 'entry-root', parentId: null, type: 'message', message: { role: 'user', content: [] } },
+    { id: 'entry-1', parentId: 'entry-root', type: 'message', message: { role: 'assistant', content: [{ type: 'toolCall', id: toolCallId, name: 'task' }] } },
+  ];
+}
+
+async function setup(options: { toolCallId?: string } = {}) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'task-tool-'));
   const agentsDir = path.join(dir, 'agents');
   await mkdir(agentsDir, { recursive: true });
-  await writeFile(path.join(agentsDir, 'worker.md'), AGENT, 'utf8');
+  await writeFile(path.join(agentsDir, 'worker.md'), WORKER, 'utf8');
+  await writeFile(path.join(agentsDir, 'writer.md'), WRITER, 'utf8');
   const old = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
-  const fake = fakeBackend(startGate);
-  const released: string[] = [];
-  const service = new SubagentService({ backend: fake.backend, onSettled: (run) => released.push(run.runId) });
-  const sdk = { register: () => undefined, release: () => undefined };
-  const tool = createSubagentTool({ service, sdk: sdk as never });
+  const fake = fakeBackend();
+  const admissions = new AdmissionStore(dir);
+  const service = new SubagentService({ backend: fake.backend, admissions, maxConcurrent: 2, cancelTimeoutMs: 100 });
+  const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions });
+  const toolCallId = options.toolCallId ?? 'call-1';
+  const ctx = {
+    cwd: '/tmp',
+    isProjectTrusted: () => false,
+    sessionManager: {
+      getSessionId: () => 'test-session',
+      getLeafId: () => 'entry-1',
+      getBranch: () => branchWithToolCall(toolCallId),
+    },
+  } as never;
   return {
     dir,
     fake,
     tool,
     service,
+    admissions,
+    ctx,
+    toolCallId,
     cleanup: async () => {
+      await service.dispose().catch(() => undefined);
       if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = old;
       await rm(dir, { recursive: true, force: true });
@@ -48,168 +70,154 @@ async function setup(startGate?: Promise<void>) {
   };
 }
 
-const ctx = { cwd: '/tmp', isProjectTrusted: () => false, sessionManager: { getSessionId: () => 'test-session', getLeafId: () => 'test-leaf', getBranch: () => [{ id: 'test-leaf' }] } } as never;
+type TextResult = { content?: Array<{ type: string; text?: string }>; isError?: boolean; details?: unknown };
 
-test('lists configured agents', async () => {
+function body(result: unknown): string {
+  return ((result as TextResult).content?.[0]?.text ?? '');
+}
+
+test('[T65] list returns agent summaries and marks mutating agents', async () => {
   const env = await setup();
   try {
-    const result = await env.tool.execute('id', { action: 'list' }, undefined, undefined, ctx);
+    const result = await env.tool.execute(env.toolCallId, { action: 'list' }, undefined, undefined, env.ctx);
     assert.equal(result.isError, false);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /worker/);
+    assert.match(body(result), /worker/);
+    assert.match(body(result), /"mutating": true/);
   } finally {
     await env.cleanup();
   }
 });
 
-test('runs foreground and returns terminal output', async () => {
+test('[T65] run commits an admission and returns ordered member receipts', async () => {
   const env = await setup();
   try {
-    const pending = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'foreground' }, undefined, undefined, ctx);
-    await new Promise((resolve) => setImmediate(resolve));
-    env.fake.handles[0]?.finish({ output: 'DONE' });
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run',
+      goal: '审查当前改动',
+      mode: 'foreground',
+      tasks: [{ agent: 'worker', task: 'a', name: 'A' }, { agent: 'worker', task: 'b' }],
+    }, undefined, undefined, env.ctx);
+    for (let round = 0; round < 5; round += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+    }
     const result = await pending;
     assert.equal(result.isError, false);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /"state": "succeeded"/);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /DONE/);
+    const receipt = JSON.parse(body(result)) as { delegationId: string; items: Array<{ index: number; ref: { runId: string; attemptId: string }; outcome: { kind: string } }> };
+    assert.match(receipt.delegationId, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(receipt.items.map((item) => item.index), [0, 1]);
+    assert.deepEqual(receipt.items.map((item) => item.outcome.kind), ['terminal', 'terminal']);
+    assert.equal(env.admissions.findByRequest((await import('../../src/runtime/identity.ts')).deriveRequestId(
+      { ownerSessionId: 'test-session', originBranchId: 'entry-root', parentAssistantEntryId: 'entry-1', toolCallId: env.toolCallId }, 'run', -1)).length, 1);
   } finally {
     await env.cleanup();
   }
 });
 
-test('background run is steerable, inspectable, and cancellable', async () => {
+test('[T65] background run returns admitted receipts without waiting', async () => {
   const env = await setup();
   try {
-    const started = await env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'background' }, undefined, undefined, ctx);
-    assert.equal(started.isError, false);
-    const runId = JSON.parse((started.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
+    const result = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(result.isError, false);
+    const receipt = JSON.parse(body(result)) as { items: Array<{ outcome: { kind: string } }> };
+    assert.deepEqual(receipt.items.map((item) => item.outcome.kind), ['admitted']);
     await new Promise((resolve) => setImmediate(resolve));
-    const status = await env.tool.execute('id', { action: 'status', runId }, undefined, undefined, ctx);
-    assert.match((status.content[0] as { text?: string } | undefined)?.text ?? '', /running/);
-    const steer = await env.tool.execute('id', { action: 'steer', runId, message: 'hint' }, undefined, undefined, ctx);
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T65] replaying the same tool call does not dispatch twice', async () => {
+  const env = await setup();
+  try {
+    const args = { action: 'run' as const, goal: 'g', mode: 'background' as const, tasks: [{ agent: 'worker' as const, task: 'a' }] };
+    const first = await env.tool.execute(env.toolCallId, args, undefined, undefined, env.ctx);
+    const second = await env.tool.execute(env.toolCallId, args, undefined, undefined, env.ctx);
+    assert.equal(first.isError, false);
+    assert.equal(second.isError, false);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.fake.handles.length, 1, 'replay must not start a second execution');
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T65] mutating batch and background writes are rejected before dispatch', async () => {
+  const env = await setup();
+  try {
+    const batch = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'writer', task: 'a' }, { agent: 'worker', task: 'b' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(batch.isError, true);
+    assert.match(body(batch), /WORKTREE_REQUIRED/);
+    const background = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'writer', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(background.isError, true);
+    assert.match(body(background), /WORKTREE_REQUIRED/);
+    assert.equal(env.fake.handles.length, 0);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T65] missing persisted origin fails closed before dispatch', async () => {
+  const env = await setup({ toolCallId: 'unrelated-call' });
+  try {
+    const result = await env.tool.execute('call-missing', {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(result.isError, true);
+    assert.match(body(result), /IDENTITY_UNAVAILABLE/);
+    assert.equal(env.fake.handles.length, 0);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T04] control actions reject an attempt that does not match the current run', async () => {
+  const env = await setup();
+  try {
+    const started = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    const receipt = JSON.parse(body(started)) as { items: Array<{ ref: { runId: string; attemptId: string } }> };
+    const ref = receipt.items[0]?.ref;
+    assert.ok(ref);
+    await new Promise((resolve) => setImmediate(resolve));
+    const stale = await env.tool.execute(env.toolCallId, { action: 'cancel', runId: ref.runId, attemptId: 'stale-attempt' }, undefined, undefined, env.ctx);
+    assert.equal(stale.isError, true);
+    assert.match(body(stale), /attempt mismatch/);
+    const steer = await env.tool.execute(env.toolCallId, { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'hint' }, undefined, undefined, env.ctx);
     assert.equal(steer.isError, false);
-    env.fake.handles[0]?.finish({ output: 'DONE' });
-    const waited = await env.tool.execute('id', { action: 'wait', runId }, undefined, undefined, ctx);
-    assert.match((waited.content[0] as { text?: string } | undefined)?.text ?? '', /succeeded/);
-    const missing = await env.tool.execute('id', { action: 'status', runId: 'missing' }, undefined, undefined, ctx);
-    assert.equal(missing.isError, true);
+    const control = JSON.parse(body(steer)) as { state: string; commandId: string; ref: { attemptId: string } };
+    assert.equal(control.state, 'delivered');
+    assert.equal(control.ref.attemptId, ref.attemptId);
+    assert.match(control.commandId, /^[0-9a-f-]{36}$/);
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
   } finally {
     await env.cleanup();
   }
 });
 
-test('resumes a terminal run from its session path', async () => {
+test('[T65] resume requires a matching attempt and confirmed cleanup', async () => {
   const env = await setup();
   try {
-    const first = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'first', mode: 'foreground' }, undefined, undefined, ctx);
+    const started = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    const ref = (JSON.parse(body(started)) as { items: Array<{ ref: { runId: string; attemptId: string } }> }).items[0]?.ref;
+    assert.ok(ref);
     await new Promise((resolve) => setImmediate(resolve));
-    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/session.jsonl' });
-    const completed = await first;
-    const runId = JSON.parse((completed.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
-    assert.equal(env.service.get(runId)?.cleanup, 'unknown');
-    const blocked = await env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/s.jsonl' });
+    await env.service.wait(ref.runId);
+    const blocked = await env.tool.execute(env.toolCallId, { action: 'resume', runId: ref.runId, attemptId: ref.attemptId, task: 'next' }, undefined, undefined, env.ctx);
     assert.equal(blocked.isError, true);
-    env.service.confirmCleanup(runId);
-    const resumed = env.tool.execute('id', { action: 'resume', runId, task: 'second', mode: 'foreground' }, undefined, undefined, ctx);
-    await new Promise((resolve) => setImmediate(resolve));
-    const resumedRunId = env.fake.handles[1] ? undefined : undefined;
-    assert.equal(env.fake.handles.length, 2);
-    env.fake.handles[1]?.finish({ output: 'SECOND', sessionPath: '/tmp/session.jsonl' });
-    const result = await resumed;
-    const resultText = (result.content[0] as { text?: string } | undefined)?.text ?? '';
-    assert.match(resultText, /SECOND/);
-    assert.match(resultText, /"parentRunId"/);
-    const firstRun = JSON.parse((completed.content[0] as { text?: string } | undefined)?.text ?? '{}') as { attemptId?: string };
-    const resumedRun = JSON.parse(resultText) as { runId?: string; attemptId?: string };
-    assert.equal(resumedRun.runId, runId);
-    assert.notEqual(resumedRun.attemptId, firstRun.attemptId);
-    assert.equal(resumedRunId, undefined);
-  } finally {
-    await env.cleanup();
-  }
-});
-
-test('parallel runs a read-only batch and returns input order', async () => {
-  const env = await setup();
-  try {
-    const result = await env.tool.execute('id', {
-      action: 'parallel',
-      mode: 'background',
-      tasks: [{ agent: 'worker', task: 'a' }, { agent: 'worker', task: 'b' }],
-    }, undefined, undefined, ctx);
-    assert.equal(result.isError, false);
-    const runs = JSON.parse((result.content[0] as { text?: string } | undefined)?.text ?? '[]');
-    assert.equal(runs.length, 2);
-    assert.deepEqual(runs.map((run: { task: string }) => run.task), ['a', 'b']);
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(env.fake.handles.length, 2);
-    env.fake.handles[0]?.finish({ output: 'A' });
-    env.fake.handles[1]?.finish({ output: 'B' });
-    for (const run of runs) await env.tool.execute('id', { action: 'wait', runId: run.runId }, undefined, undefined, ctx);
-  } finally {
-    await env.cleanup();
-  }
-});
-
-
-test('parent abort cancels a foreground run', async () => {
-  const env = await setup();
-  try {
-    const controller = new AbortController();
-    const pending = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'foreground' }, controller.signal, undefined, ctx);
-    await new Promise((resolve) => setImmediate(resolve));
-    controller.abort();
-    const result = await pending;
-    assert.equal(result.isError, true);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /cancelled/);
-  } finally {
-    await env.cleanup();
-  }
-});
-
-test('aborting a background wait does not cancel the run', async () => {
-  const env = await setup();
-  try {
-    const started = await env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'background' }, undefined, undefined, ctx);
-    const runId = JSON.parse((started.content[0] as { text?: string } | undefined)?.text ?? '{}').runId as string;
-    await new Promise((resolve) => setImmediate(resolve));
-    const controller = new AbortController();
-    const pending = env.tool.execute('id', { action: 'wait', runId }, controller.signal, undefined, ctx);
-    controller.abort();
-    const aborted = await pending;
-    assert.equal(aborted.isError, false);
-    assert.match((aborted.content[0] as { text?: string } | undefined)?.text ?? '', /running/);
-    env.fake.handles[0]?.finish({ output: 'DONE' });
-    const waited = await env.tool.execute('id', { action: 'wait', runId }, undefined, undefined, ctx);
-    assert.match((waited.content[0] as { text?: string } | undefined)?.text ?? '', /succeeded/);
-  } finally {
-    await env.cleanup();
-  }
-});
-
-test('abort during backend start still returns a terminal cancelled run', async () => {
-  const gate = Promise.withResolvers<void>();
-  const env = await setup(gate.promise);
-  try {
-    const controller = new AbortController();
-    const pending = env.tool.execute('id', { action: 'run', agent: 'worker', task: 'do it', mode: 'foreground' }, controller.signal, undefined, ctx);
-    await new Promise((resolve) => setImmediate(resolve));
-    controller.abort();
-    gate.resolve();
-    const result = await pending;
-    assert.equal(result.isError, true);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /cancelled/);
-  } finally {
-    await env.cleanup();
-  }
-});
-
-test('parallel rejects agents with bash', async () => {
-  const env = await setup();
-  try {
-    await writeFile(path.join(env.dir, 'agents', 'shell.md'), `---\nname: shell\ndescription: Shell\ntools: read, bash\n---\nShell.\n`, 'utf8');
-    const result = await env.tool.execute('id', { action: 'parallel', tasks: [{ agent: 'shell', task: 'x' }] }, undefined, undefined, ctx);
-    assert.equal(result.isError, true);
-    assert.match((result.content[0] as { text?: string } | undefined)?.text ?? '', /read-only/);
+    assert.match(body(blocked), /RESUME_UNSAFE/);
   } finally {
     await env.cleanup();
   }

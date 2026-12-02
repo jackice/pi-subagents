@@ -5,10 +5,8 @@ export interface BranchEntryLike {
   id: string;
   parentId?: string | null;
   type: string;
-  message?: {
-    role?: string;
-    content?: ReadonlyArray<{ type?: string; id?: string; name?: string }>;
-  };
+  /** 具体形状由调用方（Pi session entry）决定；这里只做防御式读取。 */
+  message?: unknown;
 }
 
 export interface SessionBranchLike {
@@ -40,9 +38,11 @@ export function resolveTaskOrigin(session: SessionBranchLike, toolCallId: string
   const matches: Array<{ entry: BranchEntryLike }> = [];
   for (let index = branch.length - 1; index >= 0; index -= 1) {
     const entry = branch[index];
-    if (entry === undefined || entry.type !== 'message' || entry.message?.role !== 'assistant') continue;
-    for (const block of entry.message.content ?? []) {
-      if (block.type !== 'toolCall') continue;
+    if (entry === undefined || entry.type !== 'message') continue;
+    const message = entry.message as { role?: unknown; content?: unknown } | undefined;
+    if (message?.role !== 'assistant' || !Array.isArray(message.content)) continue;
+    for (const block of message.content as Array<{ type?: unknown; id?: unknown; name?: unknown }>) {
+      if (block?.type !== 'toolCall') continue;
       if (block.id === toolCallId && block.name === toolName) matches.push({ entry });
     }
     if (matches.length > 1) return { ok: false, reason: 'AMBIGUOUS_TOOL_CALL_ID' };
