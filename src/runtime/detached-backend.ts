@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { LaunchStore } from './launch.ts';
@@ -64,7 +65,9 @@ export async function startDetachedRun(
     : undefined;
   const base = path.join(agentDir, 'subagents', 'runs', input.runId, 'attempts', input.attemptId);
   const launchDir = path.join(base, 'launch');
-  const socketPath = path.join('/tmp', `pi-sub-${input.runId.slice(0, 8)}-${input.attemptId.slice(0, 8)}.sock`);
+  const socketDir = await mkdtemp(path.join(tmpdir(), 'pi-sub-'));
+  await chmod(socketDir, 0o700);
+  const socketPath = path.join(socketDir, 's.sock');
   const manifestPath = path.join(base, 'manifest.json');
   const readyPath = path.join(base, 'ready.json');
   const identityPath = path.join(base, 'identity.json');
@@ -220,6 +223,8 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     onSnapshot: (frame) => sink(frame.event),
     onGap: (frame) => sink(frame.event),
     ...(typeof observedSnapshot?.events === 'number' ? { initialSequence: observedSnapshot.events } : {}),
+    expectedRunId: run.runId,
+    expectedAttemptId: run.attemptId,
     strictStart: true,
   });
   try {

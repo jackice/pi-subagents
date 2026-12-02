@@ -1,3 +1,12 @@
+export function sanitizeText(text: string): string {
+  return text
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b[P^_].*?(?:\x1b\\)/gs, '')
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
+}
+
 export type HighlightMode = 'inverse' | 'bold' | 'underline';
 
 export interface UiTheme {
@@ -15,6 +24,7 @@ export function highlightText(theme: UiTheme | undefined, mode: HighlightMode, t
 
 export function wrapText(text: string, width: number): string[] {
   const limit = Math.max(1, width);
+  text = sanitizeText(text);
   if (text.length === 0) return [''];
   const lines: string[] = [];
   let rest = text;

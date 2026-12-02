@@ -11,6 +11,8 @@ export interface UdsEventStreamOptions {
   reconnectDelayMs?: number;
   initialSequence?: number;
   strictStart?: boolean;
+  expectedRunId?: string;
+  expectedAttemptId?: string;
 }
 
 function eventType(frame: UdsEventFrame): string | undefined {
@@ -28,6 +30,8 @@ export class UdsEventStream {
   private readonly onReconnect: (() => void) | undefined;
   private readonly reconnectDelayMs: number;
   private readonly strictStart: boolean;
+  private readonly expectedRunId: string | undefined;
+  private readonly expectedAttemptId: string | undefined;
   private watermark: number;
   private stopped = true;
   private connecting = false;
@@ -46,6 +50,8 @@ export class UdsEventStream {
     this.reconnectDelayMs = options.reconnectDelayMs ?? 100;
     this.watermark = options.initialSequence ?? 0;
     this.strictStart = options.strictStart === true;
+    this.expectedRunId = options.expectedRunId;
+    this.expectedAttemptId = options.expectedAttemptId;
   }
 
   get lastSequence(): number {
@@ -99,6 +105,8 @@ export class UdsEventStream {
 
   private handle(frame: UdsEventFrame): void {
     if (this.stopped) return;
+    if (this.expectedRunId !== undefined && frame.runId !== this.expectedRunId) return;
+    if (this.expectedAttemptId !== undefined && frame.attemptId !== this.expectedAttemptId) return;
     if (frame.sequence <= this.watermark) return;
     const type = eventType(frame);
     if (type === 'gap') {

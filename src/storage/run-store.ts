@@ -96,8 +96,9 @@ export class RunStore {
 function isRun(value: unknown): value is AgentRun {
   if (value === null || typeof value !== 'object') return false;
   const record = value as Record<string, unknown>;
-  return typeof record.runId === 'string'
-    && typeof record.attemptId === 'string'
+  const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+  return typeof record.runId === 'string' && SAFE_ID.test(record.runId) && !record.runId.includes('..')
+    && typeof record.attemptId === 'string' && SAFE_ID.test(record.attemptId) && !record.attemptId.includes('..')
     && typeof record.agentId === 'string'
     && typeof record.state === 'string';
 }

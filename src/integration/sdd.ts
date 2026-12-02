@@ -72,6 +72,7 @@ export interface SddCoordinatorOptions {
   schemas: Readonly<Record<string, unknown>>;
   allowedRoles: readonly string[];
   reviewRoles?: readonly string[];
+  owner?: { sessionId: string; branchId?: string };
   findAgent(id: string): AgentDefinition | undefined;
 }
 
@@ -97,7 +98,7 @@ export class SddCoordinator {
     if (schema === undefined) throw new SddError(`no bound schema for role: ${input.role}`, 'SCHEMA_NOT_BOUND');
     const agent = this.options.findAgent(input.agentId);
     if (agent === undefined) throw new SddError(`agent not found: ${input.agentId}`, 'AGENT_NOT_FOUND');
-    const created = this.options.service.create({ agent, task: input.task, mode: input.mode, cwd: input.cwd, outputSchema: schema as Record<string, unknown> });
+    const created = this.options.service.create({ agent, task: input.task, mode: input.mode, cwd: input.cwd, ...(this.options.owner === undefined ? {} : { sessionId: this.options.owner.sessionId }), ...(this.options.owner?.branchId === undefined ? {} : { branchId: this.options.owner.branchId }), outputSchema: schema as Record<string, unknown> });
     const run = await this.options.service.wait(created.runId);
     const isReview = this.options.reviewRoles?.includes(input.role) === true;
     const verdict = isReview && run.structured !== undefined ? SddStore.validateReviewOutput(run.structured).verdict : undefined;
@@ -129,6 +130,7 @@ export class SddStore {
     this.nodesPath = path.join(this.root, 'runtime-nodes.jsonl');
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     if (lstatSync(this.root).isSymbolicLink()) throw new SddError('sdd root must not be a symlink', 'UNSAFE_PATH');
+    if (existsSync(this.nodesPath) && lstatSync(this.nodesPath).isSymbolicLink()) throw new SddError('sdd nodes must not be a symlink', 'UNSAFE_PATH');
   }
 
   identity(base: string): SddIdentity {

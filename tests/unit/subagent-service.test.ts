@@ -203,7 +203,7 @@ test('a failed terminal persist does not report success', async () => {
   assert.match(settled.error ?? '', /persist failed: disk full/);
 });
 
-test('cancel deadline returns a cancelled snapshot when abort hangs', async () => {
+test('cancel deadline keeps cleanup unknown when abort hangs', async () => {
   const service = new SubagentService({
     backend: {
       async start() {
@@ -215,7 +215,7 @@ test('cancel deadline returns a cancelled snapshot when abort hangs', async () =
   const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' });
   await new Promise((resolve) => setImmediate(resolve));
   const cancelled = await service.cancel(run.runId);
-  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.state, 'interrupted');
   assert.equal(cancelled.cleanup, 'unknown');
 });
 
@@ -235,7 +235,7 @@ test('parallel background runs keep independent results', async () => {
   assert.equal(second.output, 'B');
 });
 
-test('cancel handles abort rejection and releases the slot', async () => {
+test('cancel handles abort rejection without releasing an unconfirmed slot', async () => {
   let starts = 0;
   const service = new SubagentService({
     backend: {
@@ -254,11 +254,10 @@ test('cancel handles abort rejection and releases the slot', async () => {
   await new Promise((resolve) => setImmediate(resolve));
   const second = service.create({ agent, task: 'second', mode: 'background', cwd: '/tmp' });
   const cancelled = await service.cancel(first.runId);
-  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.state, 'interrupted');
   assert.equal(cancelled.cleanup, 'unknown');
-  const settled = await service.wait(second.runId);
-  assert.equal(settled.state, 'succeeded');
-  assert.equal(settled.output, 'SECOND');
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(service.get(second.runId)?.state, 'queued');
 });
 
 test('a late backend handle cannot revive a cancelled starting run', async () => {
@@ -278,10 +277,10 @@ test('a late backend handle cannot revive a cancelled starting run', async () =>
   const accepted = await service.cancel(run.runId);
   assert.equal(accepted.state, 'cancelling');
   const cancelled = await service.wait(run.runId);
-  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.state, 'interrupted');
   gate.resolve();
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(service.get(run.runId)?.state, 'cancelled');
+  assert.equal(service.get(run.runId)?.state, 'interrupted');
   assert.equal(aborts, 1);
 });
 

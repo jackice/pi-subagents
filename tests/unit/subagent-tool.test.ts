@@ -48,7 +48,7 @@ async function setup(startGate?: Promise<void>) {
   };
 }
 
-const ctx = { cwd: '/tmp', isProjectTrusted: () => false } as never;
+const ctx = { cwd: '/tmp', isProjectTrusted: () => false, sessionManager: { getSessionId: () => 'test-session', getLeafId: () => 'test-leaf', getBranch: () => [{ id: 'test-leaf' }] } } as never;
 
 test('lists configured agents', async () => {
   const env = await setup();

@@ -26,7 +26,8 @@ export function buildReviewPackage(cwd: string, outputDir: string, label: string
     try { sha256 = createHash('sha256').update(readFileSync(file)).digest('hex'); } catch { /* deleted files are listed without a hash */ }
     return { path: name, sha256 };
   });
-  const file = path.join(outputDir, `review-${label}.md`);
+  const safeLabel = label.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'package';
+  const file = path.join(outputDir, `review-${safeLabel}.md`);
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   const lines = [
     `# Review package ${label}`,

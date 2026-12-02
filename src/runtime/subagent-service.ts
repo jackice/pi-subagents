@@ -319,7 +319,8 @@ export class SubagentService {
 
   assertOwner(runId: string, sessionId: string | undefined): void {
     const run = this.jobs.get(runId)?.run;
-    if (run?.sessionId !== undefined && sessionId !== undefined && run.sessionId !== sessionId) {
+    if (run === undefined) return;
+    if (sessionId === undefined || run.sessionId === undefined || run.sessionId !== sessionId) {
       throw new SubagentRuntimeError('run belongs to another session', 'FORBIDDEN');
     }
   }
@@ -377,7 +378,7 @@ export class SubagentService {
 
   listFor(sessionId: string | undefined, branchId?: string | readonly string[]): AgentRun[] {
     const allowed = branchId === undefined ? undefined : new Set(Array.isArray(branchId) ? branchId : [branchId]);
-    return this.list().filter((run) => run.sessionId === undefined || (run.sessionId === sessionId && (run.branchId === undefined || allowed === undefined || allowed.has(run.branchId))));
+    return this.list().filter((run) => run.sessionId === sessionId && (run.branchId === undefined || allowed === undefined || allowed.has(run.branchId)));
   }
 
   list(): AgentRun[] {
@@ -447,8 +448,7 @@ export class SubagentService {
     if (job.handle === undefined) {
       job.cancelTimer = setTimeout(() => {
         if (!this.isTerminal(job)) {
-          this.terminal(job, 'cancelled');
-          this.releaseSlot(job);
+          this.terminal(job, 'interrupted', 'cancel timeout; process cleanup is unconfirmed');
         }
       }, this.cancelTimeoutMs);
       job.cancelTimer.unref?.();
@@ -471,8 +471,7 @@ export class SubagentService {
       }),
     ]);
     if (timedOut) {
-      this.terminal(job, 'cancelled');
-      this.releaseSlot(job);
+      this.terminal(job, 'interrupted', 'cancel timeout; process cleanup is unconfirmed');
       return copyRun(job.run);
     }
     if (result?.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;

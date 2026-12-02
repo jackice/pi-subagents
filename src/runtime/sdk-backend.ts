@@ -88,7 +88,7 @@ export class SdkRunBackend implements RunBackend {
       session.dispose();
       throw new Error(`child extension load failed: ${extensionErrors.map(formatError).join('; ')}`);
     }
-    if (input.agent.tools.includes('bash') && !extensionsResult.extensions.some((extension) => extension.path.includes('pi-approval-gate'))) {
+    if (input.agent.tools.includes('bash') && !extensionsResult.extensions.some((extension) => { try { return realpathSync(extension.path) === realpathSync(gatePath as string); } catch { return false; } })) {
       session.dispose();
       throw new Error('bash requires the approval gate extension');
     }
@@ -245,7 +245,11 @@ function findApprovalGate(agentDir: string): string {
     }
   }
   const installed = path.join(agentDir, 'npm', 'node_modules', '@jackice', 'pi-approval-gate', 'index.ts');
-  if (existsSync(installed)) return installed;
+  if (existsSync(installed)) {
+    if (lstatSync(installed).isSymbolicLink()) throw new Error(`approval gate entry must not be a symlink: ${installed}`);
+    if (!lstatSync(installed).isFile()) throw new Error(`approval gate entry is not a file: ${installed}`);
+    return installed;
+  }
   throw new Error('bash agent requires an installed approval gate');
 }
 

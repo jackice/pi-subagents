@@ -86,6 +86,7 @@ export class WorktreeManager {
   }
 
   read(leaseId: string): WorktreeLease {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(leaseId)) throw new WorktreeError('invalid lease id', 'INVALID_LEASE');
     const file = this.leasePath(leaseId);
     if (!existsSync(file)) throw new WorktreeError(`worktree lease not found: ${leaseId}`, 'LEASE_NOT_FOUND');
     try {

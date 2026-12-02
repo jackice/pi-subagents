@@ -504,6 +504,7 @@ async function resumeRun(service: SubagentService, sdk: ReturnType<typeof create
     notifyError(ctx, error);
     return;
   }
+  try { service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; }
   const previous = service.get(parsed.runId);
   if (previous === undefined) { ctx.ui.notify(`run not found: ${parsed.runId}`, 'error'); return; }
   if (!['failed', 'cancelled', 'interrupted'].includes(previous.state)) { ctx.ui.notify(`run is not resumable in state ${previous.state}`, 'error'); return; }
@@ -535,6 +536,7 @@ async function confirmRun(service: SubagentService, args: string, ctx: Extension
     return;
   }
   try {
+    service.assertOwner(runId, ctx.sessionManager?.getSessionId());
     const run = service.confirmCleanup(runId);
     ctx.ui.notify(`cleanup confirmed for ${run.runId}`, 'info');
   } catch (error) {
@@ -592,6 +594,7 @@ async function steerRun(service: SubagentService, args: string, ctx: ExtensionCo
     return;
   }
   try {
+    service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId());
     await service.steer(parsed.runId, parsed.message);
     ctx.ui.notify(`steered ${parsed.runId.slice(0, 8)}`, 'info');
   } catch (error) {
@@ -621,7 +624,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     },
     onSettled: (run) => {
       store.save(run);
-      if (run.worktreeLease !== undefined) {
+      if (run.worktreeLease !== undefined && run.cleanup === 'confirmed') {
         try { worktrees.release(run.worktreeLease); } catch { /* lease may already be released */ }
       }
       sdk.release(run.runId);
