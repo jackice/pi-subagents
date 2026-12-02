@@ -49,7 +49,7 @@
 |---|---|---|
 | P4-01 | passed | worktree/lease、spawn 接入、lease 释放、worktree 内真实 write/edit 均完成 |
 | P4-02 | blocked | loader/version/source/guard、危险/uv/unknown spawn=0 已验；Gate R2/R3 上游竞态仍 open，需 Pi 同步 pre-spawn hook |
-| P4-03 | pending | pi-ui card/HUD/Inspector + live control |
+| P4-03 | running | card/HUD/Inspector/dashboard 与 PTY 宽度/ANSI 已验；真实 Pi TUI live control 待补 |
 | P4-04 | pending | pi-tool-ui 可选 renderer |
 | P4-05 | running | 全控制方法含 confirmCleanup；owner/epoch/dedupe 已测；第二扩展待接 |
 
