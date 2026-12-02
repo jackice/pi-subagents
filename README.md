@@ -33,6 +33,9 @@ delegation.
 /subagents list
 /subagents dashboard
 /subagents history
+/subagents confirm <runId>
+/subagents resume <runId> [task]
+/subagents sdd status <deliveryId>
 /subagents cancel <runId>
 /subagents steer <runId> <message>
 ```
@@ -54,20 +57,23 @@ delegation.
 
 The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cancel`, `steer`, `resume`, `follow_up`, and `reuse`.
 
-- Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2` and `maxQueued=8`.
+- Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2`, `maxQueued=8`, `maxBatch=4`.
+- Trusted API `spawn worktree:true` creates an isolated git worktree under a single-writer lease; no automatic merge/cleanup.
 - Agents load from `<agentDir>/agents` and, only when trusted, `<cwd>/.pi/agents`; higher-priority roots override by id.
 - Child sessions get the agent's exact tool allowlist. `<agentDir>/settings.json` `subagents.agentOverrides` applies model/thinking/tools/skills and inheritance flags; `modelProfiles` expands `@name`, and `modelScope` allow lists are enforced before spawn. Required skills are preloaded; optional skills expose metadata/paths and require `read`; global/project context and a skill catalog can be inherited. Project context is only included when the project is trusted. Agents with `bash` are rejected unless the approval gate loads and is verified.
-- Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; completed detached results are adopted after restart. Live detached runners are reattached by PID/start/lease/UDS; missing runners become `interrupted`.
+- Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; every attempt also writes `runs/<runId>/attempts/<attemptId>/run.json`. Completed detached results are adopted after restart; unknown attachments stay read-only instead of becoming terminal.
+- Runs carry session/branch ownership; history/HUD/list/restore filter by owner.
 - `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt.
 - `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
-- `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`, but `bash` is not sandboxed.
+- `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`/`bash`.
 - `run` and `parallel` accept `outputSchema`; final output must be strict JSON and is validated before the run succeeds.
 - Optional skills are metadata-only and require the `read` tool.
 - A compact HUD shows active runs, states, elapsed time, and last tool; it hides when idle.
 - `/subagents inspect` opens a live-refreshing custom overlay for runtime or launch records (1s polling); it supports arrow/page scrolling, `/` filtering, and inverse highlighting of matches. Subagent tool results render as compact cards.
 - Search highlight style is configurable via `<agentDir>/subagents/settings.json` `ui.highlight`: `inverse` / `bold` / `underline`.
 - Dashboard colors and sort are configurable via `<agentDir>/subagents/settings.json` `ui.dashboard`; `o` cycles sort.
-- Remaining UI gaps: more advanced views.
+- SDD: trusted coordinator binds role schemas, records correlated nodes under `.pi/sdd/<deliveryId>/runtime-nodes.jsonl`, and builds review packages with diff/SHA-256.
+- Remaining limitations: Gate R2/R3 pre-spawn race is upstream; see `docs/upstream/2026-12-02-pi-pre-spawn-abort.md`.
 
 ## Development pack
 
