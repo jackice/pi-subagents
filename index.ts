@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
-import { SubagentService } from './src/runtime/subagent-service.ts';
+import { SubagentService, type AgentRun } from './src/runtime/subagent-service.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createSubagentTool } from './src/integration/subagent-tool.ts';
@@ -616,18 +616,25 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
   const worktrees = new WorktreeManager(path.join(agentDirectory(), 'worktrees'));
   const capacity = new GlobalCapacity(path.join(agentDirectory(), 'subagents', 'runtime', 'capacity'), 2);
+  // 只有状态转移才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
+  const persistedState = new Map<string, string>();
+  function persistTransition(run: AgentRun, force = false): void {
+    const key = `${run.runId}/${run.attemptId}`;
+    if (!force && persistedState.get(key) === run.state) return;
+    persistedState.set(key, run.state);
+    store.save(run);
+  }
   const service: SubagentService = new SubagentService({
     capacity,
     backend: sdk.backend,
     onUpdate: (run) => {
-      store.save(run);
+      persistTransition(run);
       renderHud();
     },
     onPersist: (run) => {
-      store.save(run);
+      persistTransition(run, true);
     },
     onSettled: (run) => {
-      store.save(run);
       if (run.worktreeLease !== undefined && run.cleanup === 'confirmed') {
         try { worktrees.release(run.worktreeLease); } catch { /* lease may already be released */ }
       }

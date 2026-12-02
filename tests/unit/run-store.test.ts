@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -10,6 +12,13 @@ const run: AgentRun = {
   runId: 'r1', attemptId: 'a1', agentId: 'worker', task: 'task', mode: 'background', state: 'succeeded',
   cwd: '/tmp', tools: ['read'], queuedAt: 1, startedAt: 2, endedAt: 3, output: 'done', usage: { completeness: 'partial', input: 1 }, cleanup: 'confirmed', revision: 3,
 };
+
+const writer = path.resolve('tests/fixtures/run-store-writer.mjs');
+
+function runWriter(agentDir: string, prefix: string): Promise<number | null> {
+  const child = spawn(process.execPath, [writer, agentDir, prefix, '50'], { stdio: 'ignore' });
+  return new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+}
 
 test('persists and reloads run snapshots', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
@@ -35,6 +44,127 @@ test('adopts a detached result after parent restart', async () => {
     const restored = new RunStore(dir).list()[0];
     assert.equal(restored?.state, 'succeeded');
     assert.equal(restored?.sessionPath, '/tmp/s.jsonl');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T01] two processes writing 50 runs each keep all 100 attempts readable', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-mp-'));
+  try {
+    const codes = await Promise.all([runWriter(dir, 'a'), runWriter(dir, 'b')]);
+    assert.deepEqual(codes, [0, 0]);
+    const listed = new RunStore(dir).list();
+    assert.equal(listed.length, 100, `expected 100 runs after interleaved writes, got ${listed.length}`);
+    const ids = new Set(listed.map((entry) => entry.runId));
+    assert.equal(ids.size, 100);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T01] every attempt of a run stays queryable by runId + attemptId', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-attempts-'));
+  try {
+    const store = new RunStore(dir);
+    store.save({ ...run, attemptId: 'attempt-1', state: 'failed', revision: 2 });
+    store.save({ ...run, attemptId: 'attempt-2', state: 'succeeded', revision: 3 });
+    const reopened = new RunStore(dir);
+    assert.deepEqual(reopened.listAttempts('r1').map((entry) => entry.attemptId).sort(), ['attempt-1', 'attempt-2']);
+    assert.equal(reopened.get('r1', 'attempt-1')?.state, 'failed');
+    assert.equal(reopened.get('r1', 'attempt-2')?.state, 'succeeded');
+    assert.equal(reopened.getLatest('r1')?.attemptId, 'attempt-2');
+    assert.equal(reopened.list().length, 1, 'list() must project the latest attempt per run');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] corrupt compat index is rebuilt from authoritative attempt records', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-corrupt-index-'));
+  try {
+    new RunStore(dir).save(run);
+    await writeFile(path.join(dir, 'subagents', 'runtime', 'runs.json'), '{ this is not json', 'utf8');
+    const listed = new RunStore(dir).list();
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0]?.runId, 'r1');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] corrupt authoritative record is quarantined instead of dropping history', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-quarantine-'));
+  try {
+    new RunStore(dir).save(run);
+    const bad = path.join(dir, 'subagents', 'runs', 'r2', 'attempts', 'a2', 'run.json');
+    await mkdir(path.dirname(bad), { recursive: true });
+    await writeFile(bad, '{ broken', 'utf8');
+    const store = new RunStore(dir);
+    const listed = store.list();
+    assert.deepEqual(listed.map((entry) => entry.runId), ['r1']);
+    assert.equal(store.corrupt.length, 1);
+    assert.equal(store.corrupt[0]?.path, bad);
+    assert.equal(existsSync(bad), false, 'corrupt file must be moved out of the active path');
+    const quarantined = await readdir(path.join(dir, 'subagents', 'quarantine'));
+    assert.equal(quarantined.length, 1);
+    const quarantinedFile = path.join(dir, 'subagents', 'quarantine', quarantined[0] as string);
+    assert.equal(readFileSync(quarantinedFile, 'utf8'), '{ broken');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] terminal attempt is not overwritten by a stale non-terminal snapshot', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-terminal-'));
+  try {
+    const store = new RunStore(dir);
+    store.save({ ...run, state: 'succeeded', cleanup: 'confirmed', revision: 5 });
+    store.save({ ...run, state: 'running', endedAt: undefined, output: undefined, cleanup: 'pending', revision: 4 });
+    store.save({ ...run, state: 'running', endedAt: undefined, output: undefined, cleanup: 'pending', revision: 6 });
+    const loaded = new RunStore(dir).get('r1', 'a1');
+    assert.equal(loaded?.state, 'succeeded');
+    assert.equal(loaded?.revision, 5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] unsafe ids and symlinked attempt paths are rejected', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-unsafe-'));
+  try {
+    const store = new RunStore(dir);
+    assert.throws(() => store.save({ ...run, runId: '../escape' }), /unsafe runId/);
+    assert.throws(() => store.save({ ...run, attemptId: 'a/b' }), /unsafe attemptId/);
+    const outside = await mkdtemp(path.join(tmpdir(), 'run-store-outside-'));
+    try {
+      await mkdir(path.join(dir, 'subagents', 'runs'), { recursive: true });
+      const { symlink } = await import('node:fs/promises');
+      await symlink(outside, path.join(dir, 'subagents', 'runs', 'r3'));
+      const reopened = new RunStore(dir);
+      assert.equal(reopened.getLatest('r3'), undefined);
+      assert.equal(reopened.corrupt.some((entry) => entry.path.includes('r3')), true);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] compat index stays a derived view and is rewritten after rebuild', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-index-'));
+  try {
+    const store = new RunStore(dir);
+    store.save(run);
+    const index = JSON.parse(readFileSync(path.join(dir, 'subagents', 'runtime', 'runs.json'), 'utf8')) as AgentRun[];
+    assert.equal(index.length, 1);
+    await writeFile(path.join(dir, 'subagents', 'runtime', 'runs.json'), '[]', 'utf8');
+    const reopened = new RunStore(dir);
+    assert.equal(reopened.list().length, 1, 'authority survives index loss');
+    assert.equal(reopened.writeIndex(), true);
+    const repaired = JSON.parse(readFileSync(path.join(dir, 'subagents', 'runtime', 'runs.json'), 'utf8')) as AgentRun[];
+    assert.equal(repaired.length, 1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

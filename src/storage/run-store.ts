@@ -1,96 +1,293 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
-import path from 'node:path';
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { BackendResult } from '../runtime/subagent-service.ts';
+import { StorageError, assertNotSymlink, assertSafeId, atomicWriteFile, ensurePrivateDir, fsyncDir } from './atomic.ts';
 
+const TERMINAL_STATES: readonly AgentRun['state'][] = ['succeeded', 'failed', 'cancelled', 'interrupted'];
+
+export function isTerminalState(state: AgentRun['state']): boolean {
+  return TERMINAL_STATES.includes(state);
+}
+
+export interface CorruptionReport {
+  /** 出问题的文件或目录 */
+  path: string;
+  reason: string;
+  /** 被移动到隔离区后的路径（无法移动时不填） */
+  quarantinedTo?: string;
+}
+
+/**
+ * 运行元数据存储。
+ *
+ * - 权威记录：`<agentDir>/subagents/runs/<runId>/attempts/<attemptId>/run.json`（每 attempt 一个文件，原子写）
+ * - `runs.json` 仅作兼容派生索引：写入失败不影响已提交事实，随时可从权威记录重建
+ * - 读到损坏/不安全记录时移入 `subagents/quarantine/` 并报告，不静默丢失历史
+ */
 export class RunStore {
   readonly file: string;
+  readonly runsRoot: string;
+  readonly quarantineRoot: string;
   private readonly agentDir: string;
-  private readonly runs = new Map<string, AgentRun>();
+  private readonly cache = new Map<string, AgentRun>();
+  private readonly corruptReports: CorruptionReport[] = [];
+  private loaded = false;
 
   constructor(agentDir: string) {
     this.agentDir = agentDir;
     this.file = path.join(agentDir, 'subagents', 'runtime', 'runs.json');
-    if (!existsSync(this.file)) return;
-    try {
-      const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as unknown;
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (isRun(item)) this.runs.set(item.runId, item);
-        }
-      }
-    } catch {
-      // A corrupt snapshot is ignored; live runs still work.
-    }
-    this.adoptDetachedResults(agentDir);
+    this.runsRoot = path.join(agentDir, 'subagents', 'runs');
+    this.quarantineRoot = path.join(agentDir, 'subagents', 'quarantine');
+    ensurePrivateDir(path.dirname(this.file));
+    ensurePrivateDir(this.runsRoot);
   }
 
-  private adoptDetachedResults(agentDir: string): void {
-    let changed = false;
-    for (const run of this.runs.values()) {
-      if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) continue;
-      const resultPath = path.join(agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
-      if (!existsSync(resultPath)) continue;
-      try {
-        const result = JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult;
-        run.state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
-        run.output = result.output;
-        run.structured = result.structured;
-        run.error = result.error;
-        run.sessionPath = result.sessionPath;
-        run.usage = { completeness: 'partial', ...result.usage };
-        run.cleanup = result.error === undefined ? 'confirmed' : 'unknown';
-        run.endedAt = Date.now();
-        run.revision += 1;
-        changed = true;
-      } catch {
-        // Leave the run running; service.restore will mark it interrupted.
-      }
-    }
-    if (changed) this.save([...this.runs.values()][0] as AgentRun);
+  get corrupt(): readonly CorruptionReport[] {
+    this.ensureLoaded();
+    return this.corruptReports;
   }
 
+  /** 按 runId + attemptId 读取权威记录。 */
+  get(runId: string, attemptId: string): AgentRun | undefined {
+    assertSafeId(runId, 'runId');
+    assertSafeId(attemptId, 'attemptId');
+    this.ensureLoaded();
+    return this.cache.get(keyOf(runId, attemptId));
+  }
+
+  /** 当前 run 的最新 attempt（按 attempt 目录写入时间与 revision 判定）。 */
+  getLatest(runId: string): AgentRun | undefined {
+    assertSafeId(runId, 'runId');
+    this.ensureLoaded();
+    return latestOf(this.attemptsOf(runId));
+  }
+
+  listAttempts(runId: string): AgentRun[] {
+    assertSafeId(runId, 'runId');
+    this.ensureLoaded();
+    return [...this.attemptsOf(runId)].sort((left, right) => compareAttempts(left, right));
+  }
+
+  /** 每个 run 的最新 attempt，按 queuedAt 倒序（同值以 runId 稳定排序）。 */
   list(): AgentRun[] {
-    return [...this.runs.values()].sort((left, right) => right.queuedAt - left.queuedAt);
+    this.ensureLoaded();
+    const latest = new Map<string, AgentRun>();
+    for (const run of this.cache.values()) {
+      const current = latest.get(run.runId);
+      if (current === undefined || compareAttempts(current, run) < 0) latest.set(run.runId, run);
+    }
+    return [...latest.values()].sort((left, right) => right.queuedAt - left.queuedAt || left.runId.localeCompare(right.runId)).map(copyRun);
   }
 
+  /**
+   * 写入一次 attempt 快照：先写权威记录，再尽力更新派生索引。
+   * 权威写失败抛错（上层映射 PERSISTENCE_FAILED）；索引写失败不改变已提交事实。
+   */
   save(run: AgentRun): void {
-    this.runs.set(run.runId, { ...run, usage: { ...run.usage } });
-    const dir = path.dirname(this.file);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.${randomUUID()}.tmp`;
-    const fd = openSync(tmp, 'w', 0o600);
+    assertSafeId(run.runId, 'runId');
+    assertSafeId(run.attemptId, 'attemptId');
+    this.ensureLoaded();
+    const key = keyOf(run.runId, run.attemptId);
+    const existing = this.cache.get(key);
+    if (existing !== undefined && shouldKeepExisting(existing, run)) return;
+    const target = this.attemptFile(run.runId, run.attemptId);
+    ensureRunDir(this.runsRoot, run.runId, run.attemptId);
+    atomicWriteFile(target, JSON.stringify(run, null, 2));
+    this.cache.set(key, copyRun(run));
+    this.adoptResultIfPresent(run);
+    this.writeIndexBestEffort();
+  }
+
+  /** 从权威记录重建缓存；返回每个 run 的最新尝试。 */
+  rebuild(): AgentRun[] {
+    this.cache.clear();
+    this.corruptReports.length = 0;
+    this.loaded = false;
+    this.ensureLoaded();
+    this.writeIndexBestEffort();
+    return this.list();
+  }
+
+  /** 显式修复派生索引，返回是否写成功。 */
+  writeIndex(): boolean {
+    this.ensureLoaded();
+    return this.writeIndexBestEffort();
+  }
+
+  private ensureLoaded(): void {
+    if (this.loaded) return;
+    this.loaded = true;
+    if (!existsSync(this.runsRoot)) return;
+    let runDirs: string[];
     try {
-      writeSync(fd, JSON.stringify([...this.runs.values()], null, 2), undefined, 'utf8');
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
+      runDirs = readdirSync(this.runsRoot);
+    } catch (error) {
+      this.corruptReports.push({ path: this.runsRoot, reason: `unreadable runs root: ${describe(error)}` });
+      return;
     }
-    renameSync(tmp, this.file);
-    this.saveAttempt(run);
-    const dirFd = openSync(dir, 'r');
-    try {
-      fsyncSync(dirFd);
-    } finally {
-      closeSync(dirFd);
+    for (const runDirName of runDirs.sort()) {
+      const runDir = path.join(this.runsRoot, runDirName);
+      if (!this.isSafeDirectory(runDir, 'run directory')) continue;
+      let attemptDirs: string[];
+      try {
+        const attemptsRoot = path.join(runDir, 'attempts');
+        if (!this.isSafeDirectory(attemptsRoot, 'attempts directory')) continue;
+        attemptDirs = readdirSync(attemptsRoot);
+      } catch (error) {
+        this.corruptReports.push({ path: runDir, reason: `unreadable attempts: ${describe(error)}` });
+        continue;
+      }
+      for (const attemptDirName of attemptDirs.sort()) {
+        this.loadAttempt(runDirName, attemptDirName);
+      }
+    }
+    this.adoptStoredResults();
+  }
+
+  /** 载入后把已存在的执行结果并入非终态记录（H2 会改为严格 schema + 所有权校验）。 */
+  private adoptStoredResults(): void {
+    for (const run of [...this.cache.values()]) {
+      if (isTerminalState(run.state)) continue;
+      this.adoptResultIfPresent(run);
     }
   }
 
-  private saveAttempt(run: AgentRun): void {
-    const dir = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const file = path.join(dir, 'run.json');
-    const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-    const fd = openSync(tmp, 'w', 0o600);
+  private loadAttempt(runId: string, attemptId: string): void {
+    const file = this.attemptFile(runId, attemptId);
+    if (!existsSync(file)) return;
     try {
-      writeSync(fd, JSON.stringify(run, null, 2), undefined, 'utf8');
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
+      if (lstatSync(file).isSymbolicLink()) throw new StorageError('attempt record must not be a symlink', 'UNSAFE_PATH');
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      if (!isRun(parsed)) throw new StorageError('attempt record does not match the run schema', 'CORRUPT_STATE');
+      if (parsed.runId !== runId || parsed.attemptId !== attemptId) {
+        throw new StorageError(`attempt record identity mismatch (${parsed.runId}/${parsed.attemptId})`, 'CORRUPT_STATE');
+      }
+      this.cache.set(keyOf(runId, attemptId), { ...parsed, usage: { ...parsed.usage } });
+    } catch (error) {
+      this.quarantine(file, runId, attemptId, describe(error));
     }
-    renameSync(tmp, file);
   }
+
+  private isSafeDirectory(dir: string, label: string): boolean {
+    try {
+      assertNotSymlink(dir, label);
+      if (!lstatSync(dir).isDirectory()) {
+        this.corruptReports.push({ path: dir, reason: `${label} is not a directory` });
+        return false;
+      }
+      return true;
+    } catch (error) {
+      this.corruptReports.push({ path: dir, reason: describe(error) });
+      return false;
+    }
+  }
+
+  /** 结果文件存在时把执行证据并入快照（H2 会收紧为严格 schema + 所有权校验）。 */
+  private adoptResultIfPresent(run: AgentRun): void {
+    if (isTerminalState(run.state)) return;
+    const resultPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
+    if (!existsSync(resultPath)) return;
+    let result: BackendResult;
+    try {
+      result = JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult;
+    } catch {
+      return;
+    }
+    run.state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
+    run.output = result.output;
+    run.structured = result.structured;
+    run.error = result.error;
+    run.sessionPath = result.sessionPath;
+    run.usage = { completeness: 'partial', ...result.usage };
+    run.cleanup = result.error === undefined ? 'confirmed' : 'unknown';
+    run.endedAt = Date.now();
+    run.revision += 1;
+    const key = keyOf(run.runId, run.attemptId);
+    this.cache.set(key, copyRun(run));
+    atomicWriteFile(this.attemptFile(run.runId, run.attemptId), JSON.stringify(run, null, 2));
+  }
+
+  private attemptsOf(runId: string): AgentRun[] {
+    const found: AgentRun[] = [];
+    for (const run of this.cache.values()) {
+      if (run.runId === runId) found.push(run);
+    }
+    return found;
+  }
+
+  private writeIndexBestEffort(): boolean {
+    try {
+      const snapshot = this.list().map((run) => copyRun(run));
+      atomicWriteFile(this.file, JSON.stringify(snapshot, null, 2));
+      return true;
+    } catch {
+      // 派生索引失败不影响已提交事实；doctor/rebuild 可重建
+      return false;
+    }
+  }
+
+  private attemptFile(runId: string, attemptId: string): string {
+    return path.join(this.runsRoot, runId, 'attempts', attemptId, 'run.json');
+  }
+
+  private quarantine(file: string, runId: string, attemptId: string, reason: string): void {
+    const report: CorruptionReport = { path: file, reason };
+    try {
+      ensurePrivateDir(this.quarantineRoot);
+      const target = path.join(this.quarantineRoot, `${runId}-${attemptId}-${Date.now()}-${randomUUID().slice(0, 8)}.json`);
+      renameSync(file, target);
+      report.quarantinedTo = target;
+    } catch (error) {
+      report.reason = `${reason}; quarantine failed: ${describe(error)}`;
+    }
+    this.corruptReports.push(report);
+  }
+}
+
+function keyOf(runId: string, attemptId: string): string {
+  return `${runId}\u0000${attemptId}`;
+}
+
+function copyRun(run: AgentRun): AgentRun {
+  return { ...run, usage: { ...run.usage }, ...(run.tools === undefined ? {} : { tools: [...run.tools] }) };
+}
+
+function shouldKeepExisting(existing: AgentRun, incoming: AgentRun): boolean {
+  const existingTerminal = isTerminalState(existing.state);
+  const incomingTerminal = isTerminalState(incoming.state);
+  if (existingTerminal && !incomingTerminal) return true;
+  if (incoming.revision < existing.revision) return true;
+  if (incoming.revision === existing.revision && !incomingTerminal) return true;
+  return false;
+}
+
+function compareAttempts(left: AgentRun, right: AgentRun): number {
+  if (left.queuedAt !== right.queuedAt) return left.queuedAt - right.queuedAt;
+  if (left.revision !== right.revision) return left.revision - right.revision;
+  return left.attemptId.localeCompare(right.attemptId);
+}
+
+function latestOf(runs: AgentRun[]): AgentRun | undefined {
+  let latest: AgentRun | undefined;
+  for (const run of runs) {
+    if (latest === undefined || compareAttempts(latest, run) < 0) latest = run;
+  }
+  return latest;
+}
+
+function ensureRunDir(runsRoot: string, runId: string, attemptId: string): void {
+  const runDir = path.join(runsRoot, runId);
+  if (existsSync(runDir)) assertNotSymlink(runDir, 'run directory');
+  const attemptDir = path.join(runDir, 'attempts', attemptId);
+  mkdirSync(attemptDir, { recursive: true, mode: 0o700 });
+  assertNotSymlink(attemptDir, 'attempt directory');
+}
+
+function describe(error: unknown): string {
+  if (error instanceof StorageError) return `${error.code}: ${error.message}`;
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isRun(value: unknown): value is AgentRun {
@@ -100,5 +297,22 @@ function isRun(value: unknown): value is AgentRun {
   return typeof record.runId === 'string' && SAFE_ID.test(record.runId) && !record.runId.includes('..')
     && typeof record.attemptId === 'string' && SAFE_ID.test(record.attemptId) && !record.attemptId.includes('..')
     && typeof record.agentId === 'string'
-    && typeof record.state === 'string';
+    && typeof record.state === 'string'
+    && typeof record.queuedAt === 'number'
+    && typeof record.revision === 'number'
+    && typeof record.usage === 'object' && record.usage !== null
+    && (record.cleanup === 'pending' || record.cleanup === 'confirmed' || record.cleanup === 'unknown');
+}
+
+// 供 index.ts 兼容：旧的临时文件命名（进程内写入残留）在启动时清理自己的文件。
+export function cleanupOwnedTempFiles(dir: string): void {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    if (!name.includes(`.${process.pid}.`) || !name.endsWith('.tmp')) continue;
+    try {
+      unlinkSync(path.join(dir, name));
+    } catch {
+      // 忽略：不是本次可清理的文件
+    }
+  }
 }

@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { AdmissionStore, type AdmissionRecord } from '../../src/storage/admission-store.ts';
+
+function record(overrides: Partial<AdmissionRecord> = {}): AdmissionRecord {
+  return {
+    version: 1,
+    admissionId: 'adm-1',
+    requestId: 'req-1',
+    requestDigest: 'digest-a',
+    delegationId: 'del-1',
+    goal: 'review the change',
+    mode: 'foreground',
+    owner: { sessionId: 'session-1', branchId: 'entry-parent', parentEntryId: 'entry-1', toolCallId: 'call-1' },
+    members: [
+      { index: 0, name: 'SpecReview', agentId: 'spec-reviewer', runId: 'run-1', initialAttemptId: 'attempt-1' },
+      { index: 1, agentId: 'quality-reviewer', runId: 'run-2', initialAttemptId: 'attempt-2' },
+    ],
+    createdAt: 1000,
+    ...overrides,
+  };
+}
+
+test('[T03] admission commit is write-once and idempotent for the same request', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-'));
+  try {
+    const store = new AdmissionStore(dir);
+    const first = store.commit(record());
+    assert.equal(first.created, true);
+    assert.deepEqual(first.record.members.map((member) => member.runId), ['run-1', 'run-2']);
+    const file = path.join(dir, 'subagents', 'runtime', 'admissions', 'adm-1.json');
+    const before = await readFile(file, 'utf8');
+    const second = store.commit(record());
+    assert.equal(second.created, false);
+    assert.equal(await readFile(file, 'utf8'), before, 'replay must not rewrite the committed admission');
+    assert.deepEqual(new AdmissionStore(dir).read('adm-1'), first.record);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T03] same admissionId with a different request digest is a conflict', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-conflict-'));
+  try {
+    const store = new AdmissionStore(dir);
+    store.commit(record());
+    assert.throws(() => store.commit(record({ requestDigest: 'digest-b' })), /ADMISSION_CONFLICT/);
+    assert.throws(() => store.commit(record({ members: [{ index: 0, agentId: 'worker', runId: 'run-9', initialAttemptId: 'attempt-9' }] })), /ADMISSION_CONFLICT/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T03] invalid admissions are rejected before anything is written', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-invalid-'));
+  try {
+    const store = new AdmissionStore(dir);
+    const admissionsDir = path.join(dir, 'subagents', 'runtime', 'admissions');
+    const cases: Array<[string, AdmissionRecord]> = [
+      ['unsafe admissionId', record({ admissionId: '../escape' })],
+      ['unsafe runId', record({ members: [{ index: 0, agentId: 'worker', runId: 'a/b', initialAttemptId: 'attempt-1' }] })],
+      ['empty members', record({ members: [] })],
+      ['non-contiguous index', record({ members: [
+        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1' },
+        { index: 2, agentId: 'worker', runId: 'run-2', initialAttemptId: 'attempt-2' },
+      ] })],
+      ['duplicate index', record({ members: [
+        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1' },
+        { index: 0, agentId: 'worker', runId: 'run-2', initialAttemptId: 'attempt-2' },
+      ] })],
+      ['duplicate runId', record({ members: [
+        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1' },
+        { index: 1, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-2' },
+      ] })],
+      ['too many members', record({ members: [0, 1, 2, 3, 4].map((index) => ({ index, agentId: 'worker', runId: `run-${index}`, initialAttemptId: `attempt-${index}` })) })],
+      ['oversized goal', record({ goal: 'x'.repeat(1025) })],
+      ['bad mode', record({ mode: 'parallel' as never })],
+    ];
+    for (const [label, value] of cases) {
+      assert.throws(() => store.commit(value), /INVALID_ADMISSION/, label);
+    }
+    assert.equal(existsSync(admissionsDir) ? (await readdir(admissionsDir)).length : 0, 0, 'rejected admissions must not leave files');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T03] corrupt admission file is quarantined and reported, not silently dropped', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-corrupt-'));
+  try {
+    const store = new AdmissionStore(dir);
+    store.commit(record());
+    const admissionsDir = path.join(dir, 'subagents', 'runtime', 'admissions');
+    await writeFile(path.join(admissionsDir, 'adm-bad.json'), '{ broken', 'utf8');
+    const reopened = new AdmissionStore(dir);
+    assert.deepEqual(reopened.listBySession('session-1').map((entry) => entry.admissionId), ['adm-1']);
+    assert.equal(reopened.corrupt.length, 1);
+    assert.equal(existsSync(path.join(admissionsDir, 'adm-bad.json')), false);
+    const quarantine = await readdir(path.join(dir, 'subagents', 'quarantine'));
+    assert.equal(quarantine.length, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T03] committed admissions survive without the derived run index', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-independent-'));
+  try {
+    const store = new AdmissionStore(dir);
+    store.commit(record());
+    await mkdir(path.join(dir, 'subagents', 'runtime'), { recursive: true });
+    await writeFile(path.join(dir, 'subagents', 'runtime', 'runs.json'), 'garbage', 'utf8');
+    const reopened = new AdmissionStore(dir);
+    assert.equal(reopened.read('adm-1')?.delegationId, 'del-1');
+    assert.equal(reopened.listBySession('session-1').length, 1);
+    assert.equal(reopened.listBySession('other').length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

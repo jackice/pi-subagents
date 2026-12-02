@@ -1,0 +1,239 @@
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import type { RunMode } from '../runtime/subagent-service.ts';
+import { StorageError, assertNotSymlink, assertSafeId, ensurePrivateDir, readJsonFile, writeOnceFile } from './atomic.ts';
+
+/** 单批最大成员数（已签收 4）。 */
+export const MAX_BATCH = 4;
+
+const MODES: readonly RunMode[] = ['foreground', 'background'];
+const GOAL_LIMIT_BYTES = 1024;
+
+export interface AdmissionMember {
+  index: number;
+  name?: string;
+  agentId: string;
+  runId: string;
+  initialAttemptId: string;
+}
+
+export interface AdmissionOwner {
+  sessionId?: string;
+  branchId?: string;
+  parentEntryId?: string;
+  toolCallId?: string;
+}
+
+/**
+ * 一次批量准入的不可变记录。提交后不再改写：运行期状态只存在于 attempt 记录与执行结果证据中，
+ * 因此 admission 是"已准入事实"的唯一权威，且重放可稳定判定。
+ */
+export interface AdmissionRecord {
+  version: 1;
+  admissionId: string;
+  /** 提交幂等身份（H1-02 由稳定输入派生） */
+  requestId: string;
+  /** 规范化请求摘要（H1-02 填充） */
+  requestDigest: string;
+  delegationId: string;
+  goal: string;
+  mode: RunMode;
+  owner: AdmissionOwner;
+  members: readonly AdmissionMember[];
+  createdAt: number;
+}
+
+export interface CommitResult {
+  record: AdmissionRecord;
+  created: boolean;
+}
+
+export interface AdmissionCorruption {
+  path: string;
+  reason: string;
+  quarantinedTo?: string;
+}
+
+export class AdmissionStore {
+  readonly dir: string;
+  readonly quarantineRoot: string;
+  private readonly corruptReports: AdmissionCorruption[] = [];
+
+  constructor(agentDir: string) {
+    this.dir = path.join(agentDir, 'subagents', 'runtime', 'admissions');
+    this.quarantineRoot = path.join(agentDir, 'subagents', 'quarantine');
+    ensurePrivateDir(this.dir);
+  }
+
+  get corrupt(): readonly AdmissionCorruption[] {
+    return this.corruptReports;
+  }
+
+  /**
+   * 提交准入记录（write-once）。
+   * - 首次提交：created=true
+   * - 相同 admissionId + 相同内容：created=false，返回已提交记录（重放幂等）
+   * - 相同 admissionId + 不同内容：ADMISSION_CONFLICT
+   */
+  commit(record: AdmissionRecord): CommitResult {
+    validateAdmission(record);
+    const file = this.fileOf(record.admissionId);
+    const payload = `${JSON.stringify(record, null, 2)}\n`;
+    if (writeOnceFile(file, payload)) return { record: cloneRecord(record), created: true };
+    const existing = this.read(record.admissionId);
+    if (existing === undefined) {
+      throw new StorageError(`admission exists but is unreadable: ${record.admissionId}`, 'ADMISSION_UNREADABLE');
+    }
+    if (!sameAdmission(existing, record)) {
+      throw new StorageError(`ADMISSION_CONFLICT: admission ${record.admissionId} already committed with a different request`, 'ADMISSION_CONFLICT');
+    }
+    return { record: existing, created: false };
+  }
+
+  read(admissionId: string): AdmissionRecord | undefined {
+    assertSafeId(admissionId, 'admissionId');
+    const file = this.fileOf(admissionId);
+    if (!existsSync(file)) return undefined;
+    try {
+      if (lstatSync(file).isSymbolicLink()) throw new StorageError('admission must not be a symlink', 'UNSAFE_PATH');
+      const parsed = readJsonFile(file) as unknown;
+      if (!isAdmission(parsed)) throw new StorageError('admission does not match schema', 'CORRUPT_STATE');
+      if (parsed.admissionId !== admissionId) throw new StorageError('admission id mismatch', 'CORRUPT_STATE');
+      return parsed;
+    } catch (error) {
+      this.quarantine(file, admissionId, describe(error));
+      return undefined;
+    }
+  }
+
+  listBySession(sessionId: string): AdmissionRecord[] {
+    const found: AdmissionRecord[] = [];
+    for (const name of this.listNames()) {
+      const admissionId = name.endsWith('.json') ? name.slice(0, -'.json'.length) : undefined;
+      if (admissionId === undefined) continue;
+      const record = this.read(admissionId);
+      if (record === undefined) continue;
+      if (record.owner.sessionId === sessionId) found.push(record);
+    }
+    return found.sort((left, right) => left.createdAt - right.createdAt || left.admissionId.localeCompare(right.admissionId));
+  }
+
+  listAll(): AdmissionRecord[] {
+    const found: AdmissionRecord[] = [];
+    for (const name of this.listNames()) {
+      const admissionId = name.endsWith('.json') ? name.slice(0, -'.json'.length) : undefined;
+      if (admissionId === undefined) continue;
+      const record = this.read(admissionId);
+      if (record !== undefined) found.push(record);
+    }
+    return found.sort((left, right) => left.createdAt - right.createdAt || left.admissionId.localeCompare(right.admissionId));
+  }
+
+  private listNames(): string[] {
+    try {
+      assertNotSymlink(this.dir, 'admissions directory');
+      return readdirSync(this.dir).filter((name) => !name.endsWith('.tmp')).sort();
+    } catch {
+      return [];
+    }
+  }
+
+  private fileOf(admissionId: string): string {
+    return path.join(this.dir, `${admissionId}.json`);
+  }
+
+  private quarantine(file: string, admissionId: string, reason: string): void {
+    const report: AdmissionCorruption = { path: file, reason };
+    try {
+      ensurePrivateDir(this.quarantineRoot);
+      const target = path.join(this.quarantineRoot, `admission-${admissionId}-${Date.now()}-${randomUUID().slice(0, 8)}.json`);
+      renameSync(file, target);
+      report.quarantinedTo = target;
+    } catch (error) {
+      report.reason = `${reason}; quarantine failed: ${describe(error)}`;
+    }
+    this.corruptReports.push(report);
+  }
+}
+
+/** 准入前校验：结构、ID、成员顺序、大小上限。任何失败都不得写盘或启动任务。 */
+export function validateAdmission(record: AdmissionRecord): void {
+  const invalid = (message: string): never => {
+    throw new StorageError(`INVALID_ADMISSION: ${message}`, 'INVALID_ADMISSION');
+  };
+  if (record.version !== 1) invalid(`unsupported version ${String(record.version)}`);
+  safeId(record.admissionId, 'admissionId', invalid);
+  safeId(record.delegationId, 'delegationId', invalid);
+  if (typeof record.requestId !== 'string' || record.requestId.length === 0) invalid('requestId is required');
+  if (typeof record.requestDigest !== 'string' || record.requestDigest.length === 0) invalid('requestDigest is required');
+  if (typeof record.goal !== 'string' || record.goal.length === 0) invalid('goal is required');
+  if (Buffer.byteLength(record.goal, 'utf8') > GOAL_LIMIT_BYTES) invalid(`goal exceeds ${GOAL_LIMIT_BYTES} bytes`);
+  if (!MODES.includes(record.mode)) invalid(`unsupported mode ${String(record.mode)}`);
+  if (!Number.isFinite(record.createdAt)) invalid('createdAt must be a number');
+  if (record.members.length === 0) invalid('at least one member is required');
+  if (record.members.length > MAX_BATCH) invalid(`at most ${MAX_BATCH} members are allowed`);
+  const runIds = new Set<string>();
+  record.members.forEach((member, position) => {
+    if (member.index !== position) invalid(`member index must be contiguous from 0 (got ${String(member.index)} at position ${position})`);
+    safeId(member.agentId, 'agentId', invalid);
+    safeId(member.runId, 'runId', invalid);
+    safeId(member.initialAttemptId, 'initialAttemptId', invalid);
+    if (member.name !== undefined && Buffer.byteLength(member.name, 'utf8') > 80) invalid('member name exceeds 80 bytes');
+    if (runIds.has(member.runId)) invalid(`duplicate runId ${member.runId}`);
+    runIds.add(member.runId);
+  });
+}
+
+function safeId(id: string, label: string, invalid: (message: string) => never): void {
+  try {
+    assertSafeId(id, label);
+  } catch (error) {
+    invalid(error instanceof Error ? error.message : String(error));
+  }
+}
+
+function sameAdmission(left: AdmissionRecord, right: AdmissionRecord): boolean {
+  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+}
+
+function canonical(record: AdmissionRecord): unknown {
+  return {
+    version: record.version,
+    admissionId: record.admissionId,
+    requestId: record.requestId,
+    requestDigest: record.requestDigest,
+    delegationId: record.delegationId,
+    goal: record.goal,
+    mode: record.mode,
+    owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId })),
+    createdAt: record.createdAt,
+  };
+}
+
+function cloneRecord(record: AdmissionRecord): AdmissionRecord {
+  return { ...record, owner: { ...record.owner }, members: record.members.map((member) => ({ ...member })) };
+}
+
+function isAdmission(value: unknown): value is AdmissionRecord {
+  if (value === null || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  if (record.version !== 1) return false;
+  if (typeof record.admissionId !== 'string' || typeof record.delegationId !== 'string') return false;
+  if (typeof record.requestId !== 'string' || typeof record.requestDigest !== 'string') return false;
+  if (typeof record.goal !== 'string' || typeof record.mode !== 'string') return false;
+  if (typeof record.createdAt !== 'number') return false;
+  if (record.owner === null || typeof record.owner !== 'object') return false;
+  if (!Array.isArray(record.members) || record.members.length === 0) return false;
+  return record.members.every((member) => member !== null && typeof member === 'object'
+    && typeof (member as AdmissionMember).index === 'number'
+    && typeof (member as AdmissionMember).agentId === 'string'
+    && typeof (member as AdmissionMember).runId === 'string'
+    && typeof (member as AdmissionMember).initialAttemptId === 'string');
+}
+
+function describe(error: unknown): string {
+  if (error instanceof StorageError) return `${error.code}: ${error.message}`;
+  return error instanceof Error ? error.message : String(error);
+}
