@@ -48,7 +48,7 @@
 | task | status | 说明 |
 |---|---|---|
 | P4-01 | passed | worktree/lease、spawn 接入、lease 释放、worktree 内真实 write/edit 均完成 |
-| P4-02 | running | 显式 loader/version/source/symlink 校验与安装回退已实现；危险 spawn=0 待测 |
+| P4-02 | blocked | loader/version/source/guard、危险/uv/unknown spawn=0 已验；Gate R2/R3 上游竞态仍 open，需 Pi 同步 pre-spawn hook |
 | P4-03 | pending | pi-ui card/HUD/Inspector + live control |
 | P4-04 | pending | pi-tool-ui 可选 renderer |
 | P4-05 | pending | 公共 API 全控制方法 |
