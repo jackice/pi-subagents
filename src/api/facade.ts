@@ -128,7 +128,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
 
   const dispatch = async (method: string, params: unknown): Promise<unknown> => {
     const ctx = context();
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach'] };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup'] };
     if (method === 'listAgents') {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
     }
@@ -193,6 +193,10 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       }
       return serialize(run(params.runId));
     }
+    if (method === 'confirmCleanup') {
+      strictKeys(params, ['runId'], 'confirmCleanup params');
+      return serialize(deps.service.confirmCleanup(run(params.runId).runId));
+    }
     if (method === 'cancel') {
       strictKeys(params, ['runId'], 'cancel params');
       return serialize(await deps.service.cancel(run(params.runId).runId));
@@ -225,7 +229,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         const inFlight = pending.get(id);
         if (inFlight !== undefined) { reply(await inFlight); return; }
         const method = textParam(raw.method, 'method', 64);
-        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach'].includes(method);
+        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup'].includes(method);
         if (mutating) {
           if (typeof raw.epoch !== 'string' || raw.epoch !== epoch) throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {

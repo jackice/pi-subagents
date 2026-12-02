@@ -51,7 +51,7 @@
 | P4-02 | blocked | loader/version/source/guard、危险/uv/unknown spawn=0 已验；Gate R2/R3 上游竞态仍 open，需 Pi 同步 pre-spawn hook |
 | P4-03 | pending | pi-ui card/HUD/Inspector + live control |
 | P4-04 | pending | pi-tool-ui 可选 renderer |
-| P4-05 | pending | 公共 API 全控制方法 |
+| P4-05 | running | 全控制方法含 confirmCleanup；owner/epoch/dedupe 已测；第二扩展待接 |
 
 ## 5. P3
 

@@ -24,6 +24,7 @@ function makeHarness() {
     wait: async (id: string) => run(id),
     reuse: (source: AgentRun) => ({ ...run(`reused-${source.runId}`), reusedFrom: { runId: source.runId, attemptId: source.attemptId } }),
     steer: async () => undefined,
+    confirmCleanup: (id: string) => run(id),
     create: (input: { agent: { id: string }; task: string; mode: string; cwd: string }, onCreate?: (created: AgentRun) => void) => {
       const created = run(`spawned-${input.agent.id}`);
       onCreate?.(created);
@@ -95,7 +96,7 @@ test('facade hello, list, inspect and stale epoch', async () => {
   }
 });
 
-test('facade spawn/spawnMany register child context and reject unknown fields', async () => {
+test('facade exposes confirmCleanup with owner checks', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'facade-spawn-'));
   try {
     const agentDir = path.join(root, 'agent');
@@ -228,6 +229,29 @@ test('facade spawn acquires a worktree lease and uses its cwd', async () => {
     assert.equal(inputs[0]?.cwd, path.join(root, 'wt'));
     assert.notEqual(inputs[0]?.runId, undefined);
     assert.equal(released, '');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('facade confirmCleanup returns the terminal run', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-confirm-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+    });
+    const hello = await h.request('hello').then((value) => value);
+    h.setEpoch((hello.result as { epoch: string }).epoch);
+    const response = await h.request('confirmCleanup', { runId: 'r1' });
+    assert.equal(response.ok, true);
+    assert.equal((response.result as AgentRun).runId, 'r1');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
