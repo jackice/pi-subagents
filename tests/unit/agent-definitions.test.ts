@@ -280,3 +280,34 @@ test('parses legacy context, systemPromptMode, optionalSkills, and allowedModels
   assert.deepEqual(agent.allowedModels, ['p/m', 'q/n']);
   assert.deepEqual(agent.context, { inheritProjectContext: false, inheritGlobalContext: true, inheritSkills: true });
 });
+
+test('[T45] skill resolution rejects symlinked skill dirs and prefers the trusted project copy', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-skills-'));
+  const agentDir = path.join(root, 'agent');
+  const cwd = path.join(root, 'work');
+  try {
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await mkdir(path.join(agentDir, 'skills', 'shared'), { recursive: true });
+    await writeFile(path.join(agentDir, 'skills', 'shared', 'SKILL.md'), '---\nname: shared\ndescription: user\n---\nUSER BODY\n', 'utf8');
+    await mkdir(path.join(cwd, '.pi', 'skills', 'shared'), { recursive: true });
+    await writeFile(path.join(cwd, '.pi', 'skills', 'shared', 'SKILL.md'), '---\nname: shared\ndescription: project\n---\nPROJECT BODY\n', 'utf8');
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), '---\nname: worker\ndescription: W\ntools: read\nskills: shared\n---\nWork.\n', 'utf8');
+    const project = loadAgentDefinitions({ agentDir, cwd, projectTrusted: true, includeBuiltins: false });
+    assert.match(project.find((agent) => agent.id === 'worker')?.skillInstructions ?? '', /PROJECT BODY/, 'trusted project overrides the user copy');
+    const untrusted = loadAgentDefinitions({ agentDir, cwd, projectTrusted: false, includeBuiltins: false });
+    assert.match(untrusted.find((agent) => agent.id === 'worker')?.skillInstructions ?? '', /USER BODY/, 'untrusted project copies are ignored');
+
+    const linkedRoot = path.join(agentDir, 'skills', 'escape');
+    const outside = path.join(root, 'outside-skill');
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, 'SKILL.md'), '---\nname: escape\n---\nESCAPED\n', 'utf8');
+    await symlink(outside, linkedRoot);
+    await writeFile(path.join(agentDir, 'agents', 'linked.md'), '---\nname: linked\ndescription: L\ntools: read\nskills: escape\n---\nWork.\n', 'utf8');
+    assert.throws(
+      () => loadAgentDefinitions({ agentDir, cwd, projectTrusted: false, includeBuiltins: false }),
+      (error: unknown) => error instanceof Error && /must not be a symlink/.test(error.message),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

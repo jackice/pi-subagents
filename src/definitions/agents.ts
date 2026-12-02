@@ -160,26 +160,55 @@ function stringList(value: unknown): string[] | undefined {
   return undefined;
 }
 
-function skillTexts(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[]): string | undefined {
-  if (names.length === 0) return undefined;
+function skillNameValid(name: string): boolean {
+  return /^[a-z0-9-]{1,64}$/u.test(name);
+}
+
+function skillRoots(agentDir: string, cwd: string, projectTrusted: boolean): string[] {
   const roots = [path.join(agentDir, 'skills')];
   if (projectTrusted) roots.push(path.join(cwd, '.pi', 'skills'));
+  return roots;
+}
+
+/**
+ * 单一 Skill 解析器：required/optional/catalog 共用。
+ * - 名称限制在 [a-z0-9-]（禁止路径逃逸）
+ * - 拒绝 root、skill 目录与 SKILL.md 任一层 symlink（含祖先）
+ * - 项目（受信）覆盖用户：按 roots 顺序后者优先
+ */
+function resolveSkill(
+  roots: readonly string[],
+  name: string,
+  kind: 'required' | 'optional' | 'catalog',
+): { file: string; text: string } | undefined {
+  if (!skillNameValid(name)) throw new AgentDefinitionError(`invalid ${kind} skill name: ${name}`, 'INVALID_SKILL');
+  let found: { file: string; text: string } | undefined;
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    if (lstatSync(root).isSymbolicLink()) throw new AgentDefinitionError(`skill root must not be a symlink: ${root}`, 'UNSAFE_PATH');
+    const dir = path.join(root, name);
+    if (!existsSync(dir)) continue;
+    if (lstatSync(dir).isSymbolicLink()) throw new AgentDefinitionError(`skill must not be a symlink: ${dir}`, 'UNSAFE_PATH');
+    const file = path.join(dir, 'SKILL.md');
+    if (!existsSync(file)) continue;
+    if (lstatSync(file).isSymbolicLink()) throw new AgentDefinitionError(`skill must not be a symlink: ${file}`, 'UNSAFE_PATH');
+    found = { file, text: readFileSync(file, 'utf8') };
+  }
+  return found;
+}
+
+function skillTexts(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[]): string | undefined {
+  if (names.length === 0) return undefined;
+  const roots = skillRoots(agentDir, cwd, projectTrusted);
   let total = 0;
   const sections: string[] = [];
   for (const name of names) {
-    if (!/^[a-z0-9-]{1,64}$/.test(name)) throw new AgentDefinitionError(`invalid skill name: ${name}`, 'INVALID_SKILL');
-    let found: string | undefined;
-    for (const root of roots) {
-      const candidate = path.join(root, name, 'SKILL.md');
-      if (existsSync(candidate)) found = candidate;
-    }
-    if (found === undefined) throw new AgentDefinitionError(`required skill not found: ${name}`, 'SKILL_NOT_FOUND');
-    if (lstatSync(found).isSymbolicLink()) throw new AgentDefinitionError(`skill must not be a symlink: ${found}`, 'UNSAFE_PATH');
-    const text = readFileSync(found, 'utf8');
-    if (Buffer.byteLength(text, 'utf8') > 32 * 1024) throw new AgentDefinitionError(`skill exceeds 32 KiB: ${found}`, 'SKILL_TOO_LARGE');
-    total += Buffer.byteLength(text, 'utf8');
+    const skill = resolveSkill(roots, name, 'required');
+    if (skill === undefined) throw new AgentDefinitionError(`required skill not found: ${name}`, 'SKILL_NOT_FOUND');
+    if (Buffer.byteLength(skill.text, 'utf8') > 32 * 1024) throw new AgentDefinitionError(`skill exceeds 32 KiB: ${skill.file}`, 'SKILL_TOO_LARGE');
+    total += Buffer.byteLength(skill.text, 'utf8');
     if (total > 96 * 1024) throw new AgentDefinitionError('required skills exceed 96 KiB', 'SKILLS_TOO_LARGE');
-    sections.push(`## Required skill: ${name}\n\n${text.trim()}`);
+    sections.push(`## Required skill: ${name}\n\n${skill.text.trim()}`);
   }
   return sections.join('\n\n');
 }
@@ -230,19 +259,13 @@ function contextInstructions(agentDir: string, cwd: string, projectTrusted: bool
 function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[], tools: readonly string[]): string | undefined {
   if (names.length === 0) return undefined;
   if (!tools.includes('read')) throw new AgentDefinitionError('optional skills require the read tool', 'OPTIONAL_SKILLS_NEED_READ');
-  const roots = [path.join(agentDir, 'skills')];
-  if (projectTrusted) roots.push(path.join(cwd, '.pi', 'skills'));
+  const roots = skillRoots(agentDir, cwd, projectTrusted);
   const lines: string[] = [];
   for (const name of names) {
-    if (!/^[a-z0-9-]{1,64}$/.test(name)) throw new AgentDefinitionError(`invalid optional skill name: ${name}`, 'INVALID_SKILL');
-    let found: string | undefined;
-    for (const root of roots) {
-      const candidate = path.join(root, name, 'SKILL.md');
-      if (existsSync(candidate)) found = candidate;
-    }
-    if (found === undefined) throw new AgentDefinitionError(`optional skill not found: ${name}`, 'SKILL_NOT_FOUND');
-    if (lstatSync(found).isSymbolicLink()) throw new AgentDefinitionError(`skill must not be a symlink: ${found}`, 'UNSAFE_PATH');
-    const text = readFileSync(found, 'utf8');
+    const skill = resolveSkill(roots, name, 'optional');
+    if (skill === undefined) throw new AgentDefinitionError(`optional skill not found: ${name}`, 'SKILL_NOT_FOUND');
+    const found = skill.file;
+    const text = skill.text;
     const frontmatter = text.match(/^---\n([\s\S]*?)\n---/);
     let description = '';
     const block = frontmatter?.[1];
@@ -259,9 +282,7 @@ function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted
 
 function skillCatalog(agentDir: string, cwd: string, projectTrusted: boolean): string | undefined {
   const byName = new Map<string, string>();
-  const roots = [path.join(agentDir, 'skills')];
-  if (projectTrusted) roots.push(path.join(cwd, '.pi', 'skills'));
-  for (const root of roots) {
+  for (const root of skillRoots(agentDir, cwd, projectTrusted)) {
     if (!existsSync(root) || lstatSync(root).isSymbolicLink()) continue;
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
