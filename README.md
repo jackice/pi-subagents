@@ -87,7 +87,7 @@ mkdir -p /tmp/pi-subagents-pack && tar -xzf jackice-pi-subagents-0.1.0.tgz -C /t
 PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/package
 ```
 
-- `bundle/index.js` is built by `bun build`; the tarball contains only `bundle/`, `README.md`, and `package.json`.
+- `bundle/index.js` is built by `bun build`; the tarball contains only `bundle/`, `README.md`, and `package.json`. Skills are never packaged: the package resolves agent skills from `agentDir/skills` and a trusted `cwd/.pi/skills` only, so it cannot collide with user-installed copies.
 - Install the extracted directory, not the `.tgz`: Pi records a tarball path as an extension and fails to load it.
 - This validates only the product admin shell, not the full runtime or npm registry install.
 

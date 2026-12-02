@@ -26,6 +26,7 @@
 - 证据：7 个技能路径与 SHA256 已登记；`systematic-debugging` 仍有 `superpowers:*` 名称引用；`using-superpowers` 已有 SUBAGENT-STOP 适配。
 - 推荐：仅现有移植资源；P5 做名称/依赖适配，不复制第二套。
 - 用户决定：**按默认：仅现有移植 Skill**（2026-11-28）
+- 实现状态（2026-12-02）：包内 7 份重复 Skill 已删除，`package.json` 的 `pi.skills` 与 `files:["skills"]` 一并移除；Skill 解析只查 `agentDir/skills` 与受信 `cwd/.pi/skills`，不再有包内兜底。用户 SDD Skill 的迁移随后续 task 接口迁移完成。
 - 影响：P5-01、G5、F04。
 
 ## U04 — fork context / MCP / nested / external CLI

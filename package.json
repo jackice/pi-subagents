@@ -9,15 +9,11 @@
   "pi": {
     "extensions": [
       "./bundle/index.js"
-    ],
-    "skills": [
-      "./skills"
     ]
   },
   "files": [
     "bundle",
-    "README.md",
-    "skills"
+    "README.md"
   ],
   "scripts": {
     "build": "bun build index.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox",
