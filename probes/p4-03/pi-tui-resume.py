@@ -33,11 +33,11 @@ def main():
             "mode": "background", "state": "failed", "cwd": root, "tools": ["read"], "queuedAt": now - 1000,
             "startedAt": now - 1000, "endedAt": now - 500, "error": "fixture failure",
             "sessionPath": os.path.join(root, "session.jsonl"), "usage": {"completeness": "partial"},
-            "cleanup": "confirmed", "revision": 2,
+            "cleanup": "confirmed", "revision": 2, "sessionId": "g6-resume-session",
         }], file)
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp(PI, [PI, "--agent-dir", agent, "--no-session", "--no-extensions", "-e", BUNDLE])
+        os.execvp(PI, [PI, "--agent-dir", agent, "--session-id", "g6-resume-session", "--no-extensions", "-e", BUNDLE])
     buffer = b""
     started = time.time()
     sent = False
@@ -52,7 +52,7 @@ def main():
                 if not data:
                     break
                 buffer += data
-            if not sent and time.time() - started > 7:
+            if not sent and time.time() - started > 10:
                 os.write(fd, b"/subagents resume resume-run again\r")
                 sent = True
             if b"resumed resume-run" in buffer:
