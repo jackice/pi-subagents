@@ -43,6 +43,15 @@
 | P1-03 | passed | 7 角色范围签收；snapshot 冻结；零工具；extensions loader PASS；F45 model action 冻结 |
 | P1-04 | passed | dry-run + doctor PASS；defaultContext fresh 接受；7 角色 effective 配置用户签收 |
 
+## 7. P5
+
+| task | status | 说明 |
+|---|---|---|
+| P5-01 | passed | 核心 Superpowers skills vendor + MIT + NOTICE；bootstrap/执行型入口未引入；资源测试通过 |
+| P5-02 | pending | 角色模板与 review schema |
+| P5-03 | pending | 主 Agent 实际任务 |
+| P5-04 | pending | SDD/chain 迁移 |
+
 ## 6. P4
 
 | task | status | 说明 |
