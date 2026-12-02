@@ -30,7 +30,7 @@
 | G2 | passed | P2-01..04 PASS；U07 冻结；P0-C 真实安装/packed 等价证据 |
 | G3 | passed | 独立复审 PASS：reattach 订阅/strict start/watermark/unknown 注册/lease takeover/崩溃映射 |
 | G4 | passed | P4-01/03/04/05 PASS；P4-02 R2/R3 按 R2R3-DESIGN-01 接受残余风险 |
-| G5 | pending | P5 全通过；等待 G5 用户场景/签收 |
+| G5 | passed | 包内 skills 在 temp agentDir 被发现；真实 luna TDD+reviewer 任务 PASS |
 | G6 | pending | P6-01/02/03/04/05 PASS；G5 未签收 |
 
 ## 2. P0 任务
