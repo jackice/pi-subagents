@@ -3,7 +3,7 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0–P6 tasks complete; G4/G5/G6 remain blocked by the upstream Gate spawn race.** On
+> Status: **P0–P6 tasks complete; G4 accepts the documented R2/R3 race under R2R3-DESIGN-01.** On
 > 2026-11-28 the owner authorized removing `pi-subagents@0.90.0`; the candidate is
 > installed and its `subagent` tool is active. Background runs use detached child
 > processes, terminal runs can resume from native sessions, and a restarted parent
@@ -75,7 +75,7 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 - Search highlight style is configurable via `<agentDir>/subagents/settings.json` `ui.highlight`: `inverse` / `bold` / `underline`.
 - Dashboard colors and sort are configurable via `<agentDir>/subagents/settings.json` `ui.dashboard`; `o` cycles sort.
 - SDD: trusted coordinator binds role schemas, records correlated nodes under `.pi/sdd/<deliveryId>/runtime-nodes.jsonl`, and builds review packages with diff/SHA-256.
-- Remaining limitations: Gate R2/R3 pre-spawn race is upstream; see `docs/upstream/2026-12-02-pi-pre-spawn-abort.md`.
+- Remaining limitations: Gate R2/R3 pre-spawn race is accepted under `R2R3-DESIGN-01`; see `docs/upstream/2026-12-02-pi-pre-spawn-abort.md`.
 
 ## Development pack
 

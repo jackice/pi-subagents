@@ -24,5 +24,5 @@
 
 ### Known limitations
 
-- Gate R2/R3 pre-spawn race remains upstream (see `docs/upstream/2026-12-02-pi-pre-spawn-abort.md`);
+- Gate R2/R3 pre-spawn race is an accepted residual under `R2R3-DESIGN-01`;
 - some G4/F36 stress and migration evidence remains open.

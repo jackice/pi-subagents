@@ -10,7 +10,7 @@
 
 - P0–P6 全部任务行已收口；全量测试 **187/187 pass**。
 - 生产入口：`0.0.0-p0.1`（当前 pack）。
-- 仍阻塞：G4（P4-02 Gate R2/R3 上游）、G5（依赖 G4）、G6（依赖 G4/G5）。
+- G4 已按 R2R3-DESIGN-01 接受 R2/R3 残余风险；G5 等待用户场景/签收；G6 等待 G5。
 - 上游修复请求：`docs/upstream/2026-12-02-pi-pre-spawn-abort.md`。
 - 旧包备份：
   - `~/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`
@@ -29,9 +29,9 @@
 | G1 | pending | P1-01/02/03/04 PASS；R0 scout/reviewer 模板已随 P1-03 范围移到 P5 |
 | G2 | passed | P2-01..04 PASS；U07 冻结；P0-C 真实安装/packed 等价证据 |
 | G3 | passed | 独立复审 PASS：reattach 订阅/strict start/watermark/unknown 注册/lease takeover/崩溃映射 |
-| G4 | blocked | P4-02 Gate R2/R3 上游 |
-| G5 | pending | P5 全通过，依赖 G4 |
-| G6 | blocked | P6-01/02/03/04/05 PASS；G4 blocked/G5 pending，G6 不宣称通过 |
+| G4 | passed | P4-01/03/04/05 PASS；P4-02 R2/R3 按 R2R3-DESIGN-01 接受残余风险 |
+| G5 | pending | P5 全通过；等待 G5 用户场景/签收 |
+| G6 | pending | P6-01/02/03/04/05 PASS；G5 未签收 |
 
 ## 2. P0 任务
 
