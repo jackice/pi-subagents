@@ -2,6 +2,7 @@ import type { AgentRun } from '../runtime/subagent-service.ts';
 
 export const CANCEL_USAGE = 'Usage: /subagents cancel <runId>';
 export const CONFIRM_USAGE = 'Usage: /subagents confirm <runId>';
+export const RESUME_USAGE = 'Usage: /subagents resume <runId> [task]';
 export const STEER_USAGE = 'Usage: /subagents steer <runId> <message>';
 export const HISTORY_USAGE = 'Usage: /subagents history [limit] [offset]';
 
@@ -38,6 +39,16 @@ export function parseHistoryArgs(raw: string): { limit: number; offset: number }
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new RunCommandError(HISTORY_USAGE, 'USAGE');
   if (!Number.isSafeInteger(offset) || offset < 0) throw new RunCommandError(HISTORY_USAGE, 'USAGE');
   return { limit, offset };
+}
+
+export function parseResumeArgs(raw: string): { runId: string; task?: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) throw new RunCommandError(RESUME_USAGE, 'USAGE');
+  const space = trimmed.indexOf(' ');
+  if (space < 0) return { runId: trimmed };
+  const runId = trimmed.slice(0, space);
+  const task = trimmed.slice(space + 1).trim();
+  return task.length === 0 ? { runId } : { runId, task };
 }
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);

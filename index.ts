@@ -12,7 +12,7 @@ import { createSubagentTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { formatHudLines } from './src/ui/hud.ts';
-import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
+import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
@@ -481,6 +481,36 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
   await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), parsed.limit, parsed.offset), inspectorOptions());
 }
 
+async function resumeRun(service: SubagentService, sdk: ReturnType<typeof createSdkRunBackend>, args: string, ctx: ExtensionCommandContext): Promise<void> {
+  let parsed: { runId: string; task?: string };
+  try {
+    parsed = parseResumeArgs(args);
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
+  const previous = service.get(parsed.runId);
+  if (previous === undefined) { ctx.ui.notify(`run not found: ${parsed.runId}`, 'error'); return; }
+  if (!['failed', 'cancelled', 'interrupted'].includes(previous.state)) { ctx.ui.notify(`run is not resumable in state ${previous.state}`, 'error'); return; }
+  if (previous.cleanup !== 'confirmed') { ctx.ui.notify('run cleanup is not confirmed', 'error'); return; }
+  if (previous.sessionPath === undefined) { ctx.ui.notify('run has no resumable session', 'error'); return; }
+  const agent = loadAgentDefinitions({ agentDir: agentDirectory(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }).find((item) => item.id === previous.agentId);
+  if (agent === undefined) { ctx.ui.notify(`agent not found: ${previous.agentId}`, 'error'); return; }
+  const created = service.create({
+    agent,
+    task: parsed.task ?? previous.task,
+    mode: previous.mode,
+    cwd: previous.cwd,
+    runId: previous.runId,
+    sessionId: previous.sessionId,
+    branchId: previous.branchId,
+    sessionPath: previous.sessionPath,
+    parentRunId: previous.runId,
+    reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
+  }, (run) => sdk.register(run.runId, ctx, agentDirectory()));
+  ctx.ui.notify(`resumed ${created.runId} attempt ${created.attemptId}`, 'info');
+}
+
 async function confirmRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
   let runId: string;
   try {
@@ -669,7 +699,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\nUsage: /subagents dashboard\n${HISTORY_USAGE}\n${CONFIRM_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
+        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\nUsage: /subagents dashboard\n${HISTORY_USAGE}\n${CONFIRM_USAGE}\n${RESUME_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
@@ -698,6 +728,10 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {
         await history(service, trimmed.slice('history'.length), ctx);
+        return;
+      }
+      if (trimmed === 'resume' || trimmed.startsWith('resume ')) {
+        await resumeRun(service, sdk, trimmed.slice('resume'.length), ctx);
         return;
       }
       if (trimmed === 'confirm' || trimmed.startsWith('confirm ')) {

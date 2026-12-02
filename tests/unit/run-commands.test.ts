@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatHistory, parseHistoryArgs, parseRunId, parseSteer } from '../../src/integration/run-commands.ts';
+import { formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from '../../src/integration/run-commands.ts';
 import type { AgentRun } from '../../src/runtime/subagent-service.ts';
 
 const base: AgentRun = {
@@ -44,4 +44,10 @@ test('formats history with an offset', () => {
   ], 1, 1);
   assert.equal(lines.length, 1);
   assert.match(lines[0] ?? '', /aaaaaaaa/);
+});
+
+test('parses resume arguments', () => {
+  assert.deepEqual(parseResumeArgs('r1'), { runId: 'r1' });
+  assert.deepEqual(parseResumeArgs('r1 do more'), { runId: 'r1', task: 'do more' });
+  assert.throws(() => parseResumeArgs(''), /Usage/);
 });
