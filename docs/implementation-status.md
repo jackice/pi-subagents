@@ -49,7 +49,7 @@
 |---|---|---|
 | P5-01 | passed | 核心 Superpowers skills vendor + MIT + NOTICE；bootstrap/执行型入口未引入；资源测试通过 |
 | P5-02 | passed | reviewer/evidence-auditor/oracle builtins + review schema；用户覆盖与测试通过 |
-| P5-03 | pending | 主 Agent 实际任务 |
+| P5-03 | passed | gpt-6-luna 真实 TDD + plan + fresh reviewer 任务 PASS |
 | P5-04 | pending | SDD/chain 迁移 |
 
 ## 6. P4
