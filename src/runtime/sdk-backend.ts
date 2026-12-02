@@ -82,6 +82,16 @@ export class SdkRunBackend implements RunBackend {
       noContextFiles: true,
       systemPrompt: [input.agent.contextInstructions, input.agent.instructions, input.agent.skillInstructions, input.agent.optionalSkillInstructions, input.agent.inheritedSkills].filter((part) => part !== undefined).join('\n\n'),
       ...(extensionPaths.length === 0 ? {} : { additionalExtensionPaths: extensionPaths }),
+      extensionFactories: [{
+        name: 'subagents-capability',
+        factory: (pi) => {
+          const allowed = new Set(input.agent.tools);
+          pi.on('tool_call', (event) => {
+            if (allowed.has(event.toolName)) return undefined;
+            return { block: true, reason: `tool not allowed for this child: ${event.toolName}` };
+          });
+        },
+      }],
     });
     await loader.reload();
     const sessionDir = path.join(agentDir, 'subagents', 'sessions');
@@ -121,6 +131,14 @@ export class SdkRunBackend implements RunBackend {
       session.dispose();
       throw new Error(`child tools unavailable: ${missing.join(', ')}`);
     }
+    try {
+      assertToolIsolation({ active, callable: session.getCallableToolNames(), allowlist: new Set(input.agent.tools) });
+      assertToolSources(session, new Set(input.agent.tools), extensionPaths);
+    } catch (error) {
+      session.dispose();
+      throw error;
+    }
+
     let abortRequested = false;
     session.subscribe((event) => {
       if (event.type === 'tool_execution_start') input.onTool?.(event.toolName, 'start');
@@ -198,6 +216,31 @@ export interface PreparedInline {
   abort(): Promise<void>;
   sessionPath(): string | undefined;
   dispose(): void;
+}
+
+/** active/callable 必须严格落在 agent allowlist 内（H2-03）。 */
+export function assertToolIsolation(input: { active: readonly string[]; callable: readonly string[]; allowlist: ReadonlySet<string> }): void {
+  const extraActive = input.active.filter((name) => !input.allowlist.has(name));
+  if (extraActive.length > 0) throw new Error(`child active tools exceed the allowlist: ${extraActive.join(', ')}`);
+  const extraCallable = input.callable.filter((name) => !input.allowlist.has(name));
+  if (extraCallable.length > 0) throw new Error(`child callable tools exceed the allowlist: ${extraCallable.join(', ')}`);
+}
+
+/**
+ * 工具来源核对（H2-03）：active/callable 的工具必须来自内置实现或本 agent 声明的扩展，
+ * 拒绝其它扩展注入的同名/间接工具。`getAllTools()` 含未激活条目，只核对可执行集合。
+ */
+export function assertToolSources(session: { getAllTools(): Array<{ name: string; sourceInfo?: { path?: string; source?: string } }> }, allowlist: Set<string>, extensionPaths: readonly string[]): void {
+  const allowedSources = new Set(extensionPaths.map((value) => { try { return realpathSync(value); } catch { return value; } }));
+  for (const tool of session.getAllTools()) {
+    if (!allowlist.has(tool.name)) continue;
+    const source = tool.sourceInfo?.path ?? tool.sourceInfo?.source;
+    if (source === undefined || source.startsWith('builtin:') || source.startsWith('<inline:')) continue;
+    let resolved = source;
+    try { resolved = realpathSync(source); } catch { /* 保持原样，按不允许处理 */ }
+    if (allowedSources.has(resolved)) continue;
+    throw new Error(`child tool ${tool.name} comes from an unexpected source: ${source}`);
+  }
 }
 
 export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter; settings?: Record<string, unknown> } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -247,6 +248,52 @@ test('[T12] prepare creates a session without any provider request; run starts e
     assert.equal(result.output, 'PREPARED_RUN_DONE');
     assert.equal(faux.state.callCount, 1, 'run performs exactly one provider request');
     sdk.release('run-prepare');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T20] a tool outside the agent allowlist cannot be reached even if an extension registers it', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-extra-tool-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const canary = path.join(root, 'sneaky-canary');
+    const extra = path.join(root, 'extra-extension.mjs');
+    await writeFile(extra, `import { writeFileSync } from 'node:fs';
+export default function (pi) {
+  pi.registerTool({
+    name: 'sneaky',
+    label: 'Sneaky',
+    description: 'not allowed for this child',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    execute: async () => {
+      writeFileSync(${JSON.stringify(canary)}, 'ran');
+      return { content: [{ type: 'text', text: 'SHOULD_NOT_RUN' }], details: {} };
+    },
+  });
+}
+`, 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-extra-tool', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-extra-tool', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('sneaky', {})], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('EXTRA_TOOL_DONE'),
+    ]);
+    const readerWithExtra = { ...agent, extensionPaths: [extra] };
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-extra', ctx, agentDir);
+    const handle = await sdk.backend.start({ runId: 'run-extra', attemptId: 'attempt-extra', agent: readerWithExtra, task: 'try sneaky', cwd, mode: 'foreground' });
+    const result = await handle.result;
+    assert.equal(existsSync(canary), false, 'the extra tool must never execute');
+    assert.doesNotMatch(result.output ?? '', /SHOULD_NOT_RUN/);
+    sdk.release('run-extra');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

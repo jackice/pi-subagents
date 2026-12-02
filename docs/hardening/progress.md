@@ -150,6 +150,22 @@
 2. 真实 git root/common-dir 与脏文件证据核对仍在 Facade/WorktreeManager 侧，未在服务层复算。
 3. `spawnMany` 未接入 worktree 分配（只允许只读批）。
 
+## H2-03 工具/模型/Gate 隔离：主体完成
+
+| 项 | 交付 |
+|---|---|
+| child 能力守卫 | `sdk-backend` 用 `DefaultResourceLoader({extensionFactories:[subagents-capability]})` 注册 `tool_call` 守卫：不在 allowlist 的工具一律 block |
+| 精确集合核对 | `assertToolIsolation`：active 与 callable 都必须 ⊆ agent allowlist，多出即拒绝（bind 后、任何 prompt 之前） |
+| 来源核对 | `assertToolSources`：active 工具来源必须是 `builtin:*` / `<inline:*>` / agent 声明的扩展路径，其它扩展注入即拒绝 |
+| 集成证据 | 扩展注册 `sneaky` 工具时：模型调用被拦、`sneaky` 从未执行（canary 不存在）；能力策略单测覆盖 active/callable/来源 |
+| Gate headless | Gate 仓库 `c9d6bc9`：`verdict.decision==='prompt'` 时若 `ctx.mode!=='tui' || !ctx.hasUI` 在 `gate.request` 前直接 deny（bash 与 user_bash 两处）；删除 `PI_SUBAGENT_CHILD` 判据并迁移 README/CHANGELOG/tests；Gate 130 tests 通过 |
+
+未完成：
+
+1. 模型/thinking 作用域收紧与 allowWrites/allowBash 字段映射（H0 已记录实际配置；实现待做）。
+2. Agent 快照（resolved policy/skill/model/worktree 摘要）持久化到 admission 的 `resolvedDigest`。
+3. Gate 新版本需 pack 后在 Subagents 组合中复验（H5 T63）。
+
 ## 下一步顺序
 
-H2-03（工具/模型/Gate 隔离：callable/source 精确核对、Gate 行为门禁、删除全局 env 判据）→ H3（SDD/Skill 迁移与 reviewer Git 证据）。
+H3-01/02（Usage 归因、reuse 收紧）→ H3-02a（reviewer Git 证据 + SDD 窄命令）→ H3-03（Skill 单一来源与迁移）→ H4。
