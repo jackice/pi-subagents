@@ -610,14 +610,19 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       continue;
     }
     try {
-      const attachment = await reattachDetachedRun(run, agentDirectory());
+      let attachment = await reattachDetachedRun(run, agentDirectory());
+      for (let attempt = 0; attempt < 3 && attachment.kind === 'unknown'; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        attachment = await reattachDetachedRun(run, agentDirectory());
+      }
       if (attachment.kind === 'handle') {
         service.reattach(run, attachment.handle);
       } else if (attachment.kind === 'terminal') {
         const adopted = {
           ...run,
-          state: attachment.result.error === undefined ? 'succeeded' as const : 'failed' as const,
+          state: attachment.result.error === undefined ? 'succeeded' as const : attachment.result.error === 'cancelled' ? 'cancelled' as const : attachment.result.error === 'interrupted' ? 'interrupted' as const : 'failed' as const,
           output: attachment.result.output,
+          structured: attachment.result.structured,
           error: attachment.result.error,
           sessionPath: attachment.result.sessionPath ?? run.sessionPath,
           usage: { completeness: 'partial' as const, ...attachment.result.usage },

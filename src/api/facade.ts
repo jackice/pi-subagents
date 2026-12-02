@@ -180,11 +180,12 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'cancel') {
       strictKeys(params, ['runId'], 'cancel params');
-      return serialize(await deps.service.cancel(textParam(params.runId, 'runId', 128)));
+      return serialize(await deps.service.cancel(run(params.runId).runId));
     }
     if (method === 'steer') {
       strictKeys(params, ['runId', 'message'], 'steer params');
-      await deps.service.steer(textParam(params.runId, 'runId', 128), textParam(params.message, 'message', 32 * 1024));
+      const target = run(params.runId);
+      await deps.service.steer(target.runId, textParam(params.message, 'message', 32 * 1024));
       return { accepted: true };
     }
     throw new ApiError('UNKNOWN_METHOD', `unknown method: ${method}`);

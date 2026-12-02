@@ -175,7 +175,14 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   if (typeof identity.pid !== 'number' || typeof identity.start !== 'string') return { kind: 'unknown', reason: 'identity is malformed' };
   if (processStart(identity.pid) !== identity.start) return { kind: 'dead', reason: 'runner process is not the same identity' };
   if (!existsSync(manifest.socketPath)) return { kind: 'unknown', reason: 'runner socket missing' };
-  const lease = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+  const current = JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
+  const leases = new ControllerLeaseStore(path.dirname(manifest.leasePath));
+  const lease = leases.acquire({
+    leaseId: `lease-${run.runId}-${randomUUID()}`,
+    epoch: current.epoch + 1,
+    sessionId: run.sessionId ?? run.runId,
+    nonce: manifest.nonce,
+  }, { takeover: true });
   const client = new UdsClient(manifest.socketPath);
   let status: unknown;
   try {

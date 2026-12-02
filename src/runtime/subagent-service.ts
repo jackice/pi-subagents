@@ -174,27 +174,7 @@ export class SubagentService {
   }
 
   reattach(run: AgentRun, handle: BackendHandle): boolean {
-    const existing = this.jobs.get(run.runId);
-    if (existing !== undefined) {
-      if (existing.handle !== undefined) return false;
-      const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
-      existing.handle = handle;
-      existing.settled = promise;
-      existing.resolve = resolve;
-      existing.reject = reject;
-      existing.run.state = 'running';
-      existing.run.cleanup = 'pending';
-      existing.run.error = undefined;
-      existing.run.endedAt = undefined;
-      existing.run.output = undefined;
-      existing.run.structured = undefined;
-      existing.run.usage = { completeness: 'unknown' };
-      existing.run.revision += 1;
-      this.active += 1;
-      this.emit(existing);
-      this.watch(existing, handle);
-      return true;
-    }
+    if (this.jobs.has(run.runId)) return false;
     const copy = copyRun(run);
     copy.state = 'running';
     copy.cleanup = 'pending';
@@ -230,7 +210,7 @@ export class SubagentService {
         if (result.structured !== undefined) job.run.structured = result.structured;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
-        this.terminal(job, result.error === undefined ? 'succeeded' : 'failed', result.error);
+        this.terminal(job, result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error);
       } catch (error) {
         this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
       } finally {

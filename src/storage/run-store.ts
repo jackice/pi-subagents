@@ -34,8 +34,9 @@ export class RunStore {
       if (!existsSync(resultPath)) continue;
       try {
         const result = JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult;
-        run.state = result.error === undefined ? 'succeeded' : 'failed';
+        run.state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
         run.output = result.output;
+        run.structured = result.structured;
         run.error = result.error;
         run.sessionPath = result.sessionPath;
         run.usage = { completeness: 'partial', ...result.usage };

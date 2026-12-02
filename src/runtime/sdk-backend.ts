@@ -264,19 +264,21 @@ function finalAssistantText(messages: readonly { role: string; content: readonly
 }
 
 function usageFrom(messages: readonly { role: string; usage?: Record<string, unknown> }[]): RunUsage {
-  const usage: RunUsage = { completeness: 'partial', modelRequests: 0 };
+  const usage: RunUsage = { completeness: 'partial' };
+  let modelRequests = 0;
   let input = 0;
   let output = 0;
   let cacheRead = 0;
   let cacheWrite = 0;
   for (const message of messages) {
     if (message.role !== 'assistant' || message.usage === undefined) continue;
-    usage.modelRequests = (usage.modelRequests ?? 0) + 1;
+    modelRequests += 1;
     if (typeof message.usage.input === 'number') input += message.usage.input;
     if (typeof message.usage.output === 'number') output += message.usage.output;
     if (typeof message.usage.cacheRead === 'number') cacheRead += message.usage.cacheRead;
     if (typeof message.usage.cacheWrite === 'number') cacheWrite += message.usage.cacheWrite;
   }
+  if (modelRequests > 0) usage.modelRequests = modelRequests;
   if (input > 0) usage.input = input;
   if (output > 0) usage.output = output;
   if (cacheRead > 0) usage.cacheRead = cacheRead;

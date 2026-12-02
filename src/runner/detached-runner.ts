@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { createUdsServer } from '../transport/uds.ts';
+import { createUdsServer, type UdsRequestContext } from '../transport/uds.ts';
 import { assertLease, type LeaseRecord } from '../runtime/lease.ts';
 import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
@@ -126,6 +126,16 @@ async function main(): Promise<void> {
   const sdk = createSdkRunBackend({ modelRuntime: runtime });
   sdk.register(manifest.runId, ctx, manifest.agentDir);
   let sequence = 0;
+  const history: Array<{ sequence: number; event: unknown }> = [];
+  const subscribers = new Set<(value: unknown) => void>();
+  const publish = (event: unknown): void => {
+    sequence += 1;
+    history.push({ sequence, event });
+    if (history.length > 200) history.shift();
+    for (const send of subscribers) {
+      try { send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event }); } catch { /* ignore broken subscriber */ }
+    }
+  };
   const handle = await sdk.backend.startInline({
     runId: manifest.runId,
     attemptId: manifest.attemptId,
@@ -136,23 +146,45 @@ async function main(): Promise<void> {
     ...(manifest.sessionPath === undefined ? {} : { sessionPath: manifest.sessionPath }),
     ...(manifest.outputSchema === undefined ? {} : { outputSchema: manifest.outputSchema }),
     onTool: (toolName, phase, isError) => {
-      sequence += 1;
+      const event = { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) };
       try {
-        eventJournal.append({
-          runId: manifest.runId,
-          attemptId: manifest.attemptId,
-          sequence,
-          event: { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) },
-        });
+        eventJournal.append({ runId: manifest.runId, attemptId: manifest.attemptId, sequence: sequence + 1, event });
       } catch {
         // Event evidence failure must not stop the child run.
       }
+      publish(event);
     },
   });
   state = 'running';
   const once = createCommandOnce(commandJournal);
-  const server = await createUdsServer(manifest.socketPath, async (request) => {
+  const server = await createUdsServer(manifest.socketPath, async (request, context: UdsRequestContext) => {
     assertLease(request.auth, currentLease());
+    if (request.method === 'hello' || request.method === 'snapshot') return {
+      protocol: 1,
+      runId: manifest.runId,
+      attemptId: manifest.attemptId,
+      state,
+      events: sequence,
+    };
+    if (request.method === 'subscribe') {
+      const params = request.params;
+      const after = params !== null && typeof params === 'object' && 'afterSequence' in params && typeof params.afterSequence === 'number' ? params.afterSequence : undefined;
+      const send = (value: unknown) => context.send(value);
+      subscribers.add(send);
+      context.socket.once('close', () => subscribers.delete(send));
+      const minimum = history[0]?.sequence ?? sequence + 1;
+      const gap = after !== undefined && (after < minimum - 1 || after > sequence);
+      if (gap) context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'gap', from: minimum, to: sequence, requested: after } });
+      if (after === undefined || gap) {
+        context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence, event: { type: 'snapshot', state, events: sequence } });
+      } else {
+        for (const item of history) {
+          if (item.sequence <= after) continue;
+          context.send({ v: 1, type: 'event', runId: manifest.runId, attemptId: manifest.attemptId, sequence: item.sequence, event: item.event });
+        }
+      }
+      return { subscribed: true, sequence, gap, after: after ?? null };
+    }
     if (request.method === 'status') return {
       state,
       runId: manifest.runId,

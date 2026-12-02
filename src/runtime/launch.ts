@@ -108,14 +108,24 @@ export class LaunchStore {
   }
 
   createIntent(input: Omit<LaunchIntent, 'createdAt' | 'updatedAt' | 'state'>): LaunchIntent {
-    const existing = this.readIntent();
-    if (existing !== undefined) {
-      if (existing.nonce === input.nonce && existing.runId === input.runId && existing.attemptId === input.attemptId) return existing;
-      throw new LaunchError('launch intent already exists', 'LAUNCH_EXISTS');
-    }
     const now = Date.now();
     const intent: LaunchIntent = { ...input, state: 'intent', createdAt: now, updatedAt: now };
-    atomicWrite(this.launchPath, JSON.stringify(intent, null, 2));
+    let fd: number;
+    try {
+      fd = openSync(this.launchPath, 'wx', 0o600);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const existing = this.readIntent();
+      if (existing !== undefined && existing.nonce === input.nonce && existing.runId === input.runId && existing.attemptId === input.attemptId) return existing;
+      throw new LaunchError('launch intent already exists', 'LAUNCH_EXISTS');
+    }
+    try {
+      writeSync(fd, JSON.stringify(intent, null, 2), undefined, 'utf8');
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    fsyncDir(this.dir);
     return intent;
   }
 
