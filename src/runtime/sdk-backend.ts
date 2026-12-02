@@ -27,12 +27,14 @@ export class SdkRunBackend implements RunBackend {
   private readonly modelRuntime: ModelRuntime | undefined;
   private readonly runnerPath: string | undefined;
   private readonly detachedStarter: DetachedStarter | undefined;
+  private readonly settings: Record<string, unknown>;
 
-  constructor(contexts: Map<string, ChildContext>, options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter } = {}) {
+  constructor(contexts: Map<string, ChildContext>, options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter; settings?: Record<string, unknown> } = {}) {
     this.contexts = contexts;
     this.modelRuntime = options.modelRuntime;
     this.runnerPath = options.runnerPath;
     this.detachedStarter = options.detachedStarter;
+    this.settings = options.settings ?? {};
   }
 
   async start(input: BackendInput): Promise<BackendHandle> {
@@ -55,7 +57,7 @@ export class SdkRunBackend implements RunBackend {
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir,
-      settingsManager: SettingsManager.inMemory({}),
+      settingsManager: SettingsManager.inMemory(this.settings as never),
       noExtensions: true,
       noSkills: true,
       noPromptTemplates: true,
@@ -78,7 +80,7 @@ export class SdkRunBackend implements RunBackend {
       ...(this.modelRuntime === undefined ? {} : { modelRuntime: this.modelRuntime }),
       resourceLoader: loader,
       sessionManager,
-      settingsManager: SettingsManager.inMemory({}),
+      settingsManager: SettingsManager.inMemory(this.settings as never),
     });
     const { session, extensionsResult } = created;
     const extensionErrors = extensionsResult.errors ?? [];
@@ -164,7 +166,7 @@ export class SdkRunBackend implements RunBackend {
   }
 }
 
-export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {
+export function createSdkRunBackend(options: { modelRuntime?: ModelRuntime; runnerPath?: string; detachedStarter?: DetachedStarter; settings?: Record<string, unknown> } = {}): { backend: SdkRunBackend; register(runId: string, ctx: ExtensionContext, agentDir: string): void; release(runId: string): void } {
   const contexts = new Map<string, ChildContext>();
   return {
     backend: new SdkRunBackend(contexts, options),

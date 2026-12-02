@@ -93,3 +93,83 @@ test('dangerous bash is denied before spawn', { skip: !existsSync(gate) }, async
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('uv guard blocks pip before spawn', { skip: !existsSync(gate) }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-uv-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'subagents'), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+    await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-gate-uv', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-gate-uv', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('bash', { command: 'pip install definitely-not-a-package' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('SDK_GATE_UV'),
+    ]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime, settings: { approvalGate: { guard: 'uv' } } });
+    sdk.register('run-gate-uv', ctx, agentDir);
+    const toolErrors: Array<{ name: string; isError?: boolean }> = [];
+    const handle = await sdk.backend.start({
+      runId: 'run-gate-uv',
+      attemptId: 'attempt-gate-uv',
+      agent,
+      task: 'Attempt pip install.',
+      cwd,
+      mode: 'foreground',
+      onTool: (name, phase, isError) => { if (phase === 'end') toolErrors.push({ name, ...(isError === undefined ? {} : { isError }) }); },
+    });
+    await handle.result;
+    assert.equal(toolErrors[0]?.isError, true);
+    sdk.release('run-gate-uv');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('unparsed command substitution is denied before spawn', { skip: !existsSync(gate) }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-unknown-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    const canary = path.join(root, 'canary');
+    await mkdir(path.join(agentDir, 'subagents'), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+    await mkdir(canary, { recursive: true });
+    await writeFile(path.join(canary, 'keep.txt'), 'KEEP', 'utf8');
+    await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-gate-unknown', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-gate-unknown', 'faux-1');
+    assert.ok(model);
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('bash', { command: `echo "$(rm -rf ${canary})"` })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('SDK_GATE_UNKNOWN'),
+    ]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    sdk.register('run-gate-unknown', ctx, agentDir);
+    const toolErrors: Array<{ name: string; isError?: boolean }> = [];
+    const handle = await sdk.backend.start({
+      runId: 'run-gate-unknown',
+      attemptId: 'attempt-gate-unknown',
+      agent,
+      task: 'Attempt command substitution.',
+      cwd,
+      mode: 'foreground',
+      onTool: (name, phase, isError) => { if (phase === 'end') toolErrors.push({ name, ...(isError === undefined ? {} : { isError }) }); },
+    });
+    await handle.result;
+    assert.equal(toolErrors[0]?.isError, true);
+    assert.equal(existsSync(path.join(canary, 'keep.txt')), true);
+    sdk.release('run-gate-unknown');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
