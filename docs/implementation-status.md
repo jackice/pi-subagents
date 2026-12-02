@@ -17,8 +17,9 @@
 | G0-Resources | passed | P0-07 PASS；skills optional 与许可证残余由用户签收 |
 | G0-Control | passed | P0-02/P0-04 PASS；P0-06 按 SCOPE-01 收窄 |
 | G1 | pending | P1-01/02/03/04 PASS；R0 scout/reviewer 模板已随 P1-03 范围移到 P5 |
-| G2 | pending | P2-01..04 PASS；G0-Detached/U07 未冻结，真实原生只读前后台/并行安装证据待补 |
-| G3–G6 | pending | 未开始 |
+| G2 | passed | P2-01..04 PASS；U07 冻结；P0-C 真实安装/packed 等价证据 |
+| G3 | pending | 崩溃/重连/资源矩阵证据已汇总，待独立复审 |
+| G4–G6 | pending | 未开始 |
 
 ## 2. P0 任务
 
