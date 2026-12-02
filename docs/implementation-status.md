@@ -53,7 +53,7 @@
 | P6-02 | pending | 双上游/长任务/性能 |
 | P6-03 | passed | typecheck/test/build/pack clean install 切片通过 |
 | P6-04 | pending | 用户隔离试用/迁移回滚 |
-| P6-05 | running | README/CHANGELOG/schema/compatibility 已更新；final reviewer 已执行，待修复复核 |
+| P6-05 | passed | README/CHANGELOG/schema/compatibility 完成；最终 Reviewer PASS |
 
 ## 7. P5
 
