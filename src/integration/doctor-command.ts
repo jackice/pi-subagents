@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, type Stats } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { doctorLaunch, type LaunchDoctorReport } from '../runtime/doctor.ts';
+import { planRepair } from '../runtime/repair.ts';
 
 export const DOCTOR_USAGE = 'Usage: /subagents doctor [--launch <launchDir>]';
 
@@ -78,6 +79,31 @@ export function readDoctorReport(launchDir: string): LaunchDoctorReport {
     ...(existsSync(resultPath) ? { resultPath } : {}),
     ...(existsSync(eventsPath) ? { eventsPath } : {}),
   });
+}
+
+/**
+ * 运行期只读诊断：锁、容量槽、需要离线维修的事项，并给出可执行命令。
+ * 不修改任何文件；真正修复走 `pi-subagents-repair`（需要离线窗口）。
+ */
+export function formatRuntimeReport(agentDir?: string): string {
+  const dir = agentDir ?? process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
+  const plan = planRepair(dir);
+  const lines: string[] = [`agentDir=${dir}`];
+  lines.push(plan.lock.exists
+    ? `lock: present readable=${plan.lock.readable} stale=${plan.lock.stale} ${plan.lock.reason}`
+    : 'lock: absent');
+  if (plan.lock.record !== undefined) lines.push(`lock owner: pid=${plan.lock.record.pid} start=${plan.lock.record.start ?? 'unknown'}`);
+  const byAction = new Map<string, number>();
+  for (const slot of plan.slots) byAction.set(slot.action, (byAction.get(slot.action) ?? 0) + 1);
+  lines.push(`slots: ${plan.slots.length === 0 ? 'none' : [...byAction.entries()].map(([action, count]) => `${action}=${count}`).join(' ')}`);
+  for (const ref of plan.remainingUnknown) lines.push(`unknown cleanup: ${ref}`);
+  for (const blocker of plan.blockers) lines.push(`blocker: ${blocker}`);
+  if (plan.lock.exists || plan.slots.length > 0) {
+    lines.push('repair (offline; stop every Pi/Runner using this agentDir first):');
+    lines.push(`  pi-subagents-repair --agent-dir ${dir} --dry-run`);
+    lines.push(`  pi-subagents-repair --agent-dir ${dir} --apply --offline-confirm`);
+  }
+  return lines.join('\n');
 }
 
 export function formatDoctorReport(report: LaunchDoctorReport): string {

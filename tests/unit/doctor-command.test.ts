@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -74,5 +75,30 @@ test('product command opens doctor report and writes nothing', async () => {
     assert.match(shown, /finding: launch intent exists without a claim/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T64] runtime report lists lock/slots, unknown cleanup and the repair command', async () => {
+  const { formatRuntimeReport } = await import('../../src/integration/doctor-command.ts');
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'doctor-runtime-'));
+  try {
+    await mkdir(path.join(agentDir, 'subagents', 'runtime', 'capacity'), { recursive: true });
+    await writeFile(path.join(agentDir, 'subagents', 'runtime', 'transaction.lock'), JSON.stringify({ version: 1, pid: 999999, start: 'gone', token: 'dead', createdAt: 1 }), 'utf8');
+    await writeFile(path.join(agentDir, 'subagents', 'runtime', 'capacity', 'slot-0.json'), JSON.stringify({
+      version: 1, ref: { runId: 'never-started', attemptId: 'attempt-1' }, token: 'token-a', slot: 0, state: 'reserved', pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    await writeFile(path.join(agentDir, 'subagents', 'runtime', 'capacity', 'slot-1.json'), JSON.stringify({
+      version: 1, ref: { runId: 'unknown-cleanup', attemptId: 'attempt-1' }, token: 'token-b', slot: 1, state: 'unknown', pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    const report = formatRuntimeReport(agentDir);
+    assert.match(report, /lock: present/);
+    assert.match(report, /stale=true/);
+    assert.match(report, /slots: release-unstarted=1 keep-unknown=1/);
+    assert.match(report, /unknown cleanup: unknown-cleanup\/attempt-1/);
+    assert.match(report, /pi-subagents-repair --agent-dir .* --dry-run/);
+    assert.match(report, /--apply --offline-confirm/);
+    assert.equal(existsSync(path.join(agentDir, 'subagents', 'runtime', 'transaction.lock')), true, 'report must be read-only');
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
   }
 });

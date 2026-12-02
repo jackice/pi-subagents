@@ -23,6 +23,7 @@ import { SddStore } from './src/integration/sdd.ts';
 import { GlobalCapacity } from './src/runtime/capacity.ts';
 import {
   DOCTOR_USAGE,
+  formatRuntimeReport,
   DoctorCommandError,
   assertLaunchDir,
   discoverLaunchDirs,
@@ -208,7 +209,7 @@ async function doctor(args: string, ctx: ExtensionCommandContext): Promise<void>
     } else {
       const discovered = discoverLaunchDirs();
       if (discovered.length === 0) {
-        ctx.ui.notify('no launch directories found', 'info');
+        ctx.ui.notify(formatRuntimeReport(), 'info');
         return;
       }
       if (discovered.length === 1) {
@@ -254,7 +255,7 @@ async function cleanup(args: string, ctx: ExtensionCommandContext): Promise<void
     } else {
       const discovered = discoverLaunchDirs();
       if (discovered.length === 0) {
-        ctx.ui.notify('no launch directories found', 'info');
+        ctx.ui.notify(formatRuntimeReport(), 'info');
         return;
       }
       if (discovered.length === 1) {
