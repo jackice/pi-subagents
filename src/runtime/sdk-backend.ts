@@ -13,6 +13,7 @@ import {
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
 import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
+import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
@@ -203,7 +204,8 @@ export class SdkRunBackend implements RunBackend {
             resolve({ ...base, error: 'structured output does not match schema' });
             return;
           }
-          resolve({ ...base, structured });
+          const verdict = reviewVerdictOf(structured);
+          resolve({ ...base, structured, ...(verdict === undefined ? {} : { verdict }) });
         } catch (error) {
           const sessionPath = sessionManager.getSessionFile();
           resolve({
@@ -234,8 +236,6 @@ export class SdkRunBackend implements RunBackend {
   }
 }
 
-/** 内置 reviewer 与既有 SDD 绑定的审查角色（不是"名字里含 review"）。 */
-const REVIEW_ROLE_IDS = new Set(['reviewer', 'spec-reviewer', 'quality-reviewer']);
 
 interface ReviewPreparation {
   prompt: string;
@@ -247,7 +247,7 @@ interface ReviewPreparation {
  * 采集失败/目录不安全/非 git：不阻断执行，但明确要求 verdict=blocked。
  */
 async function prepareReviewEvidence(input: BackendInput, agentDir: string): Promise<ReviewPreparation> {
-  if (!REVIEW_ROLE_IDS.has(input.agent.id)) return { prompt: '', recheck: async () => undefined };
+  if (!isReviewRole(input.agent.id)) return { prompt: '', recheck: async () => undefined };
   const outputDir = path.join(agentDir, 'subagents', 'runs', input.runId, 'attempts', input.attemptId, 'review');
   let evidence: ReviewEvidence;
   try {

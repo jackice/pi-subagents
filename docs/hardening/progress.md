@@ -230,9 +230,20 @@
 
 测试：`tests/integration/review-evidence.test.ts`（证据落盘与指纹、非审查角色无证据、非 git 降级、执行中证据漂移使结果失效）。全量 262 pass。
 
+### reviewer schema 与 verdict：完成
+
+| 项 | 行为 |
+|---|---|
+| 默认 schema | 审查角色（`reviewer`/`spec-reviewer`/`quality-reviewer`）未显式给 `outputSchema` 时使用 `REVIEW_SCHEMA`；显式 schema 不覆盖 |
+| 严格解析 | `parseReviewReport` 现在拒绝报表/发现的额外字段（additionalProperties:false 落地） |
+| 两轴语义 | `AgentRun.verdict` 独立于执行 state：`fail`/`blocked` 不会把执行改成失败；非法结构化结果 → `verdict=undefined`（UI 显示 `Review: unverified`） |
+| 传播 | `BackendResult.verdict` → 服务终态 → `AgentRun.verdict`；facade 序列化自动带出 |
+
+测试：`tests/unit/review-verdict.test.ts`（schema 严格性、verdict 解析、角色集合）+ `admission-service` 的"fail verdict 仍 succeeded"。
+
 未完成：
 
-1. `parseReviewReport` 与 `REVIEW_SCHEMA` 接入 reviewer 的 outputSchema（当前 reviewer 无结构化 schema，UI 显示 `Review: unverified`）。
+1. UI 侧展示 `Review: PASS/FAIL/BLOCKED/unverified` 与执行态分离（H4）。
 2. `/subagents sdd init|bind|reuse` 窄命令与 SDD store 的 node/correlation 绑定。
 3. chain 顺序与 fail→fix→fresh review 的真实 Skill 演练。
 

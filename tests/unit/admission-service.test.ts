@@ -225,3 +225,33 @@ test('[T03] queue admission counts durable queued records across processes', asy
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T58] review verdicts are recorded without changing the execution state', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-verdict-'));
+  try {
+    class VerdictBackend extends FakeBackend {
+      override async start(input: BackendInput): Promise<BackendHandle> {
+        const handle = await super.start(input);
+        return {
+          ...handle,
+          result: Promise.resolve({
+            output: '{"verdict":"fail","summary":"needs work","findings":[]}',
+            structured: { verdict: 'fail', summary: 'needs work', findings: [] },
+            verdict: 'fail',
+            usage: { completeness: 'complete', modelRequests: 1 },
+          }),
+        };
+      }
+    }
+    const backend = new VerdictBackend();
+    const service = new SubagentService({ backend, admissions: new AdmissionStore(agentDir), maxConcurrent: 2 });
+    const run = service.create({ agent: reviewer, task: 'review', mode: 'foreground', cwd: '/tmp' });
+    const settled = await service.wait(run.runId);
+    assert.equal(settled.state, 'succeeded', 'business verdict must not change execution state');
+    assert.equal(settled.verdict, 'fail');
+    assert.deepEqual(settled.structured, { verdict: 'fail', summary: 'needs work', findings: [] });
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

@@ -7,6 +7,7 @@ import { AdmissionStore, type AdmissionOwner, type AdmissionRecord } from '../st
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 import { digestOf } from './identity.ts';
+import { REVIEW_SCHEMA, isReviewRole } from '../definitions/review-schema.ts';
 
 export type RunState =
   | 'queued'
@@ -56,6 +57,8 @@ export interface AgentRun {
   worktreeLease?: string | undefined;
   worktreeRoot?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
+  /** 业务 verdict（与执行 state 独立）。 */
+  verdict?: 'pass' | 'fail' | 'blocked' | undefined;
   /** 复用审计：源 attempt 与任务/schema/agent/node 摘要的稳定指纹。 */
   reuseKey?: string | undefined;
   usage: RunUsage;
@@ -66,6 +69,8 @@ export interface AgentRun {
 export interface BackendResult {
   output?: string | undefined;
   structured?: unknown | undefined;
+  /** 业务 verdict（与执行 state 独立）；仅在结构化 review report 合法时出现。 */
+  verdict?: 'pass' | 'fail' | 'blocked' | undefined;
   lastTool?: string | undefined;
   error?: string | undefined;
   usage?: Partial<RunUsage>;
@@ -377,7 +382,7 @@ export class SubagentService {
       ...(input.worktreeLease === undefined ? {} : { worktreeLease: input.worktreeLease }),
       ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
-      ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+      ...((input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? REVIEW_SCHEMA }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',
       revision: 1,
@@ -500,7 +505,7 @@ export class SubagentService {
           ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
           ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
           ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
-          ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+          ...((input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? REVIEW_SCHEMA }),
           usage: { completeness: 'unknown' },
           cleanup: 'pending',
           revision: 1,
@@ -825,6 +830,7 @@ export class SubagentService {
       }
       job.run.output = result.output;
       if (result.structured !== undefined) job.run.structured = result.structured;
+      if (result.verdict !== undefined) job.run.verdict = result.verdict;
       if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
       this.terminal(job, 'succeeded');
