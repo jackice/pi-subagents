@@ -5,6 +5,7 @@ import type { AgentDefinition } from '../definitions/agents.ts';
 import { loadAgentDefinitions } from '../definitions/agents.ts';
 import { SubagentRuntimeError, type AgentRun, type RunMode, type SubagentService } from '../runtime/subagent-service.ts';
 import { reattachDetachedRun } from '../runtime/detached-backend.ts';
+import type { WorktreeManager } from '../worktree/manager.ts';
 
 export const API_PREFIX = 'jackice:subagents:v1:';
 const MAX_BYTES = 128 * 1024;
@@ -17,6 +18,7 @@ export interface FacadeDeps {
   sdk: SdkRegistrar;
   agentDir(): string;
   getContext(): ExtensionContext | undefined;
+  worktrees?: WorktreeManager | undefined;
 }
 
 interface Reply {
@@ -108,10 +110,20 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
     const outputSchema = params.outputSchema;
     if (outputSchema !== undefined && !record(outputSchema)) throw new ApiError('INVALID_REQUEST', 'outputSchema must be an object');
-    return deps.service.create({
-      agent, task, mode, cwd: ctx.cwd, ...ownerOf(ctx),
-      ...(outputSchema === undefined ? {} : { outputSchema }),
-    }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
+    const wantsWorktree = params.worktree === true;
+    if (wantsWorktree && deps.worktrees === undefined) throw new ApiError('WORKTREE_UNAVAILABLE', 'worktree manager is not configured');
+    const runId = randomUUID();
+    const lease = wantsWorktree ? deps.worktrees?.acquire({ cwd: ctx.cwd, runId }) : undefined;
+    try {
+      return deps.service.create({
+        agent, task, mode, cwd: lease?.worktree ?? ctx.cwd, runId: lease?.runId, ...ownerOf(ctx),
+        ...(lease === undefined ? {} : { worktreePath: lease.worktree, worktreeLease: lease.leaseId, worktreeRoot: lease.root }),
+        ...(outputSchema === undefined ? {} : { outputSchema }),
+      }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
+    } catch (error) {
+      if (lease !== undefined) deps.worktrees?.release(lease.leaseId);
+      throw error;
+    }
   };
 
   const dispatch = async (method: string, params: unknown): Promise<unknown> => {
@@ -126,7 +138,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     if (method === 'spawn') {
-      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema'], 'spawn params');
+      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree'], 'spawn params');
       return serialize(spawn(ctx, params));
     }
     if (method === 'spawnMany') {

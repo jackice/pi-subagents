@@ -196,3 +196,39 @@ test('facade rejects oversized payloads and replays duplicate request ids once',
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('facade spawn acquires a worktree lease and uses its cwd', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-wt-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: write\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    const inputs: Array<{ cwd: string; runId?: string }> = [];
+    (h.service as unknown as { create: (input: { cwd: string; runId?: string }, onCreate?: (run: AgentRun) => void) => AgentRun }).create = (input, onCreate) => {
+      inputs.push(input);
+      const created = { ...run('worktree-run'), cwd: input.cwd, runId: input.runId ?? 'worktree-run' };
+      onCreate?.(created);
+      return created;
+    };
+    let released = '';
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: undefined } as never),
+      worktrees: {
+        acquire: ({ cwd, runId }: { cwd: string; runId?: string }) => ({ leaseId: 'lease-1', root: cwd, worktree: path.join(root, 'wt'), runId: runId ?? 'worktree-run' }),
+        release: (leaseId: string) => { released = leaseId; },
+      } as never,
+    });
+    await h.request('hello').then((hello) => h.setEpoch((hello.result as { epoch: string }).epoch));
+    const response = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background', worktree: true });
+    assert.equal(response.ok, true);
+    assert.equal(inputs[0]?.cwd, path.join(root, 'wt'));
+    assert.notEqual(inputs[0]?.runId, undefined);
+    assert.equal(released, '');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

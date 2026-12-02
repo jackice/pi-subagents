@@ -45,6 +45,9 @@ export interface AgentRun {
   sessionId?: string | undefined;
   branchId?: string | undefined;
   availability?: 'unknown' | undefined;
+  worktreePath?: string | undefined;
+  worktreeLease?: string | undefined;
+  worktreeRoot?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   usage: RunUsage;
   cleanup: RunCleanup;
@@ -144,7 +147,7 @@ export class SubagentService {
     this.onSettled = options.onSettled;
   }
 
-  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; runId?: string | undefined; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; reusedFrom?: { runId: string | undefined; attemptId: string } | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
+  create(input: { agent: AgentDefinition; task: string; mode: RunMode; cwd: string; runId?: string | undefined; sessionId?: string | undefined; branchId?: string | undefined; worktreePath?: string | undefined; worktreeLease?: string | undefined; worktreeRoot?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; reusedFrom?: { runId: string | undefined; attemptId: string } | undefined; outputSchema?: Record<string, unknown> }, onCreate?: (run: AgentRun) => void): AgentRun {
     if (this.queue.length >= this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const now = Date.now();
     const run: AgentRun = {
@@ -161,6 +164,9 @@ export class SubagentService {
       ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
       ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
       ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
+      ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
+      ...(input.worktreeLease === undefined ? {} : { worktreeLease: input.worktreeLease }),
+      ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       usage: { completeness: 'unknown' },

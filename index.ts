@@ -17,6 +17,7 @@ import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
+import { WorktreeManager } from './src/worktree/manager.ts';
 import {
   DOCTOR_USAGE,
   DoctorCommandError,
@@ -563,6 +564,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     ...(detachedRunner === undefined ? {} : { runnerPath: detachedRunner, detachedStarter: startDetachedRun }),
   });
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
+  const worktrees = new WorktreeManager(path.join(agentDirectory(), 'worktrees'));
   const service: SubagentService = new SubagentService({
     backend: sdk.backend,
     onUpdate: (run) => {
@@ -574,6 +576,9 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     },
     onSettled: (run) => {
       store.save(run);
+      if (run.worktreeLease !== undefined) {
+        try { worktrees.release(run.worktreeLease); } catch { /* lease may already be released */ }
+      }
       sdk.release(run.runId);
       renderHud();
     },
@@ -645,7 +650,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   }
 
-  createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext });
+  createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
   if (typeof pi.registerTool === 'function') pi.registerTool(createSubagentTool({ service, sdk }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
