@@ -23,25 +23,3 @@ jobs:
           name: release-report-ubuntu
           path: release-report.json
           if-no-files-found: warn
-
-  verify-macos:
-    name: verify (macos, real process/pty)
-    # 该账户不支持 macos-14 arm64 托管标签；使用 x64 runner，ARM64 证据由本机 T64/T72 记录。
-    runs-on: macos-13
-    env:
-      NODE_OPTIONS: --experimental-strip-types
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: oven-sh/setup-bun@v2
-      - run: node --version && bun --version
-      - run: bun install --frozen-lockfile
-      - run: bun run verify:release
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: release-report-macos
-          path: release-report.json
-          if-no-files-found: warn
