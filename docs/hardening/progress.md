@@ -290,3 +290,8 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 
 - `admitBatch` 在首次提交时计算并持久化 `resolvedDigest`（agent/tools/model/thinking/skills/extensions/outputSchema/mode/cwd/worktree）。
 - 旧 admission 无该字段仍可读；重放返回同一 digest。测试覆盖持久化与重放稳定性。
+
+## wait 的 unavailable DTO（2026-12-03）
+
+- `waitFor` 不再把 `RUN_UNAVAILABLE` 当普通异常抛出；统一返回 `{kind:'unavailable'}`，前台 run/resume/wait 与 64 KiB 收据语义一致。
+- 回归：unknown run 的 `task.wait` 返回 `UNAVAILABLE` 而非 rejection。
