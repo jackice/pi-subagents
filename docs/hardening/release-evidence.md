@@ -56,7 +56,6 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | 真实 TUI/PTY 验收 T49/T52/T60/T72 | partial | packed 安装 + tmux 已验证 40–240 列 Task 单卡、后台 admitted/HUD、前台失败态；见 `evidence/h5/pty-t72.md`。前台 success/partial/展开/键盘控制仍待真实交互 |
 | 性能预算对照（serial100/长任务/render） | partial | render 本轮低于阈值；serial100 本轮 300s 未跑完，长任务端点未重测，仍需实跑 |
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
-| 用户 SDD Skill 迁移应用 | partial | 已应用并通过真实 Skill 演练（`evidence/h5/sdd-drill.md`）；`SKILL.md §1` 的 `sdd-workspace`/`task-brief` 与运行时 identity 仍不兼容，待用户确认后收敛 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
 | 独立 reviewer 子代理 | blocked | 2026-12-03 两轮、4 次只读审查子代理均因 `openai-codex` provider `ETIMEDOUT` 失败，未产出结论（npm registry 正常） |
 | 生产替换 | 未执行 | 需用户明确批准 |

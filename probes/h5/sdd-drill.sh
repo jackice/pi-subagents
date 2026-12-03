@@ -11,9 +11,6 @@ mkdir -p "$MAIN" "$AGENT/skills" "$AGENT/agents" "$AGENT/npm/node_modules/@jacki
 # 真实用户 Skill 与 agents（只读复制；不修改用户目录）
 rsync -a --exclude __pycache__ "$HOME/.pi/agent/skills/subagent-driven-development/" "$AGENT/skills/subagent-driven-development/"
 cp "$HOME"/.pi/agent/agents/*.md "$AGENT/agents/"
-# 演练使用 Skill §2 推荐的强只读审查角色（用户角色带 bash，会被并行工作区策略视为写者）。
-sed -i.bak "s/^tools: read, grep, find, ls, bash$/tools: read, grep, find, ls/" "$AGENT/agents/spec-reviewer.md" "$AGENT/agents/quality-reviewer.md"
-rm -f "$AGENT"/agents/*.bak
 cp -R "$HOME/.pi/agent/npm/node_modules/@jackice/pi-approval-gate" "$AGENT/npm/node_modules/@jackice/"
 printf '{"subagents":{"defaultModel":"faux-h5/faux-1","defaultThinking":"off"}}\n' > "$AGENT/settings.json"
 

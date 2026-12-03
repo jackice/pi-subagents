@@ -189,3 +189,32 @@ cp -R "$SK" "$SK.bak-$(date +%Y%m%d-%H%M%S)"
 - 模型路径没有 per-call `outputSchema`；需要机器校验的结构化输出只能走受信 Facade。
 - 审查证据只覆盖 Git 可见状态；`.pi/sdd`、未跟踪的二进制超限文件会标 `coverage: incomplete`。
 - 本迁移不引入 workflow 解释器、不自动创建 worktree、不自动 merge/commit。
+
+## 8. 2026-12-03 实际应用
+
+用户确认后已备份并应用：
+
+- `~/.pi/agent/skills/subagent-driven-development.bak-20261203-160155`
+- `~/.pi/agent/agents/spec-reviewer.md.bak-20261203-160155`
+- `~/.pi/agent/agents/quality-reviewer.md.bak-20261203-160155`
+
+实际变更：
+
+1. `SKILL.md §1` 改为 `/subagents sdd init + bind`；`§2` 直接读取计划任务段落；
+   `§6` 恢复改用 `/subagents sdd status`。
+2. 明确旧 `scripts/sdd-workspace` / `scripts/task-brief` 不用于运行时 SDD：
+   其 `identity.json` 与运行时 `SddStore` identity 冲突；脚本与测试保留仅为旧 0.90.0 历史。
+3. `spec-reviewer` / `quality-reviewer` 改为 `read, grep, find, ls`，并增加只读边界
+   （不运行 bash/git，证据不足给 blocked）。
+
+验收：`evidence/h5/sdd-drill.md` 的真实用户 Skill 演练在更新后再次通过
+（worker、测试、两项 review pass、reuse 零重执行、重复派发拒绝）。
+
+回滚：
+
+```bash
+rm -rf ~/.pi/agent/skills/subagent-driven-development
+mv ~/.pi/agent/skills/subagent-driven-development.bak-20261203-160155 ~/.pi/agent/skills/subagent-driven-development
+mv ~/.pi/agent/agents/spec-reviewer.md.bak-20261203-160155 ~/.pi/agent/agents/spec-reviewer.md
+mv ~/.pi/agent/agents/quality-reviewer.md.bak-20261203-160155 ~/.pi/agent/agents/quality-reviewer.md
+```

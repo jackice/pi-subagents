@@ -37,7 +37,7 @@
  ℹ cancelled 0
  ℹ skipped 0
  ℹ todo 0
- ℹ duration_ms 31.590875
+ ℹ duration_ms 31.664417
 
  Took 0.1s
 
@@ -62,7 +62,7 @@
 
  SDD_DRILL_DONE
 
- node spec-r1 now references 9728f0f5-125c-487c-b019-794623b7b4a4/5c6c9dcb-531f-4245-9067-ea9ada68d932 (no re-execution)
+ node spec-r1 now references 7580bc3e-5cb8-460b-a701-2465958205a5/b6d77903-6f9d-437e-92fa-32fdc6453e3b (no re-execution)
 
 
  Try dispatching implement-r1 again.
@@ -78,5 +78,5 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-sdd-drill-RATi4V/wt (drill)
-↓298 R19k W3.1k CH97.0% 1.5%/200k (auto)                                                                                                                  faux-1
+/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-sdd-drill-A6xrd6/wt (drill)
+↓298 R19k W3.1k CH97.1% 1.5%/200k (auto)                                                                                                                  faux-1

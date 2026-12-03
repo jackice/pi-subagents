@@ -3,7 +3,7 @@
 日期：2026-12-03。宿主：Pi 1.7.0，macOS arm64，tmux 3.8。
 模型：脚本化 faux provider（`faux-h5/faux-1`）；**未发起付费模型请求**。
 Skill：`~/.pi/agent/skills/subagent-driven-development/`（真实用户版，复制到临时 agentDir）。
-Agents：`~/.pi/agent/agents/*.md`（真实用户版；审查角色按 Skill §2 的强只读建议去掉 `bash`）。
+Agents：`~/.pi/agent/agents/*.md`（真实用户版；2026-12-03 备份后已把 spec/quality reviewer 改为只读）。
 运行器：仓库当前 `bundle/index.js`（本轮代码），真实 Pi TUI 与真实 `/subagents sdd` 命令。
 
 ## 场景
@@ -45,13 +45,22 @@ Agents：`~/.pi/agent/agents/*.md`（真实用户版；审查角色按 Skill §2
    修复：slash reuse 先验证源锚点在当前分支 ancestry 中，再以源 branch 调用。
 5. **reuse 丢失 verdict**：新记录未复制源 verdict；修复并回归。
 
-## 仍未完成的 Skill 迁移缺口
+## 用户 Skill / 角色应用（2026-12-03）
 
-- `SKILL.md §1` 仍要求运行 `scripts/sdd-workspace` / `scripts/task-brief`。`sdd-workspace` 写入的
-  `identity.json`（`version/repo/branch/plan/planSha256/base`）与运行时 `SddStore` identity
-  （`owner/git/base`）不兼容；两者不能在同一 delivery 上先后执行。本轮演练按 §4 的
-  `/subagents sdd init + bind` 路线完成，未修改用户 Skill。建议后续把 §1 改为运行时命令，
-  或让脚本写独立文件名；需用户确认后备份并应用。
-- 用户 `spec-reviewer`/`quality-reviewer` 带 `bash`，会被并行工作区策略视为写者并拒绝同批
-  共享 worktree。本轮按 Skill §2 “需要强只读时只给 read/grep/find/ls” 使用只读副本。
-  这是配置/策略差异，未改用户角色。
+已备份后应用：
+
+| 对象 | 备份 | 变更前 sha256 | 变更后 sha256 |
+|---|---|---|---|
+| `skills/subagent-driven-development/SKILL.md` | `.bak-20261203-160155` | `4d1c50db…` | `ddb5a1bb…` |
+| `agents/spec-reviewer.md` | `.bak-20261203-160155` | `a46626ab…` | `8c7cb32e…` |
+| `agents/quality-reviewer.md` | `.bak-20261203-160155` | `2f68d07f…` | `782dcf1f…` |
+
+- `SKILL.md §1` 改为 `/subagents sdd init + bind`；明确旧 `sdd-workspace` / `task-brief` 不再用于
+  运行时 SDD（它们写入的 identity 与运行时冲突）。§2 改为直接读取计划任务段落；§6 恢复改用
+  `/subagents sdd status`。
+- `spec-reviewer` / `quality-reviewer` 的 `tools` 去掉 `bash`，只保留 `read/grep/find/ls`；
+  增加“不运行 bash/git、证据不足给 blocked”的只读边界。
+- 本次演练随后直接使用更新后的真实用户 Skill 与真实角色，未再做只读副本替换；结果与上表一致。
+
+仍然保留：`scripts/sdd-workspace` / `scripts/task-brief` 文件与测试用于旧 0.90.0 历史，但新流程不再调用；
+如需彻底移除，另行确认。

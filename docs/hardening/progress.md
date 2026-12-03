@@ -277,4 +277,4 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 证据：`docs/hardening/evidence/h5/sdd-drill.md` + `sdd-drill/` 原始记录；真实 Pi 1.7.0 + 用户 Skill/agents，faux provider，无付费调用。
 - 通过：worker 实现并测试通过；spec/quality 后台批次 verdict=pass/cleanup confirmed；同节点再派发被拒；`sdd reuse` 零重执行且保留 verdict。
 - 修复：非审查节点无 schema 绑定；SDD delivery 工作树先于 workspace gate；detached verdict 归一；reuse 采用分支 ancestry；reuse 复制 verdict。
-- 缺口：用户 Skill §1 的 `sdd-workspace` identity 与运行时 `SddStore` 不兼容（演练走 §4 运行时命令）；用户 spec/quality 角色带 bash，按 Skill §2 使用只读副本。
+- 已应用：备份后把用户 Skill §1 改为 `/subagents sdd init + bind`，§2/§6 同步；spec/quality reviewer 改为只读。更新后用真实用户 Skill 与角色复跑演练再次通过。
