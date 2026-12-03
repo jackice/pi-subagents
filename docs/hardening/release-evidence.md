@@ -19,7 +19,7 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
-最近一次结果：`pass:true`，**291 tests / 291 pass / 0 skipped**，**120 个 `[Txx]` mandatory 全部实际执行且通过**；
+最近一次结果：`pass:true`，**291 tests / 291 pass / 0 skipped**，**121 个 `[Txx]` mandatory 全部实际执行且通过**；
 typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`）。
 报告：`docs/hardening/evidence/h0/release-report-2026-12-02.json`（更早门禁快照）。
 
@@ -73,7 +73,8 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 ## 8. 签收
 
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
-- 独立 reviewer：**未完成（blocked）**。已准备 `docs/hardening/review-request.md`，共派发两轮、每轮两个只读子代理（`reviewer` + `oracle`），4 次运行全部在模型请求阶段失败：`fetch failed: AggregateError (ETIMEDOUT)`，`output` 为空、未读取仓库、未产生任何结论。
-  诊断：npm registry 可达（HTTP 200），但两个审查角色配置的模型是 `openai-codex/gpt-6-luna`（reviewer）与 `openai-codex/gpt-6.1-sol`（oracle），其 provider 端点当前不可达 → 属 provider 路径问题，不是仓库网络。
-  纪律：已停止重试，未更换模型/角色，未降低审查要求。可选出路见下方"下一步"（需用户决定）。
+- 独立 reviewer：**已完成，结论为不建议签收**。`reviewer` 与 `oracle` 两个只读子代理均成功运行（HEAD `01dc1c6`），输出见 `docs/hardening/evidence/h5/reviews/{spec-review,quality-review}-2026-12-03.md`。
+  - 规格审查：4 个门禁全部"证据不足"（T11/T13/T14/T17 无标记、T29/T47/T73 未做、T74 无标记、CI 首跑 pending），另报准入旁路与 unknown 槽无法释放两项阻断。
+  - 质量审查：12 条发现，其中 11 条 P1 阻断（控制操作缺 owner 校验、`createMany` 绕过策略、持久化失败仍执行、锁竞争 unhandled rejection/槽泄漏、reattach 重复占槽、损坏槽被覆盖、RunStore 跨进程终态覆盖、admission 崩溃不可恢复、SDD 登记晚于启动、confirmCleanup 不释放 unknown 槽、result.json 采纳可伪造成功）+ 1 条 P2（review 证据误用 cwd 作 Git 根）。
+  - 实施者已逐条核对关键代码位置，全部属实；修复前不得签收、不得替换生产。
 - 用户签收：**未完成**。
