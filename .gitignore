@@ -6,3 +6,4 @@ coverage/
 .DS_Store
 .pi/sdd/
 .baseline/
+release-report.json

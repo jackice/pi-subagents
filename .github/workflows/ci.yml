@@ -4,12 +4,43 @@ on:
   pull_request:
 jobs:
   verify:
+    name: verify (ubuntu, node 22)
     runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --experimental-strip-types
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: oven-sh/setup-bun@v2
+      - run: node --version && bun --version
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run test
-      - run: bun run build
-      - run: npm pack --dry-run
+      - run: bun run verify:release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-report-ubuntu
+          path: release-report.json
+          if-no-files-found: warn
+
+  verify-macos:
+    name: verify (macos, real process/pty)
+    runs-on: macos-14
+    env:
+      NODE_OPTIONS: --experimental-strip-types
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - run: node --version && bun --version
+      - run: bun install --frozen-lockfile
+      - run: bun run verify:release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-report-macos
+          path: release-report.json
+          if-no-files-found: warn
