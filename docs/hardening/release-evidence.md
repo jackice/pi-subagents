@@ -1,0 +1,76 @@
+# Release evidence（候选：当前 main）
+
+> 本文件是**候选交付证据汇总**，不是发布签收。未完成项明确列在 §6，不得当作已通过。
+> 生成时间：2026-12-03。
+
+## 1. 候选与版本
+
+| 项 | 值 |
+|---|---|
+| 仓库 / 分支 | `github.com/jackice/pi-subagents`，`main`（本轮 33 个提交，基线 `0d836b7`） |
+| 包版本 | `@jackice/pi-subagents` 0.1.0（候选 tarball sha256 见 §4） |
+| 宿主 | Pi 1.7.0（本地生产）/ 1.6.1（最低端，bun cache 离线可复现） |
+| 运行环境 | macOS 26.7.3 arm64；Node 25.9.0（CI 目标 Node 22）；Bun 1.3.14 |
+| 配套包 | pi-ui 0.9.3、pi-tool-ui 1.2.6、pi-approval-gate 0.2.0 + 本地修复提交 `c9d6bc9` |
+
+## 2. 门禁执行（可复跑）
+
+```bash
+bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
+```
+
+最近一次结果：`pass:true`，**291 tests / 291 pass / 0 skipped**，**120 个 `[Txx]` mandatory 全部实际执行且通过**；
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`）。
+报告：`docs/hardening/evidence/h0/release-report-2026-12-02.json`（更早门禁快照）。
+
+## 3. 功能与正确性证据（按计划阶段）
+
+| 阶段 | 证据 |
+|---|---|
+| H0 基线/契约 | `docs/hardening/baseline.md`、`compatibility.md`、`task-contract.md`、`probes/h0/*`（1.6.1 与 1.7.0 双版本全绿）+ 红测复现 |
+| H1 存储/身份/容量/锁 | `storage/{atomic,run-store,admission-store}`、`runtime/{identity,lock,capacity,claim,repair}`；T01/T02/T03/T05/T08/T10/T64 |
+| H2 生命周期/准入/隔离 | prepare→ready→run、拒绝静默 inline、runner token claim、工作区准入、`task` 唯一工具、工具 allowlist/来源核对；T12/T18/T20/T65/T04 |
+| H3 结果/SDD | usage 本轮归因、reuse 拒绝矩阵、reviewer Git 证据与指纹复核、verdict 两轴、SDD `init/bind/status/reuse`、delivery 派发一次、Skill 去重与单源解析；T25/T27/T40/T45/T55/T56/T57/T58 |
+| H4 UI | pi-ui 依赖（external）、Task 单卡、HUD aboveEditor、Dashboard/Inspector 列宽与两轴展示；T31/T34/T49/T53（本地渲染层） |
+| H5 发布 | 门禁脚本 + CI（Node 22，ubuntu/macos）、packed 四包组合、回滚演练；T62/T64（含 packed CLI） |
+
+## 4. packed 组合（真实安装）
+
+- 四 tarball 前缀安装 → resolver 得 Pi 1.7.0；真实 `pi --print` 加载四个扩展输出 `H5_COMBINATION_OK`；
+- 工具快照：`active=read,bash,edit,write,task`，`task` 来自 Subagents bundle，`bash` 来源仍是 Gate；
+- packed `pi-subagents-repair` 的 dry-run/apply/备份/幂等均通过；
+- tarball sha256 与复跑命令：`docs/hardening/evidence/h5/combination.md`、`tarball-sha256.txt`。
+
+过程中发现并修复：硬链接锁临时文件泄漏（`src/runtime/lock.ts`，含回归测试）。
+
+## 5. 回滚
+
+`docs/hardening/evidence/h5/rollback-drill.md`：旧版安装 → 候选升级 → **先维修后回滚** → 旧版启动、数据保留、旧 run 不重放。
+关键约束：`pi-subagents-repair` 只存在于候选包，回滚前必须先处理 stale 锁/unknown 槽。
+
+## 6. 未完成 / 待用户在场（不得当作已通过）
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| CI 首次实跑（ubuntu + macos 两 job） | pending | 需 push 到 GitHub 后核对 `release-report` 工件 |
+| 真实 TUI/PTY 验收 T49/T52/T60/T72 | pending | 需 Ghostty/tmux 实机画面与键盘交互 |
+| 性能预算对照（serial100/长任务/render） | pending | 复用 `performance-budget.json` 端点，需本机或 CI 实跑 |
+| Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
+| 用户 SDD Skill 迁移应用 | pending | 草案：`docs/hardening/sdd-skill-migration.md`；需用户确认 |
+| 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
+| 生产替换 | 未执行 | 需用户明确批准 |
+
+## 7. 残余风险
+
+1. `real-runner-lease` 在并行全量下偶发超时（单跑/连续全量通过），根因未定位。
+2. `detached` 断线以 error 字符串表达，`unavailable` DTO 尚未贯通服务/收据。
+3. `resolvedDigest`（role/skill/model/worktree 快照）尚未写入 admission。
+4. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。
+5. 审查证据只覆盖 Git 可见状态；未跟踪大文件/二进制标 `coverage: incomplete`。
+6. 同 UID 任意进程篡改不在威胁模型内（不承诺沙盒）。
+
+## 8. 签收
+
+- 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
+- 独立 reviewer：**未完成**（按计划不得以实施者自检代替）。
+- 用户签收：**未完成**。
