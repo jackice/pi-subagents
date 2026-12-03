@@ -686,6 +686,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     capacity,
     admissions: new AdmissionStore(agentDirectory()),
     queuedCount: () => store.countByState('queued'),
+    onBeforeStart: (run) => store.save(run),
     backend: sdk.backend,
     onUpdate: (run) => {
       persistTransition(run);

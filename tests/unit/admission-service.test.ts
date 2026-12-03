@@ -322,3 +322,24 @@ test('[T08] confirming cleanup releases a retained unknown slot and unblocks the
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T03] a pre-start persistence failure aborts the run before any backend start', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-persist-fail-'));
+  try {
+    const backend = new FakeBackend();
+    const service = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      maxConcurrent: 2,
+      onBeforeStart: () => { throw new Error('disk full'); },
+    });
+    const run = service.create({ agent: worker, task: 'x', mode: 'foreground', cwd: '/tmp' });
+    const settled = await service.wait(run.runId);
+    assert.equal(settled.state, 'failed');
+    assert.match(settled.error ?? '', /PERSISTENCE_FAILED: disk full/);
+    assert.equal(backend.starts.length, 0, 'no model or tool request may be issued after a failed pre-start persist');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

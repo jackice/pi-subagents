@@ -194,3 +194,32 @@ test('[T02] result evidence without a valid envelope never becomes success', asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[T01] a stale cached writer cannot overwrite a terminal attempt written by another process', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-cross-'));
+  try {
+    const running: AgentRun = { ...run, state: 'running', output: undefined, endedAt: undefined, cleanup: 'pending', revision: 2 };
+    new RunStore(dir).save(running);
+    const stale = new RunStore(dir); // 先加载 running 快照
+    new RunStore(dir).save({ ...run, state: 'succeeded', cleanup: 'confirmed', revision: 5 });
+    stale.save({ ...running, revision: 6 });
+    const loaded = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(loaded?.state, 'succeeded', 'terminal state must survive a stale non-terminal writer');
+    assert.equal(loaded?.revision, 5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T01] queuedCount sees records written by another process', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-queued-'));
+  try {
+    const reader = new RunStore(dir);
+    assert.equal(reader.countByState('queued'), 0);
+    new RunStore(dir).save({ ...run, runId: 'q1', attemptId: 'a1', state: 'queued', startedAt: undefined, endedAt: undefined, cleanup: 'pending', revision: 1 });
+    new RunStore(dir).save({ ...run, runId: 'q2', attemptId: 'a1', state: 'queued', startedAt: undefined, endedAt: undefined, cleanup: 'pending', revision: 1 });
+    assert.equal(reader.countByState('queued'), 2, 'queued records from other processes must be counted');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

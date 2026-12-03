@@ -52,6 +52,23 @@ export function readRuntimeLock(agentDir: string): { record?: RuntimeLockRecord;
   }
 }
 
+/**
+ * 同步获取+执行+释放，遇到 contention 时用 Atomics.wait 做有界短睡重试。
+ * 仅用于必须同步完成的短写路径（RunStore.save）；不允许在锁内等待模型/网络。
+ */
+export function withRuntimeLockRetry<T>(agentDir: string, fn: () => T, options: { attempts?: number; delayMs?: number } = {}): T {
+  const attempts = options.attempts ?? 40;
+  const delayMs = options.delayMs ?? 5;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return withRuntimeLock(agentDir, fn);
+    } catch (error) {
+      if (!(error instanceof RuntimeLockError) || error.code !== 'LOCK_HELD' || attempt + 1 >= attempts) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+    }
+  }
+}
+
 /** 同步获取+执行+释放。contention 抛 LOCK_HELD，交由异步入口退避重试。 */
 export function withRuntimeLock<T>(agentDir: string, fn: () => T): T {
   const held = acquireRuntimeLock(agentDir);

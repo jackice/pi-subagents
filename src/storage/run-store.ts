@@ -5,6 +5,7 @@ import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { BackendResult } from '../runtime/subagent-service.ts';
 import { StorageError, assertNotSymlink, assertSafeId, atomicWriteFile, ensurePrivateDir, fsyncDir } from './atomic.ts';
 import { parseResultEnvelope } from '../runtime/result-envelope.ts';
+import { withRuntimeLockRetry } from '../runtime/lock.ts';
 
 const TERMINAL_STATES: readonly AgentRun['state'][] = ['succeeded', 'failed', 'cancelled', 'interrupted'];
 
@@ -91,14 +92,33 @@ export class RunStore {
     assertSafeId(run.attemptId, 'attemptId');
     this.ensureLoaded();
     const key = keyOf(run.runId, run.attemptId);
-    const existing = this.cache.get(key);
-    if (existing !== undefined && shouldKeepExisting(existing, run)) return;
-    const target = this.attemptFile(run.runId, run.attemptId);
-    ensureRunDir(this.runsRoot, run.runId, run.attemptId);
-    atomicWriteFile(target, JSON.stringify(run, null, 2));
-    this.cache.set(key, copyRun(run));
-    this.adoptResultIfPresent(run);
+    // 跨进程：锁内重读权威记录再比较终态/revision，禁止用本进程旧缓存覆盖别人的终态。
+    withRuntimeLockRetry(this.agentDir, () => {
+      const disk = this.readAttemptFromDisk(run.runId, run.attemptId);
+      const existing = disk ?? this.cache.get(key);
+      if (existing !== undefined && shouldKeepExisting(existing, run)) {
+        this.cache.set(key, copyRun(existing));
+        return;
+      }
+      const target = this.attemptFile(run.runId, run.attemptId);
+      ensureRunDir(this.runsRoot, run.runId, run.attemptId);
+      atomicWriteFile(target, JSON.stringify(run, null, 2));
+      this.cache.set(key, copyRun(run));
+      this.adoptResultIfPresent(run);
+    });
     this.writeIndexBestEffort();
+  }
+
+  /** 直接读取权威文件（跳过缓存），供跨进程比较使用。 */
+  private readAttemptFromDisk(runId: string, attemptId: string): AgentRun | undefined {
+    const file = this.attemptFile(runId, attemptId);
+    if (!existsSync(file)) return undefined;
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      return isRun(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** 从权威记录重建缓存；返回每个 run 的最新尝试。 */
@@ -113,7 +133,33 @@ export class RunStore {
 
   /** 当前处于某个状态的最新 attempt 数量（每 run 只算一次）。 */
   countByState(state: AgentRun['state']): number {
+    // 跨进程计数：先合并磁盘上新增的记录，再统计。
+    this.loadNewAttempts();
     return this.list().filter((run) => run.state === state).length;
+  }
+
+  /** 只加载尚未缓存的 attempt 文件（不覆盖已缓存/已终态记录）。 */
+  private loadNewAttempts(): void {
+    if (!existsSync(this.runsRoot)) return;
+    let runDirs: string[];
+    try {
+      runDirs = readdirSync(this.runsRoot);
+    } catch {
+      return;
+    }
+    for (const runDirName of runDirs) {
+      const attemptsRoot = path.join(this.runsRoot, runDirName, 'attempts');
+      let attemptDirs: string[];
+      try {
+        attemptDirs = readdirSync(attemptsRoot);
+      } catch {
+        continue;
+      }
+      for (const attemptDirName of attemptDirs) {
+        if (this.cache.has(keyOf(runDirName, attemptDirName))) continue;
+        this.loadAttempt(runDirName, attemptDirName);
+      }
+    }
   }
 
   /** 显式修复派生索引，返回是否写成功。 */

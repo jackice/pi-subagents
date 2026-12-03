@@ -213,6 +213,8 @@ export interface SubagentServiceOptions {
   admissions?: AdmissionStore;
   /** 跨进程排队计数（来自持久化记录）；缺省只统计本进程队列。 */
   queuedCount?: () => number;
+  /** 启动前的强制持久化（失败则不得启动执行）。 */
+  onBeforeStart?: (run: AgentRun) => void;
   onUpdate?: (run: AgentRun) => void;
   onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
@@ -256,6 +258,7 @@ export class SubagentService {
   private readonly capacity: GlobalCapacity | undefined;
   private readonly admissions: AdmissionStore | undefined;
   private readonly queuedCount: (() => number) | undefined;
+  private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
@@ -274,6 +277,7 @@ export class SubagentService {
     this.capacity = options.capacity;
     this.admissions = options.admissions;
     this.queuedCount = options.queuedCount;
+    this.onBeforeStart = options.onBeforeStart;
     this.onUpdate = options.onUpdate;
     this.onPersist = options.onPersist;
     this.onSettled = options.onSettled;
@@ -855,6 +859,14 @@ export class SubagentService {
     job.run.state = 'starting';
     job.run.startedAt = Date.now();
     this.emit(job);
+    try {
+      // 启动前必须完成必要持久化；失败则零执行（审查 #3）。
+      this.onBeforeStart?.(copyRun(job.run));
+    } catch (error) {
+      job.run.startedAt = undefined;
+      this.terminal(job, 'failed', `PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
     try {
       const handle = await this.backend.start({
         runId: job.run.runId,
