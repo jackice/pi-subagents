@@ -20,6 +20,8 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 ```
 
 最近一次结果：`pass:true`，**324 tests / 324 pass / 0 skipped**，162 mandatory 全部实际执行且通过；
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `866b25d8…`。
+报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `5a883502`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -28,7 +30,7 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 | H0 基线/契约 | `docs/hardening/baseline.md`、`compatibility.md`、`task-contract.md`、`probes/h0/*`（1.6.1 与 1.7.0 双版本全绿）+ 红测复现 |
 | H1 存储/身份/容量/锁 | `storage/{atomic,run-store,admission-store}`、`runtime/{identity,lock,capacity,claim,repair}`；T01/T02/T03/T05/T08/T10/T64 |
 | H2 生命周期/准入/隔离 | prepare→ready→run、拒绝静默 inline、runner token claim、工作区准入、`task` 唯一工具、工具 allowlist/来源核对；T12/T18/T20/T65/T04 |
-| H3 结果/SDD | usage 本轮归因、reuse 拒绝矩阵、reviewer Git 证据与指纹复核、verdict 两轴、SDD `init/bind/status/reuse`、delivery 派发一次、Skill 去重与单源解析；T25/T27/T40/T45/T55/T56/T57/T58 |
+| H3 结果/SDD | usage 本轮归因、reuse 拒绝矩阵、reviewer Git 证据与指纹复核、verdict 两轴、SDD `init/bind/status/reuse`、delivery 派发一次、Skill 去重与单源解析；T25/T27/T40/T45/T55/T56/T57/T58；真实用户 Skill 演练见 `evidence/h5/sdd-drill.md` |
 | H4 UI | pi-ui 依赖（external）、Task 单卡、HUD aboveEditor、Dashboard/Inspector 列宽与两轴展示；T31/T34/T49/T53（本地渲染层） |
 | H5 发布 | 门禁脚本 + CI（Node 22，ubuntu/macos）、packed 四包组合、回滚演练；T62/T64（含 packed CLI） |
 
@@ -54,7 +56,7 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 | 真实 TUI/PTY 验收 T49/T52/T60/T72 | partial | packed 安装 + tmux 已验证 40–240 列 Task 单卡、后台 admitted/HUD、前台失败态；见 `evidence/h5/pty-t72.md`。前台 success/partial/展开/键盘控制仍待真实交互 |
 | 性能预算对照（serial100/长任务/render） | partial | render 本轮低于阈值；serial100 本轮 300s 未跑完，长任务端点未重测，仍需实跑 |
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
-| 用户 SDD Skill 迁移应用 | pending | 草案：`docs/hardening/sdd-skill-migration.md`；需用户确认 |
+| 用户 SDD Skill 迁移应用 | partial | 已应用并通过真实 Skill 演练（`evidence/h5/sdd-drill.md`）；`SKILL.md §1` 的 `sdd-workspace`/`task-brief` 与运行时 identity 仍不兼容，待用户确认后收敛 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
 | 独立 reviewer 子代理 | blocked | 2026-12-03 两轮、4 次只读审查子代理均因 `openai-codex` provider `ETIMEDOUT` 失败，未产出结论（npm registry 正常） |
 | 生产替换 | 未执行 | 需用户明确批准 |
