@@ -20,7 +20,8 @@
     "test": "PI_SUBAGENTS_TEST_HOOKS=1 node --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "prepack": "bun run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "verify": "npm run typecheck && npm test && bun run build"
+    "verify": "npm run typecheck && npm test && bun run build",
+    "verify:release": "node scripts/verify-release.mjs --require-mandatory"
   },
   "engines": {
     "node": ">=22"
