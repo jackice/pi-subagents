@@ -314,3 +314,10 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 真实 packed TUI + `pi-session-todo`：120x32、80x24、40x12、240x60 及回到 120x32 均通过。
 - TODO 位于输入框上方；Task 卡片在会话区；40x12 时 TODO 压缩为 header+`…`，输入 `NARROW_PROMPT` 仍可见。
 - 证据：`docs/hardening/evidence/h5/resize-todo/`。
+
+## npm 发布与生产替换 0.1.1（2026-12-03）
+
+- `@jackice/pi-subagents@0.1.1` 已发布，`latest=0.1.1`，tarball sha256 `16a18294…`。
+- 生产 `~/.pi/agent/npm` 已安装 0.1.1；备份 `/Users/jackice/.pi/agent/backups/pi-subagents-0.1.1-pre-20261203-174225`。
+- 工具快照 `errors=[]`、`hasTask=true`、`hasSubagent=false`，`task` 来源为生产 bundle；真实 TUI `/subagents` 可用。
+- 证据：`evidence/h5/release-0.1.1.md`、`evidence/h5/production-switch-0.1.1.md`。
