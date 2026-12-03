@@ -19,6 +19,9 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
+最近一次结果：`pass:true`，**327 tests / 327 pass / 0 skipped**，165 mandatory 全部实际执行且通过；
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `94f4b429…`。
+报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `6a522cee`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -55,7 +58,7 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
 | 用户 SDD Skill 迁移应用 | pass | 已备份并应用：§1 改运行时 `init/bind`，审查角色改为只读；真实 Skill 演练通过（`evidence/h5/sdd-drill.md`）。旧脚本保留但不再调用 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
-| 独立 reviewer 子代理 | blocked | 2026-12-03 两轮、4 次只读审查子代理均因 `openai-codex` provider `ETIMEDOUT` 失败，未产出结论（npm registry 正常） |
+| 独立 reviewer 子代理 | pass（代码层） | `ResolvedDigestReview` 复查 P1 无、P2/P3 已修并回归（`evidence/h5/reviews/resolved-digest-2026-12-03.md`）；环境门禁仍见上表 |
 | 生产替换 | 未执行 | 需用户明确批准 |
 
 ## 7. 残余风险
