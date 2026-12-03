@@ -237,7 +237,6 @@ test('[T58] review verdicts are recorded without changing the execution state', 
           result: Promise.resolve({
             output: '{"verdict":"fail","summary":"needs work","findings":[]}',
             structured: { verdict: 'fail', summary: 'needs work', findings: [] },
-            verdict: 'fail',
             usage: { completeness: 'complete', modelRequests: 1 },
           }),
         };

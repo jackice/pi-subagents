@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { SddError, SddStore } from '../../src/integration/sdd.ts';
-import { SDD_USAGE, formatSddStatus, inspectDeliveryWorktree, parseSddArgs, schemaForRole } from '../../src/integration/sdd-command.ts';
+import { NO_SCHEMA_SHA256, SDD_USAGE, formatSddStatus, inspectDeliveryWorktree, parseSddArgs, schemaForRole, schemaForRoleOptional } from '../../src/integration/sdd-command.ts';
 
 test('[T57] parses init/bind/status/reuse with safe ids and absolute worktrees', () => {
   assert.deepEqual(parseSddArgs('status d1'), { kind: 'status', deliveryId: 'd1' });
@@ -23,6 +23,9 @@ test('[T57] parses init/bind/status/reuse with safe ids and absolute worktrees',
 test('[T57] role schema binding is explicit for review roles only', () => {
   assert.equal((schemaForRole('reviewer') as { required: string[] }).required.includes('verdict'), true);
   assert.throws(() => schemaForRole('worker'), (error: unknown) => error instanceof SddError && error.code === 'SCHEMA_NOT_BOUND');
+  assert.equal(schemaForRoleOptional('worker'), undefined, 'non-review roles bind without an output schema');
+  assert.equal(schemaForRoleOptional('quality-reviewer') === undefined, false);
+  assert.equal(NO_SCHEMA_SHA256.length, 64);
 });
 
 test('[T57] status formatting is read-only and shows hints before init', async () => {

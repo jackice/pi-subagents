@@ -12,7 +12,8 @@ const worker = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: rea
 const source: AgentRun = {
   runId: 'run-src', attemptId: 'attempt-src', agentId: 'worker', task: 'do the thing', mode: 'foreground',
   state: 'succeeded', cwd: '/tmp', tools: ['read'], queuedAt: 1, startedAt: 2, endedAt: 3,
-  output: 'RESULT', sessionId: 'session-1', branchId: 'entry-1',
+  output: 'RESULT', structured: { verdict: 'pass', summary: 'ok', findings: [] }, verdict: 'pass',
+  sessionId: 'session-1', branchId: 'entry-1',
   usage: { completeness: 'complete', modelRequests: 1 }, cleanup: 'confirmed', revision: 3,
 };
 
@@ -33,6 +34,7 @@ test('[T27] reuse copies the result with zero model requests and records the sou
     assert.equal(reused.output, 'RESULT');
     assert.deepEqual(reused.reusedFrom, { runId: 'run-src', attemptId: 'attempt-src' });
     assert.equal(reused.usage.modelRequests, 0);
+    assert.equal(reused.verdict, 'pass', 'a reused review keeps the source verdict');
     assert.equal(typeof reused.reuseKey, 'string');
     assert.equal(source.output, 'RESULT', 'the source record must not be mutated');
     await svc.dispose();

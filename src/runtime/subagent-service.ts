@@ -7,7 +7,7 @@ import { AdmissionStore, type AdmissionOwner, type AdmissionRecord } from '../st
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 import { digestOf } from './identity.ts';
-import { REVIEW_SCHEMA, isReviewRole } from '../definitions/review-schema.ts';
+import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 
 export type RunState =
   | 'queued'
@@ -682,6 +682,7 @@ export class SubagentService {
       endedAt: now,
       output: source.output,
       structured: source.structured,
+      ...(source.verdict === undefined ? {} : { verdict: source.verdict }),
       outputSchema: source.outputSchema,
       sessionPath: source.sessionPath,
       reusedFrom: { runId: source.runId, attemptId: source.attemptId },
@@ -980,6 +981,11 @@ export class SubagentService {
       job.run.output = result.output;
       if (result.structured !== undefined) job.run.structured = result.structured;
       if (result.verdict !== undefined) job.run.verdict = result.verdict;
+      else if (result.structured !== undefined && isReviewRole(job.run.agentId)) {
+        // detached 结果信封不携带 verdict；审查角色的结构化结果必须在这里归一出两轴语义。
+        const verdict = reviewVerdictOf(result.structured);
+        if (verdict !== undefined) job.run.verdict = verdict;
+      }
       if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
       this.terminal(job, 'succeeded');

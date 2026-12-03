@@ -10,7 +10,7 @@ import { deriveControlId, deriveDelegationId, deriveRequestId, digestOf, type Ta
 import { schema, validateTaskParams, TaskValidationError, type Params, type TaskItem } from './tool-schema.ts';
 import { createTaskCardRenderers } from '../ui/tool-card.ts';
 import { SddStore, SddError } from './sdd.ts';
-import { sddRoot, schemaForRole } from './sdd-command.ts';
+import { NO_SCHEMA_SHA256, sddRoot, schemaForRoleOptional } from './sdd-command.ts';
 
 export interface SubagentToolDeps {
   service: SubagentService;
@@ -302,8 +302,11 @@ async function runBatch(
     if (agent === undefined) return errorText(`agent not found: ${item.agent}`);
     resolvedItems.push({ item, agent });
   }
-  const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
-  if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
+  // 普通模型调用没有任意 worktree 入口；SDD delivery 在下面解析并由 service 校验其绑定工作树。
+  if (validated.deliveryId === undefined) {
+    const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
+    if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
+  }
   if (validated.deliveryId !== undefined && deps.admissions === undefined) return errorText('SDD_BINDING_UNAVAILABLE: no admission store configured');
   const delivery = validated.deliveryId === undefined
     ? undefined
@@ -431,12 +434,8 @@ function resolveDelivery(cwd: string, deliveryId: string, ownerSessionId: string
     const binding = bindings[nodeId];
     if (binding === undefined) return { error: `SDD_NODE_NOT_BOUND: ${nodeId}` };
     if (binding.agentId !== entry.agent.id) return { error: `SDD_NODE_ROLE_MISMATCH: ${nodeId} is bound to ${binding.agentId}` };
-    let expected: string;
-    try {
-      expected = SddStore.schemaHash(schemaForRole(entry.agent.id));
-    } catch (error) {
-      return { error: `SDD_SCHEMA_UNAVAILABLE: ${error instanceof Error ? error.message : String(error)}` };
-    }
+    const schema = schemaForRoleOptional(entry.agent.id);
+    const expected = schema === undefined ? NO_SCHEMA_SHA256 : SddStore.schemaHash(schema);
     if (binding.schemaSha256 !== expected) return { error: `SDD_SCHEMA_CHANGED: ${nodeId} was bound to another schema` };
     const existing = dispatches[nodeId];
     if (existing !== undefined) {

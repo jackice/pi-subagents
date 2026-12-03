@@ -70,10 +70,19 @@ export function sddRoot(cwd: string): string {
   return path.join(cwd, '.pi', 'sdd');
 }
 
-/** 绑定用的固定 schema：审查角色用 REVIEW_SCHEMA，其它角色显式拒绝（不静默放行）。 */
+/** 非审查角色没有输出 schema；绑定/派发时用固定 sentinel 表达“无 schema”。 */
+export const NO_SCHEMA_SHA256 = SddStore.schemaHash({});
+
+/** 绑定用的固定 schema：审查角色用 REVIEW_SCHEMA，其它角色返回 undefined。 */
+export function schemaForRoleOptional(agentId: string): Record<string, unknown> | undefined {
+  return REVIEW_ROLE_IDS.has(agentId) ? REVIEW_SCHEMA as unknown as Record<string, unknown> : undefined;
+}
+
+/** 仍要求审查角色的调用方（例如受信 coordinator）使用严格入口。 */
 export function schemaForRole(agentId: string): Record<string, unknown> {
-  if (!REVIEW_ROLE_IDS.has(agentId)) throw new SddError(`no bound schema for role: ${agentId}`, 'SCHEMA_NOT_BOUND');
-  return REVIEW_SCHEMA as unknown as Record<string, unknown>;
+  const schema = schemaForRoleOptional(agentId);
+  if (schema === undefined) throw new SddError(`no bound schema for role: ${agentId}`, 'SCHEMA_NOT_BOUND');
+  return schema;
 }
 
 export interface WorktreeInspection {
