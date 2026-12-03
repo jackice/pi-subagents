@@ -62,7 +62,6 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 
 1. `real-runner-lease` 在并行全量下偶发超时（单跑/连续全量通过），根因未定位。
 2. 生产 inline child 使用独立 `ModelRuntime`；extension 动态注册的 provider 不会继承到 child。测试 hook 可注入确定性 provider，仅用于验收。
-3. `detached` 断线以 error 字符串表达，`unavailable` DTO 尚未贯通服务/收据。
 4. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。
 5. 审查证据只覆盖 Git 可见状态；未跟踪大文件/二进制标 `coverage: incomplete`。
 6. 同 UID 任意进程篡改不在威胁模型内（不承诺沙盒）。
