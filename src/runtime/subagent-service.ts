@@ -569,50 +569,29 @@ export class SubagentService {
    * 旧批量入口（Facade spawnMany 兼容）。必须与 admitBatch 使用同一策略：
    * 工作区准入、全局排队计数、单一 owner 语义；admission 收敛见 release-evidence 的待修项。
    */
-  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; worktreePath?: string | undefined; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
+  createMany(
+    inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; worktreePath?: string | undefined; outputSchema?: Record<string, unknown> }>,
+    onCreate?: (run: AgentRun) => void,
+    admission?: { delegationId?: string; requestId?: string; requestDigest?: string },
+  ): AgentRun[] {
     if (inputs.length === 0) throw new SubagentRuntimeError('batch must not be empty', 'EMPTY_BATCH');
     if (inputs.length > this.maxBatch) throw new SubagentRuntimeError(`batch exceeds maxBatch=${this.maxBatch}`, 'BATCH_TOO_LARGE');
-    assertWorkspacePolicy(inputs.map((input) => ({ agent: input.agent, mode: input.mode, ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }) })));
-    if (this.queuedTotal() + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
-    const jobs: Job[] = [];
-    try {
-      for (const input of inputs) {
-        const now = Date.now();
-        const run: AgentRun = {
-          runId: randomUUID(),
-          attemptId: randomUUID(),
-          agentId: input.agent.id,
-          task: input.task,
-          mode: input.mode,
-          state: 'queued',
-          cwd: input.cwd,
-          tools: input.agent.tools,
-          queuedAt: now,
-          ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
-          ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
-          ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
-          ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
-          ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
-          ...((input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? REVIEW_SCHEMA }),
-          usage: { completeness: 'unknown' },
-          cleanup: 'pending',
-          revision: 1,
-        };
-        const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
-        const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
-        onCreate?.(copyRun(run));
-        jobs.push(job);
-      }
-    } catch (error) {
-      throw error;
-    }
-    for (const job of jobs) {
-      this.jobs.set(job.run.runId, job);
-      this.queue.push(job);
-      this.emit(job);
-    }
-    this.pump();
-    return jobs.map((job) => copyRun(job.run));
+    const mode = inputs[0]?.mode as RunMode;
+    if (inputs.some((input) => input.mode !== mode)) throw new SubagentRuntimeError('batch members must share one mode', 'INVALID_BATCH');
+    // 旧批量入口也走同一 admission 权威（审查 #2 / 规格审查入口收敛）。
+    const request: AdmissionRequest = {
+      delegationId: admission?.delegationId ?? randomUUID(),
+      requestId: admission?.requestId ?? randomUUID(),
+      requestDigest: admission?.requestDigest ?? digestOf({ method: 'createMany', mode, items: inputs.map((input) => ({ agent: input.agent.id, task: input.task })) }),
+      goal: 'Delegated tasks',
+      mode,
+      owner: {
+        ...(inputs[0]?.sessionId === undefined ? {} : { sessionId: inputs[0].sessionId }),
+        ...(inputs[0]?.branchId === undefined ? {} : { branchId: inputs[0].branchId }),
+      },
+      items: inputs,
+    };
+    return this.admitBatch(request, onCreate).runs;
   }
 
   assertOwner(runId: string, sessionId: string | undefined, branches?: readonly string[]): void {

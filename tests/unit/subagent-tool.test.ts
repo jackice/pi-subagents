@@ -370,3 +370,31 @@ test('[T04] control and query actions reject a foreign session', async () => {
     await env.cleanup();
   }
 });
+
+test('[T67] a resumed task replays through admission without a second attempt', async () => {
+  const env = await setup();
+  try {
+    const first = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    const ref = (JSON.parse(body(first)) as { items: Array<{ ref: { runId: string; attemptId: string } }> }).items[0]?.ref;
+    assert.ok(ref);
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/s.jsonl' } as never);
+    const settled = await env.service.wait(ref.runId);
+    assert.equal(settled.cleanup, 'unknown');
+    env.service.confirmCleanup(ref.runId);
+    const resumeArgs = { action: 'resume' as const, runId: ref.runId, attemptId: ref.attemptId, task: 'next', mode: 'background' as const };
+    const resumed = await env.tool.execute(env.toolCallId, resumeArgs, undefined, undefined, env.ctx);
+    assert.equal(resumed.isError, false, body(resumed));
+    const replay = await env.tool.execute(env.toolCallId, resumeArgs, undefined, undefined, env.ctx);
+    assert.equal(replay.isError, false, body(replay));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.fake.handles.length, 2, 'replay must not start a third execution');
+    const admissions = env.admissions.listAll();
+    assert.equal(admissions.length, 2, 'run + resume each commit one admission');
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' } as never);
+  } finally {
+    await env.cleanup();
+  }
+});

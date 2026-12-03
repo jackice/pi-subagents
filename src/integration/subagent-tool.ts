@@ -174,6 +174,22 @@ export function createTaskTool(deps: SubagentToolDeps) {
           return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'cancel', state, ...(state === 'rejected' ? { reason: 'ALREADY_TERMINAL' } : {}) }, null, 2), run, state === 'rejected');
         }
         if (validated.kind === 'resume' || validated.kind === 'follow_up') {
+          const resolvedOrigin = originOf(ctx, toolCallId);
+          if (!('origin' in resolvedOrigin)) return errorText(`IDENTITY_UNAVAILABLE: ${resolvedOrigin.reason}`);
+          const origin = resolvedOrigin.origin;
+          // 重放先于 attempt 匹配：resume 成功后 run 的当前 attempt 已经变化。
+          const replayRequestId = deriveRequestId(origin, validated.kind, -1);
+          const replayExisting = deps.admissions?.findByRequest(replayRequestId)[0];
+          if (replayExisting !== undefined) {
+            const member = replayExisting.members[0];
+            const live = member === undefined ? undefined : deps.service.get(member.runId);
+            if (live === undefined) return errorText('REPLAY_UNAVAILABLE: committed resume attempt is not loaded; use status with the exact ref');
+            if (replayExisting.mode === 'foreground' && (live.state === 'queued' || live.state === 'starting' || live.state === 'running')) {
+              const outcome = await waitFor(deps.service, refOf(live), signal);
+              return outcome.kind === 'terminal' ? terminalText(outcome.result) : errorText('UNAVAILABLE: replay attempt did not reach a terminal state');
+            }
+            return text(formatRun(live), live);
+          }
           const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
           if ('error' in matched) return errorText(matched.error);
           const previous = matched.run;
@@ -182,25 +198,44 @@ export function createTaskTool(deps: SubagentToolDeps) {
           if (!allowed.includes(previous.state)) return errorText(`run is not ${validated.kind === 'follow_up' ? 'follow-up-able' : 'resumable'} in state ${previous.state}`);
           const agent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
           if (agent === undefined) return errorText(`agent not found: ${previous.agentId}`);
-          const created = deps.service.create({
-            agent,
-            task: validated.task,
-            mode: validated.mode ?? previous.mode,
-            cwd: previous.cwd,
-            runId: previous.runId,
-            ...(previous.sessionId === undefined ? {} : { sessionId: previous.sessionId }),
-            ...(previous.branchId === undefined ? {} : { branchId: previous.branchId }),
-            ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
-            ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
-            ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
-            ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
-            parentRunId: previous.runId,
-            reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
+          const mode = validated.mode ?? previous.mode;
+          const requestId = deriveRequestId(origin, validated.kind, -1);
+          const delegationId = deriveDelegationId(origin, validated.kind);
+          const requestDigest = digestOf({
+            action: validated.kind, runId: previous.runId, sourceAttempt: previous.attemptId, task: validated.task, mode,
+            worktree: previous.worktreePath ?? null, sessionPath: previous.sessionPath ?? null,
+          });
+          const admitted = deps.service.admitBatch({
+            delegationId, requestId, requestDigest,
+            goal: `${validated.kind} ${previous.runId}`.slice(0, 1024),
+            mode,
+            owner: {
+              ...(origin.ownerSessionId === undefined ? {} : { sessionId: origin.ownerSessionId }),
+              ...(origin.originBranchId === undefined ? {} : { branchId: origin.originBranchId }),
+              parentEntryId: origin.parentAssistantEntryId,
+              toolCallId,
+            },
+            items: [{
+              agent,
+              task: validated.task,
+              mode,
+              cwd: previous.cwd,
+              runId: previous.runId,
+              ...(previous.sessionId === undefined ? {} : { sessionId: previous.sessionId }),
+              ...(previous.branchId === undefined ? {} : { branchId: previous.branchId }),
+              ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
+              ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
+              ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
+              ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
+              parentRunId: previous.runId,
+              reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
+            }],
           }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
+          const created = admitted.runs[0] as AgentRun;
           onUpdate?.(text(`task ${validated.kind} ${created.runId} ${created.state}`, created));
-          if ((validated.mode ?? previous.mode) === 'foreground') {
+          if (mode === 'foreground') {
             const outcome = await waitFor(deps.service, refOf(created), signal);
-            return outcome.kind === 'terminal' ? terminalText(outcome.result) : errorText('UNAVAILABLE: resumed attempt did not reach a terminal state');
+            return outcome.kind === 'terminal' ? terminalText(outcome.result) : errorText(outcome.kind === 'unavailable' ? `UNAVAILABLE: ${outcome.reason}` : 'WAIT_CANCELLED: observation aborted');
           }
           return text(formatRun(created), created);
         }
