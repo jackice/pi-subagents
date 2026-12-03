@@ -195,7 +195,8 @@ export function createTaskCardRenderers(): TaskRenderers {
       const states = view.members.map((member) => member.state);
       const failed = states.some((state) => ['failed', 'interrupted', 'error'].includes(state));
       const unknown = states.some((state) => ['unknown', 'admitted', 'unavailable', 'wait_cancelled', 'cancelling'].includes(state));
-      const status: ToolStatus = failed ? 'error' : unknown ? 'unknown' : 'success';
+      // 错误结果且没有成员（例如身份/准入被拒）不能显示成功。
+      const status: ToolStatus = (result.isError === true && states.length === 0) ? 'error' : failed ? 'error' : unknown ? 'unknown' : 'success';
       return {
         render: (width: number) => {
           const inner = Math.max(1, width - pad * 2);

@@ -19,7 +19,7 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
-最近一次结果：`pass:true`，**320 tests / 320 pass / 0 skipped**，mandatory 全部实际执行且通过；
+最近一次结果：`pass:true`，**322 tests / 322 pass / 0 skipped**，160 mandatory 全部实际执行且通过；
 typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `2765f7bb…`。
 报告：`docs/hardening/evidence/h5/release-report-final.json`（本轮）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
@@ -69,6 +69,10 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 4. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。
 5. 审查证据只覆盖 Git 可见状态；未跟踪大文件/二进制标 `coverage: incomplete`。
 6. 同 UID 任意进程篡改不在威胁模型内（不承诺沙盒）。
+
+### 生产演练发现并修复
+
+真实 delivery 演练（`smoke2`）发现：错误结果且无 members 时卡片显示 `✓ · 0 agents`。已修：`renderResult` 对 `isError && members.length===0` 强制 error 态，并加 `[T49]` 回归；门禁 322 tests / 160 mandatory 通过。
 
 ## 7.1 第三轮独立复查（2026-12-03）
 

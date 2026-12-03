@@ -83,3 +83,10 @@ function plainThemeFg(lines: readonly string[]): string {
   void plainTheme;
   return lines.join('\n');
 }
+
+test('[T49] an error result without members is rendered as an error, never success', () => {
+  const renderers = createTaskCardRenderers();
+  const rendered = renderers.renderResult({ details: null, isError: true }, { expanded: false, isPartial: false }, theme as never, context(0)).render(60).join('\n');
+  assert.match(rendered, /✗/);
+  assert.doesNotMatch(rendered, /✓/);
+});
