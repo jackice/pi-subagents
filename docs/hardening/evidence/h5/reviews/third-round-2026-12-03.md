@@ -19,7 +19,7 @@
 | B3 | facade `spawn/spawnMany` 重放校验 `requestDigest`（不符 `CONFLICT`）与 admission owner（不符 `FORBIDDEN`）；`cancel`/`confirmCleanup` 改用 `owned()`（session+branch）；service 重放在 admission 有 owner 而请求无 owner 时也拒绝 |
 | B4 | facade resume 摘要改为不可变字段 `{method, runId, task, mode}`（不再依赖会变化的源 attempt）；task resume/follow_up 重放要求 `live.attemptId === member.initialAttemptId`，否则 `REPLAY_UNAVAILABLE`，不再返回最新 attempt |
 
-补充说明：facade `spawn/spawnMany` 的 CONFLICT/FORBIDDEN 与 task 重放 attempt 一致性目前由代码内联校验，缺少独立红测（既有 T67 覆盖重放不重派与 resume 计数）。
+补充：B3/B4 已补独立红测 —— facade `spawn` 重放异摘要 → `CONFLICT`、异 owner → `FORBIDDEN`；task resume 重放时 run 已前进到其它 attempt → `REPLAY_UNAVAILABLE`。
 
 ## 仍阻断签收的环境项
 

@@ -391,3 +391,43 @@ test('[T04] facade control enforces session and branch ownership when a session 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T67] spawn replay rejects a different digest and a foreign owner', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-replay-guard-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const { deriveApiDelegationId, digestOf } = await import('../../src/runtime/identity.ts');
+    const admissions = new AdmissionStore(agentDir);
+    const h = makeHarness();
+    (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = () => ({ runs: [run('replay-run')], created: true });
+    const record = (requestId: string, digest: string, ownerSession: string) => admissions.commit({
+      version: 1, admissionId: 'adm-guard', requestId, requestDigest: digest, delegationId: deriveApiDelegationId(ownerSession, requestId),
+      goal: 'g', mode: 'background', owner: { sessionId: ownerSession }, createdAt: 1,
+      members: [{ index: 0, agentId: 'probe', runId: 'replay-run', initialAttemptId: 'replay-attempt', task: 't', cwd: root, tools: ['read'] }],
+    });
+    createSubagentFacade(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      admissions,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const digestFor = (task: string) => digestOf({ method: 'spawn', agent: 'probe', task, mode: 'background', worktree: false, schema: null });
+    record('env-guard', digestFor('first task'), 's1');
+    const conflict = await h.requestWithId('env-guard', 'spawn', { agent: 'probe', task: 'different task' });
+    assert.equal(conflict.ok, false);
+    assert.equal((conflict.error as { code: string }).code, 'CONFLICT');
+    admissions.commit({
+      version: 1, admissionId: 'adm-foreign', requestId: 'env-foreign', requestDigest: digestFor('foreign'), delegationId: 'del-foreign',
+      goal: 'g', mode: 'background', owner: { sessionId: 'other-session' }, createdAt: 2,
+      members: [{ index: 0, agentId: 'probe', runId: 'foreign-run', initialAttemptId: 'foreign-attempt', task: 't', cwd: root, tools: ['read'] }],
+    });
+    const foreign = await h.requestWithId('env-foreign', 'spawn', { agent: 'probe', task: 'foreign' });
+    assert.equal(foreign.ok, false);
+    assert.equal((foreign.error as { code: string }).code, 'FORBIDDEN');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

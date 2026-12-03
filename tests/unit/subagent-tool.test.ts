@@ -398,3 +398,34 @@ test('[T67] a resumed task replays through admission without a second attempt', 
     await env.cleanup();
   }
 });
+
+test('[T67] resume replay refuses when the run moved past the committed attempt', async () => {
+  const env = await setup();
+  try {
+    const first = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    const ref = (JSON.parse(body(first)) as { items: Array<{ ref: { runId: string; attemptId: string } }> }).items[0]?.ref;
+    assert.ok(ref);
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/s.jsonl' });
+    await env.service.wait(ref.runId);
+    env.service.confirmCleanup(ref.runId);
+    const resumeArgs = { action: 'resume' as const, runId: ref.runId, attemptId: ref.attemptId, task: 'next', mode: 'background' as const };
+    const resumed = await env.tool.execute(env.toolCallId, resumeArgs, undefined, undefined, env.ctx);
+    assert.equal(resumed.isError, false, body(resumed));
+    const resumedAttempt = (JSON.parse(body(resumed)) as { attemptId: string }).attemptId;
+    // 模拟该 run 又前进到另一个 attempt（例如另一入口 resume）
+    const moved = env.service.get(ref.runId);
+    assert.ok(moved);
+    (env.service as unknown as { jobs: Map<string, { run: { attemptId: string } }> }).jobs.get(ref.runId)!.run.attemptId = 'moved-attempt';
+    const replay = await env.tool.execute(env.toolCallId, resumeArgs, undefined, undefined, env.ctx);
+    assert.equal(replay.isError, true);
+    assert.match(body(replay), /REPLAY_UNAVAILABLE/);
+    assert.notEqual('moved-attempt', resumedAttempt);
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+  } finally {
+    await env.cleanup();
+  }
+});
