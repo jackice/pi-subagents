@@ -10,11 +10,10 @@
 | B1 | confirmCleanup 后释放失败时重试被 `slotReleased` 提前返回，永久占槽 | 重试对 `cleanup==='confirmed'` 允许继续释放；T08 回归（持锁 400ms 后仍释放成功） |
 | B5 | 重建 admission 成员丢 owner/branch → 不可见、下次启动消失 | `rebuildMissingMember` 复制 admission owner；T66 回归 |
 | B6 | 损坏槽内部 slot 与文件名不一致可遮蔽另一活跃槽 | `occupancy` 按文件名建表，内部 slot 不一致即视为不可验证占用；T08 回归 |
-| B2(部分) | reattach/start 结果路径 nonce | start/在线等待已校验；**reattach 终态与 run-store 采纳仍未传 nonce** |
+| B2 | 恢复路径 nonce | 已修：`reattachDetachedRun` 与 `RunStore.adoptResultIfPresent` 都读取 manifest nonce 后校验；无 manifest nonce 的已有结果按 unknown 处理；T02 回归（伪造 nonce 不采纳、正确 nonce 采纳） |
 
 ## 仍未修（P1）
 
-- **B2 剩余**：`reattachDetachedRun` 已有结果分支与 `RunStore.adoptResultIfPresent` 采纳时不校验 nonce（恢复路径可接受伪造结果）。
 - **B3**：facade `spawn/spawnMany` 的 admission 重放直接返回成员（未校验 digest/owner/branch）；`cancel`/`confirmCleanup` 未使用 `owned()`；service owner 检查仅在双方 sessionId 都存在时生效。
 - **B4**：facade resume 重放摘要取自可变 `previous.attemptId` → 重启后同请求 CONFLICT；task resume/follow_up 重放直接返回 `service.get(runId)` 的最新 attempt，未核对 admission 的初始 attempt 与摘要。
 

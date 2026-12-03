@@ -205,15 +205,28 @@ async function waitForDetachedResult(resultPath: string, ref: { runId: string; a
   }
 }
 
+function readManifestNonce(manifestPath: string): string | undefined {
+  if (!existsSync(manifestPath)) return undefined;
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { nonce?: unknown };
+    return typeof manifest.nonce === 'string' && manifest.nonce.length > 0 ? manifest.nonce : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function reattachDetachedRun(run: AgentRun, agentDir: string): Promise<DetachedAttachment> {
   const base = path.join(agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId);
   const resultPath = path.join(base, 'result.json');
+  const manifestPath = path.join(base, 'manifest.json');
   if (existsSync(resultPath)) {
-    const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId });
+    // 恢复路径同样必须用 manifest nonce 校验，否则伪造结果会在重启后被采纳。
+    const manifestNonce = readManifestNonce(manifestPath);
+    if (manifestNonce === undefined) return { kind: 'unknown', reason: 'result exists without a verifiable manifest nonce' };
+    const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId, nonce: manifestNonce });
     if (!parsed.ok) return { kind: 'unknown', reason: `invalid result evidence: ${parsed.reason}` };
     return { kind: 'terminal', result: parsed.result };
   }
-  const manifestPath = path.join(base, 'manifest.json');
   const identityPath = path.join(base, 'identity.json');
   if (!existsSync(manifestPath) || !existsSync(identityPath)) return { kind: 'unknown', reason: 'detached manifest or identity missing' };
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;

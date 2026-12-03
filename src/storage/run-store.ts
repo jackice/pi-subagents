@@ -268,9 +268,17 @@ export class RunStore {
     if (isTerminalState(run.state)) return;
     const resultPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
     if (!existsSync(resultPath)) return;
+    const manifestPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'manifest.json');
+    let nonce: string | undefined;
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { nonce?: unknown };
+      if (typeof manifest.nonce === 'string' && manifest.nonce.length > 0) nonce = manifest.nonce;
+    } catch {
+      nonce = undefined;
+    }
     let result: BackendResult;
     try {
-      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId });
+      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId, ...(nonce === undefined ? {} : { nonce }) });
       if (!parsed.ok) {
         // 不合格结果证据不能产生成功：保持非终态，交由恢复流程判 interrupted/unknown。
         this.corruptReports.push({ path: resultPath, reason: parsed.reason });

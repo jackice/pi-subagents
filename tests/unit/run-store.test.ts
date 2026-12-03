@@ -238,3 +238,23 @@ test('[T01] countByState reflects state changes written by another process', asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[T02] a recovered result with a forged manifest nonce is not adopted', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-nonce-'));
+  try {
+    const running: AgentRun = { ...run, state: 'running', output: undefined, endedAt: undefined, cleanup: 'pending', revision: 2 };
+    new RunStore(dir).save(running);
+    const base = path.join(dir, 'subagents', 'runs', running.runId, 'attempts', running.attemptId);
+    await writeFile(path.join(base, 'manifest.json'), JSON.stringify({ nonce: 'trusted-nonce' }), 'utf8');
+    await writeFile(path.join(base, 'result.json'), JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, nonce: 'forged-nonce', output: 'FORGED' }), 'utf8');
+    const forged = new RunStore(dir).get(running.runId, running.attemptId);
+    assert.notEqual(forged?.state, 'succeeded', 'forged nonce must not become success');
+    assert.equal(forged?.output, undefined);
+    await writeFile(path.join(base, 'result.json'), JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, nonce: 'trusted-nonce', output: 'TRUSTED' }), 'utf8');
+    const trusted = new RunStore(dir).get(running.runId, running.attemptId);
+    assert.equal(trusted?.state, 'succeeded');
+    assert.equal(trusted?.output, 'TRUSTED');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

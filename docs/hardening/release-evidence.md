@@ -72,7 +72,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 
 ## 7.1 第三轮独立复查（2026-12-03）
 
-`reviewer`/`oracle` 增量复查结论：仍不可签收。B1/B5/B6 已修（T08/T66 回归），B2 部分修；B2 剩余（reattach/run-store 采纳不校验 nonce）、B3（facade 重放未校验 digest/owner/branch；cancel/confirmCleanup 未走 owned）、B4（resume 重放摘要依赖可变 attempt；task 重放返回最新 attempt）仍 open。详见 `evidence/h5/reviews/third-round-2026-12-03.md`。
+`reviewer`/`oracle` 增量复查结论：仍不可签收。B1/B5/B6 已修（T08/T66 回归），B2 已修（恢复路径校验 manifest nonce，T02 回归）；B3（facade 重放未校验 digest/owner/branch；cancel/confirmCleanup 未走 owned）、B4（resume 重放摘要依赖可变 attempt；task 重放返回最新 attempt）仍 open。详见 `evidence/h5/reviews/third-round-2026-12-03.md`。
 
 ## 8. 签收
 
