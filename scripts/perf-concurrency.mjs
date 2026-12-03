@@ -7,6 +7,7 @@ import { parseAgentMarkdown } from '../src/definitions/agents.ts';
 import { startDetachedRun } from '../src/runtime/detached-backend.ts';
 
 const agent = parseAgentMarkdown('---\nname: perf-worker\ndescription: perf\ntools: read\n---\nPerf worker.\n', '/perf.md');
+process.env.PI_SUBAGENTS_TEST_HOOKS = '1';
 process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
 process.env.PI_SUBAGENTS_TEST_SLOW = '1';
 

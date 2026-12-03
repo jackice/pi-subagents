@@ -388,6 +388,8 @@ async function runBatch(
   if (validated.mode === 'background' || admitted.created === false) {
     return text(receiptText(receipt), receipt);
   }
+  // 前台等待前先发一次 admitted partial，避免卡片在首个成员终结前一直显示 pending。
+  onUpdate?.(text(receiptText(receipt), receipt));
   let failed = false;
   for (const entry of receipt.items) {
     if (signal?.aborted === true) {

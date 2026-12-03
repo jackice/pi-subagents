@@ -329,3 +329,42 @@ test('[T25] resumed execution reports only its own usage, not the whole history'
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T72] inline children can use the deterministic test provider', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-inline-test-provider-'));
+  const previousHooks = process.env.PI_SUBAGENTS_TEST_HOOKS;
+  const previousModule = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+  const previousOutput = process.env.PI_SUBAGENTS_TEST_OUTPUT;
+  try {
+    process.env.PI_SUBAGENTS_TEST_HOOKS = '1';
+    process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
+    process.env.PI_SUBAGENTS_TEST_OUTPUT = 'INLINE_FAUX_DONE';
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const ctx = { model: { provider: 'faux-inline', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend();
+    sdk.register('run-inline', ctx, agentDir);
+    const handle = await sdk.backend.start({
+      runId: 'run-inline',
+      attemptId: 'attempt-inline',
+      agent,
+      task: 'Return INLINE_FAUX_DONE.',
+      cwd,
+      mode: 'foreground',
+    });
+    const result = await handle.result;
+    assert.equal(result.error, undefined, JSON.stringify(result));
+    assert.equal(result.output, 'INLINE_FAUX_DONE');
+    sdk.release('run-inline');
+  } finally {
+    if (previousHooks === undefined) delete process.env.PI_SUBAGENTS_TEST_HOOKS;
+    else process.env.PI_SUBAGENTS_TEST_HOOKS = previousHooks;
+    if (previousModule === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
+    else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previousModule;
+    if (previousOutput === undefined) delete process.env.PI_SUBAGENTS_TEST_OUTPUT;
+    else process.env.PI_SUBAGENTS_TEST_OUTPUT = previousOutput;
+    await rm(root, { recursive: true, force: true });
+  }
+});

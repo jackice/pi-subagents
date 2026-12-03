@@ -7,6 +7,7 @@ import { parseAgentMarkdown } from '../src/definitions/agents.ts';
 import { startDetachedRun } from '../src/runtime/detached-backend.ts';
 
 const agent = parseAgentMarkdown('---\nname: serial-worker\ndescription: serial\ntools: read\n---\nSerial worker.\n', '/serial.md');
+process.env.PI_SUBAGENTS_TEST_HOOKS = '1';
 process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = path.resolve('tests/fixtures/detached-faux-provider.mjs');
 process.env.PI_SUBAGENTS_TEST_OUTPUT = 'SERIAL_OK';
 delete process.env.PI_SUBAGENTS_TEST_SLOW;

@@ -1,14 +1,15 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Value } from 'typebox/value';
 import {
   DefaultResourceLoader,
   SessionManager,
   SettingsManager,
   createAgentSession,
+  ModelRuntime,
   type ExtensionContext,
-  type ModelRuntime,
 } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
@@ -71,6 +72,21 @@ export class SdkRunBackend implements RunBackend {
     const { ctx, agentDir } = context;
     const model = resolveModel(ctx, input.agent);
     const thinkingLevel = resolveThinking(input.agent, ctx);
+    // 测试进程限定：允许 inline child 使用与 detached 相同的确定性 provider，
+    // 用于真实 TUI 的前台成功/partial 验收。生产默认关闭。
+    let modelRuntime = this.modelRuntime;
+    const testProviderModule = process.env.PI_SUBAGENTS_TEST_HOOKS === '1' ? process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE : undefined;
+    if (modelRuntime === undefined && testProviderModule !== undefined) {
+      const runtime = await ModelRuntime.create({
+        authPath: path.join(agentDir, 'auth.json'),
+        allowModelNetwork: false,
+        refreshOnCreate: false,
+        ...(existsSync(path.join(agentDir, 'models.json')) ? { modelsPath: path.join(agentDir, 'models.json') } : { modelsPath: null }),
+      });
+      const module = await import(pathToFileURL(testProviderModule).href) as { register(runtime: ModelRuntime, manifest: unknown): Promise<void> | void };
+      await module.register(runtime, { model: { provider: model.provider, id: model.id }, agent: { id: input.agent.id }, cwd: input.cwd });
+      modelRuntime = runtime;
+    }
     const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
     const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
     const review = await prepareReviewEvidence(input, agentDir);
@@ -114,7 +130,7 @@ export class SdkRunBackend implements RunBackend {
       model,
       thinkingLevel,
       tools: [...input.agent.tools],
-      ...(this.modelRuntime === undefined ? {} : { modelRuntime: this.modelRuntime }),
+      ...(modelRuntime === undefined ? {} : { modelRuntime }),
       resourceLoader: loader,
       sessionManager,
       settingsManager: SettingsManager.inMemory(this.settings as never),
