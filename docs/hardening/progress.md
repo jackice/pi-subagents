@@ -295,3 +295,10 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 
 - `waitFor` 不再把 `RUN_UNAVAILABLE` 当普通异常抛出；统一返回 `{kind:'unavailable'}`，前台 run/resume/wait 与 64 KiB 收据语义一致。
 - 回归：unknown run 的 `task.wait` 返回 `UNAVAILABLE` 而非 rejection。
+
+## 独立复查与 resolvedDigest 修正（2026-12-03）
+
+- `ResolvedDigestReview`：P1 无；P2 digest 未覆盖解析后的 instructions/skill 正文/effective model；P3 测试不足以发现。
+- 修复：加入 instruction/skill/context 哈希与 effective model/thinking；新增内容+模型变化会改变 digest 的回归。
+- 复审确认无剩余 P1/P2。额外把 effective model/thinking 解析移到 admission try 外，模型/scope 错误不再误报 `PERSISTENCE_FAILED`。
+- 全量 327/327（Node 25/22）。复审记录：`evidence/h5/reviews/resolved-digest-2026-12-03.md`。
