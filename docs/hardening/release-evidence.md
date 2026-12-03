@@ -81,7 +81,10 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 ## 8. 签收
 
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
-- 独立 reviewer：**已完成，结论为不建议签收**。`reviewer` 与 `oracle` 两个只读子代理均成功运行（HEAD `01dc1c6`），输出见 `docs/hardening/evidence/h5/reviews/{spec-review,quality-review}-2026-12-03.md`。
+- 独立 reviewer：**代码层确认已完成；整体仍不建议签收（原因均为环境门禁）**。
+  - 最终一轮增量确认（代码提交 `c9f9ae5`/`1722d22`）：B7 的 null-leaf 缺口与错误卡片均已关闭；未发现新的代码 P1；其保留意见"报告与 HEAD 不一致"已由 `scripts/check-report-commit.mjs` 机械校验解决（`offenders: []`）。
+  - 仍阻断签收：CI 首跑与工件、T49/T52/T60/T72 真实 PTY/性能、T29/T47/T73 用户 Skill 演练、Gate registry 复验、用户签收与生产替换批准记录（生产替换已获批准并记录在 `evidence/h5/production-switch-*`）。
+- 早期结论（保留历史）：独立 reviewer 首轮判定"不建议签收"。`reviewer` 与 `oracle` 两个只读子代理均成功运行（HEAD `01dc1c6`），输出见 `docs/hardening/evidence/h5/reviews/{spec-review,quality-review}-2026-12-03.md`。
   - 规格审查：4 个门禁全部"证据不足"（T11/T13/T14/T17 无标记、T29/T47/T73 未做、T74 无标记、CI 首跑 pending），另报准入旁路与 unknown 槽无法释放两项阻断。
   - 质量审查：12 条发现，其中 11 条 P1 阻断（控制操作缺 owner 校验、`createMany` 绕过策略、持久化失败仍执行、锁竞争 unhandled rejection/槽泄漏、reattach 重复占槽、损坏槽被覆盖、RunStore 跨进程终态覆盖、admission 崩溃不可恢复、SDD 登记晚于启动、confirmCleanup 不释放 unknown 槽、result.json 采纳可伪造成功）+ 1 条 P2（review 证据误用 cwd 作 Git 根）。
   - 实施者已逐条核对关键代码位置，全部属实；修复前不得签收、不得替换生产。
