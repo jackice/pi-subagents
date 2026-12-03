@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatRuntimeInspection, showInspector } from '../../src/ui/inspector.ts';
+import { formatRuntimeInspection, showInspector, type InspectorTui } from '../../src/ui/inspector.ts';
+import { displayWidth } from '../../src/ui/format.ts';
 import type { AgentRun } from '../../src/runtime/subagent-service.ts';
 
 const run: AgentRun = {
@@ -28,7 +29,7 @@ test('inspector renders title, lines, and Esc hint', async () => {
   }, 'Inspector title', ['line one']);
   assert.match(rendered[0] ?? '', /Inspector title/);
   assert.ok(rendered.some((line) => line === 'line one'));
-  assert.ok(rendered.some((line) => line.includes('Esc close · live')));
+  assert.ok(rendered.some((line) => line.includes('Esc close')));
 });
 
 test('inspector re-reads lines on each render', async () => {
@@ -100,4 +101,32 @@ test('supports configured bold highlight', async () => {
   component?.handleInput?.('\r');
   assert.match(component?.render(80).join('\n') ?? '', /\*\*alpha\*\* beta/);
   component?.dispose?.();
+});
+
+test('[T53] inspection shows review, cleanup and availability as separate facts', () => {
+  const run = {
+    runId: 'r1', attemptId: 'a1', agentId: 'reviewer', task: 't', mode: 'foreground', state: 'succeeded',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'complete' }, cleanup: 'unknown',
+    revision: 2, verdict: 'fail', availability: 'unknown',
+  } as never;
+  const lines = formatRuntimeInspection(run).join('\n');
+  assert.match(lines, /cleanup: unknown/);
+  assert.match(lines, /review: FAIL/);
+  assert.match(lines, /availability: unknown/);
+  const unverified = formatRuntimeInspection({ ...(run as object), verdict: undefined, structured: { note: 'x' } } as never).join('\n');
+  assert.match(unverified, /review: unverified/);
+});
+
+test('[T53] inspector keeps CJK lines within the width budget', async () => {
+  const tui: InspectorTui = { requestRender: () => {}, terminal: { rows: 20 } };
+  let component: { render(width: number): readonly string[] } | undefined;
+  const ui = {
+    custom: async (factory: (tui: InspectorTui, theme: unknown, kb: unknown, done: (v: unknown) => void) => { render(width: number): readonly string[]; invalidate(): void; handleInput?(data: string): void; dispose?(): void }) => {
+      component = factory(tui, {}, undefined, () => undefined);
+      return undefined;
+    },
+  };
+  await showInspector(ui as never, '审查', ['中文字符'.repeat(40), 'mixed 中文 and ascii '.repeat(10)], { highlight: 'inverse' });
+  const rendered = component?.render(40) ?? [];
+  for (const line of rendered) assert.ok(displayWidth(line) <= 40, line);
 });

@@ -1,5 +1,11 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { bold, highlightText, muted, singleLine, statusColor, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
+import { bold, displayWidth, highlightText, muted, singleLine, statusColor, truncate, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
+
+function reviewLine(run: AgentRun): string {
+  if (run.verdict !== undefined) return `review: ${run.verdict.toUpperCase()}`;
+  if (run.structured !== undefined) return 'review: unverified (structured result has no valid verdict)';
+  return 'review: unverified';
+}
 
 export function formatRuntimeInspection(run: AgentRun): string[] {
   return [
@@ -10,15 +16,19 @@ export function formatRuntimeInspection(run: AgentRun): string[] {
     `state: ${run.state}`,
     `cwd: ${run.cwd}`,
     `tools: ${run.tools.join(', ')}`,
-    `task: ${singleLine(run.task).slice(0, 500)}`,
+    `task: ${truncate(singleLine(run.task), 500)}`,
     `usage: ${JSON.stringify(run.usage)}`,
     `cleanup: ${run.cleanup}`,
+    reviewLine(run),
+    ...(run.availability === undefined ? [] : [`availability: ${run.availability}`]),
+    ...(run.nodeId === undefined ? [] : [`nodeId: ${run.nodeId}`]),
+    ...(run.reuseKey === undefined ? [] : [`reuseKey: ${run.reuseKey}`]),
     ...(run.lastTool === undefined ? [] : [`lastTool: ${run.lastTool}`]),
     ...(run.sessionPath === undefined ? [] : [`sessionPath: ${run.sessionPath}`]),
     ...(run.parentRunId === undefined ? [] : [`parentRunId: ${run.parentRunId}`]),
     ...(run.reusedFrom === undefined ? [] : [`reusedFrom: ${run.reusedFrom.runId}/${run.reusedFrom.attemptId}`]),
-    ...(run.output === undefined ? [] : [`output: ${singleLine(run.output).slice(0, 2000)}`]),
-    ...(run.structured === undefined ? [] : [`structured: ${JSON.stringify(run.structured).slice(0, 2000)}`]),
+    ...(run.output === undefined ? [] : [`output: ${truncate(singleLine(run.output), 2000)}`]),
+    ...(run.structured === undefined ? [] : [`structured: ${truncate(JSON.stringify(run.structured), 2000)}`]),
     ...(run.error === undefined ? [] : [`error: ${singleLine(run.error)}`]),
   ];
 }
@@ -57,6 +67,8 @@ export interface InspectorUi {
 
 export interface InspectorOptions {
   highlight?: HighlightMode;
+  /** 仅在明确需要实时刷新时开启；静态页面不轮询。 */
+  live?: boolean;
 }
 
 export async function showInspector(
@@ -78,10 +90,12 @@ export async function showInspector(
       timer = undefined;
       done(value);
     };
-    timer = setInterval(() => {
-      if (!closed) tui.requestRender();
-    }, 1000);
-    timer.unref?.();
+    if (options.live === true) {
+      timer = setInterval(() => {
+        if (!closed) tui.requestRender();
+      }, 1000);
+      timer.unref?.();
+    }
     return {
       render: (width) => {
         const all = typeof lines === 'function' ? lines() : lines;
@@ -91,8 +105,8 @@ export async function showInspector(
         const maxScroll = Math.max(0, wrapped.length - rows);
         if (scroll > maxScroll) scroll = maxScroll;
         const visible = wrapped.slice(scroll, scroll + rows);
-        const header = `${bold(theme ?? {}, title)}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`;
-        const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : '↑↓ scroll · PgUp/PgDn · / search · Esc close · live';
+        const header = truncate(`${bold(theme ?? {}, title)}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`, width);
+        const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : `↑↓ scroll · PgUp/PgDn · / search · Esc close${options.live === true ? ' · live' : ''}`;
         const body = visible.length === 0
           ? ['(no matching lines)']
           : visible.map((line) => {
@@ -102,7 +116,7 @@ export async function showInspector(
               : line.replace(match[1], statusColor(theme ?? {}, match[1], match[1]));
             return highlight(styled, query, theme as UiTheme | undefined, options.highlight ?? 'inverse');
           });
-        return [header, '', ...body, '', muted(theme ?? {}, footer)];
+        return [header, '', ...body, '', truncate(muted(theme ?? {}, footer), width)];
       },
       invalidate: () => {},
       handleInput: (data) => {

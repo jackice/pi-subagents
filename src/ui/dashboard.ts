@@ -1,6 +1,6 @@
 import { DASHBOARD_COLORS, type DashboardSort, type ThemeColor } from '../definitions/ui-settings.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { bold, muted, wrapLines, type UiTheme } from './format.ts';
+import { bold, displayWidth, muted, pad, truncate, wrapLines, type UiTheme } from './format.ts';
 import { formatRuntimeInspection } from './inspector.ts';
 
 export interface DashboardTui {
@@ -143,8 +143,8 @@ export async function showDashboard(
       const runLines = runs.slice(listStart, listStart + rows).map((run, offset) => {
         const index = listStart + offset;
         const marker = index === selected ? '>' : ' ';
-        const text = `${marker} ${run.runId.slice(0, 8)} ${run.agentId.padEnd(12).slice(0, 12)} ${statusIcon(run.state)} ${run.state}`;
-        const row = text.slice(0, listWidth).padEnd(listWidth);
+        const text = `${marker} ${run.runId.slice(0, 8)} ${pad(truncate(run.agentId, 12), 12)} ${statusIcon(run.state)} ${run.state}`;
+        const row = pad(truncate(text, listWidth), listWidth);
         const color = (options.colors ?? DASHBOARD_COLORS)[run.state];
         return color === undefined ? row : (theme as UiTheme | undefined)?.fg?.(color, row) ?? row;
       });
@@ -159,14 +159,17 @@ export async function showDashboard(
       const paneLines: string[] = [];
       if (narrow) {
         const visible = focus === 'details' ? visibleDetails : runLines;
-        for (let index = 0; index < rows; index += 1) paneLines.push((visible[index] ?? '').slice(0, width));
+        for (let index = 0; index < rows; index += 1) paneLines.push(truncate(visible[index] ?? '', width));
       } else {
         for (let index = 0; index < rows; index += 1) {
-          paneLines.push(`${runLines[index] ?? ' '.repeat(listWidth)} │ ${visibleDetails[index] ?? ''}`);
+          const left = runLines[index] ?? ' '.repeat(listWidth);
+          const right = truncate(visibleDetails[index] ?? '', Math.max(0, detailWidth));
+          const combined = `${left} │ ${right}`;
+          paneLines.push(displayWidth(combined) > width ? truncate(combined, width) : combined);
         }
       }
       const titleText = narrow ? `${title} ${runs.length} ${focus}` : `${bold(theme as UiTheme ?? {}, title)}  ${runs.length} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
-      const header = titleText.slice(0, width);
+      const header = truncate(titleText, width);
       const selectedRun = runs[selected];
       const hints = mode === 'search'
         ? `Filter: ${query}_  Enter apply · Esc clear`
@@ -175,9 +178,9 @@ export async function showDashboard(
           : mode === 'steer'
             ? `Steer ${selectedRun?.runId.slice(0, 8) ?? '?'}: ${actionInput}_  Enter send · Esc cancel`
             : `↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (${sort}) · / filter · c cancel · s steer · q close · live`;
-      const lines = [header, '─'.repeat(Math.max(1, width)), ...paneLines, muted(theme as UiTheme ?? {}, hints)];
+      const lines = [header, '─'.repeat(Math.max(1, width)), ...paneLines, truncate(muted(theme as UiTheme ?? {}, hints), width)];
       if (actionMessage.length > 0) lines.push(muted(theme as UiTheme ?? {}, actionMessage));
-      return narrow ? lines.map((line) => line.slice(0, width)) : lines;
+      return lines.map((line) => (displayWidth(line) > width ? truncate(line, width) : line));
     };
     return {
       render: renderPane,
