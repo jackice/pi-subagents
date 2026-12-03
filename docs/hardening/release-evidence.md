@@ -19,7 +19,9 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
-最近一次结果：`pass:true`，**324 tests / 324 pass / 0 skipped**，162 mandatory 全部实际执行且通过；
+最近一次结果：`pass:true`，**325 tests / 325 pass / 0 skipped**，163 mandatory 全部实际执行且通过；
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `2745f03d…`。
+报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `f4ac251b`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -51,8 +53,8 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 | 项 | 状态 | 说明 |
 |---|---|---|
 | CI 首次实跑（ubuntu Node 22） | pass | run 47057283886；324 tests / 0 fail / 5 非 mandatory skip。macOS 托管 runner 不可调度，改由本机 ARM64 证据覆盖 |
-| 真实 TUI/PTY 验收 T49/T52/T60/T72 | partial | packed 安装 + tmux 已验证 40–240 列 Task 单卡、后台 admitted/HUD、前台失败态；见 `evidence/h5/pty-t72.md`。前台 success/partial/展开/键盘控制仍待真实交互 |
-| 性能预算对照（serial100/长任务/render） | partial | render 本轮低于阈值；serial100 本轮 300s 未跑完，长任务端点未重测，仍需实跑 |
+| 真实 TUI/PTY 验收 T49/T52/T60/T72 | partial | packed + tmux 已验证 40–240 列单卡、后台 admitted/HUD、前台 success/failed/admitted partial；见 `evidence/h5/pty-t72.md`。展开与 Dashboard/Inspector 键盘控制仍待真实交互 |
+| 性能预算对照（serial100/长任务/render） | partial | serial100 100/100、并发 1/2/4、300s 长任务与 render 均通过；见 `evidence/h5/perf/summary.md`。两小时端点未重跑，沿用历史证据 |
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
 | 用户 SDD Skill 迁移应用 | pass | 已备份并应用：§1 改运行时 `init/bind`，审查角色改为只读；真实 Skill 演练通过（`evidence/h5/sdd-drill.md`）。旧脚本保留但不再调用 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
@@ -62,7 +64,7 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 ## 7. 残余风险
 
 1. `real-runner-lease` 在并行全量下偶发超时（单跑/连续全量通过），根因未定位。
-2. inline child 使用独立 `ModelRuntime`；extension 动态注册的 provider 不会继承到 child（真实 TUI 探针中发现，未用付费模型验证替代路径）。
+2. 生产 inline child 使用独立 `ModelRuntime`；extension 动态注册的 provider 不会继承到 child。测试 hook 可注入确定性 provider，仅用于验收。
 2. `detached` 断线以 error 字符串表达，`unavailable` DTO 尚未贯通服务/收据。
 3. `resolvedDigest`（role/skill/model/worktree 快照）尚未写入 admission。
 4. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。
