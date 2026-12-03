@@ -335,6 +335,11 @@ async function runBatch(
       }
     }
   }
+  // 在 admission try 之外解析 effective model/thinking，避免模型配置错误被误报为 PERSISTENCE_FAILED。
+  const execution = resolvedItems.map((entry) => ({
+    thinking: resolveThinkingForDetached(entry.agent, ctx),
+    model: ctx.model === undefined ? undefined : resolveModelForDetached(ctx, entry.agent),
+  }));
   let admitted: { admission: AdmissionRecord; runs: AgentRun[]; created: boolean };
   try {
     admitted = deps.service.admitBatch({
@@ -350,7 +355,7 @@ async function runBatch(
         parentEntryId: origin.parentAssistantEntryId,
         toolCallId,
       },
-      items: resolvedItems.map((entry) => ({
+      items: resolvedItems.map((entry, index) => ({
         agent: entry.agent,
         task: entry.item.task,
         mode: validated.mode,
@@ -358,9 +363,9 @@ async function runBatch(
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(entry.item.nodeId === undefined ? {} : { nodeId: entry.item.nodeId }),
         ...(delivery === undefined ? {} : { worktreePath: delivery.worktree }),
-        ...(entry.agent === undefined ? {} : { resolvedThinking: resolveThinkingForDetached(entry.agent, ctx) }),
-        ...(entry.agent === undefined || ctx.model === undefined ? {} : {
-          resolvedModel: (() => { const model = resolveModelForDetached(ctx, entry.agent); return { provider: model.provider, id: model.id }; })(),
+        resolvedThinking: execution[index]?.thinking as string,
+        ...(execution[index]?.model === undefined ? {} : {
+          resolvedModel: { provider: execution[index]?.model?.provider as string, id: execution[index]?.model?.id as string },
         }),
         ...ownerOf(ctx),
       })),
