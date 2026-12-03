@@ -18,12 +18,15 @@ export type ParsedResult =
  * 结果文件必须带版本与 run/attempt 身份，且形状合法。
  * `{}`、`null`、形状错误、身份不符都不能被当作"没有 error 即成功"。
  */
-export function parseResultEnvelope(value: unknown, expected: { runId: string; attemptId: string }): ParsedResult {
+export function parseResultEnvelope(value: unknown, expected: { runId: string; attemptId: string; nonce?: string }): ParsedResult {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason: 'result is not an object' };
   const record = value as Record<string, unknown>;
   if (record.version !== RESULT_VERSION) return { ok: false, reason: `unsupported result version: ${String(record.version)}` };
   if (record.runId !== expected.runId) return { ok: false, reason: `result runId mismatch: ${String(record.runId)}` };
   if (record.attemptId !== expected.attemptId) return { ok: false, reason: `result attemptId mismatch: ${String(record.attemptId)}` };
+  if (expected.nonce !== undefined && record.nonce !== expected.nonce) {
+    return { ok: false, reason: `result nonce mismatch: ${String(record.nonce)}` };
+  }
   if (record.error !== undefined && typeof record.error !== 'string') return { ok: false, reason: 'result error must be a string' };
   if (record.output !== undefined && typeof record.output !== 'string') return { ok: false, reason: 'result output must be a string' };
   if (record.usage !== undefined && (record.usage === null || typeof record.usage !== 'object' || Array.isArray(record.usage))) {

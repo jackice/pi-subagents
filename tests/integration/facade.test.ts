@@ -25,6 +25,7 @@ function makeHarness() {
     reuse: (source: AgentRun) => ({ ...run(`reused-${source.runId}`), reusedFrom: { runId: source.runId, attemptId: source.attemptId } }),
     steer: async () => undefined,
     confirmCleanup: (id: string) => run(id),
+    assertOwner: () => undefined,
     create: (input: { agent: { id: string } }, onCreate?: (created: AgentRun) => void) => {
       const created = run(`resumed-${input.agent.id}`);
       onCreate?.(created);
@@ -337,6 +338,55 @@ test('[T67] resume replays through admission without creating a second attempt',
     assert.equal(replay.ok, true, JSON.stringify(replay.error));
     assert.equal((replay.result as AgentRun).runId, (first.result as AgentRun).runId, 'replay returns the committed attempt');
     assert.equal(dispatches, 1, 'a replayed resume envelope must not create another attempt');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T04] facade control enforces session and branch ownership when a session manager exists', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-owner-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const { parseAgentMarkdown } = await import('../../src/definitions/agents.ts');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const agent = parseAgentMarkdown('---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', '/agents/probe.md');
+    const service = new SubagentService({
+      admissions: new AdmissionStore(agentDir),
+      backend: { async start() { return { steer: async () => undefined, abort: async () => undefined, result: new Promise(() => undefined) }; } } as never,
+    });
+    const created = service.admitBatch({
+      delegationId: 'del-owner', requestId: 'req-owner', requestDigest: 'd', goal: 'g', mode: 'background',
+      owner: { sessionId: 'session-a', branchId: 'leaf-a' },
+      items: [{ agent, task: 'x', mode: 'background', cwd: root, sessionId: 'session-a', branchId: 'leaf-a' }],
+    });
+    const runId = created.runs[0]?.runId as string;
+    const h = makeHarness();
+    let ctxSession = 'session-a';
+    let ctxBranch = 'leaf-a';
+    createSubagentFacade(h.pi as never, {
+      service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({
+        cwd: root, isProjectTrusted: () => false,
+        sessionManager: { getSessionId: () => ctxSession, getLeafId: () => ctxBranch, getBranch: () => [{ id: ctxBranch }] },
+      } as never),
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    assert.equal((await h.request('inspect', { runId })).ok, true, 'same session/branch can inspect');
+    ctxSession = 'session-b';
+    const foreignSession = await h.request('cancel', { runId });
+    assert.equal(foreignSession.ok, false);
+    assert.equal((foreignSession.error as { code: string }).code, 'FORBIDDEN');
+    ctxSession = 'session-a';
+    ctxBranch = 'other-branch';
+    const foreignBranch = await h.request('wait', { runId });
+    assert.equal(foreignBranch.ok, false);
+    assert.equal((foreignBranch.error as { code: string }).code, 'FORBIDDEN');
+    await service.dispose().catch(() => undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

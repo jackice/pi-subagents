@@ -22,7 +22,7 @@ test('detached backend spawns a separate process and reads its result', async ()
       "import { readFileSync, writeFileSync } from 'node:fs';",
       "const m = JSON.parse(readFileSync(process.argv[2], 'utf8'));",
       "writeFileSync(m.readyPath, JSON.stringify({ pid: process.pid }));",
-      "setTimeout(() => writeFileSync(m.resultPath, JSON.stringify({ version: 1, runId: m.runId, attemptId: m.attemptId, output: 'DETACHED_STUB', sessionPath: '/tmp/session.jsonl', usage: { completeness: 'partial', modelRequests: 1 } })), 50);",
+      "setTimeout(() => writeFileSync(m.resultPath, JSON.stringify({ version: 1, runId: m.runId, attemptId: m.attemptId, nonce: m.nonce, output: 'DETACHED_STUB', sessionPath: '/tmp/session.jsonl', usage: { completeness: 'partial', modelRequests: 1 } })), 50);",
     ].join('\n'), 'utf8');
     const cwd = path.join(root, 'work');
     const agentDir = path.join(root, 'agent');
@@ -232,6 +232,30 @@ test('[T17] reattaches to a running detached runner and cancels it', async () =>
     else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previousProvider;
     if (previousSlow === undefined) delete process.env.PI_SUBAGENTS_TEST_SLOW;
     else process.env.PI_SUBAGENTS_TEST_SLOW = previousSlow;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T13] a detached result with the wrong nonce is not adopted', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-nonce-'));
+  try {
+    const stub = path.join(root, 'stub-runner.mjs');
+    await writeFile(stub, [
+      "import { readFileSync, writeFileSync } from 'node:fs';",
+      "const m = JSON.parse(readFileSync(process.argv[2], 'utf8'));",
+      "writeFileSync(m.readyPath, JSON.stringify({ pid: process.pid }));",
+      "setTimeout(() => writeFileSync(m.resultPath, JSON.stringify({ version: 1, runId: m.runId, attemptId: m.attemptId, nonce: 'forged-nonce', output: 'FORGED' })), 50);",
+    ].join('\n'), 'utf8');
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const ctx = { model: { provider: 'faux', id: 'faux-1' }, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const handle = await startDetachedRun({ runId: 'run-nonce', attemptId: 'attempt-nonce', agent, task: 'do it', mode: 'background', cwd }, ctx, agentDir, stub);
+    const result = await handle.result;
+    assert.equal(result.output, undefined, 'forged output must not be adopted');
+    assert.match(result.error ?? '', /nonce mismatch/);
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -196,23 +196,31 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
       return admitted.runs.map(serialize);
     }
+    // 受信上下文没有 sessionManager 时保持现状；有则强制 owner + branch 可见性。
+    const owned = (id: unknown): AgentRun => {
+      const target = run(id);
+      if (ctx.sessionManager !== undefined) {
+        deps.service.assertOwner(target.runId, ctx.sessionManager.getSessionId(), branchIds(ctx));
+      }
+      return target;
+    };
     if (method === 'inspect') {
       strictKeys(params, ['runId'], 'inspect params');
-      return serialize(run(params.runId));
+      return serialize(owned(params.runId));
     }
     if (method === 'wait') {
       strictKeys(params, ['runId'], 'wait params');
-      const target = run(params.runId);
+      const target = owned(params.runId);
       return serialize(await deps.service.wait(target.runId));
     }
     if (method === 'reuse') {
       strictKeys(params, ['runId', 'attemptId'], 'reuse params');
       const attemptId = typeof params.attemptId === 'string' && params.attemptId.length > 0 ? params.attemptId : undefined;
-      return serialize(deps.service.reuse(run(params.runId), ownerOf(ctx), attemptId === undefined ? {} : { attemptId }));
+      return serialize(deps.service.reuse(owned(params.runId), ownerOf(ctx), attemptId === undefined ? {} : { attemptId }));
     }
     if (method === 'resume' || method === 'followUp') {
       strictKeys(params, ['runId', 'task', 'mode'], `${method} params`);
-      const previous = run(params.runId);
+      const previous = owned(params.runId);
       const agent = findAgent(definitions(ctx), previous.agentId);
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
@@ -259,7 +267,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'reattach') {
       strictKeys(params, ['runId'], 'reattach params');
-      const previous = run(params.runId);
+      const previous = owned(params.runId);
       if (deps.service.hasHandle(previous.runId)) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
       const attachment = await reattachDetachedRun(previous, deps.agentDir());
       if (attachment.kind !== 'handle') throw new ApiError('REATTACH_FAILED', `reattach returned ${attachment.kind}`);
@@ -267,7 +275,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         attachment.handle.close?.();
         throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
       }
-      return serialize(run(params.runId));
+      return serialize(owned(params.runId));
     }
     if (method === 'confirmCleanup') {
       strictKeys(params, ['runId'], 'confirmCleanup params');
@@ -279,7 +287,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'steer') {
       strictKeys(params, ['runId', 'message'], 'steer params');
-      const target = run(params.runId);
+      const target = owned(params.runId);
       await deps.service.steer(target.runId, textParam(params.message, 'message', 32 * 1024));
       return { accepted: true };
     }
