@@ -42,6 +42,8 @@ export interface AdmissionRecord {
   requestId: string;
   /** 规范化请求摘要（H1-02 填充） */
   requestDigest: string;
+  /** 首次解析出的角色/工具/技能/模型/工作目录快照摘要（H2-03）；旧记录可缺省。 */
+  resolvedDigest?: string;
   delegationId: string;
   goal: string;
   mode: RunMode;
@@ -185,6 +187,7 @@ export function validateAdmission(record: AdmissionRecord): void {
   safeId(record.delegationId, 'delegationId', invalid);
   if (typeof record.requestId !== 'string' || record.requestId.length === 0) invalid('requestId is required');
   if (typeof record.requestDigest !== 'string' || record.requestDigest.length === 0) invalid('requestDigest is required');
+  if (record.resolvedDigest !== undefined && !/^[0-9a-f]{64}$/u.test(record.resolvedDigest)) invalid('resolvedDigest must be sha256');
   if (typeof record.goal !== 'string' || record.goal.length === 0) invalid('goal is required');
   if (Buffer.byteLength(record.goal, 'utf8') > GOAL_LIMIT_BYTES) invalid(`goal exceeds ${GOAL_LIMIT_BYTES} bytes`);
   if (!MODES.includes(record.mode)) invalid(`unsupported mode ${String(record.mode)}`);
@@ -226,6 +229,7 @@ function canonical(record: AdmissionRecord): unknown {
     admissionId: record.admissionId,
     requestId: record.requestId,
     requestDigest: record.requestDigest,
+    resolvedDigest: record.resolvedDigest,
     delegationId: record.delegationId,
     goal: record.goal,
     mode: record.mode,

@@ -65,6 +65,10 @@ test('[T03] admission commits once and every member is dispatched exactly once',
     assert.equal(result.runs.length, 2);
     assert.deepEqual(result.admission.members.map((member) => member.agentId), ['worker', 'reviewer']);
     assert.deepEqual(result.admission.members.map((member) => member.name), ['Worker', 'Reviewer']);
+    assert.match(result.admission.resolvedDigest ?? '', /^[0-9a-f]{64}$/, 'admission stores the resolved execution snapshot');
+    const replay = service.admitBatch(request());
+    assert.equal(replay.created, false);
+    assert.equal(replay.admission.resolvedDigest, result.admission.resolvedDigest);
     await Promise.all(result.runs.map((run) => service.wait(run.runId)));
     assert.equal(backend.starts.length, 2);
     assert.deepEqual(registered.map((run) => run.state), ['queued', 'queued']);

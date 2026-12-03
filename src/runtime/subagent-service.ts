@@ -336,11 +336,32 @@ export class SubagentService {
     assertWorkspacePolicy(request.items.map((item) => ({ agent: item.agent, mode: item.mode, ...(item.worktreePath === undefined ? {} : { worktreePath: item.worktreePath }) })));
     if (this.queuedTotal() + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const runs = request.items.map((item) => this.buildRun(item));
+    const resolvedDigest = digestOf({
+      version: 1,
+      members: runs.map((run, index) => {
+        const agent = request.items[index]?.agent as AgentDefinition;
+        return {
+          agentId: run.agentId,
+          tools: [...run.tools].sort(),
+          model: agent.model ?? null,
+          thinking: agent.thinking ?? null,
+          skills: [...agent.skills],
+          optionalSkills: [...agent.optionalSkills],
+          extensions: [...(agent.extensions ?? [])],
+          extensionPaths: [...(agent.extensionPaths ?? [])],
+          outputSchema: run.outputSchema ?? null,
+          mode: run.mode,
+          cwd: run.cwd,
+          worktreePath: run.worktreePath ?? null,
+        };
+      }),
+    });
     const record: AdmissionRecord = {
       version: 1,
       admissionId: request.admissionId ?? request.delegationId,
       requestId: request.requestId,
       requestDigest: request.requestDigest,
+      resolvedDigest,
       delegationId: request.delegationId,
       goal: request.goal,
       mode: request.mode,
