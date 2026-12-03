@@ -278,3 +278,4 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 通过：worker 实现并测试通过；spec/quality 后台批次 verdict=pass/cleanup confirmed；同节点再派发被拒；`sdd reuse` 零重执行且保留 verdict。
 - 修复：非审查节点无 schema 绑定；SDD delivery 工作树先于 workspace gate；detached verdict 归一；reuse 采用分支 ancestry；reuse 复制 verdict。
 - 已应用：备份后把用户 Skill §1 改为 `/subagents sdd init + bind`，§2/§6 同步；spec/quality reviewer 改为只读。更新后用真实用户 Skill 与角色复跑演练再次通过。
+- 自带测试：Python 10/10 通过；`runtime-smoke.mjs` 迁移到 `task` 断言后 pass（`task` 注册、旧 `subagent` 不存在、非法 action/run 被拒、无旧 workflow、reviewer 只读）。备份移至 `~/.pi/agent/backups/`，避免 `.bak-*` 同名 Skill collision。

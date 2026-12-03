@@ -194,9 +194,11 @@ cp -R "$SK" "$SK.bak-$(date +%Y%m%d-%H%M%S)"
 
 用户确认后已备份并应用：
 
-- `~/.pi/agent/skills/subagent-driven-development.bak-20261203-160155`
-- `~/.pi/agent/agents/spec-reviewer.md.bak-20261203-160155`
-- `~/.pi/agent/agents/quality-reviewer.md.bak-20261203-160155`
+- `~/.pi/agent/backups/skills/subagent-driven-development.bak-20261203-160155`
+- `~/.pi/agent/backups/agents/spec-reviewer.md.bak-20261203-160155`
+- `~/.pi/agent/backups/agents/quality-reviewer.md.bak-20261203-160155`
+
+备份目录放在 `skills/` 之外，避免 Pi 把 `.bak-*` 识别为同名 Skill 并报 collision。
 
 实际变更：
 
@@ -208,13 +210,14 @@ cp -R "$SK" "$SK.bak-$(date +%Y%m%d-%H%M%S)"
    （不运行 bash/git，证据不足给 blocked）。
 
 验收：`evidence/h5/sdd-drill.md` 的真实用户 Skill 演练在更新后再次通过
-（worker、测试、两项 review pass、reuse 零重执行、重复派发拒绝）。
+（worker、测试、两项 review pass、reuse 零重执行、重复派发拒绝）；Skill 自带 Python 10/10 与
+runtime smoke 通过（smoke 已迁移到 `task` 工具断言）。
 
 回滚：
 
 ```bash
 rm -rf ~/.pi/agent/skills/subagent-driven-development
-mv ~/.pi/agent/skills/subagent-driven-development.bak-20261203-160155 ~/.pi/agent/skills/subagent-driven-development
-mv ~/.pi/agent/agents/spec-reviewer.md.bak-20261203-160155 ~/.pi/agent/agents/spec-reviewer.md
-mv ~/.pi/agent/agents/quality-reviewer.md.bak-20261203-160155 ~/.pi/agent/agents/quality-reviewer.md
+mv ~/.pi/agent/backups/skills/subagent-driven-development.bak-20261203-160155 ~/.pi/agent/skills/subagent-driven-development
+mv ~/.pi/agent/backups/agents/spec-reviewer.md.bak-20261203-160155 ~/.pi/agent/agents/spec-reviewer.md
+mv ~/.pi/agent/backups/agents/quality-reviewer.md.bak-20261203-160155 ~/.pi/agent/agents/quality-reviewer.md
 ```

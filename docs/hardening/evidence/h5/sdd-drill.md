@@ -51,9 +51,9 @@ Agents：`~/.pi/agent/agents/*.md`（真实用户版；2026-12-03 备份后已�
 
 | 对象 | 备份 | 变更前 sha256 | 变更后 sha256 |
 |---|---|---|---|
-| `skills/subagent-driven-development/SKILL.md` | `.bak-20261203-160155` | `4d1c50db…` | `ddb5a1bb…` |
-| `agents/spec-reviewer.md` | `.bak-20261203-160155` | `a46626ab…` | `8c7cb32e…` |
-| `agents/quality-reviewer.md` | `.bak-20261203-160155` | `2f68d07f…` | `782dcf1f…` |
+| `skills/subagent-driven-development/SKILL.md` | `~/.pi/agent/backups/skills/subagent-driven-development.bak-20261203-160155` | `4d1c50db…` | `ddb5a1bb…` |
+| `agents/spec-reviewer.md` | `~/.pi/agent/backups/agents/spec-reviewer.md.bak-20261203-160155` | `a46626ab…` | `8c7cb32e…` |
+| `agents/quality-reviewer.md` | `~/.pi/agent/backups/agents/quality-reviewer.md.bak-20261203-160155` | `2f68d07f…` | `782dcf1f…` |
 
 - `SKILL.md §1` 改为 `/subagents sdd init + bind`；明确旧 `sdd-workspace` / `task-brief` 不再用于
   运行时 SDD（它们写入的 identity 与运行时冲突）。§2 改为直接读取计划任务段落；§6 恢复改用
@@ -64,3 +64,18 @@ Agents：`~/.pi/agent/agents/*.md`（真实用户版；2026-12-03 备份后已�
 
 仍然保留：`scripts/sdd-workspace` / `scripts/task-brief` 文件与测试用于旧 0.90.0 历史，但新流程不再调用；
 如需彻底移除，另行确认。
+
+## 自带测试（2026-12-03）
+
+备份移出 `skills/` 后（`.bak-*` 放在 skills 目录会被 Pi 当成同名 Skill 并产生 collision diagnostics）：
+
+- Python：`/tmp/py314test -m unittest discover -s tests -p 'test_*.py' -v` → **10 tests / OK**，覆盖
+  identity 对账、task-brief 中文/围栏/重复编号、review-package 的 staged/unstaged/untracked/
+  deleted/rename 与路径/符号链接/FIFO 拒绝。
+- Node：`PI_OFFLINE=1 node tests/runtime-smoke.mjs` → `{"status":"pass","live":false}`。
+  检查：生产扩展无加载错误；注册的是 `task` 而非旧 `subagent`；`list` 可用；
+  `parallel` 与缺 mode/tasks 的 `run` 被执行前校验拒绝；`workflows/task.js` 不存在；
+  `SKILL.md` 使用 `/subagents sdd init`；spec/quality reviewer 不含 `bash`。
+
+`tests/runtime-smoke.mjs` 已从旧 `subagent/validate/workflow` 断言迁移为上述 `task` 断言；
+旧版本保留在 160155 备份中。
