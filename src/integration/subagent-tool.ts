@@ -4,6 +4,7 @@ import { defineTool, type ExtensionToolContext } from '@earendil-works/pi-coding
 import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
 import type { AgentRun, SubagentService } from '../runtime/subagent-service.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
+import { resolveModelForDetached, resolveThinkingForDetached } from '../runtime/sdk-backend.ts';
 import type { AdmissionStore, AdmissionRecord } from '../storage/admission-store.ts';
 import { resolveTaskOrigin } from './delegation.ts';
 import { deriveControlId, deriveDelegationId, deriveRequestId, digestOf, type TaskOrigin } from '../runtime/identity.ts';
@@ -357,6 +358,10 @@ async function runBatch(
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(entry.item.nodeId === undefined ? {} : { nodeId: entry.item.nodeId }),
         ...(delivery === undefined ? {} : { worktreePath: delivery.worktree }),
+        ...(entry.agent === undefined ? {} : { resolvedThinking: resolveThinkingForDetached(entry.agent, ctx) }),
+        ...(entry.agent === undefined || ctx.model === undefined ? {} : {
+          resolvedModel: (() => { const model = resolveModelForDetached(ctx, entry.agent); return { provider: model.provider, id: model.id }; })(),
+        }),
         ...ownerOf(ctx),
       })),
     }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));

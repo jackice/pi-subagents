@@ -124,6 +124,9 @@ export interface RunInput {
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   outputSchema?: Record<string, unknown> | undefined;
   nodeId?: string | undefined;
+  /** 调用方解析后的实际执行模型/思考等级；缺省时回退到定义字段。 */
+  resolvedModel?: { provider: string; id: string } | undefined;
+  resolvedThinking?: string | undefined;
 }
 
 const MUTATING_TOOLS = ['edit', 'write', 'bash'] as const;
@@ -340,13 +343,24 @@ export class SubagentService {
       version: 1,
       members: runs.map((run, index) => {
         const agent = request.items[index]?.agent as AgentDefinition;
+        const item = request.items[index];
         return {
           agentId: run.agentId,
           tools: [...run.tools].sort(),
-          model: agent.model ?? null,
-          thinking: agent.thinking ?? null,
-          skills: [...agent.skills],
-          optionalSkills: [...agent.optionalSkills],
+          model: item?.resolvedModel ?? agent.model ?? null,
+          thinking: item?.resolvedThinking ?? agent.thinking ?? null,
+          instructions: digestOf(agent.instructions ?? ''),
+          skills: {
+            names: [...agent.skills],
+            optional: [...agent.optionalSkills],
+            skillInstructions: digestOf(agent.skillInstructions ?? ''),
+            optionalSkillInstructions: digestOf(agent.optionalSkillInstructions ?? ''),
+            contextInstructions: digestOf(agent.contextInstructions ?? ''),
+            inheritedSkills: digestOf(agent.inheritedSkills ?? ''),
+          },
+          allowedModels: agent.allowedModels === undefined ? null : [...agent.allowedModels].sort(),
+          systemPromptMode: agent.systemPromptMode ?? null,
+          context: agent.context,
           extensions: [...(agent.extensions ?? [])],
           extensionPaths: [...(agent.extensionPaths ?? [])],
           outputSchema: run.outputSchema ?? null,

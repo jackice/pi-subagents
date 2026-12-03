@@ -451,3 +451,27 @@ withRuntimeLock(${JSON.stringify(agentDir)}, () => {
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T03] resolvedDigest covers resolved instructions and effective model', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-digest-'));
+  try {
+    const backend = new FakeBackend();
+    const service = new SubagentService({ backend, admissions: new AdmissionStore(agentDir), maxConcurrent: 2 });
+    const left = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\n---\nInstructions A.\n', '/agents/worker-a.md');
+    const right = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\n---\nInstructions B.\n', '/agents/worker-b.md');
+    const admit = (requestId: string, delegationId: string, agent: typeof left, provider: string) => service.admitBatch({
+      delegationId, requestId, requestDigest: `digest-${requestId}`, goal: 'g', mode: 'foreground',
+      items: [{
+        agent, task: 't', mode: 'foreground', cwd: '/tmp',
+        resolvedModel: { provider, id: 'm' }, resolvedThinking: 'low',
+      }],
+    });
+    const first = admit('req-a', 'del-a', left, 'provider-a');
+    const second = admit('req-b', 'del-b', right, 'provider-b');
+    assert.notEqual(first.admission.resolvedDigest, second.admission.resolvedDigest, 'resolved content and model must change the snapshot');
+    await Promise.all([...first.runs, ...second.runs].map((run) => service.wait(run.runId).catch(() => undefined)));
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
