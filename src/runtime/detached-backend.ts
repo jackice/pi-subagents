@@ -1,3 +1,4 @@
+import { parseResultEnvelope } from './result-envelope.ts';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -196,7 +197,11 @@ async function waitForDetachedResult(resultPath: string, pid: number, start: str
 export async function reattachDetachedRun(run: AgentRun, agentDir: string): Promise<DetachedAttachment> {
   const base = path.join(agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId);
   const resultPath = path.join(base, 'result.json');
-  if (existsSync(resultPath)) return { kind: 'terminal', result: JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult };
+  if (existsSync(resultPath)) {
+    const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId });
+    if (!parsed.ok) return { kind: 'unknown', reason: `invalid result evidence: ${parsed.reason}` };
+    return { kind: 'terminal', result: parsed.result };
+  }
   const manifestPath = path.join(base, 'manifest.json');
   const identityPath = path.join(base, 'identity.json');
   if (!existsSync(manifestPath) || !existsSync(identityPath)) return { kind: 'unknown', reason: 'detached manifest or identity missing' };

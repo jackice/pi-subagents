@@ -136,7 +136,7 @@ async function main(): Promise<void> {
     executor: { pid: process.pid, start },
   });
   if (claimed === 'rejected') {
-    await writeAtomic(manifest.resultPath, { error: 'reservation token rejected', usage: { completeness: 'unknown' } });
+    await writeAtomic(manifest.resultPath, { version: 1, runId: manifest.runId, attemptId: manifest.attemptId, nonce: manifest.nonce, error: 'reservation token rejected', usage: { completeness: 'unknown' } });
     process.exit(0);
   }
   const sdk = createSdkRunBackend({ modelRuntime: runtime });
@@ -251,6 +251,10 @@ async function main(): Promise<void> {
   state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
   await cleanupShellProcesses();
   await writeAtomic(manifest.resultPath, {
+    version: 1,
+    runId: manifest.runId,
+    attemptId: manifest.attemptId,
+    nonce: manifest.nonce,
     ...result,
     sessionPath: result.sessionPath ?? manifest.sessionPath,
     usage: result.usage ?? { completeness: 'unknown' },

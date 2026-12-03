@@ -117,3 +117,20 @@ test('[T64] reserved slot with launch evidence is kept even when its owner is go
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T64] corrupt slot records are reported as unknown and preserved', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'repair-corrupt-slot-'));
+  try {
+    const dir = path.join(agentDir, 'subagents', 'runtime', 'capacity');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'slot-0.json'), '{ broken', 'utf8');
+    const plan = planRepair(agentDir);
+    assert.equal(plan.slots.some((slot) => slot.file.endsWith('slot-0.json') && slot.action === 'keep-unknown'), true);
+    assert.equal(plan.slots.some((slot) => slot.action === 'release-unstarted'), false);
+    const applied = applyRepair(agentDir, { offlineConfirm: true });
+    assert.deepEqual(applied.releasedSlots, []);
+    assert.equal(existsSync(path.join(dir, 'slot-0.json')), true);
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

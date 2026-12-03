@@ -40,7 +40,7 @@ test('adopts a detached result after parent restart', async () => {
     new RunStore(dir).save(running);
     const resultPath = path.join(dir, 'subagents', 'runs', running.runId, 'attempts', running.attemptId, 'result.json');
     await mkdir(path.dirname(resultPath), { recursive: true });
-    await writeFile(resultPath, JSON.stringify({ output: 'DETACHED_DONE', sessionPath: '/tmp/s.jsonl', usage: { modelRequests: 1 } }), 'utf8');
+    await writeFile(resultPath, JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, output: 'DETACHED_DONE', sessionPath: '/tmp/s.jsonl', usage: { modelRequests: 1 } }), 'utf8');
     const restored = new RunStore(dir).list()[0];
     assert.equal(restored?.state, 'succeeded');
     assert.equal(restored?.sessionPath, '/tmp/s.jsonl');
@@ -165,6 +165,31 @@ test('[T02] compat index stays a derived view and is rewritten after rebuild', a
     assert.equal(reopened.writeIndex(), true);
     const repaired = JSON.parse(readFileSync(path.join(dir, 'subagents', 'runtime', 'runs.json'), 'utf8')) as AgentRun[];
     assert.equal(repaired.length, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] result evidence without a valid envelope never becomes success', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-envelope-'));
+  try {
+    const store = new RunStore(dir);
+    const running: AgentRun = { ...run, state: 'running', output: undefined, endedAt: undefined, sessionPath: undefined, cleanup: 'pending', revision: 2 };
+    store.save(running);
+    const resultPath = path.join(dir, 'subagents', 'runs', running.runId, 'attempts', running.attemptId, 'result.json');
+    for (const payload of ['{}', 'null', JSON.stringify({ output: 'x' }), JSON.stringify({ version: 1, runId: 'other', attemptId: running.attemptId }), JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, error: 42 })]) {
+      await writeFile(resultPath, payload, 'utf8');
+      const reopened = new RunStore(dir);
+      const loaded = reopened.get(running.runId, running.attemptId);
+      assert.notEqual(loaded?.state, 'succeeded', `payload must not be adopted as success: ${payload}`);
+      assert.notEqual(loaded?.cleanup, 'confirmed', payload);
+      assert.ok(reopened.corrupt.some((entry) => entry.path === resultPath), `invalid evidence must be reported: ${payload}`);
+      await rm(resultPath, { force: true });
+    }
+    await writeFile(resultPath, JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, output: 'OK' }), 'utf8');
+    const valid = new RunStore(dir).get(running.runId, running.attemptId);
+    assert.equal(valid?.state, 'succeeded');
+    assert.equal(valid?.cleanup, 'confirmed');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -83,6 +83,11 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
     return existsSync(path.join(base, 'launch', 'launch.json')) || existsSync(path.join(base, 'launch', 'claim.json'));
   });
   const slots: SlotPlan[] = [];
+  for (const [slotIndex, record] of capacity.occupancyForRepair()) {
+    if (record === null) {
+      slots.push({ file: path.join(capacity.dir, `slot-${slotIndex}.json`), action: 'keep-unknown', reason: 'slot record is unreadable or invalid; manual offline verification required' });
+    }
+  }
   for (const record of capacity.list()) {
     const file = path.join(capacity.dir, `slot-${record.slot}.json`);
     if (record.state === 'reserved') {

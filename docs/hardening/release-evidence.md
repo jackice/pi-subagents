@@ -77,4 +77,5 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
   - 规格审查：4 个门禁全部"证据不足"（T11/T13/T14/T17 无标记、T29/T47/T73 未做、T74 无标记、CI 首跑 pending），另报准入旁路与 unknown 槽无法释放两项阻断。
   - 质量审查：12 条发现，其中 11 条 P1 阻断（控制操作缺 owner 校验、`createMany` 绕过策略、持久化失败仍执行、锁竞争 unhandled rejection/槽泄漏、reattach 重复占槽、损坏槽被覆盖、RunStore 跨进程终态覆盖、admission 崩溃不可恢复、SDD 登记晚于启动、confirmCleanup 不释放 unknown 槽、result.json 采纳可伪造成功）+ 1 条 P2（review 证据误用 cwd 作 Git 根）。
   - 实施者已逐条核对关键代码位置，全部属实；修复前不得签收、不得替换生产。
+  - 修复进度（review 后）：#11 结果证据严格 envelope（`src/runtime/result-envelope.ts` + runner 写入 + run-store/detached 校验 + T02）；#6 损坏槽占位不覆盖（`capacity.occupancy` + repair 报告 + T08/T64）。其余 9 条 P1 + 规格审查 2 项仍未修。
 - 用户签收：**未完成**。

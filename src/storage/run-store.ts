@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { BackendResult } from '../runtime/subagent-service.ts';
 import { StorageError, assertNotSymlink, assertSafeId, atomicWriteFile, ensurePrivateDir, fsyncDir } from './atomic.ts';
+import { parseResultEnvelope } from '../runtime/result-envelope.ts';
 
 const TERMINAL_STATES: readonly AgentRun['state'][] = ['succeeded', 'failed', 'cancelled', 'interrupted'];
 
@@ -196,8 +197,15 @@ export class RunStore {
     if (!existsSync(resultPath)) return;
     let result: BackendResult;
     try {
-      result = JSON.parse(readFileSync(resultPath, 'utf8')) as BackendResult;
-    } catch {
+      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId });
+      if (!parsed.ok) {
+        // 不合格结果证据不能产生成功：保持非终态，交由恢复流程判 interrupted/unknown。
+        this.corruptReports.push({ path: resultPath, reason: parsed.reason });
+        return;
+      }
+      result = parsed.result;
+    } catch (error) {
+      this.corruptReports.push({ path: resultPath, reason: `unreadable result: ${error instanceof Error ? error.message : String(error)}` });
       return;
     }
     run.state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';

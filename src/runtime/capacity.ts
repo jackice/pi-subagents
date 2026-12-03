@@ -133,11 +133,11 @@ export class GlobalCapacity {
   }
 
   private reserveLocked(ref: AttemptRef, options: ReservationOptions): Reservation | undefined {
-    const records = this.list();
-    const occupied = new Map<number, ReservationRecord>();
-    for (const record of records) occupied.set(record.slot, record);
+    const occupied = this.occupancy();
     for (let slot = 0; slot < this.max; slot += 1) {
       const existing = occupied.get(slot);
+      // 文件存在即占位：损坏/不可读的槽不能被当成空闲覆盖（可能有活跃执行者与清理证据）。
+      if (existing === null) continue;
       if (existing === undefined) {
         return this.writeReservation(slot, ref, 'reserved');
       }
@@ -146,6 +146,39 @@ export class GlobalCapacity {
       return this.writeReservation(slot, ref, 'reserved');
     }
     return undefined;
+  }
+
+  /** slot 编号 → 记录；`null` 表示文件存在但不可验证（占用且不可回收）。 */
+  private occupancy(): Map<number, ReservationRecord | null> {
+    const map = new Map<number, ReservationRecord | null>();
+    for (const record of this.list()) map.set(record.slot, record);
+    let names: string[] = [];
+    try {
+      names = readdirSync(this.dir);
+    } catch {
+      return map;
+    }
+    for (const name of names) {
+      const match = /^slot-(\d+)\.json$/u.exec(name);
+      if (match === null) continue;
+      const slot = Number(match[1]);
+      if (!map.has(slot)) map.set(slot, null);
+    }
+    return map;
+  }
+
+  /** 供 repair 规划使用的只读占用视图（编号 → 记录/不可验证）。 */
+  occupancyForRepair(): ReadonlyMap<number, ReservationRecord | null> {
+    return this.occupancy();
+  }
+
+  /** 诊断：损坏/不可验证的槽（doctor 与离线 CLI 应报告，不得自动删除）。 */
+  diagnostics(): string[] {
+    const problems: string[] = [];
+    for (const [slot, record] of this.occupancy()) {
+      if (record === null) problems.push(`slot-${slot}.json is unreadable or invalid; treated as occupied`);
+    }
+    return problems;
   }
 
   /** 只回收"确证从未执行"的 reserved：owner 已死且没有 launch/claim 证据。 */

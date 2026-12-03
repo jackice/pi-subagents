@@ -175,3 +175,24 @@ test('[T64] acquiring and releasing the runtime lock leaves no temp files behind
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T08] a corrupt slot file is treated as occupied and never overwritten', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-corrupt-'));
+  try {
+    const capacity = new GlobalCapacity(root, 2);
+    await mkdir(capacity.dir, { recursive: true });
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), '{ not json', 'utf8');
+    const first = capacity.reserve(ref('r1'));
+    assert.equal(first?.slot, 1, 'the corrupt slot must not be reused');
+    assert.deepEqual(capacity.diagnostics(), ['slot-0.json is unreadable or invalid; treated as occupied']);
+    const full = new GlobalCapacity(root, 1);
+    assert.equal(full.reserve(ref('r2')), undefined, 'a corrupt slot still consumes capacity');
+    const reopened = new GlobalCapacity(await mkdtemp(path.join(tmpdir(), 'capacity-corrupt-single-')), 1);
+    await mkdir(reopened.dir, { recursive: true });
+    await writeFile(path.join(reopened.dir, 'slot-0.json'), 'null', 'utf8');
+    assert.equal(reopened.reserve(ref('r3')), undefined);
+    assert.equal((await readdir(reopened.dir)).includes('slot-0.json'), true, 'corrupt file must be preserved');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
