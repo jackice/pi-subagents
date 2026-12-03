@@ -25,6 +25,10 @@
 
 - B7（facade `spawn/spawnMany` 重放未校验 branch）：已修，admission owner.branchId 与当前 leaf 不符 → `FORBIDDEN`，新增回归测试；门禁 321 tests / 159 mandatory。
 
+## 报告 commit 口径说明
+
+`release-report.json` 记录的是**门禁运行时的代码提交**；记录该报告的文档提交必然在其之后，因此报告 commit 不会等于文档 HEAD。判定方法：用报告 commit 作为 `git rev-parse` 的代码基线，确认其后只有 docs/evidence 提交（`git diff <report-commit>..HEAD --stat` 仅 docs）。
+
 ## 仍未完成（非代码）
 
 CI 首跑、T49/T52/T60/T72 真实 PTY/性能、T29/T47/T73 用户 Skill 演练与迁移、Gate registry 复验、用户签收与生产替换。
