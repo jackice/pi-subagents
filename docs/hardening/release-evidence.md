@@ -58,7 +58,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
 | 用户 SDD Skill 迁移应用 | pending | 草案：`docs/hardening/sdd-skill-migration.md`；需用户确认 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
-| 独立 reviewer 子代理 | blocked | 2026-12-03 两次只读审查子代理均因网络 `ETIMEDOUT` 失败，未产出结论 |
+| 独立 reviewer 子代理 | blocked | 2026-12-03 两轮、4 次只读审查子代理均因 `openai-codex` provider `ETIMEDOUT` 失败，未产出结论（npm registry 正常） |
 | 生产替换 | 未执行 | 需用户明确批准 |
 
 ## 7. 残余风险
@@ -73,5 +73,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 ## 8. 签收
 
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
-- 独立 reviewer：**未完成**。已准备 `docs/hardening/review-request.md`，并尝试用 `reviewer` 与 `oracle` 两个只读子代理并行审查；两次运行均在模型请求阶段失败：`fetch failed: AggregateError (ETIMEDOUT)`（未产生结论、未读取仓库）。按纪律不循环重试、不换模型绕过；待网络恢复后重新派发，或由用户指定 reviewer。
+- 独立 reviewer：**未完成（blocked）**。已准备 `docs/hardening/review-request.md`，共派发两轮、每轮两个只读子代理（`reviewer` + `oracle`），4 次运行全部在模型请求阶段失败：`fetch failed: AggregateError (ETIMEDOUT)`，`output` 为空、未读取仓库、未产生任何结论。
+  诊断：npm registry 可达（HTTP 200），但两个审查角色配置的模型是 `openai-codex/gpt-6-luna`（reviewer）与 `openai-codex/gpt-6.1-sol`（oracle），其 provider 端点当前不可达 → 属 provider 路径问题，不是仓库网络。
+  纪律：已停止重试，未更换模型/角色，未降低审查要求。可选出路见下方"下一步"（需用户决定）。
 - 用户签收：**未完成**。
