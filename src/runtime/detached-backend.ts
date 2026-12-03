@@ -144,9 +144,9 @@ export async function startDetachedRun(
   const resultPromise = (async (): Promise<BackendResult> => {
     try {
       for (;;) {
-        if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+        if (existsSync(resultPath)) return readResultEnvelope(resultPath, { runId: input.runId, attemptId: input.attemptId });
         if (child.pid === undefined || childStart === null || processStart(child.pid) !== childStart) {
-          if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+          if (existsSync(resultPath)) return readResultEnvelope(resultPath, { runId: input.runId, attemptId: input.attemptId });
           return { error: 'interrupted' };
         }
         await new Promise((resolve) => {
@@ -182,9 +182,20 @@ function processStart(pid: number): string | null {
   }
 }
 
-async function waitForDetachedResult(resultPath: string, pid: number, start: string, signal?: AbortSignal): Promise<BackendResult> {
+function readResultEnvelope(file: string, ref: { runId: string; attemptId: string }): BackendResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return { error: 'invalid result evidence: unreadable' };
+  }
+  const envelope = parseResultEnvelope(parsed, ref);
+  return envelope.ok ? envelope.result : { error: `invalid result evidence: ${envelope.reason}` };
+}
+
+async function waitForDetachedResult(resultPath: string, ref: { runId: string; attemptId: string }, pid: number, start: string, signal?: AbortSignal): Promise<BackendResult> {
   for (;;) {
-    if (existsSync(resultPath)) return JSON.parse(await readFile(resultPath, 'utf8')) as BackendResult;
+    if (existsSync(resultPath)) return readResultEnvelope(resultPath, ref);
     if (signal?.aborted === true) return { error: 'interrupted' };
     if (processStart(pid) !== start) return { error: 'interrupted' };
     await new Promise((resolve) => {
@@ -280,7 +291,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
       abort: async () => { await executor.abort(randomUUID()); },
       result: (async () => {
         try {
-          return await waitForDetachedResult(resultPath, identity.pid as number, identity.start as string, abort.signal);
+          return await waitForDetachedResult(resultPath, { runId: run.runId, attemptId: run.attemptId }, identity.pid as number, identity.start as string, abort.signal);
         } finally {
           events.stop();
           executor.close();

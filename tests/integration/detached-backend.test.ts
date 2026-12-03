@@ -22,7 +22,7 @@ test('detached backend spawns a separate process and reads its result', async ()
       "import { readFileSync, writeFileSync } from 'node:fs';",
       "const m = JSON.parse(readFileSync(process.argv[2], 'utf8'));",
       "writeFileSync(m.readyPath, JSON.stringify({ pid: process.pid }));",
-      "setTimeout(() => writeFileSync(m.resultPath, JSON.stringify({ output: 'DETACHED_STUB', sessionPath: '/tmp/session.jsonl', usage: { completeness: 'partial', modelRequests: 1 } })), 50);",
+      "setTimeout(() => writeFileSync(m.resultPath, JSON.stringify({ version: 1, runId: m.runId, attemptId: m.attemptId, output: 'DETACHED_STUB', sessionPath: '/tmp/session.jsonl', usage: { completeness: 'partial', modelRequests: 1 } })), 50);",
     ].join('\n'), 'utf8');
     const cwd = path.join(root, 'work');
     const agentDir = path.join(root, 'agent');

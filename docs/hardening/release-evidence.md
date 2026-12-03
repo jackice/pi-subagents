@@ -81,5 +81,19 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 
 facade `spawn`/`spawnMany` 已收敛到 `admitBatch`：envelope id 作为稳定 requestId，`deriveApiDelegationId` 派生 delegationId，重放先查已提交 admission（不取新 worktree、不重派），`worktree` 必须为 boolean；新增 T67 回归测试。`resume/followUp` 也已收敛到 `admitBatch`：requestId 由 envelope id + 源 attempt + 方法派生，重放返回已提交 attempt（不新建），worktree/sessionPath 继承并重新校验；新增 T67 回归。SDD 受信 coordinator 也已收敛到 `admitBatch`：节点身份按 delivery+correlation 稳定派生，delegationId/requestId 由 UUIDv5 生成，同一节点重放不重派，只有已 `bind` 的节点写派发索引（新增 T57 回归）。
 
-剩余（规格审查 + 计划门禁）：SDD 直派发收敛 admission、T11/T13/T14/T17/T74 测试标记、CI 首跑、真实 PTY/性能、Skill 迁移与用户签收。
+### 第二轮复查（2026-12-03）与修复
+
+| 复查发现 | 处理 |
+|---|---|
+| 释放重试扫描全部 job（会误释放运行中任务） | 改为 `pendingReleases` 集合，只重试待释放 job |
+| `confirmCleanup` 释放失败后被重试过滤排除 | 同上，进入 pending 集合重试 |
+| detached 结果仍有原始 JSON 强转路径 | 全部改走 `parseResultEnvelope`（含 attach/等待路径） |
+| SDD coordinator 未先占用节点 | admission 前 `claimNode`，失败释放 |
+| admission 重放不校验 owner/digest（N1） | 重放校验摘要与 owner，不符拒绝 |
+| facade resume 重放使用原始 envelope id（N2） | 未修（见下） |
+| 控制入口缺 branch 可见性 | 未修（当前只校验 session） |
+
+仍 open（复查确认）：N2 facade resume 重放 key/顺序、branch 可见性、`createMany` 未委托 admission、`task` 的 resume/follow_up 仍走 create、countByState 旧缓存、admission-only 成员启动恢复、detached result nonce 校验。
+
+剩余（计划门禁）：CI 首跑、真实 PTY/性能、Skill 迁移与用户签收。
 - 用户签收：**未完成**。

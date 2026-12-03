@@ -133,7 +133,11 @@ export class SddCoordinator {
     // 与 task 工具一致的稳定身份：同一节点重放不再派发。
     const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/sdd/v1', this.options.store.deliveryId, nodeId]));
     const requestDigest = digestOf({ role: input.role, agentId: input.agentId, task: input.task, mode: input.mode, schemaSha256, correlation: input.correlation });
-    const admitted = this.options.service.admitBatch({
+    const bound = this.options.store.readBindings()[nodeId] !== undefined;
+    if (bound) this.options.store.claimNode(nodeId, requestId);
+    let admitted;
+    try {
+      admitted = this.options.service.admitBatch({
       delegationId: requestId,
       requestId,
       requestDigest,
@@ -153,7 +157,11 @@ export class SddCoordinator {
         ...(this.options.owner?.sessionId === undefined ? {} : { sessionId: this.options.owner.sessionId }),
         ...(this.options.owner?.branchId === undefined ? {} : { branchId: this.options.owner.branchId }),
       }],
-    });
+      });
+    } catch (error) {
+      if (bound) this.options.store.releaseClaim(nodeId, requestId);
+      throw error;
+    }
     const member = admitted.admission.members[0];
     const live = member === undefined ? undefined : this.options.service.get(member.runId);
     const run = live ?? (admitted.runs[0] as AgentRun);

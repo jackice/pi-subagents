@@ -261,6 +261,7 @@ export class SubagentService {
   private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly pendingReleases = new Map<string, Job>();
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -310,6 +311,14 @@ export class SubagentService {
     if (this.admissions !== undefined) {
       const existing = this.admissions.findByRequest(request.requestId)[0];
       if (existing !== undefined) {
+        if (existing.requestDigest !== request.requestDigest) {
+          throw new SubagentRuntimeError('ADMISSION_CONFLICT: same requestId with a different request digest', 'PERSISTENCE_FAILED', 'ADMISSION_CONFLICT');
+        }
+        const requestOwner = request.owner?.sessionId;
+        const admissionOwner = existing.owner.sessionId;
+        if (requestOwner !== undefined && admissionOwner !== undefined && requestOwner !== admissionOwner) {
+          throw new SubagentRuntimeError('FORBIDDEN: admission belongs to another session', 'FORBIDDEN');
+        }
         const runs: AgentRun[] = [];
         for (const member of existing.members) {
           const live = this.jobs.get(member.runId)?.run;
@@ -767,6 +776,7 @@ export class SubagentService {
     try {
       await this.capacity.releaseAsync(reservation.ref, reservation.token);
       job.slotReleased = true;
+      this.pendingReleases.delete(job.run.runId);
       this.pump();
     } catch {
       this.scheduleReleaseRetry(job);
@@ -827,7 +837,7 @@ export class SubagentService {
     }));
   }
 
-  private async releaseSlot(job: Job): Promise<void> {
+  private async releaseSlot(job: Job, fromRetry = false): Promise<void> {
     if (job.activeReleased !== true) {
       job.activeReleased = true;
       this.active -= 1;
@@ -851,20 +861,23 @@ export class SubagentService {
         await this.capacity.markUnknownAsync(reservation.ref, reservation.token, `cleanup ${job.run.cleanup} after ${job.run.state}`);
       }
       job.slotReleased = true;
+      this.pendingReleases.delete(job.run.runId);
     } catch {
-      // 锁竞争/IO 失败：保留未释放状态，稍后重试；不得让异常从 finally 逃逸。
+      // 锁竞争/IO 失败：保留未释放状态，稍后只重试该 job；不得让异常从 finally 逃逸。
       this.scheduleReleaseRetry(job);
     }
-    this.pump();
+    if (!fromRetry) this.pump();
   }
 
   private scheduleReleaseRetry(job: Job): void {
+    // 只重试"确实待释放"的 job，绝不影响仍在运行的任务。
+    this.pendingReleases.set(job.run.runId, job);
     if (this.releaseTimer !== undefined) return;
     this.releaseTimer = setTimeout(() => {
       this.releaseTimer = undefined;
-      const pending = [...this.jobs.values()].filter((entry) => entry.slotReleased !== true && entry.reservation !== undefined);
-      void Promise.all(pending.map((entry) => this.releaseSlot(entry).catch(() => undefined))).then(() => {
-        if ([...this.jobs.values()].some((entry) => entry.slotReleased !== true && entry.reservation !== undefined)) this.scheduleReleaseRetry(job);
+      const pending = [...this.pendingReleases.values()];
+      void Promise.all(pending.map((entry) => this.releaseSlot(entry, true).catch(() => undefined))).then(() => {
+        if (this.pendingReleases.size > 0) this.scheduleReleaseRetry(pending[0] as Job);
       });
     }, 250);
     this.releaseTimer.unref?.();
