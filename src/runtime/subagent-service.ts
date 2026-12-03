@@ -504,10 +504,15 @@ export class SubagentService {
     }
   }
 
-  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
+  /**
+   * 旧批量入口（Facade spawnMany 兼容）。必须与 admitBatch 使用同一策略：
+   * 工作区准入、全局排队计数、单一 owner 语义；admission 收敛见 release-evidence 的待修项。
+   */
+  createMany(inputs: ReadonlyArray<{ agent: AgentDefinition; task: string; mode: RunMode; cwd: string; sessionId?: string | undefined; branchId?: string | undefined; sessionPath?: string | undefined; parentRunId?: string | undefined; worktreePath?: string | undefined; outputSchema?: Record<string, unknown> }>, onCreate?: (run: AgentRun) => void): AgentRun[] {
     if (inputs.length === 0) throw new SubagentRuntimeError('batch must not be empty', 'EMPTY_BATCH');
     if (inputs.length > this.maxBatch) throw new SubagentRuntimeError(`batch exceeds maxBatch=${this.maxBatch}`, 'BATCH_TOO_LARGE');
-    if (this.queue.length + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
+    assertWorkspacePolicy(inputs.map((input) => ({ agent: input.agent, mode: input.mode, ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }) })));
+    if (this.queuedTotal() + inputs.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const jobs: Job[] = [];
     try {
       for (const input of inputs) {
@@ -526,6 +531,7 @@ export class SubagentService {
           ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
           ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
           ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
+          ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
           ...((input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? REVIEW_SCHEMA }),
           usage: { completeness: 'unknown' },
           cleanup: 'pending',

@@ -238,7 +238,7 @@ test('[T18] resume inherits the verified worktree and rejects a missing one', as
     assert.match(body(started), /WORKTREE_REQUIRED/);
     const allowed = await env.service.admitBatch({
       delegationId: 'del-wt', goal: 'g', mode: 'background', requestId: 'req-wt', requestDigest: 'd',
-      items: [{ agent: (await import('../../src/definitions/agents.ts')).parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: read,edit\n---\nWrite.\n', '/agents/writer.md'), task: 'a', mode: 'background', cwd: worktree, worktreePath: worktree }],
+      items: [{ agent: (await import('../../src/definitions/agents.ts')).parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: read,edit\n---\nWrite.\n', '/agents/writer.md'), task: 'a', mode: 'background', cwd: worktree, worktreePath: worktree, sessionId: 'test-session' }],
     });
     const ref = { runId: allowed.runs[0]?.runId as string, attemptId: allowed.runs[0]?.attemptId as string };
     await new Promise((resolve) => setImmediate(resolve));
@@ -333,6 +333,38 @@ test('[T57] a bound review node dispatches once and cannot be dispatched again',
     assert.match(body(second), /SDD_NODE_ALREADY_DISPATCHED/);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(env.fake.handles.length, 1, 'the duplicate dispatch must not start another execution');
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[T04] control and query actions reject a foreign session', async () => {
+  const env = await setup();
+  try {
+    const started = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    const ref = (JSON.parse(body(started)) as { items: Array<{ ref: { runId: string; attemptId: string } }> }).items[0]?.ref;
+    assert.ok(ref);
+    await new Promise((resolve) => setImmediate(resolve));
+    const foreign = {
+      ...(env.ctx as object),
+      sessionManager: { getSessionId: () => 'other-session', getLeafId: () => 'entry-1', getBranch: () => branchWithToolCall(env.toolCallId) },
+    } as never;
+    for (const args of [
+      { action: 'status', runId: ref.runId, attemptId: ref.attemptId },
+      { action: 'wait', runId: ref.runId, attemptId: ref.attemptId },
+      { action: 'cancel', runId: ref.runId, attemptId: ref.attemptId },
+      { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'x' },
+      { action: 'resume', runId: ref.runId, attemptId: ref.attemptId, task: 'x' },
+      { action: 'follow_up', runId: ref.runId, attemptId: ref.attemptId, task: 'x' },
+    ]) {
+      const result = await env.tool.execute(env.toolCallId, args as never, undefined, undefined, foreign);
+      assert.equal(result.isError, true, JSON.stringify(args));
+      assert.match(body(result), /FORBIDDEN/, JSON.stringify(args));
+    }
+    assert.equal(env.fake.handles.length, 1, 'foreign control must not start anything');
     for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
   } finally {
     await env.cleanup();

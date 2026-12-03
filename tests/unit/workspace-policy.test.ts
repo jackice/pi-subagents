@@ -102,3 +102,25 @@ test('[T18] service rejects an unauthorized background writer before any model s
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T18] createMany applies the same workspace policy and global queue accounting', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'workspace-createmany-'));
+  try {
+    const backend = new FakeBackend();
+    const service = new SubagentService({ backend: backend as never, admissions: new AdmissionStore(agentDir), maxConcurrent: 2 });
+    assert.throws(
+      () => service.createMany([{ agent: writer, task: 'a', mode: 'background', cwd: '/tmp' }]),
+      (error: unknown) => error instanceof SubagentRuntimeError && error.code === 'WORKTREE_REQUIRED',
+    );
+    assert.throws(
+      () => service.createMany([{ agent: writer, task: 'a', mode: 'foreground', cwd: '/tmp' }, { agent: reader, task: 'b', mode: 'foreground', cwd: '/tmp' }]),
+      (error: unknown) => error instanceof SubagentRuntimeError && error.code === 'WORKTREE_REQUIRED',
+    );
+    assert.deepEqual(backend.starts, []);
+    const runs = service.createMany([{ agent: reader, task: 'a', mode: 'background', cwd: '/tmp' }, { agent: reader, task: 'b', mode: 'background', cwd: '/tmp' }]);
+    assert.equal(runs.length, 2);
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
