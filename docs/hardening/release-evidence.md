@@ -19,6 +19,9 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
+最近一次结果：`pass:true`，**326 tests / 326 pass / 0 skipped**，164 mandatory 全部实际执行且通过；
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `ac4b0659…`。
+报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `52658ea4`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -62,9 +65,9 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 
 1. `real-runner-lease` 在并行全量下偶发超时（单跑/连续全量通过），根因未定位。
 2. 生产 inline child 使用独立 `ModelRuntime`；extension 动态注册的 provider 不会继承到 child。测试 hook 可注入确定性 provider，仅用于验收。
-4. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。
-5. 审查证据只覆盖 Git 可见状态；未跟踪大文件/二进制标 `coverage: incomplete`。
-6. 同 UID 任意进程篡改不在威胁模型内（不承诺沙盒）。
+3. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。
+4. 审查证据只覆盖 Git 可见状态；未跟踪大文件/二进制标 `coverage: incomplete`。
+5. 同 UID 任意进程篡改不在威胁模型内（不承诺沙盒）。
 
 ### 生产演练发现并修复
 
