@@ -60,6 +60,7 @@ export interface TaskCardMember {
   verdict?: 'pass' | 'fail' | 'blocked';
   lastTool?: string;
   error?: string;
+  ref?: { runId: string; attemptId: string };
 }
 
 export interface TaskCardView {
@@ -103,7 +104,13 @@ function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, wid
   const unknown = members.some((member) => member.state === 'unknown' || member.state === 'cancelling');
   const rows = [
     view.expanded ? view.goal : singleLine(view.goal).slice(0, 200),
-    ...members.map((member) => memberLine(member, view.expanded === true)),
+    ...members.flatMap((member) => {
+      const lines = [memberLine(member, view.expanded === true)];
+      if (view.expanded === true && member.ref !== undefined) {
+        lines.push(`  run ${member.ref.runId}`, `  attempt ${member.ref.attemptId}`);
+      }
+      return lines;
+    }),
   ];
   if (members.length > 1) rows.push(`${finished}/${members.length} finished${failed > 0 ? ` · ${failed} failed` : ''}${unknown ? ' · state unknown' : ''}`);
   if (!view.expanded) rows.push('… Expand for details');
@@ -153,7 +160,7 @@ function viewFromDetails(details: unknown, fallback: TaskCardView): TaskCardView
   const record = details as { items?: unknown; goal?: unknown; mode?: unknown };
   if (!Array.isArray(record.items)) return fallback;
   const members: TaskCardMember[] = record.items.map((item) => {
-    const entry = item as { name?: unknown; agentId?: unknown; outcome?: { kind?: unknown; result?: { state?: unknown; verdict?: unknown; lastTool?: unknown; error?: unknown } } };
+    const entry = item as { name?: unknown; agentId?: unknown; ref?: { runId?: unknown; attemptId?: unknown }; outcome?: { kind?: unknown; result?: { state?: unknown; verdict?: unknown; lastTool?: unknown; error?: unknown } } };
     const result = entry.outcome?.kind === 'terminal' ? entry.outcome.result : undefined;
     return {
       ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
@@ -162,6 +169,7 @@ function viewFromDetails(details: unknown, fallback: TaskCardView): TaskCardView
       ...(result?.verdict === 'pass' || result?.verdict === 'fail' || result?.verdict === 'blocked' ? { verdict: result.verdict } : {}),
       ...(typeof result?.lastTool === 'string' ? { lastTool: result.lastTool } : {}),
       ...(typeof result?.error === 'string' ? { error: result.error } : {}),
+      ...(typeof entry.ref?.runId === 'string' && typeof entry.ref?.attemptId === 'string' ? { ref: { runId: entry.ref.runId, attemptId: entry.ref.attemptId } } : {}),
     };
   });
   return {

@@ -1,0 +1,32 @@
+
+ ▀▀█  v1.7.0
+ █▀ █ Subagents dashboard  2 runs  focus=runs
+ Press────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      > ad55eb0f oracle       ✓ succeed… │ runId: ad55eb0f-dfb1-49f5-a8ed-95111530ab92
+ Pi ca  bb70dfa7 oracle       ✓ succeed… │ attemptId: 66c10db8-5349-4103-a6de-9cd231480e0a
+                                         │ agent: oracle
+[Exten                                   │ mode: foreground
+  bund                                   │ state: succeeded
+                                         │ cwd:
+                                         │ /private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-ui-controls
+ Run t                                   │ -rpyplW/work
+                                         │ tools: read, grep, find, ls
+                                         │ task: Read fixture.txt and reply CHILD_DONE
+ ╭─ Ta                                   │ usage:                                                                 und ╮
+ │ Rev                                   │ {"completeness":"complete","modelRequests":1,"input":0,"output":3,"cach    │
+ │ Spe                                   │ eWrite":798}                                                               │
+ │ Qua                                   │ cleanup: confirmed                                                         │
+ │ 2/2                                   │ review: unverified                                                         │
+ │ … E                                   │ sessionPath:                                                               │
+ ╰────                                   │ /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-ui-controls-rpyplW/────╯
+                                         │ agent/subagents/sessions/2026-12-03T09-27-11-664Z_01a23b3a-b030-7737-a2
+ CHILD                                   │ 53-5f5d0b7e3f55.jsonl
+                                         │ output: CHILD_DONE
+ Tool                                    │
+                                         │
+──────                                   │                                                                        ──────
+                                         │
+──────                                   │                                                                        ──────
+/priva↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close …
+↓67 R1.6k W2.6k CH64.4% 1.3%/200k (auto)                                                                          faux-1
+

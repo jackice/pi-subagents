@@ -32,8 +32,8 @@ test('[T49] renderResult replaces the call card and shows verdict separately fro
       goal: '审查当前改动',
       mode: 'foreground',
       items: [
-        { index: 0, name: 'SpecReview', agentId: 'spec-reviewer', outcome: { kind: 'terminal', result: { state: 'succeeded', verdict: 'pass' } } },
-        { index: 1, name: 'QualityReview', agentId: 'quality-reviewer', outcome: { kind: 'terminal', result: { state: 'succeeded', verdict: 'fail' } } },
+        { index: 0, name: 'SpecReview', agentId: 'spec-reviewer', ref: { runId: 'run-spec', attemptId: 'attempt-spec' }, outcome: { kind: 'terminal', result: { state: 'succeeded', verdict: 'pass' } } },
+        { index: 1, name: 'QualityReview', agentId: 'quality-reviewer', ref: { runId: 'run-quality', attemptId: 'attempt-quality' }, outcome: { kind: 'terminal', result: { state: 'succeeded', verdict: 'fail' } } },
       ],
     },
   };
@@ -43,6 +43,11 @@ test('[T49] renderResult replaces the call card and shows verdict separately fro
   assert.match(rendered, /QualityReview \/ quality-reviewer · succeeded · Review FAIL/);
   assert.match(rendered, /2\/2 finished/);
   assert.match(rendered, /Expand for details/);
+  assert.doesNotMatch(rendered, /run-spec/, 'collapsed card must not show full refs');
+  const expanded = renderers.renderResult(result, { expanded: true, isPartial: false }, theme as never, context(0, { hasResult: true })).render(80).join('\n');
+  assert.match(expanded, /run run-spec/);
+  assert.match(expanded, /attempt attempt-quality/);
+  assert.doesNotMatch(expanded, /Expand for details/);
   assert.equal(state.hasResult, true);
 });
 
