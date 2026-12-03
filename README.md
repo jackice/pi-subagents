@@ -17,9 +17,9 @@ delegation.
 ## Production state
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
-- Production installs `@jackice/pi-subagents@0.1.0` from npm; the old local candidate path has been removed from settings.
+- Production installs `@jackice/pi-subagents@0.1.1` from npm; the old local candidate path has been removed from settings.
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
-- This is an early switch, not a completed migration. The `subagent` tool is active; background runs detach, resume, follow-up, reuse, reattach, and parallel; custom colors and non-dashboard advanced views remain incomplete.
+- The model tool is `task` (single or bounded batch); background runs detach, resume, follow-up, reuse and reattach. SDD nodes use `/subagents sdd init/bind/reuse`; legacy `subagent` calls are not registered.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
 
 ## Product entry
@@ -83,7 +83,7 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 ./scripts/install-pi-baseline.sh   # prints pinned Pi 1.6.1 executable
 bun run build
 npm pack
-mkdir -p /tmp/pi-subagents-pack && tar -xzf jackice-pi-subagents-0.1.0.tgz -C /tmp/pi-subagents-pack
+mkdir -p /tmp/pi-subagents-pack && tar -xzf jackice-pi-subagents-0.1.1.tgz -C /tmp/pi-subagents-pack
 PI_CODING_AGENT_DIR=/tmp/pi-subagents-agent pi install /tmp/pi-subagents-pack/package
 ```
 
