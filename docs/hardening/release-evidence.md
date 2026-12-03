@@ -19,9 +19,9 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
-最近一次结果：`pass:true`，**322 tests / 322 pass / 0 skipped**，160 mandatory 全部实际执行且通过；
-typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `2765f7bb…`。
-报告：`docs/hardening/evidence/h5/release-report-final.json`（本轮）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
+最近一次结果：`pass:true`，**324 tests / 324 pass / 0 skipped**，162 mandatory 全部实际执行且通过；
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `5dd2dc4b…`。
+报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `78ba1bc2`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -53,8 +53,8 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | 项 | 状态 | 说明 |
 |---|---|---|
 | CI 首次实跑（ubuntu + macos 两 job） | pending | 需 push 到 GitHub 后核对 `release-report` 工件 |
-| 真实 TUI/PTY 验收 T49/T52/T60/T72 | pending | 需 Ghostty/tmux 实机画面与键盘交互 |
-| 性能预算对照（serial100/长任务/render） | pending | 复用 `performance-budget.json` 端点，需本机或 CI 实跑 |
+| 真实 TUI/PTY 验收 T49/T52/T60/T72 | partial | packed 安装 + tmux 已验证 40–240 列 Task 单卡、后台 admitted/HUD、前台失败态；见 `evidence/h5/pty-t72.md`。前台 success/partial/展开/键盘控制仍待真实交互 |
+| 性能预算对照（serial100/长任务/render） | partial | render 本轮低于阈值；serial100 本轮 300s 未跑完，长任务端点未重测，仍需实跑 |
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
 | 用户 SDD Skill 迁移应用 | pending | 草案：`docs/hardening/sdd-skill-migration.md`；需用户确认 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
@@ -64,6 +64,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 ## 7. 残余风险
 
 1. `real-runner-lease` 在并行全量下偶发超时（单跑/连续全量通过），根因未定位。
+2. inline child 使用独立 `ModelRuntime`；extension 动态注册的 provider 不会继承到 child（真实 TUI 探针中发现，未用付费模型验证替代路径）。
 2. `detached` 断线以 error 字符串表达，`unavailable` DTO 尚未贯通服务/收据。
 3. `resolvedDigest`（role/skill/model/worktree 快照）尚未写入 admission。
 4. 模型路径无 per-call `outputSchema`；机器校验结构化输出需走受信 Facade。

@@ -256,3 +256,10 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 备份：`~/.pi/agent/skills/subagent-driven-development.bak-20261203-132433`
 - 应用内容：`references/execution.md` 全文替换；`SKILL.md` 三处；删除 `workflows/task.js` 与 `tests/workflow.test.mjs`；旧 `validate/workflow/runs.*/reuseFrom` 引用已清空
 - 回滚：`rm -rf <skill> && mv <backup> <skill>`
+
+## H5 真实 TUI 探针与并发 claim 修复（2026-12-03）
+
+- 新增 `probes/h5/`：faux provider + tmux 驱动，真实 Pi 1.7.0 加载 packed tarball。
+- 证据：`docs/hardening/evidence/h5/pty-t72.md` 与 `evidence/h5/pty/*.txt`；覆盖 40/64/80/120/240 列单卡、后台 admitted/HUD、前台失败态。
+- 真实缺陷：两个 detached runner 同时 claim 容量 token 时，第二个立即 `LOCK_HELD` 失败；修复为 `GlobalCapacity.claimAsync` 有界退避（`claimReservation` 异步、runner await），新增 `[T09]` 回归。修复后 packed TUI 两成员均 succeeded。
+- 未完成：前台 success（inline child 不继承 extension provider）、partial/展开/键盘控制、serial100/长任务性能、CI 首跑。
