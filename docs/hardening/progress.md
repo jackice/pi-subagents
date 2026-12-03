@@ -285,3 +285,8 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 修复性能脚本缺少 `PI_SUBAGENTS_TEST_HOOKS=1` 导致 serial100 等真实 provider 超时；serial100 100/100（median 376ms/p95 407ms）、并发 1/2/4、300s 长任务、render 均通过。证据：`evidence/h5/perf/summary.md`。
 - 新增测试进程限定的 inline provider hook；前台 TUI success 与 admitted partial 已在 packed 安装 + tmux 实测（`evidence/h5/pty/80x24-foreground-*.txt`）。
 - `runBatch` 等待前立即发 admitted partial，前台卡片不再一直 pending。
+
+## resolvedDigest 写入 admission（2026-12-03）
+
+- `admitBatch` 在首次提交时计算并持久化 `resolvedDigest`（agent/tools/model/thinking/skills/extensions/outputSchema/mode/cwd/worktree）。
+- 旧 admission 无该字段仍可读；重放返回同一 digest。测试覆盖持久化与重放稳定性。
