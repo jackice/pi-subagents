@@ -26,7 +26,8 @@ jobs:
 
   verify-macos:
     name: verify (macos, real process/pty)
-    runs-on: macos-14
+    # 该账户不支持 macos-14 arm64 托管标签；使用 x64 runner，ARM64 证据由本机 T64/T72 记录。
+    runs-on: macos-13
     env:
       NODE_OPTIONS: --experimental-strip-types
     steps:
