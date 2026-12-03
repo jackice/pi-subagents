@@ -149,10 +149,8 @@ export async function startDetachedRun(
           if (existsSync(resultPath)) return readResultEnvelope(resultPath, { runId: input.runId, attemptId: input.attemptId, nonce });
           return { error: 'interrupted' };
         }
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 250);
-          timer.unref?.();
-        });
+        // 这个轮询是结果观察的唯一驱动，不能 unref：Node 22 会在无其它引用时提前结束事件循环。
+        await new Promise((resolve) => setTimeout(resolve, 250));
       }
     } finally {
       executor?.close();
@@ -198,10 +196,8 @@ async function waitForDetachedResult(resultPath: string, ref: { runId: string; a
     if (existsSync(resultPath)) return readResultEnvelope(resultPath, ref);
     if (signal?.aborted === true) return { error: 'interrupted' };
     if (processStart(pid) !== start) return { error: 'interrupted' };
-    await new Promise((resolve) => {
-      const timer = setTimeout(resolve, 250);
-      timer.unref?.();
-    });
+    // 同上：等待权威结果期间必须保持事件循环。
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
 
