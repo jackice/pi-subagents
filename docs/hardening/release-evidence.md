@@ -53,6 +53,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | 项 | 状态 | 说明 |
 |---|---|---|
 | CI 首次实跑（ubuntu Node 22） | pass | run 47057283886；324 tests / 0 fail / 5 非 mandatory skip。macOS 托管 runner 不可调度，改由本机 ARM64 证据覆盖 |
+| 真实 TUI/PTY 验收 T49/T52/T60/T72 | pass | packed + tmux：40–240 列单卡、后台 admitted/HUD、前台 success/partial、展开 refs、Dashboard/Inspector 键盘；resize 120/80/40/240 + TODO/Prompt 混装通过（`evidence/h5/ui-controls/summary.md`、`evidence/h5/resize-todo/summary.md`） |
 | 性能预算对照（serial100/长任务/render） | partial | serial100 100/100、并发 1/2/4、300s 长任务与 render 均通过；见 `evidence/h5/perf/summary.md`。两小时端点未重跑，沿用历史证据 |
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
 | 用户 SDD Skill 迁移应用 | pass | 已备份并应用：§1 改运行时 `init/bind`，审查角色改为只读；真实 Skill 演练通过（`evidence/h5/sdd-drill.md`）。旧脚本保留但不再调用 |
