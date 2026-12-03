@@ -104,7 +104,7 @@ test('steer after terminal is rejected', async () => {
   runtime.dispose();
 });
 
-test('abort failure becomes unknown and interrupted', async () => {
+test('[T14] abort failure becomes unknown and interrupted', async () => {
   const runtime = createControlRuntime();
   const handle = runtime.spawn({
     task: 'probe',
@@ -127,7 +127,7 @@ test('complete marks success and emits terminal', async () => {
   runtime.dispose();
 });
 
-test('complete succeeds is rejected while cancelling', async () => {
+test('[T14] complete succeeds is rejected while cancelling', async () => {
   const runtime = createControlRuntime();
   const abort = Promise.withResolvers<void>();
   const handle = runtime.spawn({ task: 'probe', executor: executor({ abort: () => abort.promise }) });

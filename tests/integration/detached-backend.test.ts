@@ -119,7 +119,7 @@ test('real detached runner executes a child session', async () => {
   }
 });
 
-test('detached child survives the parent process exit', async () => {
+test('[T17] detached child survives the parent process exit', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'detached-survive-'));
   const previous = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
   try {
@@ -186,7 +186,7 @@ test('takeover invalidates the old detached controller and the new epoch can can
   }
 });
 
-test('reattaches to a running detached runner and cancels it', async () => {
+test('[T17] reattaches to a running detached runner and cancels it', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'detached-reattach-'));
   const previousProvider = process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
   const previousSlow = process.env.PI_SUBAGENTS_TEST_SLOW;

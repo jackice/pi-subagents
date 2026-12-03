@@ -12,7 +12,7 @@ function children(pid: number): number[] {
   }
 }
 
-test('kills uncooperative descendants with TERM then KILL', async () => {
+test('[T11] kills uncooperative descendants with TERM then KILL', async () => {
   const parent = spawn('sh', ['-c', 'trap "" TERM; sleep 30 & sleep 30 & wait'], { stdio: 'ignore' });
   try {
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -27,7 +27,7 @@ test('kills uncooperative descendants with TERM then KILL', async () => {
   }
 });
 
-test('kills an orphaned process group after its leader exits', async () => {
+test('[T11] kills an orphaned process group after its leader exits', async () => {
   const { mkdtemp, readFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');

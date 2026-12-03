@@ -46,7 +46,7 @@ async function waitForToolEvent(eventsPath: string): Promise<void> {
   }
 }
 
-test('launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist', async () => {
+test('[T13] launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'launch-gap-'));
   const socketPath = path.join(root, 'runner.sock');
   const readyPath = path.join(root, 'ready.json');

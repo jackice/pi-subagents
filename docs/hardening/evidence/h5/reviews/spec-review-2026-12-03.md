@@ -25,3 +25,10 @@
 ## 未完成清单（原文）
 
 CI 首跑与工件；T49/T52/T60/T72 真实 PTY/性能；T29/T47/T73 用户 Skill 演练与迁移确认；Gate registry 复验与 T74；unknown 槽释放闭环与入口收敛；真实付费模型未授权；用户签收与生产替换未完成。
+
+## 跟进（2026-12-03 修复后）
+
+- 准入旁路：`task` / facade `spawn`/`spawnMany`/`resume`/`followUp` / SDD coordinator 已全部收敛到 `admitBatch`。
+- unknown 槽释放：`confirmCleanup` 按 ref/token 幂等释放并恢复调度；损坏槽保留并在 repair 中报告。
+- 测试标记：T11/T13/T14/T15/T17/T74 已标注并通过；mandatory 由 121 增至 147。
+- 仍待：CI 首跑、真实 PTY/性能、Skill 迁移与用户签收。

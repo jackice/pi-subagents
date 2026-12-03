@@ -19,7 +19,7 @@ async function waitFor(check: () => boolean, timeoutMs = 5000): Promise<void> {
   return promise;
 }
 
-test('event stream reconnects and replays missed events; history gap resyncs', async () => {
+test('[T15] event stream reconnects and replays missed events; history gap resyncs', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'event-stream-'));
   const socketPath = path.join(root, 's.sock');
   const subscribers = new Set<(value: unknown) => void>();
