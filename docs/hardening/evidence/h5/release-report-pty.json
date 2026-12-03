@@ -1,5 +1,5 @@
 {
-  "commit": "6a522cee8e0789b9e8c21212d05091927ed2e533",
+  "commit": "42b06f1ad70600ae8adaa617405b6154c3eced8f",
   "platform": "darwin/arm64 node v25.9.0",
   "versions": {
     "node": "v25.9.0",
@@ -11,7 +11,7 @@
       "name": "typecheck",
       "command": "bun run typecheck",
       "exitCode": 0,
-      "durationMs": 1884,
+      "durationMs": 1904,
       "stdout": "",
       "stderr": "$ tsc -p tsconfig.json --noEmit\n"
     },
@@ -19,7 +19,7 @@
       "name": "build",
       "command": "bun run build",
       "exitCode": 0,
-      "durationMs": 17,
+      "durationMs": 18,
       "stdout": "Bundled 48 modules in 6ms\n\n  index.js            0.34 MB   (entry point)\n  detached-runner.js  94.85 KB  (entry point)\n  repair-cli.js       28.90 KB  (entry point)\n\n",
       "stderr": "$ bun build index.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
     },
@@ -27,13 +27,13 @@
       "name": "test",
       "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
       "exitCode": 0,
-      "durationMs": 20655
+      "durationMs": 20599
     },
     {
       "name": "pack",
-      "command": "npm pack --json --pack-destination /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/verify-release-pack-bytEwa",
+      "command": "npm pack --json --pack-destination /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/verify-release-pack-skkbdy",
       "exitCode": 0,
-      "durationMs": 266
+      "durationMs": 275
     }
   ],
   "pass": true,
@@ -47,8 +47,8 @@
   },
   "tarball": {
     "file": "jackice-pi-subagents-0.1.0.tgz",
-    "sha256": "94f4b429e1951991676ab301cddf0cd25c2d016e936fdea18067ff7db838d46d",
+    "sha256": "e79ab5843bfc0cc4078e97d65d55a9f199f571d2267159e1d77ac82393fb8bf9",
     "files": 6,
-    "size": 108475
+    "size": 108536
   }
 }

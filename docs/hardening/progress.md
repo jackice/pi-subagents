@@ -302,3 +302,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 修复：加入 instruction/skill/context 哈希与 effective model/thinking；新增内容+模型变化会改变 digest 的回归。
 - 复审确认无剩余 P1/P2。额外把 effective model/thinking 解析移到 admission try 外，模型/scope 错误不再误报 `PERSISTENCE_FAILED`。
 - 全量 327/327（Node 25/22）。复审记录：`evidence/h5/reviews/resolved-digest-2026-12-03.md`。
+
+## 展开详情 / Dashboard / Inspector 键盘（2026-12-03）
+
+- 展开卡片显示每个成员的完整 run/attempt；折叠卡不显示 refs（`[T49]` 回归）。
+- 真实 packed TUI + tmux：ctrl+o 展开/收起、Dashboard Down/Tab/filter、Inspector 滚动/search、Esc 关闭均通过。
+- 证据：`docs/hardening/evidence/h5/ui-controls/`。
