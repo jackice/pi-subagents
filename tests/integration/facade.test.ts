@@ -462,3 +462,33 @@ test('[T67] spawn replay from another branch is rejected', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T67] spawn replay with a branch-scoped admission and no current leaf fails closed', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-null-leaf-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const { digestOf } = await import('../../src/runtime/identity.ts');
+    const admissions = new AdmissionStore(agentDir);
+    const h = makeHarness();
+    (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = () => ({ runs: [run('null-leaf-run')], created: true });
+    admissions.commit({
+      version: 1, admissionId: 'adm-null', requestId: 'env-null', requestDigest: digestOf({ method: 'spawn', agent: 'probe', task: 'x', mode: 'background', worktree: false, schema: null }),
+      delegationId: 'del-null', goal: 'g', mode: 'background', owner: { sessionId: 's1', branchId: 'branch-a' }, createdAt: 1,
+      members: [{ index: 0, agentId: 'probe', runId: 'null-leaf-run', initialAttemptId: 'a', task: 't', cwd: root, tools: ['read'] }],
+    });
+    createSubagentFacade(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => null, getBranch: () => [] } } as never),
+      admissions,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const replay = await h.requestWithId('env-null', 'spawn', { agent: 'probe', task: 'x' });
+    assert.equal(replay.ok, false);
+    assert.equal((replay.error as { code: string }).code, 'FORBIDDEN');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
