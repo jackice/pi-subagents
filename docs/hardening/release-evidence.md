@@ -20,8 +20,8 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 ```
 
 最近一次结果：`pass:true`，**324 tests / 324 pass / 0 skipped**，162 mandatory 全部实际执行且通过；
-typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `5dd2dc4b…`。
-报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `78ba1bc2`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `522d4042…`。
+报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `25922b13`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -52,7 +52,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| CI 首次实跑（ubuntu + macos 两 job） | pending | 需 push 到 GitHub 后核对 `release-report` 工件 |
+| CI 首次实跑（ubuntu Node 22） | pass | run 47057283886；324 tests / 0 fail / 5 非 mandatory skip。macOS 托管 runner 不可调度，改由本机 ARM64 证据覆盖 |
 | 真实 TUI/PTY 验收 T49/T52/T60/T72 | partial | packed 安装 + tmux 已验证 40–240 列 Task 单卡、后台 admitted/HUD、前台失败态；见 `evidence/h5/pty-t72.md`。前台 success/partial/展开/键盘控制仍待真实交互 |
 | 性能预算对照（serial100/长任务/render） | partial | render 本轮低于阈值；serial100 本轮 300s 未跑完，长任务端点未重测，仍需实跑 |
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |

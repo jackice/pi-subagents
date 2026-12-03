@@ -1,0 +1,54 @@
+{
+  "commit": "25922b138b3c899ba66a017d38be477a40e97a30",
+  "platform": "linux/x64 node v22.23.5",
+  "versions": {
+    "node": "v22.23.5",
+    "packageVersion": "0.1.0",
+    "pi": "1.6.1"
+  },
+  "steps": [
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "durationMs": 5479,
+      "stdout": "",
+      "stderr": "$ tsc -p tsconfig.json --noEmit\n"
+    },
+    {
+      "name": "build",
+      "command": "bun run build",
+      "exitCode": 0,
+      "durationMs": 19,
+      "stdout": "Bundled 48 modules in 11ms\n\n  index.js            0.34 MB   (entry point)\n  detached-runner.js  93.84 KB  (entry point)\n  repair-cli.js       28.78 KB  (entry point)\n\n",
+      "stderr": "$ bun build index.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
+    },
+    {
+      "name": "test",
+      "command": "/opt/hostedtoolcache/node/22.23.5/x64/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
+      "exitCode": 0,
+      "durationMs": 27216
+    },
+    {
+      "name": "pack",
+      "command": "npm pack --json --pack-destination /tmp/verify-release-pack-OkzTcI",
+      "exitCode": 0,
+      "durationMs": 335
+    }
+  ],
+  "pass": true,
+  "tests": {
+    "total": 324,
+    "pass": 319,
+    "fail": 0,
+    "skipped": 5,
+    "mandatory": 162,
+    "violations": []
+  },
+  "tarball": {
+    "file": "jackice-pi-subagents-0.1.0.tgz",
+    "sha256": "a1600a1083627738dc936490172c9d4fbb8c885bf910e7607cc49dc4ce30abf2",
+    "files": 6,
+    "size": 106509
+  }
+}

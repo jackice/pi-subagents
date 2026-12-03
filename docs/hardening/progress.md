@@ -263,3 +263,11 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 证据：`docs/hardening/evidence/h5/pty-t72.md` 与 `evidence/h5/pty/*.txt`；覆盖 40/64/80/120/240 列单卡、后台 admitted/HUD、前台失败态。
 - 真实缺陷：两个 detached runner 同时 claim 容量 token 时，第二个立即 `LOCK_HELD` 失败；修复为 `GlobalCapacity.claimAsync` 有界退避（`claimReservation` 异步、runner await），新增 `[T09]` 回归。修复后 packed TUI 两成员均 succeeded。
 - 未完成：前台 success（inline child 不继承 extension provider）、partial/展开/键盘控制、serial100/长任务性能、CI 首跑。
+
+## CI 首次实跑（2026-12-03）
+
+- GitHub Actions：仅 Ubuntu Node 22 job；run `47057283886` 通过，324 tests / 0 fail / 5 非 mandatory skip，report 工件 `ci-ubuntu.json`。
+- macOS 托管 runner 在该账户不可调度（`macos-14` 标签不支持，`macos-13` 长时间排队）；移除 CI macOS job，保留本机 arm64 的 packed TUI/PTY 证据。
+- 首跑修复：
+  - 门禁改为 build 先于 test，避免干净 checkout 缺 `bundle/`；
+  - Node 22 事件循环在只剩 `unref()` 计时器时提前结束，导致 cancel/detached 测试 `cancelledByParent`；`SubagentService` 的 cancel race/启动 fallback timer 与 `detached-backend` 结果轮询改为引用计时器。Node 22.23.5 本机全量 324/324 通过。
