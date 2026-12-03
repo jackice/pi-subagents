@@ -460,7 +460,17 @@ export class SubagentService {
     if (this.capacity !== undefined && existing === undefined && reservation === undefined) return false;
     const token = existing?.token ?? reservation?.token ?? '';
     try {
-      if (existing === undefined) {
+      if (existing !== undefined) {
+        // 既有 reservation 可能是 reserved（父进程遗留）：用其原身份 claim，失败即拒绝 attach。
+        if (existing.state !== 'claimed') {
+          const claimed = this.capacity?.claim(
+            { runId: run.runId, attemptId: run.attemptId },
+            token,
+            { pid: existing.pid, start: existing.start },
+          );
+          if (claimed === false) return false;
+        }
+      } else {
         this.capacity?.claim({ runId: run.runId, attemptId: run.attemptId }, token, { pid: process.pid, start: processStart(process.pid) });
       }
     } catch {

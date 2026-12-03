@@ -74,20 +74,24 @@ export interface BuildReviewEvidenceOptions {
 export async function buildReviewEvidence(options: BuildReviewEvidenceOptions): Promise<ReviewEvidence> {
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   const reasons: string[] = [];
-  const root = await realpath(options.cwd).catch(() => {
+  const cwd = await realpath(options.cwd).catch(() => {
     throw new ReviewEvidenceError(`review cwd is not accessible: ${options.cwd}`, 'REVIEW_CWD_UNAVAILABLE');
   });
-  const outputDir = await ensureOutputOutsideRepo(options.outputDir, root);
 
-  const git = async (args: string[]): Promise<string> => {
-    const value = await runGit(root, args, deadline, options.signal, false);
+  // 先解析 Git 顶层目录：status 的路径相对仓库根，不能按 cwd 拼接（审查 #12）。
+  const cwdGit = async (args: string[]): Promise<string> => {
+    const value = await runGit(cwd, args, deadline, options.signal, false);
     return value ?? '';
   };
-  const tryGit = (args: string[]): Promise<string | undefined> => runGit(root, args, deadline, options.signal, true);
-
-  const topLevel = await git(['rev-parse', '--show-toplevel']).catch((error) => {
+  const cwdTryGit = (args: string[]): Promise<string | undefined> => runGit(cwd, args, deadline, options.signal, true);
+  const topLevel = await cwdGit(['rev-parse', '--show-toplevel']).catch((error) => {
     throw new ReviewEvidenceError(`not a git repository: ${error instanceof Error ? error.message : String(error)}`, 'NOT_A_GIT_REPO');
   });
+  const root = await realpath(topLevel.trim()).catch(() => path.resolve(topLevel.trim()));
+  const outputDir = await ensureOutputOutsideRepo(options.outputDir, root);
+
+  const git = (args: string[]) => cwdGit(args);
+  const tryGit = (args: string[]) => cwdTryGit(args);
   const branchText = await tryGit(['rev-parse', '--abbrev-ref', 'HEAD']);
   const branch = branchText === undefined ? undefined : branchText.trim();
   const headProbe = await tryGit(['rev-parse', '--verify', 'HEAD']);

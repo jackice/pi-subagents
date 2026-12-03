@@ -124,3 +124,30 @@ test('[T18] createMany applies the same workspace policy and global queue accoun
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T09] reattach takes over an existing reservation instead of reserving a second slot', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'reattach-claim-'));
+  try {
+    const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+    const capacity = new GlobalCapacity(agentDir, 1);
+    const ref = { runId: 'run-reattach', attemptId: 'attempt-1' };
+    const reserved = capacity.reserve(ref);
+    assert.ok(reserved);
+    const backend = new FakeBackend();
+    const service = new SubagentService({ backend: backend as never, capacity, maxConcurrent: 1 });
+    const handle = { steer: async () => undefined, abort: async () => undefined, result: Promise.resolve({ output: 'done' }) };
+    const attached = service.reattach({
+      runId: ref.runId, attemptId: ref.attemptId, agentId: 'worker', task: 't', mode: 'background', state: 'running',
+      cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+    } as never, handle as never);
+    assert.equal(attached, true);
+    const slot = capacity.get(ref);
+    assert.equal(slot?.state, 'claimed', 'reattach must claim the existing reservation');
+    assert.equal(slot?.token, reserved.token, 'the original token must be preserved');
+    assert.equal(capacity.list().length, 1, 'no second slot may be reserved');
+    await service.cancel(ref.runId).catch(() => undefined);
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

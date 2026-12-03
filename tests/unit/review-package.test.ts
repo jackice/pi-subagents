@@ -121,3 +121,24 @@ test('[T56] symlinks and oversized files are reported as coverage gaps, not hash
     await rm(out, { recursive: true, force: true });
   }
 });
+
+test('[T55] evidence from a subdirectory hashes repo-relative paths and keeps output outside the repo', async () => {
+  const root = await repo();
+  const outside = await mkdtemp(path.join(tmpdir(), 'review-subdir-out-'));
+  try {
+    const sub = path.join(root, 'pkg', 'nested');
+    await mkdir(sub, { recursive: true });
+    await writeFile(path.join(sub, 'a.txt'), 'sub change\n', 'utf8');
+    const evidence = await buildReviewEvidence({ cwd: sub, outputDir: outside, label: 'subdir' });
+    const file = evidence.files.find((entry) => entry.path === 'pkg/nested/a.txt');
+    assert.ok(file, `expected repo-relative path, got ${evidence.files.map((entry) => entry.path).join(',')}`);
+    assert.match(file.sha256 ?? '', /^[a-f0-9]{64}$/, 'the hashed file must be resolved from the repo root');
+    await assert.rejects(
+      buildReviewEvidence({ cwd: sub, outputDir: path.join(root, 'evidence'), label: 'inside-repo' }),
+      (error: unknown) => error instanceof ReviewEvidenceError && error.code === 'EVIDENCE_DIR_INSIDE_WORKTREE',
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
