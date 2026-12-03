@@ -250,3 +250,9 @@
 ## 下一步顺序
 
 SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移）→ H4。
+
+## 用户 Skill 迁移已应用（2026-12-03）
+
+- 备份：`~/.pi/agent/skills/subagent-driven-development.bak-20261203-132433`
+- 应用内容：`references/execution.md` 全文替换；`SKILL.md` 三处；删除 `workflows/task.js` 与 `tests/workflow.test.mjs`；旧 `validate/workflow/runs.*/reuseFrom` 引用已清空
+- 回滚：`rm -rf <skill> && mv <backup> <skill>`
