@@ -102,17 +102,21 @@ export async function verifyRelease(options) {
 
   push(await runStep('typecheck', 'bun', ['run', 'typecheck']));
 
+  // 先 build：T34/T40 等测试会检查已构建的 bundle，干净 checkout 不能依赖旧产物。
+  push(await runStep('build', 'bun', ['run', 'build']));
+
   if (!options.skipTests) {
     const tapRun = await runStep('test', process.execPath, ['--test', '--test-reporter=tap', 'tests/unit/*.test.ts', 'tests/integration/*.test.ts'], { ...process.env, PI_SUBAGENTS_TEST_HOOKS: '1' });
     push({ name: tapRun.name, command: tapRun.command, exitCode: tapRun.exitCode, durationMs: tapRun.durationMs });
     const entries = parseTap(tapRun.stdout);
     const summary = { ...parseSummary(tapRun.stdout), mandatory: mandatoryEntries(entries).length, violations: mandatoryViolations(entries) };
     report.tests = { total: summary.total, pass: summary.pass, fail: summary.fail, skipped: summary.skipped, mandatory: summary.mandatory, violations: summary.violations };
-    if (tapRun.exitCode !== 0) report.pass = false;
+    if (tapRun.exitCode !== 0) {
+      report.pass = false;
+      report.tests.stdoutTail = tapRun.stdout.slice(-30000);
+    }
     if (options.requireMandatory && summary.violations.length > 0) report.pass = false;
   }
-
-  push(await runStep('build', 'bun', ['run', 'build']));
 
   if (!options.skipPack) {
     const dir = await mkdtemp(path.join(tmpdir(), 'verify-release-pack-'));
