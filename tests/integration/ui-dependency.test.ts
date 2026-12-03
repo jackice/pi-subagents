@@ -25,8 +25,13 @@ test('[T34] the built bundle keeps pi-ui external so the host resolves one copy'
 
 test('[T34] pi-ui is importable from a clean install and exposes the contract we use', async () => {
   const ui = await import('@jackice/pi-ui');
-  for (const name of ['displayWidth', 'normalizeWidth', 'sanitizeText', 'wrap', 'truncate', 'pad', 'fromPiTheme', 'plainTheme', 'ToolCard', 'StatusLine']) {
-    assert.equal(typeof ui[name], 'function' || typeof ui[name] === 'object', name);
+  const probe: Record<string, unknown> = {
+    displayWidth: ui.displayWidth, normalizeWidth: ui.normalizeWidth, sanitizeText: ui.sanitizeText,
+    wrap: ui.wrap, truncate: ui.truncate, pad: ui.pad, fromPiTheme: ui.fromPiTheme,
+    plainTheme: ui.plainTheme, ToolCard: ui.ToolCard, StatusLine: ui.StatusLine,
+  };
+  for (const [name, value] of Object.entries(probe)) {
+    assert.ok(typeof value === 'function' || typeof value === 'object', name);
   }
   assert.equal(ui.displayWidth('中文'), 4);
   assert.equal(ui.normalizeWidth(-1), 0);

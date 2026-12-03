@@ -12,7 +12,7 @@ import { createTaskTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { AdmissionStore } from './src/storage/admission-store.ts';
-import { formatHudLines } from './src/ui/hud.ts';
+import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
 import { showDashboard } from './src/ui/dashboard.ts';
@@ -704,9 +704,12 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   });
   function renderHud(): void {
     if (hudContext?.hasUI !== true) return;
-    const sessionId = hudContext.sessionManager?.getSessionId();
-    const lines = formatHudLines(service.listFor(sessionId, branchIds(hudContext)));
-    hudContext.ui.setWidget('subagents', lines.length === 0 ? undefined : lines, { placement: 'belowEditor' });
+    const ctx = hudContext;
+    const sessionId = ctx.sessionManager?.getSessionId();
+    const runs = () => selectHudRuns(service.listFor(sessionId, branchIds(ctx)));
+    const hasActive = runs().length > 0;
+    // 宽度来自宿主 render(width)；foreground 已有实时卡片，HUD 只显示后台任务。
+    ctx.ui.setWidget('subagents', hasActive ? () => createHudComponent(runs) : undefined, { placement: 'aboveEditor' });
   }
   function branchIds(ctx: ExtensionContext): string[] | undefined {
     if (ctx.sessionManager === undefined) return undefined;

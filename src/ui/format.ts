@@ -16,6 +16,8 @@ import {
  * Subagents 业务需要的最小适配：单行化、缩进预算、Pi theme 兼容与安全 SGR 高亮。
  */
 
+export { displayWidth, fromPiTheme, normalizeWidth, plainTheme } from '@jackice/pi-ui';
+
 export function sanitizeText(text: string): string {
   return sanitizeByUi(text);
 }
