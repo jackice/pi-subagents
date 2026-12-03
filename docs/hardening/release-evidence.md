@@ -70,6 +70,10 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 5. 审查证据只覆盖 Git 可见状态；未跟踪大文件/二进制标 `coverage: incomplete`。
 6. 同 UID 任意进程篡改不在威胁模型内（不承诺沙盒）。
 
+## 7.1 第三轮独立复查（2026-12-03）
+
+`reviewer`/`oracle` 增量复查结论：仍不可签收。B1/B5/B6 已修（T08/T66 回归），B2 部分修；B2 剩余（reattach/run-store 采纳不校验 nonce）、B3（facade 重放未校验 digest/owner/branch；cancel/confirmCleanup 未走 owned）、B4（resume 重放摘要依赖可变 attempt；task 重放返回最新 attempt）仍 open。详见 `evidence/h5/reviews/third-round-2026-12-03.md`。
+
 ## 8. 签收
 
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。

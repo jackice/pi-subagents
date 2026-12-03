@@ -196,3 +196,25 @@ test('[T08] a corrupt slot file is treated as occupied and never overwritten', a
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T08] a slot record whose internal id disagrees with its filename cannot hide another slot', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-mismatch-'));
+  try {
+    const capacity = new GlobalCapacity(root, 2);
+    await mkdir(capacity.dir, { recursive: true });
+    // slot-0 活跃；slot-1 损坏成"声称自己是 slot 0 且可回收"
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), JSON.stringify({
+      version: 1, ref: ref('live'), token: 'live-token', slot: 0, state: 'claimed',
+      pid: process.pid, start: 'alive', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    await writeFile(path.join(capacity.dir, 'slot-1.json'), JSON.stringify({
+      version: 1, ref: ref('dead'), token: 'dead-token', slot: 0, state: 'reserved',
+      pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    assert.equal(capacity.reserve(ref('new-run')), undefined, 'both slots must count as occupied');
+    assert.equal(capacity.get({ runId: 'live', attemptId: 'attempt-1' })?.state, 'claimed');
+    assert.equal(capacity.diagnostics().some((line) => line.includes('slot-1.json')), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

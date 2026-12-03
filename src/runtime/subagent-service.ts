@@ -405,6 +405,8 @@ export class SubagentService {
       cleanup: 'unknown',
       revision: 1,
       ...(member.nodeId === undefined ? {} : { nodeId: member.nodeId }),
+      ...(admission.owner.sessionId === undefined ? {} : { sessionId: admission.owner.sessionId }),
+      ...(admission.owner.branchId === undefined ? {} : { branchId: admission.owner.branchId }),
     };
     try {
       this.onPersist?.(copyRun(run));
@@ -846,7 +848,8 @@ export class SubagentService {
       job.activeReleased = true;
       this.active -= 1;
     }
-    if (job.slotReleased === true) {
+    if (job.slotReleased === true && !(fromRetry && job.run.cleanup === 'confirmed')) {
+      // 已保留 unknown 的槽不能被普通重试释放；确认清理后的显式释放允许重试。
       this.pump();
       return;
     }

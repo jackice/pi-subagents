@@ -388,3 +388,63 @@ test('[T03] admission-only members are restored as queryable unavailable runs', 
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T66] restored admission members keep owner and branch', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-restore-owner-'));
+  try {
+    const admissions = new AdmissionStore(agentDir);
+    const stored = admissions.commit({
+      version: 1, admissionId: 'adm-owner', requestId: 'req-owner', requestDigest: 'd', delegationId: 'del-owner',
+      goal: 'g', mode: 'foreground', owner: { sessionId: 's1', branchId: 'leaf-1' }, createdAt: 1,
+      members: [{ index: 0, agentId: 'worker', runId: 'run-owner', initialAttemptId: 'attempt-owner', task: 't', cwd: '/tmp', tools: ['read'] }],
+    }).record;
+    const service = new SubagentService({ backend: new FakeBackend(), admissions, maxConcurrent: 1 });
+    const [restored] = service.restoreAdmissionMembers([stored], () => undefined);
+    assert.equal(restored?.sessionId, 's1');
+    assert.equal(restored?.branchId, 'leaf-1');
+    assert.equal(service.listFor('s1', ['leaf-1']).length, 1, 'restored member must be visible to its owner');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[T08] a confirmed cleanup retries the release when the slot was already marked unknown', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-confirm-retry-'));
+  try {
+    const backend = new FakeBackend();
+    backend.autoResolve = false;
+    const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+    const { withRuntimeLock } = await import('../../src/runtime/lock.ts');
+    const capacity = new GlobalCapacity(agentDir, 1);
+    const service = new SubagentService({ backend, capacity, maxConcurrent: 1, cancelTimeoutMs: 50 });
+    const first = service.create({ agent: worker, task: 'first', mode: 'foreground', cwd: '/tmp' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    backend.deferred[0]?.resolve('failed', { error: 'failed' });
+    await service.wait(first.runId);
+    const retained = capacity.get({ runId: first.runId, attemptId: first.attemptId });
+    assert.equal(retained?.state, 'unknown');
+    // 持锁让确认后的释放首次失败，验证重试仍能真正释放。
+    let held = true;
+    const timer = setInterval(() => {
+      if (!held) return;
+      try { withRuntimeLock(agentDir, () => undefined); } catch { /* still held by test below */ }
+    }, 50);
+    clearInterval(timer);
+    const holder = (await import('node:child_process')).spawn(process.execPath, ['-e', `
+const { withRuntimeLock } = await import(${JSON.stringify(path.resolve('src/runtime/lock.ts'))});
+withRuntimeLock(${JSON.stringify(agentDir)}, () => {
+  process.stdout.write('HELD\\n');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+});
+`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise<void>((resolve) => holder.stdout?.once('data', () => resolve()));
+    service.confirmCleanup(first.runId);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.equal(capacity.get({ runId: first.runId, attemptId: first.attemptId }), undefined, 'retry must release after the lock clears');
+    holder.kill('SIGKILL');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

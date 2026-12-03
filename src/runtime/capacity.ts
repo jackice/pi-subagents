@@ -172,8 +172,8 @@ export class GlobalCapacity {
 
   /** slot 编号 → 记录；`null` 表示文件存在但不可验证（占用且不可回收）。 */
   private occupancy(): Map<number, ReservationRecord | null> {
+    // 按文件名建立占用：记录内部 slot 必须与文件名一致，否则视为不可验证占用。
     const map = new Map<number, ReservationRecord | null>();
-    for (const record of this.list()) map.set(record.slot, record);
     let names: string[] = [];
     try {
       names = readdirSync(this.dir);
@@ -184,7 +184,13 @@ export class GlobalCapacity {
       const match = /^slot-(\d+)\.json$/u.exec(name);
       if (match === null) continue;
       const slot = Number(match[1]);
-      if (!map.has(slot)) map.set(slot, null);
+      try {
+        const parsed = JSON.parse(readFileSync(this.slotPath(slot), 'utf8')) as ReservationRecord;
+        const valid = parsed.version === 1 && typeof parsed.token === 'string' && parsed.slot === slot;
+        map.set(slot, valid ? parsed : null);
+      } catch {
+        map.set(slot, null);
+      }
     }
     return map;
   }
