@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
 import { AdmissionStore } from '../../src/storage/admission-store.ts';
-import type { AgentRun, BackendHandle, BackendInput, RunBackend } from '../../src/runtime/subagent-service.ts';
+import type { AgentRun, BackendHandle, BackendInput, BackendResult, RunBackend } from '../../src/runtime/subagent-service.ts';
 import { SubagentRuntimeError, SubagentService } from '../../src/runtime/subagent-service.ts';
 
 const worker = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\n---\nWork.\n', '/agents/worker.md');
@@ -14,7 +14,7 @@ const reviewer = parseAgentMarkdown('---\nname: reviewer\ndescription: R\ntools:
 interface Deferred {
   input: BackendInput;
   handle: BackendHandle;
-  resolve: (output: string) => void;
+  resolve: (output: string, extra?: BackendResult) => void;
 }
 
 class FakeBackend implements RunBackend {
@@ -24,15 +24,15 @@ class FakeBackend implements RunBackend {
 
   async start(input: BackendInput): Promise<BackendHandle> {
     this.starts.push(input);
-    const { promise, resolve } = Promise.withResolvers<{ output: string }>();
-    let settle: (output: string) => void = (output) => resolve({ output });
+    const { promise, resolve } = Promise.withResolvers<BackendResult>();
+    let settle: (output: string, extra?: BackendResult) => void = (output, extra) => resolve({ output, ...extra });
     if (this.autoResolve) settle('done');
     const handle: BackendHandle = {
       steer: async () => undefined,
       abort: async () => undefined,
-      result: promise.then((value) => ({ output: value.output, usage: { completeness: 'complete' } })),
+      result: promise.then((value) => ({ usage: { completeness: 'complete' }, ...value })),
     };
-    this.deferred.push({ input, handle, resolve: (output: string) => settle(output) });
+    this.deferred.push({ input, handle, resolve: (output: string, extra?: BackendResult) => settle(output, extra) });
     return handle;
   }
 }
@@ -250,6 +250,73 @@ test('[T58] review verdicts are recorded without changing the execution state', 
     assert.equal(settled.state, 'succeeded', 'business verdict must not change execution state');
     assert.equal(settled.verdict, 'fail');
     assert.deepEqual(settled.structured, { verdict: 'fail', summary: 'needs work', findings: [] });
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[T08] finishing a run under lock contention releases the slot without crashing', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-release-lock-'));
+  const { withRuntimeLock } = await import('../../src/runtime/lock.ts');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { spawn } = await import('node:child_process');
+  try {
+    const backend = new FakeBackend();
+    backend.autoResolve = false;
+    const capacity = new GlobalCapacity(agentDir, 2);
+    const service = new SubagentService({ backend, capacity, maxConcurrent: 1, cancelTimeoutMs: 50 });
+    const run = service.create({ agent: worker, task: 'x', mode: 'foreground', cwd: '/tmp' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // 另一个进程持有 runtime lock，模拟 release 时的正常竞争。
+    const holder = spawn(process.execPath, ['-e', `
+const { withRuntimeLock } = await import(${JSON.stringify(path.resolve('src/runtime/lock.ts'))});
+withRuntimeLock(${JSON.stringify(agentDir)}, () => {
+  process.stdout.write('HELD\\n');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
+});
+`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise<void>((resolve) => holder.stdout?.once('data', () => resolve()));
+    backend.deferred[0]?.resolve('done');
+    const settled = await service.wait(run.runId).catch(() => undefined);
+    assert.equal(settled?.state, 'succeeded');
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.equal(capacity.get({ runId: run.runId, attemptId: run.attemptId }), undefined, 'slot must be released after contention clears');
+    await service.dispose();
+    holder.kill('SIGKILL');
+    void withRuntimeLock;
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[T08] confirming cleanup releases a retained unknown slot and unblocks the queue', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-confirm-release-'));
+  try {
+    const backend = new FakeBackend();
+    backend.autoResolve = false;
+    const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+    const capacity = new GlobalCapacity(agentDir, 1);
+    const service = new SubagentService({ backend, capacity, maxConcurrent: 1, cancelTimeoutMs: 50 });
+    const first = service.create({ agent: worker, task: 'first', mode: 'foreground', cwd: '/tmp' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    backend.deferred[0]?.resolve('failed', { error: 'failed' });
+    const settled = await service.wait(first.runId);
+    assert.equal(settled.state, 'failed');
+    assert.equal(settled.cleanup, 'unknown');
+    const retained = capacity.get({ runId: first.runId, attemptId: first.attemptId });
+    assert.equal(retained?.state, 'unknown', 'a failed run keeps its slot as unknown');
+    const second = service.create({ agent: worker, task: 'second', mode: 'foreground', cwd: '/tmp' });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(backend.starts.length, 1, 'the retained slot must block the queue');
+    const pending = service.wait(second.runId);
+    service.confirmCleanup(first.runId);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(capacity.get({ runId: first.runId, attemptId: first.attemptId }), undefined, 'confirmCleanup releases the retained slot');
+    backend.deferred[1]?.resolve('done', { output: 'done' });
+    const settledSecond = await pending;
+    assert.equal(settledSecond.state, 'succeeded');
+    service.confirmCleanup(first.runId);
     await service.dispose();
   } finally {
     await rm(agentDir, { recursive: true, force: true });

@@ -100,6 +100,28 @@ export class GlobalCapacity {
     });
   }
 
+  /** 异步释放：锁竞争时有界重试（供服务终态路径使用）。 */
+  async releaseAsync(ref: AttemptRef, token: string, options: { signal?: AbortSignal; budgetMs?: number } = {}): Promise<boolean> {
+    return withRuntimeLockAsync(this.agentDir, () => {
+      const record = this.findLocked(ref);
+      if (record === undefined || record.token !== token) return false;
+      unlinkSync(this.slotPath(record.slot));
+      return true;
+    }, options);
+  }
+
+  async markUnknownAsync(ref: AttemptRef, token: string, reason: string, options: { signal?: AbortSignal; budgetMs?: number } = {}): Promise<boolean> {
+    return withRuntimeLockAsync(this.agentDir, () => {
+      const record = this.findLocked(ref);
+      if (record === undefined || record.token !== token) return false;
+      record.state = 'unknown';
+      record.reason = reason;
+      record.updatedAt = Date.now();
+      this.write(record);
+      return true;
+    }, options);
+  }
+
   get(ref: AttemptRef): ReservationRecord | undefined {
     for (const record of this.list()) {
       if (record.ref.runId === ref.runId && record.ref.attemptId === ref.attemptId) return record;

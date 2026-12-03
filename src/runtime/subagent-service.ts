@@ -59,6 +59,8 @@ export interface AgentRun {
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   /** SDD 节点身份（仅受信 delivery 绑定使用）。 */
   nodeId?: string | undefined;
+  /** 本次占用的容量槽与 token（用于 confirmCleanup/离线对账精确释放）。 */
+  reservation?: { slot: number; token: string } | undefined;
   /** 业务 verdict（与执行 state 独立）。 */
   verdict?: 'pass' | 'fail' | 'blocked' | undefined;
   /** 复用审计：源 attempt 与任务/schema/agent/node 摘要的稳定指纹。 */
@@ -224,6 +226,7 @@ interface Job {
   resolve: (run: AgentRun) => void;
   reject: (error: unknown) => void;
   slotReleased?: boolean;
+  activeReleased?: boolean;
   reservation?: Reservation;
   cancelTimer?: NodeJS.Timeout;
 }
@@ -254,6 +257,7 @@ export class SubagentService {
   private readonly admissions: AdmissionStore | undefined;
   private readonly queuedCount: (() => number) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
+  private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -407,10 +411,21 @@ export class SubagentService {
 
   reattach(run: AgentRun, handle: BackendHandle): boolean {
     if (this.jobs.has(run.runId)) return false;
-    const reservation = this.capacity?.reserve({ runId: run.runId, attemptId: run.attemptId });
-    if (this.capacity !== undefined && reservation === undefined) return false;
-    this.capacity?.claim({ runId: run.runId, attemptId: run.attemptId }, reservation?.token ?? '', { pid: process.pid, start: processStart(process.pid) });
+    const existing = this.capacity?.get({ runId: run.runId, attemptId: run.attemptId });
+    const reservation = existing === undefined
+      ? this.capacity?.reserve({ runId: run.runId, attemptId: run.attemptId })
+      : undefined;
+    if (this.capacity !== undefined && existing === undefined && reservation === undefined) return false;
+    const token = existing?.token ?? reservation?.token ?? '';
+    try {
+      if (existing === undefined) {
+        this.capacity?.claim({ runId: run.runId, attemptId: run.attemptId }, token, { pid: process.pid, start: processStart(process.pid) });
+      }
+    } catch {
+      return false;
+    }
     const copy = copyRun(run);
+    if (existing !== undefined) copy.reservation = { slot: existing.slot, token: existing.token };
     copy.state = 'running';
     copy.cleanup = 'pending';
     copy.error = undefined;
@@ -422,7 +437,8 @@ export class SubagentService {
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
     if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') copy.state = handle.snapshot.state;
-    const job: Job = { run: copy, handle, settled: promise, resolve, reject, ...(reservation === undefined ? {} : { reservation }) };
+    const attached: Reservation | undefined = existing === undefined ? reservation : { ...existing };
+    const job: Job = { run: copy, handle, settled: promise, resolve, reject, ...(attached === undefined ? {} : { reservation: attached, reservationToken: attached.token } as never) };
     this.jobs.set(copy.runId, job);
     this.active += 1;
     handle.subscribe?.((event) => this.applyRemoteEvent(job, event));
@@ -681,7 +697,22 @@ export class SubagentService {
     }
     this.emit(job);
     this.onSettled?.(snapshot);
+    // 人工确认清理后按原 ref/token 幂等释放 retained unknown 槽（#10）。
+    void this.releaseConfirmedSlot(job).catch(() => undefined);
     return snapshot;
+  }
+
+  private async releaseConfirmedSlot(job: Job): Promise<void> {
+    if (this.capacity === undefined) return;
+    const reservation = job.reservation ?? (job.run.reservation === undefined ? undefined : { ref: { runId: job.run.runId, attemptId: job.run.attemptId }, token: job.run.reservation.token });
+    if (reservation === undefined) return;
+    try {
+      await this.capacity.releaseAsync(reservation.ref, reservation.token);
+      job.slotReleased = true;
+      this.pump();
+    } catch {
+      this.scheduleReleaseRetry(job);
+    }
   }
 
   async cancel(runId: string): Promise<AgentRun> {
@@ -738,23 +769,47 @@ export class SubagentService {
     }));
   }
 
-  private releaseSlot(job: Job): void {
-    if (job.slotReleased === true) return;
-    job.slotReleased = true;
-    const reservation = job.reservation;
-    if (reservation !== undefined && this.capacity !== undefined) {
-      // 释放必须绑定本次占用的 token；从未启动或清理已确认才真正释放，
-      // 否则保留槽为 unknown，交由对账/离线 CLI 处理（不为了继续调度默默回收）。
-      const neverStarted = job.run.startedAt === undefined;
-      const confirmed = job.run.cleanup === 'confirmed';
-      if (neverStarted || confirmed) {
-        this.capacity.release(reservation.ref, reservation.token);
-      } else {
-        this.capacity.markUnknown(reservation.ref, reservation.token, `cleanup ${job.run.cleanup} after ${job.run.state}`);
-      }
+  private async releaseSlot(job: Job): Promise<void> {
+    if (job.activeReleased !== true) {
+      job.activeReleased = true;
+      this.active -= 1;
     }
-    this.active -= 1;
+    if (job.slotReleased === true) {
+      this.pump();
+      return;
+    }
+    const reservation = job.reservation;
+    if (reservation === undefined || this.capacity === undefined) {
+      job.slotReleased = true;
+      this.pump();
+      return;
+    }
+    const neverStarted = job.run.startedAt === undefined;
+    const confirmed = job.run.cleanup === 'confirmed';
+    try {
+      if (neverStarted || confirmed) {
+        await this.capacity.releaseAsync(reservation.ref, reservation.token);
+      } else {
+        await this.capacity.markUnknownAsync(reservation.ref, reservation.token, `cleanup ${job.run.cleanup} after ${job.run.state}`);
+      }
+      job.slotReleased = true;
+    } catch {
+      // 锁竞争/IO 失败：保留未释放状态，稍后重试；不得让异常从 finally 逃逸。
+      this.scheduleReleaseRetry(job);
+    }
     this.pump();
+  }
+
+  private scheduleReleaseRetry(job: Job): void {
+    if (this.releaseTimer !== undefined) return;
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = undefined;
+      const pending = [...this.jobs.values()].filter((entry) => entry.slotReleased !== true && entry.reservation !== undefined);
+      void Promise.all(pending.map((entry) => this.releaseSlot(entry).catch(() => undefined))).then(() => {
+        if ([...this.jobs.values()].some((entry) => entry.slotReleased !== true && entry.reservation !== undefined)) this.scheduleReleaseRetry(job);
+      });
+    }, 250);
+    this.releaseTimer.unref?.();
   }
 
   private pump(): void {
@@ -777,11 +832,14 @@ export class SubagentService {
           return;
         }
       }
-      if (reservation !== undefined) job.reservation = reservation;
+      if (reservation !== undefined) {
+        job.reservation = reservation;
+        job.run.reservation = { slot: reservation.slot, token: reservation.token };
+      }
       this.queue.shift();
       this.active += 1;
       void this.execute(job).finally(() => {
-        this.releaseSlot(job);
+        void this.releaseSlot(job).catch(() => undefined);
       });
     }
   }
