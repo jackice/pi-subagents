@@ -808,7 +808,7 @@ export class SubagentService {
           this.terminal(job, 'interrupted', 'cancel timeout; process cleanup is unconfirmed');
         }
       }, this.cancelTimeoutMs);
-      job.cancelTimer.unref?.();
+      // 启动中的取消要等这个计时器给出终态；unref 会让短生命周期进程提前退出。
       return copyRun(job.run);
     }
     const settled = (async () => {
