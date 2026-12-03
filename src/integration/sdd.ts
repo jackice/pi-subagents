@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { AgentRun, SubagentService } from '../runtime/subagent-service.ts';
+import { writeOnceFile } from '../storage/atomic.ts';
 import { parseReviewReport, type ReviewReport } from '../definitions/review-schema.ts';
 
 export interface SddIdentity {
@@ -229,6 +230,39 @@ export class SddStore {
       return JSON.parse(readFileSync(this.bindingsPath, 'utf8')) as Record<string, SddBinding>;
     } catch (error) {
       throw new SddError(`corrupt bindings: ${String(error)}`, 'CORRUPT_BINDINGS');
+    }
+  }
+
+  /**
+   * 派发前的节点占用（write-once，先于 admission 提交与 pump）。
+   * 同一 toolCall 的幂等重试允许；其它调用占同一节点返回 SDD_NODE_ALREADY_DISPATCHED。
+   */
+  claimNode(nodeId: string, token: string): 'claimed' | 'same-claim' {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(nodeId)) throw new SddError('invalid node id', 'INVALID_NODE');
+    if (this.readBindings()[nodeId] === undefined) throw new SddError(`node ${nodeId} is not bound`, 'NODE_NOT_BOUND');
+    const dir = path.join(this.root, 'claims');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, `${nodeId}.json`);
+    if (writeOnceFile(file, JSON.stringify({ nodeId, token, claimedAt: Date.now() }, null, 2))) return 'claimed';
+    try {
+      const existing = JSON.parse(readFileSync(file, 'utf8')) as { token?: unknown };
+      if (existing.token === token) return 'same-claim';
+    } catch {
+      // 损坏占用记录按冲突处理
+    }
+    throw new SddError(`SDD_NODE_ALREADY_DISPATCHED: ${nodeId}`, 'SDD_NODE_ALREADY_DISPATCHED');
+  }
+
+  /** 准入失败时释放本次占用（只删除与 token 匹配的记录）。 */
+  releaseClaim(nodeId: string, token: string): boolean {
+    const file = path.join(this.root, 'claims', `${nodeId}.json`);
+    try {
+      const existing = JSON.parse(readFileSync(file, 'utf8')) as { token?: unknown };
+      if (existing.token !== token) return false;
+      unlinkSync(file);
+      return true;
+    } catch {
+      return false;
     }
   }
 

@@ -85,3 +85,22 @@ test('[T57] reuse links an existing node to one exact source attempt', async () 
     await rm(env.root, { recursive: true, force: true });
   }
 });
+
+test('[T57] node claims are write-once and only the same caller may retry', async () => {
+  const env = await store();
+  try {
+    env.store.bind({ nodeId: 'q1', role: 'quality-reviewer', agentId: 'quality-reviewer', schemaSha256: sha, round: 'r1' });
+    assert.equal(env.store.claimNode('q1', 'call-1'), 'claimed');
+    assert.equal(env.store.claimNode('q1', 'call-1'), 'same-claim', 'the same tool call may retry');
+    assert.throws(
+      () => env.store.claimNode('q1', 'call-2'),
+      (error: unknown) => error instanceof SddError && error.code === 'SDD_NODE_ALREADY_DISPATCHED',
+    );
+    assert.equal(env.store.releaseClaim('q1', 'call-2'), false, 'a foreign token must not release the claim');
+    assert.equal(env.store.releaseClaim('q1', 'call-1'), true);
+    assert.equal(env.store.claimNode('q1', 'call-3'), 'claimed');
+    assert.throws(() => env.store.claimNode('unbound', 'call-1'), /not bound/);
+  } finally {
+    await rm(env.root, { recursive: true, force: true });
+  }
+});

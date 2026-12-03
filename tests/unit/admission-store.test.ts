@@ -17,8 +17,8 @@ function record(overrides: Partial<AdmissionRecord> = {}): AdmissionRecord {
     mode: 'foreground',
     owner: { sessionId: 'session-1', branchId: 'entry-parent', parentEntryId: 'entry-1', toolCallId: 'call-1' },
     members: [
-      { index: 0, name: 'SpecReview', agentId: 'spec-reviewer', runId: 'run-1', initialAttemptId: 'attempt-1' },
-      { index: 1, agentId: 'quality-reviewer', runId: 'run-2', initialAttemptId: 'attempt-2' },
+      { index: 0, name: 'SpecReview', agentId: 'spec-reviewer', runId: 'run-1', initialAttemptId: 'attempt-1', task: 't', cwd: '/tmp', tools: ['read'] },
+      { index: 1, agentId: 'quality-reviewer', runId: 'run-2', initialAttemptId: 'attempt-2', task: 't', cwd: '/tmp', tools: ['read'] },
     ],
     createdAt: 1000,
     ...overrides,
@@ -49,7 +49,7 @@ test('[T03] same admissionId with a different request digest is a conflict', asy
     const store = new AdmissionStore(dir);
     store.commit(record());
     assert.throws(() => store.commit(record({ requestDigest: 'digest-b' })), /ADMISSION_CONFLICT/);
-    assert.throws(() => store.commit(record({ members: [{ index: 0, agentId: 'worker', runId: 'run-9', initialAttemptId: 'attempt-9' }] })), /ADMISSION_CONFLICT/);
+    assert.throws(() => store.commit(record({ members: [{ index: 0, agentId: 'worker', runId: 'run-9', initialAttemptId: 'attempt-9', task: 't', cwd: '/tmp', tools: ['read'] }] })), /ADMISSION_CONFLICT/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -62,21 +62,21 @@ test('[T03] invalid admissions are rejected before anything is written', async (
     const admissionsDir = path.join(dir, 'subagents', 'runtime', 'admissions');
     const cases: Array<[string, AdmissionRecord]> = [
       ['unsafe admissionId', record({ admissionId: '../escape' })],
-      ['unsafe runId', record({ members: [{ index: 0, agentId: 'worker', runId: 'a/b', initialAttemptId: 'attempt-1' }] })],
+      ['unsafe runId', record({ members: [{ index: 0, agentId: 'worker', runId: 'a/b', initialAttemptId: 'attempt-1', task: 't', cwd: '/tmp', tools: ['read'] }] })],
       ['empty members', record({ members: [] })],
       ['non-contiguous index', record({ members: [
-        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1' },
-        { index: 2, agentId: 'worker', runId: 'run-2', initialAttemptId: 'attempt-2' },
+        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1', task: 't', cwd: '/tmp', tools: ['read'] },
+        { index: 2, agentId: 'worker', runId: 'run-2', initialAttemptId: 'attempt-2', task: 't', cwd: '/tmp', tools: ['read'] },
       ] })],
       ['duplicate index', record({ members: [
-        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1' },
-        { index: 0, agentId: 'worker', runId: 'run-2', initialAttemptId: 'attempt-2' },
+        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1', task: 't', cwd: '/tmp', tools: ['read'] },
+        { index: 0, agentId: 'worker', runId: 'run-2', initialAttemptId: 'attempt-2', task: 't', cwd: '/tmp', tools: ['read'] },
       ] })],
       ['duplicate runId', record({ members: [
-        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1' },
-        { index: 1, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-2' },
+        { index: 0, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-1', task: 't', cwd: '/tmp', tools: ['read'] },
+        { index: 1, agentId: 'worker', runId: 'run-1', initialAttemptId: 'attempt-2', task: 't', cwd: '/tmp', tools: ['read'] },
       ] })],
-      ['too many members', record({ members: [0, 1, 2, 3, 4].map((index) => ({ index, agentId: 'worker', runId: `run-${index}`, initialAttemptId: `attempt-${index}` })) })],
+      ['too many members', record({ members: [0, 1, 2, 3, 4].map((index) => ({ index, agentId: 'worker', runId: `run-${index}`, initialAttemptId: `attempt-${index}`, task: 't', cwd: '/tmp', tools: ['read'] })) })],
       ['oversized goal', record({ goal: 'x'.repeat(1025) })],
       ['bad mode', record({ mode: 'parallel' as never })],
     ];

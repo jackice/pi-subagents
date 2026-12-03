@@ -16,6 +16,10 @@ export interface AdmissionMember {
   agentId: string;
   runId: string;
   initialAttemptId: string;
+  /** 重建快照（崩溃后不依赖内存 job 也能还原成员）。 */
+  task: string;
+  cwd: string;
+  tools: readonly string[];
   /** SDD 节点关联（普通批次缺省）。 */
   nodeId?: string;
 }
@@ -195,6 +199,10 @@ export function validateAdmission(record: AdmissionRecord): void {
     safeId(member.initialAttemptId, 'initialAttemptId', invalid);
     if (member.name !== undefined && Buffer.byteLength(member.name, 'utf8') > 80) invalid('member name exceeds 80 bytes');
     if (member.nodeId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(member.nodeId)) invalid(`unsafe nodeId ${member.nodeId}`);
+    if (typeof member.task !== 'string' || member.task.trim().length === 0) invalid(`member ${member.index} task is required`);
+    if (Buffer.byteLength(member.task, 'utf8') > 64 * 1024) invalid(`member ${member.index} task exceeds 64 KiB`);
+    if (typeof member.cwd !== 'string' || !path.isAbsolute(member.cwd)) invalid(`member ${member.index} cwd must be absolute`);
+    if (!Array.isArray(member.tools)) invalid(`member ${member.index} tools must be an array`);
     if (runIds.has(member.runId)) invalid(`duplicate runId ${member.runId}`);
     runIds.add(member.runId);
   });
@@ -222,7 +230,7 @@ function canonical(record: AdmissionRecord): unknown {
     goal: record.goal,
     mode: record.mode,
     owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
-    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, nodeId: member.nodeId })),
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], nodeId: member.nodeId })),
     createdAt: record.createdAt,
   };
 }
@@ -245,7 +253,10 @@ function isAdmission(value: unknown): value is AdmissionRecord {
     && typeof (member as AdmissionMember).index === 'number'
     && typeof (member as AdmissionMember).agentId === 'string'
     && typeof (member as AdmissionMember).runId === 'string'
-    && typeof (member as AdmissionMember).initialAttemptId === 'string');
+    && typeof (member as AdmissionMember).initialAttemptId === 'string'
+    && typeof (member as AdmissionMember).task === 'string'
+    && typeof (member as AdmissionMember).cwd === 'string'
+    && Array.isArray((member as AdmissionMember).tools));
 }
 
 function describe(error: unknown): string {

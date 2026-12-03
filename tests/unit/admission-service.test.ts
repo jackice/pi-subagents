@@ -343,3 +343,26 @@ test('[T03] a pre-start persistence failure aborts the run before any backend st
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T03] a replayed admission rebuilds missing members as unavailable without redispatch', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-rebuild-'));
+  try {
+    const backend = new FakeBackend();
+    const admissions = new AdmissionStore(agentDir);
+    const first = new SubagentService({ backend, admissions, maxConcurrent: 2 });
+    const created = first.admitBatch(request());
+    await Promise.all(created.runs.map((run) => first.wait(run.runId)));
+    await first.dispose();
+    const restarted = new SubagentService({ backend, admissions, maxConcurrent: 2 });
+    const replay = restarted.admitBatch(request());
+    assert.equal(replay.created, false);
+    assert.equal(replay.runs.length, 2, 'missing members must not disappear');
+    assert.equal(replay.runs.every((run) => run.availability === 'unknown'), true);
+    assert.equal(backend.starts.length, 2, 'replay must not start another execution');
+    const replays = replay.runs.map((run) => run.error ?? '');
+    assert.equal(replays.every((error) => /not re-dispatched/.test(error)), true);
+    await restarted.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

@@ -310,10 +310,17 @@ export class SubagentService {
     if (this.admissions !== undefined) {
       const existing = this.admissions.findByRequest(request.requestId)[0];
       if (existing !== undefined) {
-        const runs = existing.members
-          .map((member) => this.jobs.get(member.runId)?.run)
-          .filter((run): run is AgentRun => run !== undefined)
-          .map((run) => copyRun(run));
+        const runs: AgentRun[] = [];
+        for (const member of existing.members) {
+          const live = this.jobs.get(member.runId)?.run;
+          if (live !== undefined) {
+            runs.push(copyRun(live));
+            continue;
+          }
+          // 崩溃后只凭 admission 快照重建：显式 unavailable，绝不重派。
+          const rebuilt = this.rebuildMissingMember(existing, member);
+          runs.push(rebuilt);
+        }
         return { admission: existing, runs, created: false };
       }
     }
@@ -334,6 +341,9 @@ export class SubagentService {
         agentId: run.agentId,
         runId: run.runId,
         initialAttemptId: run.attemptId,
+        task: run.task,
+        cwd: run.cwd,
+        tools: [...run.tools],
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
         ...(request.items[index]?.nodeId === undefined ? {} : { nodeId: request.items[index]?.nodeId as string }),
       })),
@@ -365,6 +375,34 @@ export class SubagentService {
     });
     this.pump();
     return { admission: record, runs: accepted, created: true };
+  }
+
+  /** 从 admission 快照重建缺失成员（不创建 job、不启动执行）。 */
+  private rebuildMissingMember(admission: AdmissionRecord, member: AdmissionRecord['members'][number]): AgentRun {
+    const run: AgentRun = {
+      runId: member.runId,
+      attemptId: member.initialAttemptId,
+      agentId: member.agentId,
+      task: member.task,
+      mode: admission.mode,
+      state: 'interrupted',
+      cwd: member.cwd,
+      tools: [...member.tools],
+      queuedAt: admission.createdAt,
+      endedAt: admission.createdAt,
+      availability: 'unknown',
+      error: 'admission member has no live or persisted execution record; not re-dispatched',
+      usage: { completeness: 'unknown' },
+      cleanup: 'unknown',
+      revision: 1,
+      ...(member.nodeId === undefined ? {} : { nodeId: member.nodeId }),
+    };
+    try {
+      this.onPersist?.(copyRun(run));
+    } catch {
+      // 重建记录持久化失败不改变"不可重派"结论
+    }
+    return run;
   }
 
   /** 排队数 = 已持久化的 queued 记录（跨进程） ∪ 本进程队列，按 runId 去重。 */

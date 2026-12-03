@@ -275,6 +275,20 @@ async function runBatch(
   const delegationId = deriveDelegationId(origin, 'run');
   const requestId = deriveRequestId(origin, 'run', -1);
   const requestDigest = digestOf({ action: 'run', goal: validated.goal, mode: validated.mode, items: validated.items.map((item) => ({ agent: item.agent, task: item.task, name: item.name ?? null, nodeId: item.nodeId ?? null })), deliveryId: validated.deliveryId ?? null });
+  // 先占用节点（write-once），再提交 admission 与 pump；失败释放本次占用（#9）。
+  const claimedNodes: string[] = [];
+  if (delivery !== undefined) {
+    for (const entry of resolvedItems) {
+      const nodeId = entry.item.nodeId as string;
+      try {
+        delivery.store.claimNode(nodeId, toolCallId);
+        claimedNodes.push(nodeId);
+      } catch (error) {
+        for (const claimed of claimedNodes) delivery.store.releaseClaim(claimed, toolCallId);
+        return errorText(error instanceof SddError ? `${error.code}: ${error.message}` : String(error));
+      }
+    }
+  }
   let admitted: { admission: AdmissionRecord; runs: AgentRun[]; created: boolean };
   try {
     admitted = deps.service.admitBatch({
@@ -302,6 +316,7 @@ async function runBatch(
       })),
     }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
   } catch (error) {
+    if (delivery !== undefined) for (const nodeId of claimedNodes) delivery.store.releaseClaim(nodeId, toolCallId);
     const message = error instanceof Error ? error.message : String(error);
     return errorText(message.includes('PERSISTENCE_FAILED') ? message : `PERSISTENCE_FAILED: ${message}`);
   }
@@ -312,20 +327,25 @@ async function runBatch(
       return errorText(error instanceof SddError ? `${error.code}: ${error.message}` : String(error));
     }
   }
+  const liveRuns = new Map(admitted.runs.map((run) => [run.runId, run]));
   const receipt: TaskReceipt = {
     version: 1,
     delegationId,
     goal: validated.goal,
     mode: validated.mode,
-    items: admitted.admission.members.map((member) => ({
-      index: member.index,
-      ...(member.name === undefined ? {} : { name: member.name }),
-      agentId: member.agentId,
-      ref: { runId: member.runId, attemptId: member.initialAttemptId },
-      outcome: { kind: 'admitted' },
-    })),
+    items: admitted.admission.members.map((member) => {
+      const rebuilt = admitted.created === false ? liveRuns.get(member.runId) : undefined;
+      const replayed = rebuilt !== undefined && rebuilt.availability === 'unknown';
+      return {
+        index: member.index,
+        ...(member.name === undefined ? {} : { name: member.name }),
+        agentId: member.agentId,
+        ref: { runId: member.runId, attemptId: member.initialAttemptId },
+        outcome: replayed ? { kind: 'unavailable', reason: 'REPLAYED_AFTER_RESTART' } : { kind: 'admitted' },
+      };
+    }),
   };
-  if (validated.mode === 'background') {
+  if (validated.mode === 'background' || admitted.created === false) {
     return text(receiptText(receipt), receipt);
   }
   let failed = false;
