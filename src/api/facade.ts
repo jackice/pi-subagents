@@ -126,6 +126,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawn request');
       const existingOwner = existing.owner.sessionId;
       if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
+      const currentBranch = ctx.sessionManager?.getLeafId();
+      if (existing.owner.branchId !== undefined && currentBranch !== null && existing.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
       const run = deps.service.get(existing.members[0]?.runId as string);
       if (run === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `admission ${existing.admissionId} exists but its run is not loaded`);
       return run;
@@ -190,6 +192,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawnMany request');
         const existingOwner = existing.owner.sessionId;
         if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
+        const currentBranch = ctx.sessionManager?.getLeafId();
+        if (existing.owner.branchId !== undefined && currentBranch !== null && existing.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
         return existing.members.map((member: { runId: string; initialAttemptId: string }) => serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.initialAttemptId, state: 'unknown', availability: 'unknown' } as never)));
       }
       const admitted = deps.service.admitBatch({

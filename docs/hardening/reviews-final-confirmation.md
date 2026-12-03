@@ -1,4 +1,4 @@
-# 最终确认请求（候选 `b93be29`）
+# 最终确认请求（候选见最新 commit）
 
 > 目标：请只读确认三轮复查的**代码阻断是否已全部关闭**；环境门禁（CI/PTY/Skill）仍为 pending，不在本次代码确认范围。
 
@@ -13,13 +13,17 @@
 
 ## 最新门禁
 
-`bun run verify:release` → `pass:true`；320 tests / 0 fail / 0 skipped；158 mandatory；tarball `6b469362…`；报告 `docs/hardening/evidence/h5/release-report-final3.json`。
+`bun run verify:release` → `pass:true`；320 tests / 0 fail / 0 skipped；158 mandatory；tarball `6b469362…`；报告 `docs/hardening/evidence/h5/release-report-final4.json`。
 
 ## 请确认
 
 1. 三轮列出的代码阻断是否均已关闭（只核对增量，不重审无关代码）；
 2. 是否存在新的 P1（限 3 条以内）；
 3. 明确“代码层可进入发布流程，但仍受环境门禁阻断”是否成立。
+
+## 第四轮确认后的增量修复
+
+- B7（facade `spawn/spawnMany` 重放未校验 branch）：已修，admission owner.branchId 与当前 leaf 不符 → `FORBIDDEN`，新增回归测试；门禁 321 tests / 159 mandatory。
 
 ## 仍未完成（非代码）
 
