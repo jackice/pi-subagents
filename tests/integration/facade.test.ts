@@ -305,3 +305,39 @@ test('[T67] facade spawn replays the committed admission instead of dispatching 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T67] resume replays through admission without creating a second attempt', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-resume-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const admissions = new AdmissionStore(agentDir);
+    const h = makeHarness();
+    (h.service as unknown as { get: (id: string) => AgentRun }).get = (id: string) => ({ ...run(id), state: id === 'failed' ? 'failed' : 'succeeded', sessionPath: '/tmp/session.jsonl' });
+    let dispatches = 0;
+    (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = (request: never, onCreate: never) => {
+      dispatches += 1;
+      const created = run(`resumed-${dispatches}`);
+      (onCreate as (value: AgentRun) => void)?.(created);
+      return { runs: [created], created: true, admission: { version: 1, admissionId: 'a', requestId: 'r', requestDigest: 'd', delegationId: 'g', goal: 'g', mode: 'background', owner: {}, members: [{ index: 0, agentId: 'probe', runId: created.runId, initialAttemptId: created.attemptId, task: 't', cwd: root, tools: ['read'] }], createdAt: 1 } };
+    };
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      admissions,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const first = await h.requestWithId('env-r', 'resume', { runId: 'failed', task: 'again' });
+    assert.equal(first.ok, true, JSON.stringify(first.error));
+    const replay = await h.requestWithId('env-r', 'resume', { runId: 'failed', task: 'again' });
+    assert.equal(replay.ok, true, JSON.stringify(replay.error));
+    assert.equal((replay.result as AgentRun).runId, (first.result as AgentRun).runId, 'replay returns the committed attempt');
+    assert.equal(dispatches, 1, 'a replayed resume envelope must not create another attempt');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

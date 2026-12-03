@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { deriveApiDelegationId, digestOf } from '../runtime/identity.ts';
+import { TASK_NAMESPACE, canonicalJson, deriveApiDelegationId, digestOf, uuidV5 } from '../runtime/identity.ts';
 import path from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
@@ -107,7 +107,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     const branchId = ctx.sessionManager.getLeafId();
     return { sessionId: ctx.sessionManager.getSessionId(), ...(branchId === null ? {} : { branchId }) };
   };
-  const spawn = (ctx: ExtensionContext, params: Record<string, unknown>, requestId: string): AgentRun => {
+  const spawn = (ctx: ExtensionContext, params: Record<string, unknown>, requestIdRaw: string): AgentRun => {
     const agent = findAgent(definitions(ctx), params.agent);
     const task = textParam(params.task, 'task', 64 * 1024);
     const mode = (params.mode ?? 'background') as RunMode;
@@ -118,10 +118,10 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     if (wantsWorktree && deps.worktrees === undefined) throw new ApiError('WORKTREE_UNAVAILABLE', 'worktree manager is not configured');
     if (typeof params.worktree !== 'undefined' && typeof params.worktree !== 'boolean') throw new ApiError('INVALID_REQUEST', 'worktree must be a boolean');
     const sessionId = ctx.sessionManager?.getSessionId();
-    const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestId);
+    const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestIdRaw);
     const requestDigest = digestOf({ method: 'spawn', agent: agent.id, task, mode, worktree: wantsWorktree, schema: outputSchema ?? null });
     // 先用稳定 requestId 查已提交 admission：跨重启/缓存淘汰的重放不再取新 worktree 或重新派发。
-    const existing = deps.admissions?.findByRequest(requestId)[0];
+    const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
     if (existing !== undefined) {
       const run = deps.service.get(existing.members[0]?.runId as string);
       if (run === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `admission ${existing.admissionId} exists but its run is not loaded`);
@@ -132,7 +132,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     try {
       const admitted = deps.service.admitBatch({
         delegationId,
-        requestId,
+        requestId: requestIdRaw,
         requestDigest,
         goal: task.length > 1024 ? `${task.slice(0, 1021)}…` : task,
         mode,
@@ -153,7 +153,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
   };
 
-  const dispatch = async (method: string, params: unknown, requestId: string): Promise<unknown> => {
+  const dispatch = async (method: string, params: unknown, requestIdRaw: string): Promise<unknown> => {
     const ctx = context();
     if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup'] };
     if (method === 'listAgents') {
@@ -166,7 +166,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     if (method === 'spawn') {
       strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree'], 'spawn params');
-      return serialize(spawn(ctx, params, requestId));
+      return serialize(spawn(ctx, params, requestIdRaw));
     }
     if (method === 'spawnMany') {
       strictKeys(params, ['tasks', 'mode'], 'spawnMany params');
@@ -180,14 +180,14 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode, cwd: ctx.cwd, ...ownerOf(ctx) };
       });
       const sessionId = ctx.sessionManager?.getSessionId();
-      const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestId);
+      const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestIdRaw);
       const requestDigest = digestOf({ method: 'spawnMany', mode, tasks: inputs.map((input) => ({ agent: input.agent.id, task: input.task })) });
-      const existing = deps.admissions?.findByRequest(requestId)[0];
+      const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
       if (existing !== undefined) {
         return existing.members.map((member: { runId: string; initialAttemptId: string }) => serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.initialAttemptId, state: 'unknown', availability: 'unknown' } as never)));
       }
       const admitted = deps.service.admitBatch({
-        delegationId, requestId, requestDigest, goal: 'Delegated tasks', mode,
+        delegationId, requestId: requestIdRaw, requestDigest, goal: 'Delegated tasks', mode,
         owner: {
           ...(sessionId === undefined ? {} : { sessionId }),
           ...(ctx.sessionManager?.getLeafId() === null ? {} : { branchId: ctx.sessionManager?.getLeafId() as string }),
@@ -222,15 +222,38 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
       if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
-      return serialize(deps.service.create({
-        agent, task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx),
-        ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
-        ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
-        ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
-        ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
-        parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
-        ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }),
-      }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir())));
+      const sessionId = ctx.sessionManager?.getSessionId();
+      const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/api-resume/v1', sessionId ?? 'unknown-session', requestIdRaw, method]));
+      const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', `${previous.runId}:${previous.attemptId}`);
+      const requestDigest = digestOf({ method, runId: previous.runId, sourceAttempt: previous.attemptId, task, mode, worktree: previous.worktreePath ?? null, schema: previous.outputSchema ?? null });
+      const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
+      if (existing !== undefined) {
+        const member = existing.members[0];
+        const resumed = member === undefined ? undefined : deps.service.get(member.runId);
+        if (resumed === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `resume admission ${existing.admissionId} exists but its run is not loaded`);
+        return serialize(resumed);
+      }
+      const admitted = deps.service.admitBatch({
+        delegationId,
+        requestId,
+        requestDigest,
+        goal: `resume ${previous.runId}`.slice(0, 1024),
+        mode,
+        owner: {
+          ...(sessionId === undefined ? {} : { sessionId }),
+          ...(ctx.sessionManager?.getLeafId() === null ? {} : { branchId: ctx.sessionManager?.getLeafId() as string }),
+        },
+        items: [{
+          agent, task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx),
+          ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
+          ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
+          ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
+          ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
+          parentRunId: previous.runId, reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
+          ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }),
+        }],
+      }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
+      return serialize(admitted.runs[0] as AgentRun);
     }
     if (method === 'reattach') {
       strictKeys(params, ['runId'], 'reattach params');
