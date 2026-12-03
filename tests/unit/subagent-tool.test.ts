@@ -58,6 +58,7 @@ async function setup(options: { toolCallId?: string } = {}) {
   } as never;
   return {
     dir,
+    workDir,
     fake,
     tool,
     service,
@@ -273,7 +274,7 @@ test('[T57] a delivery batch requires bound nodes, runs in the delivery worktree
     assert.equal(uninitialized.isError, true);
     assert.match(body(uninitialized), /SDD_DELIVERY_NOT_INITIALIZED/);
 
-    const store = new SddStore(sddRoot(env.ctx.cwd), 'del-1');
+    const store = new SddStore(sddRoot(env.workDir), 'del-1');
     store.init({ base: worktree, owner: { sessionId: 'test-session' }, git: { root: worktree, commonDir: worktree, worktree, baseHead: null } });
     const unbound = await env.tool.execute(env.toolCallId, {
       action: 'run', goal: 'g', mode: 'foreground', deliveryId: 'del-1',
@@ -291,7 +292,7 @@ test('[T57] a delivery batch requires bound nodes, runs in the delivery worktree
     assert.match(body(schemaMismatch), /SDD_SCHEMA_CHANGED|SDD_SCHEMA_UNAVAILABLE/);
 
     store.bind({ nodeId: 'quality-r1', role: 'worker', agentId: 'worker', schemaSha256: 'a'.repeat(64), round: 'r1' });
-    const roleMismatchStore = new SddStore(sddRoot(env.ctx.cwd), 'del-2');
+    const roleMismatchStore = new SddStore(sddRoot(env.workDir), 'del-2');
     roleMismatchStore.init({ base: worktree, owner: { sessionId: 'test-session' }, git: { root: worktree, commonDir: worktree, worktree, baseHead: null } });
     roleMismatchStore.bind({ nodeId: 'spec-r1', role: 'writer', agentId: 'writer', schemaSha256: 'a'.repeat(64), round: 'r1' });
     const roleMismatch = await env.tool.execute(env.toolCallId, {
@@ -313,7 +314,7 @@ test('[T57] a bound review node dispatches once and cannot be dispatched again',
   const { mkdtemp } = await import('node:fs/promises');
   const worktree = await mkdtemp(path.join(env.dir, 'delivery-review-wt-'));
   try {
-    const store = new SddStore(sddRoot(env.ctx.cwd), 'del-r');
+    const store = new SddStore(sddRoot(env.workDir), 'del-r');
     store.init({ base: worktree, owner: { sessionId: 'test-session' }, git: { root: worktree, commonDir: worktree, worktree, baseHead: null } });
     store.bind({ nodeId: 'quality-r1', role: 'reviewer', agentId: 'reviewer', schemaSha256: SddStore.schemaHash(REVIEW_SCHEMA), round: 'r1' });
     const args = { action: 'run' as const, goal: 'review', mode: 'background' as const, deliveryId: 'del-r', tasks: [{ agent: 'reviewer' as const, task: 'review', nodeId: 'quality-r1' }] };

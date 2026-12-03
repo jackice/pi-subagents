@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "pi-subagents",
+      "dependencies": {
+        "@jackice/pi-ui": "^0.9.3",
+      },
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.6.1",
         "@types/node": "24.19.4",
@@ -78,6 +81,8 @@
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
 
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
+
+    "@jackice/pi-ui": ["@jackice/pi-ui@0.9.3", "", { "dependencies": { "get-east-asian-width": "1.6.0" } }, "sha512-3XeSRbWfIULc8TfhAD+vpvyhXPHuTxoooJsE7uKM4HnHCm0UBCxciAmwA9J/xpLtMbOrtwzcrghaAvBv234Wpg=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
