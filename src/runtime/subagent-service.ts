@@ -615,11 +615,15 @@ export class SubagentService {
     return jobs.map((job) => copyRun(job.run));
   }
 
-  assertOwner(runId: string, sessionId: string | undefined): void {
+  assertOwner(runId: string, sessionId: string | undefined, branches?: readonly string[]): void {
     const run = this.jobs.get(runId)?.run;
     if (run === undefined) return;
     if (sessionId === undefined || run.sessionId === undefined || run.sessionId !== sessionId) {
       throw new SubagentRuntimeError('run belongs to another session', 'FORBIDDEN');
+    }
+    // 分支可见性：同一 session 切到不含该 origin 的分支后不得控制/续跑。
+    if (branches !== undefined && run.branchId !== undefined && !branches.includes(run.branchId)) {
+      throw new SubagentRuntimeError('run is not visible on the current branch', 'FORBIDDEN');
     }
   }
 

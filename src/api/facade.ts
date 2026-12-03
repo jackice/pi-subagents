@@ -213,26 +213,28 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     if (method === 'resume' || method === 'followUp') {
       strictKeys(params, ['runId', 'task', 'mode'], `${method} params`);
       const previous = run(params.runId);
-      const key = method === 'followUp' ? 'followUp' : 'resumable';
-      const allowed = method === 'followUp' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
-      if (!allowed.includes(previous.state)) throw new ApiError('INVALID_STATE', `run is not ${key} in state ${previous.state}`);
-      if (previous.sessionPath === undefined) throw new ApiError('NO_SESSION', 'run has no resumable session');
-      if (previous.cleanup !== 'confirmed') throw new ApiError('RESUME_UNSAFE', 'run cleanup is not confirmed');
       const agent = findAgent(definitions(ctx), previous.agentId);
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
       if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
       const sessionId = ctx.sessionManager?.getSessionId();
       const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/api-resume/v1', sessionId ?? 'unknown-session', requestIdRaw, method]));
-      const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', `${previous.runId}:${previous.attemptId}`);
       const requestDigest = digestOf({ method, runId: previous.runId, sourceAttempt: previous.attemptId, task, mode, worktree: previous.worktreePath ?? null, schema: previous.outputSchema ?? null });
-      const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
+      // 重放先于状态校验：缓存淘汰/重启后源 run 可能已变化，但仍必须返回已提交 attempt。
+      const existing = deps.admissions?.findByRequest(requestId)[0];
       if (existing !== undefined) {
+        if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different resume request');
         const member = existing.members[0];
         const resumed = member === undefined ? undefined : deps.service.get(member.runId);
         if (resumed === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `resume admission ${existing.admissionId} exists but its run is not loaded`);
         return serialize(resumed);
       }
+      const key = method === 'followUp' ? 'followUp' : 'resumable';
+      const allowed = method === 'followUp' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
+      if (!allowed.includes(previous.state)) throw new ApiError('INVALID_STATE', `run is not ${key} in state ${previous.state}`);
+      if (previous.sessionPath === undefined) throw new ApiError('NO_SESSION', 'run has no resumable session');
+      if (previous.cleanup !== 'confirmed') throw new ApiError('RESUME_UNSAFE', 'run cleanup is not confirmed');
+      const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', `${previous.runId}:${previous.attemptId}`);
       const admitted = deps.service.admitBatch({
         delegationId,
         requestId,

@@ -90,8 +90,8 @@ facade `spawn`/`spawnMany` 已收敛到 `admitBatch`：envelope id 作为稳定 
 | detached 结果仍有原始 JSON 强转路径 | 全部改走 `parseResultEnvelope`（含 attach/等待路径） |
 | SDD coordinator 未先占用节点 | admission 前 `claimNode`，失败释放 |
 | admission 重放不校验 owner/digest（N1） | 重放校验摘要与 owner，不符拒绝 |
-| facade resume 重放使用原始 envelope id（N2） | 未修（见下） |
-| 控制入口缺 branch 可见性 | 未修（当前只校验 session） |
+| facade resume 重放使用原始 envelope id（N2） | 已修：预查改用派生 requestId、摘要不符 CONFLICT、重放先于状态校验 |
+| 控制入口缺 branch 可见性 | 部分修：`task` 工具全部控制/查询动作传 `branchIds(ctx)` 校验分支可见性；facade 仍只显式校验（未加 assertOwner，避免与无 sessionManager 的受信上下文冲突，继续跟踪） |
 
 仍 open（复查确认）：N2 facade resume 重放 key/顺序、branch 可见性、`createMany` 未委托 admission、`task` 的 resume/follow_up 仍走 create、countByState 旧缓存、admission-only 成员启动恢复、detached result nonce 校验。
 

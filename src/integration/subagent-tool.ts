@@ -107,9 +107,9 @@ async function waitFor(service: SubagentService, ref: { runId: string; attemptId
 }
 
 /** 控制/查询入口统一校验 owner 与精确 attempt（审查 #1）。 */
-function requireAttemptMatch(service: SubagentService, sessionId: string | undefined, ref: { runId: string; attemptId: string }): { run: AgentRun } | { error: string } {
+function requireAttemptMatch(service: SubagentService, sessionId: string | undefined, ref: { runId: string; attemptId: string }, branches?: readonly string[]): { run: AgentRun } | { error: string } {
   try {
-    service.assertOwner(ref.runId, sessionId);
+    service.assertOwner(ref.runId, sessionId, branches);
   } catch (error) {
     return { error: `FORBIDDEN: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -143,7 +143,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
         }
         if (validated.kind === 'status') {
           if (validated.ref !== undefined) {
-            const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref);
+            const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
             if ('error' in matched) return errorText(matched.error);
             return text(formatRun(matched.run), matched.run);
           }
@@ -151,7 +151,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
           return text(JSON.stringify(runs.map((run) => summarize(run)), null, 2), { runs });
         }
         if (validated.kind === 'wait') {
-          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref);
+          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
           if ('error' in matched) return errorText(matched.error);
           const outcome = await waitFor(deps.service, validated.ref, signal);
           if (outcome.kind === 'wait_cancelled') return errorText('WAIT_CANCELLED: observation aborted; execution state unchanged');
@@ -159,7 +159,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
           return terminalText(outcome.result);
         }
         if (validated.kind === 'cancel' || validated.kind === 'steer') {
-          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref);
+          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
           if ('error' in matched) return errorText(matched.error);
           const origin = originOf(ctx, toolCallId);
           const commandId = originCtx(origin) === undefined
@@ -174,7 +174,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
           return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'cancel', state, ...(state === 'rejected' ? { reason: 'ALREADY_TERMINAL' } : {}) }, null, 2), run, state === 'rejected');
         }
         if (validated.kind === 'resume' || validated.kind === 'follow_up') {
-          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref);
+          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
           if ('error' in matched) return errorText(matched.error);
           const previous = matched.run;
           if (previous.cleanup !== 'confirmed') return errorText('RESUME_UNSAFE: cleanup is not confirmed for the source attempt');
