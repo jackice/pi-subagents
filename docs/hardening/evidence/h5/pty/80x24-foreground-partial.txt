@@ -1,0 +1,30 @@
+/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T//h5-task-ui-SzDX1Q
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash ·
+ ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or
+ extend Pi.
+
+[Extensions]
+  bundle, faux-task-extension.mjs
+
+
+ Run the task tool now.
+
+
+ ╭─ Task ────────────────────────────────────────── ? · 2 agents · foreground ╮
+ │ Review the fixture                                                         │
+ │ SpecReview / oracle · admitted                                             │
+ │ QualityReview / oracle · admitted                                          │
+ │ 0/2 finished                                                               │
+ │ … Expand for details                                                       │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+
+── ⠴ Working ───────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-task-ui-SzDX1Q/wo...
+↓64 W1.6k CH0.0% 0.9%/200k (auto)                                         faux-1

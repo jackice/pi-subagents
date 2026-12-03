@@ -279,3 +279,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 修复：非审查节点无 schema 绑定；SDD delivery 工作树先于 workspace gate；detached verdict 归一；reuse 采用分支 ancestry；reuse 复制 verdict。
 - 已应用：备份后把用户 Skill §1 改为 `/subagents sdd init + bind`，§2/§6 同步；spec/quality reviewer 改为只读。更新后用真实用户 Skill 与角色复跑演练再次通过。
 - 自带测试：Python 10/10 通过；`runtime-smoke.mjs` 迁移到 `task` 断言后 pass（`task` 注册、旧 `subagent` 不存在、非法 action/run 被拒、无旧 workflow、reviewer 只读）。备份移至 `~/.pi/agent/backups/`，避免 `.bak-*` 同名 Skill collision。
+
+## 性能与前台 TUI 收口（2026-12-03）
+
+- 修复性能脚本缺少 `PI_SUBAGENTS_TEST_HOOKS=1` 导致 serial100 等真实 provider 超时；serial100 100/100（median 376ms/p95 407ms）、并发 1/2/4、300s 长任务、render 均通过。证据：`evidence/h5/perf/summary.md`。
+- 新增测试进程限定的 inline provider hook；前台 TUI success 与 admitted partial 已在 packed 安装 + tmux 实测（`evidence/h5/pty/80x24-foreground-*.txt`）。
+- `runBatch` 等待前立即发 admitted partial，前台卡片不再一直 pending。

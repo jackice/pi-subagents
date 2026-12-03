@@ -26,6 +26,8 @@
 | 240x60 后台 admitted | `pty/240x60-background.txt` | 单卡，宽度预算正确 |
 | 80x24 后台运行中 | `pty/80x24-background-active.txt` | HUD `Subagents: 2 running` + 2 行成员；卡片仍是 admitted，不伪造 succeeded |
 | 80x24 前台失败 | `pty/80x24-foreground.txt` | 单卡、错误图标、`2/2 finished · 2 failed`，不显示成功 |
+| 80x24 前台 success | `pty/80x24-foreground-success.txt` | 单卡，`2/2 finished`，两成员 succeeded |
+| 80x24 前台 partial | `pty/80x24-foreground-partial.txt` | 初始 `admitted` partial；终态前不显示伪 succeeded |
 | packed 安装 | `/tmp/h5pack/app/node_modules/@jackice/pi-subagents` | 真实 tarball 安装后 `pi` 成功加载 |
 
 后台成员最终状态由 runtime 权威文件确认：`runs.json` 两条均为 `succeeded`（faux 输出 `CHILD_DONE`），HUD 在终态后清除。
@@ -45,13 +47,24 @@
   （独立子进程持锁 300ms，claim 仍在预算内成功）。
 - 复测：同一 packed TUI 探针，两成员均 `succeeded`，HUD 正常清除。
 
+## 前台 success / partial
+
+为验证前台 success，本轮加入**测试进程限定**的 inline provider hook：
+`PI_SUBAGENTS_TEST_HOOKS=1` + `PI_SUBAGENTS_TEST_PROVIDER_MODULE` 时，`SdkRunBackend.prepareInline`
+创建独立 `ModelRuntime` 并注册同一 faux provider；生产默认关闭。这样 inline child 不再因
+“extension provider 不继承”失败。
+
+同时 `runBatch` 在开始等待前立即发一次 `admitted` partial，前台卡片不再一直停在 pending。
+
+真实 packed TUI 结果：
+
+- `80x24-foreground-success.txt`：`✓ · 2 agents · foreground`，两成员 succeeded，`2/2 finished`；
+- `80x24-foreground-partial.txt`：`? · 2 agents · foreground`，两成员 admitted，尚未终态。
+
 ## 尚未验证（不当作通过）
 
-- 前台**成功**终态：inline child 会新建自己的 `ModelRuntime`，extension 注册的
-  `faux-h5` provider 不继承到 child，child 报 “No API key found”。因此本探针只验证了
-  前台 pending→failed 的真实错误态；前台 success 需真实 provider 或宿主公开的 runtime
-  共享能力。未使用付费模型。
-- partial 流式更新、展开详情、Dashboard/Inspector 真实键盘操作、Esc/Stop/Steer 精确目标：
-  仍待真实 Ghostty+tmux 交互证据。
+- 展开详情、Dashboard/Inspector 真实键盘操作、Esc/Stop/Steer 精确目标：仍待真实
+  Ghostty+tmux 交互证据。
+- extension 动态注册的 provider 仍不会进入生产 inline child；测试 hook 只用于确定性验收。
 - 性能预算：`scripts/perf-render.mjs` 本轮结果 card p95 0.0036ms、inspector p95 0.1075ms，
   低于冻结阈值（2ms/15ms）；serial100 本轮 300s 未跑完，未重测，不据此签收长任务端点。
