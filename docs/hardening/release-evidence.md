@@ -58,6 +58,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | Gate 新版发布到 registry | pending | 本轮用本地 tarball；发布后需再跑一次 registry 组合 |
 | 用户 SDD Skill 迁移应用 | pending | 草案：`docs/hardening/sdd-skill-migration.md`；需用户确认 |
 | 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
+| 独立 reviewer 子代理 | blocked | 2026-12-03 两次只读审查子代理均因网络 `ETIMEDOUT` 失败，未产出结论 |
 | 生产替换 | 未执行 | 需用户明确批准 |
 
 ## 7. 残余风险
@@ -72,5 +73,5 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 ## 8. 签收
 
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
-- 独立 reviewer：**未完成**（按计划不得以实施者自检代替）。
+- 独立 reviewer：**未完成**。已准备 `docs/hardening/review-request.md`，并尝试用 `reviewer` 与 `oracle` 两个只读子代理并行审查；两次运行均在模型请求阶段失败：`fetch failed: AggregateError (ETIMEDOUT)`（未产生结论、未读取仓库）。按纪律不循环重试、不换模型绕过；待网络恢复后重新派发，或由用户指定 reviewer。
 - 用户签收：**未完成**。
