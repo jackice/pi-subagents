@@ -823,7 +823,7 @@ export class SubagentService {
           timedOut = true;
           resolve(undefined);
         }, this.cancelTimeoutMs);
-        timer.unref?.();
+        // 这个计时器承载 cancel() 的完成：不能 unref，否则短生命周期进程会在等待结果前提前结束。
         void settled.finally(() => clearTimeout(timer)).catch(() => undefined);
       }),
     ]);
