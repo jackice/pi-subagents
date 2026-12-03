@@ -308,3 +308,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 展开卡片显示每个成员的完整 run/attempt；折叠卡不显示 refs（`[T49]` 回归）。
 - 真实 packed TUI + tmux：ctrl+o 展开/收起、Dashboard Down/Tab/filter、Inspector 滚动/search、Esc 关闭均通过。
 - 证据：`docs/hardening/evidence/h5/ui-controls/`。
+
+## resize 与 TODO/Prompt 混装（2026-12-03）
+
+- 真实 packed TUI + `pi-session-todo`：120x32、80x24、40x12、240x60 及回到 120x32 均通过。
+- TODO 位于输入框上方；Task 卡片在会话区；40x12 时 TODO 压缩为 header+`…`，输入 `NARROW_PROMPT` 仍可见。
+- 证据：`docs/hardening/evidence/h5/resize-todo/`。
