@@ -548,6 +548,24 @@ export class SubagentService {
     })();
   }
 
+  /**
+   * 启动对账：admission 已提交但没有任何 run 记录的成员，重建为 unavailable 并纳入 jobs，
+   * 使其可 get/list/wait/confirmCleanup，且绝不重派。
+   */
+  restoreAdmissionMembers(admissions: readonly AdmissionRecord[], lookup: (runId: string, attemptId: string) => AgentRun | undefined): AgentRun[] {
+    const restored: AgentRun[] = [];
+    for (const admission of admissions) {
+      for (const member of admission.members) {
+        if (lookup(member.runId, member.initialAttemptId) !== undefined) continue;
+        if (this.jobs.has(member.runId)) continue;
+        const run = this.rebuildMissingMember(admission, member);
+        this.jobs.set(run.runId, { run, settled: Promise.resolve(copyRun(run)), resolve: () => undefined, reject: () => undefined });
+        restored.push(copyRun(run));
+      }
+    }
+    return restored;
+  }
+
   restore(runs: readonly AgentRun[]): void {
     for (const saved of runs) {
       if (this.jobs.has(saved.runId)) continue;
@@ -715,7 +733,10 @@ export class SubagentService {
   async wait(runId: string): Promise<AgentRun> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
-    if (job.run.availability === 'unknown') throw new SubagentRuntimeError(`run is not available: ${runId}`, 'RUN_UNAVAILABLE');
+    if (job.run.availability === 'unknown' && !this.isTerminal(job)) {
+      // 非终态的 unknown 不能当作可等待结果；终态快照（含重建成员）按 unavailable 返回。
+      throw new SubagentRuntimeError(`run is not available: ${runId}`, 'RUN_UNAVAILABLE');
+    }
     return job.settled;
   }
 

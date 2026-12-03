@@ -223,3 +223,18 @@ test('[T01] queuedCount sees records written by another process', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[T01] countByState reflects state changes written by another process', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-refresh-'));
+  try {
+    const queued: AgentRun = { ...run, runId: 'q1', attemptId: 'a1', state: 'queued', startedAt: undefined, endedAt: undefined, cleanup: 'pending', revision: 1 };
+    new RunStore(dir).save(queued);
+    const reader = new RunStore(dir);
+    assert.equal(reader.countByState('queued'), 1);
+    new RunStore(dir).save({ ...queued, state: 'running', startedAt: 2, revision: 2 });
+    assert.equal(reader.countByState('queued'), 0, 'a state change from another process must be observed');
+    assert.equal(reader.countByState('running'), 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

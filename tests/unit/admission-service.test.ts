@@ -366,3 +366,25 @@ test('[T03] a replayed admission rebuilds missing members as unavailable without
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+test('[T03] admission-only members are restored as queryable unavailable runs', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-restore-'));
+  try {
+    const admissions = new AdmissionStore(agentDir);
+    const stored = admissions.commit({
+      version: 1, admissionId: 'adm-restore', requestId: 'req-restore', requestDigest: 'd', delegationId: 'del-restore',
+      goal: 'g', mode: 'foreground', owner: { sessionId: 's1' }, createdAt: 1,
+      members: [{ index: 0, agentId: 'worker', runId: 'run-lost', initialAttemptId: 'attempt-lost', task: 't', cwd: '/tmp', tools: ['read'] }],
+    }).record;
+    const service = new SubagentService({ backend: new FakeBackend(), admissions, maxConcurrent: 1 });
+    const restored = service.restoreAdmissionMembers([stored], () => undefined);
+    assert.equal(restored.length, 1);
+    assert.equal(restored[0]?.availability, 'unknown');
+    assert.equal(service.get('run-lost')?.state, 'interrupted', 'restored member must be queryable');
+    const waited = await service.wait('run-lost');
+    assert.equal(waited.state, 'interrupted');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

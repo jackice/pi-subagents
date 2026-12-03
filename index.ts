@@ -722,6 +722,13 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   async function restoreStoredRuns(ctx: ExtensionContext): Promise<void> {
   const sessionId = ctx.sessionManager?.getSessionId();
   const stored = sessionId === undefined ? [] : store.list().filter((run) => run.sessionId === sessionId);
+  // admission 已提交但缺少 run 记录的成员：重建 available 快照并可查询，不重派。
+  if (sessionId !== undefined) {
+    const admissions = new AdmissionStore(agentDirectory()).listBySession(sessionId);
+    for (const rebuilt of service.restoreAdmissionMembers(admissions, (runId, attemptId) => store.get(runId, attemptId))) {
+      store.save(rebuilt);
+    }
+  }
   service.restore(stored.filter((run) => terminalStates.has(run.state)));
   for (const run of stored) {
     if (terminalStates.has(run.state)) continue;

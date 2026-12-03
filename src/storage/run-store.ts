@@ -133,9 +133,36 @@ export class RunStore {
 
   /** 当前处于某个状态的最新 attempt 数量（每 run 只算一次）。 */
   countByState(state: AgentRun['state']): number {
-    // 跨进程计数：先合并磁盘上新增的记录，再统计。
-    this.loadNewAttempts();
+    // 跨进程计数：重读磁盘（含状态变化），再统计。
+    this.refreshFromDisk();
     return this.list().filter((run) => run.state === state).length;
+  }
+
+  /** 用磁盘记录刷新缓存：只接受更新的 revision（终态保护由 revision 保证）。 */
+  private refreshFromDisk(): void {
+    if (!existsSync(this.runsRoot)) return;
+    let runDirs: string[];
+    try {
+      runDirs = readdirSync(this.runsRoot);
+    } catch {
+      return;
+    }
+    for (const runDirName of runDirs) {
+      const attemptsRoot = path.join(this.runsRoot, runDirName, 'attempts');
+      let attemptDirs: string[];
+      try {
+        attemptDirs = readdirSync(attemptsRoot);
+      } catch {
+        continue;
+      }
+      for (const attemptDirName of attemptDirs) {
+        const key = keyOf(runDirName, attemptDirName);
+        const disk = this.readAttemptFromDisk(runDirName, attemptDirName);
+        if (disk === undefined) continue;
+        const cached = this.cache.get(key);
+        if (cached === undefined || disk.revision > cached.revision) this.cache.set(key, copyRun(disk));
+      }
+    }
   }
 
   /** 只加载尚未缓存的 attempt 文件（不覆盖已缓存/已终态记录）。 */
