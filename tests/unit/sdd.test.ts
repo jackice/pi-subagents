@@ -134,3 +134,41 @@ test('F36 async implementation, parallel review, repair, invalid output, cancel,
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T57] coordinator replay through admission does not dispatch the same node twice', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdd-replay-'));
+  try {
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const { parseAgentMarkdown } = await import('../../src/definitions/agents.ts');
+    const { SddCoordinator } = await import('../../src/integration/sdd.ts');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const agent = parseAgentMarkdown('---\nname: reviewer\ndescription: R\ntools: read\n---\nReview.\n', '<test>');
+    let starts = 0;
+    const service = new SubagentService({
+      admissions: new AdmissionStore(root),
+      backend: {
+        async start() {
+          starts += 1;
+          return { steer: async () => undefined, abort: async () => undefined, result: Promise.resolve({ structured: { verdict: 'pass', summary: 'ok', findings: [] }, output: 'ok' }) };
+        },
+      },
+    });
+    const store = new SddStore(root, 'delivery-3');
+    const coordinator = new SddCoordinator({
+      store,
+      service,
+      schemas: { reviewer: REVIEW_SCHEMA },
+      allowedRoles: ['reviewer'],
+      reviewRoles: ['reviewer'],
+      findAgent: (id) => id === 'reviewer' ? agent : undefined,
+    });
+    const first = await coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'review', mode: 'foreground', cwd: '/tmp', correlation: 'node-x' });
+    const second = await coordinator.execute({ role: 'reviewer', agentId: 'reviewer', task: 'review', mode: 'foreground', cwd: '/tmp', correlation: 'node-x' });
+    assert.equal(starts, 1, 'the same node must not be dispatched twice');
+    assert.equal(second.node.nodeId, first.node.nodeId, 'the node identity must be stable across replays');
+    assert.equal(service.list().length, 1);
+    await service.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

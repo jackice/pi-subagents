@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { AgentRun, SubagentService } from '../runtime/subagent-service.ts';
 import { writeOnceFile } from '../storage/atomic.ts';
+import { TASK_NAMESPACE, canonicalJson, digestOf, uuidV5 } from '../runtime/identity.ts';
 import { parseReviewReport, type ReviewReport } from '../definitions/review-schema.ts';
 
 export interface SddIdentity {
@@ -95,7 +96,7 @@ export function mapRunToCompleted(run: AgentRun): CompletedResult {
 
 export interface SddCoordinatorOptions {
   store: SddStore;
-  service: Pick<SubagentService, 'create' | 'wait'>;
+  service: Pick<SubagentService, 'admitBatch' | 'get' | 'wait'>;
   schemas: Readonly<Record<string, unknown>>;
   allowedRoles: readonly string[];
   reviewRoles?: readonly string[];
@@ -110,6 +111,8 @@ export interface SddNodeInput {
   mode: 'foreground' | 'background';
   cwd: string;
   correlation: string;
+  /** 显式节点身份（用户/受信 caller 已 bind）；缺省时按 delivery+correlation 派生稳定 ID。 */
+  nodeId?: string;
 }
 
 export class SddCoordinator {
@@ -125,21 +128,56 @@ export class SddCoordinator {
     if (schema === undefined) throw new SddError(`no bound schema for role: ${input.role}`, 'SCHEMA_NOT_BOUND');
     const agent = this.options.findAgent(input.agentId);
     if (agent === undefined) throw new SddError(`agent not found: ${input.agentId}`, 'AGENT_NOT_FOUND');
-    const created = this.options.service.create({ agent, task: input.task, mode: input.mode, cwd: input.cwd, ...(this.options.owner === undefined ? {} : { sessionId: this.options.owner.sessionId }), ...(this.options.owner?.branchId === undefined ? {} : { branchId: this.options.owner.branchId }), outputSchema: schema as Record<string, unknown> });
-    const run = await this.options.service.wait(created.runId);
+    const schemaSha256 = SddStore.schemaHash(schema);
+    const nodeId = input.nodeId ?? `node-${digestOf({ delivery: this.options.store.deliveryId, correlation: input.correlation }).slice(0, 16)}`;
+    // 与 task 工具一致的稳定身份：同一节点重放不再派发。
+    const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/sdd/v1', this.options.store.deliveryId, nodeId]));
+    const requestDigest = digestOf({ role: input.role, agentId: input.agentId, task: input.task, mode: input.mode, schemaSha256, correlation: input.correlation });
+    const admitted = this.options.service.admitBatch({
+      delegationId: requestId,
+      requestId,
+      requestDigest,
+      goal: `SDD ${input.role}: ${input.correlation}`.slice(0, 1024),
+      mode: input.mode,
+      owner: {
+        ...(this.options.owner?.sessionId === undefined ? {} : { sessionId: this.options.owner.sessionId }),
+        ...(this.options.owner?.branchId === undefined ? {} : { branchId: this.options.owner.branchId }),
+      },
+      items: [{
+        agent,
+        task: input.task,
+        mode: input.mode,
+        cwd: input.cwd,
+        nodeId,
+        outputSchema: schema as Record<string, unknown>,
+        ...(this.options.owner?.sessionId === undefined ? {} : { sessionId: this.options.owner.sessionId }),
+        ...(this.options.owner?.branchId === undefined ? {} : { branchId: this.options.owner.branchId }),
+      }],
+    });
+    const member = admitted.admission.members[0];
+    const live = member === undefined ? undefined : this.options.service.get(member.runId);
+    const run = live ?? (admitted.runs[0] as AgentRun);
+    const settled = run.state === 'queued' || run.state === 'starting' || run.state === 'running' || run.state === 'cancelling'
+      ? await this.options.service.wait(run.runId)
+      : run;
+    // 只有用户 bind 过的节点才进入派发索引（受信 coordinator 可没有 bind）。
+    if (member !== undefined && this.options.store.readBindings()[nodeId] !== undefined && this.options.store.readDispatches()[nodeId] === undefined) {
+      this.options.store.markDispatched({ nodeId, runId: member.runId, attemptId: member.initialAttemptId });
+    }
     const isReview = this.options.reviewRoles?.includes(input.role) === true;
-    const verdict = isReview && run.structured !== undefined ? SddStore.validateReviewOutput(run.structured).verdict : undefined;
+    const verdict = isReview && settled.structured !== undefined ? SddStore.validateReviewOutput(settled.structured).verdict : undefined;
     const node = this.options.store.record({
+      nodeId,
       role: input.role,
-      schemaSha256: SddStore.schemaHash(schema),
+      schemaSha256,
       correlation: input.correlation,
-      runId: run.runId,
-      attemptId: run.attemptId,
-      state: run.state,
-      ...(run.structured === undefined ? {} : { structuredOutput: run.structured }),
+      runId: settled.runId,
+      attemptId: settled.attemptId,
+      state: settled.state,
+      ...(settled.structured === undefined ? {} : { structuredOutput: settled.structured }),
       ...(verdict === undefined ? {} : { verdict }),
     });
-    return { run, node };
+    return { run: settled, node };
   }
 }
 
@@ -311,10 +349,10 @@ export class SddStore {
     }
   }
 
-  record(input: Omit<SddNode, 'nodeId' | 'deliveryId' | 'recordedAt'>): SddNode {
+  record(input: Omit<SddNode, 'nodeId' | 'deliveryId' | 'recordedAt'> & { nodeId?: string }): SddNode {
     if (input.schemaSha256.length !== 64) throw new SddError('schema hash must be sha256', 'INVALID_SCHEMA');
     if (input.correlation.trim().length === 0) throw new SddError('correlation is required', 'INVALID_CORRELATION');
-    const node: SddNode = { ...input, nodeId: randomUUID(), deliveryId: this.deliveryId, recordedAt: Date.now() };
+    const node: SddNode = { ...input, nodeId: input.nodeId ?? randomUUID(), deliveryId: this.deliveryId, recordedAt: Date.now() };
     const fd = openSync(this.nodesPath, 'a', 0o600);
     try {
       writeSync(fd, `${JSON.stringify(node)}\n`, undefined, 'utf8');
