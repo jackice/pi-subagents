@@ -183,7 +183,9 @@ export function createTaskTool(deps: SubagentToolDeps) {
           if (replayExisting !== undefined) {
             const member = replayExisting.members[0];
             const live = member === undefined ? undefined : deps.service.get(member.runId);
-            if (live === undefined) return errorText('REPLAY_UNAVAILABLE: committed resume attempt is not loaded; use status with the exact ref');
+            if (member === undefined || live === undefined || live.attemptId !== member.initialAttemptId) {
+              return errorText(`REPLAY_UNAVAILABLE: committed resume attempt ${member?.initialAttemptId ?? '?'} is not loaded; use status with the exact ref`);
+            }
             if (replayExisting.mode === 'foreground' && (live.state === 'queued' || live.state === 'starting' || live.state === 'running')) {
               const outcome = await waitFor(deps.service, refOf(live), signal);
               return outcome.kind === 'terminal' ? terminalText(outcome.result) : errorText('UNAVAILABLE: replay attempt did not reach a terminal state');

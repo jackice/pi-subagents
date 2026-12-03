@@ -316,7 +316,7 @@ export class SubagentService {
         }
         const requestOwner = request.owner?.sessionId;
         const admissionOwner = existing.owner.sessionId;
-        if (requestOwner !== undefined && admissionOwner !== undefined && requestOwner !== admissionOwner) {
+        if (admissionOwner !== undefined && requestOwner !== admissionOwner) {
           throw new SubagentRuntimeError('FORBIDDEN: admission belongs to another session', 'FORBIDDEN');
         }
         const runs: AgentRun[] = [];

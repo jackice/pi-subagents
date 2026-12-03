@@ -12,10 +12,14 @@
 | B6 | 损坏槽内部 slot 与文件名不一致可遮蔽另一活跃槽 | `occupancy` 按文件名建表，内部 slot 不一致即视为不可验证占用；T08 回归 |
 | B2 | 恢复路径 nonce | 已修：`reattachDetachedRun` 与 `RunStore.adoptResultIfPresent` 都读取 manifest nonce 后校验；无 manifest nonce 的已有结果按 unknown 处理；T02 回归（伪造 nonce 不采纳、正确 nonce 采纳） |
 
-## 仍未修（P1）
+## 已修（B3/B4）
 
-- **B3**：facade `spawn/spawnMany` 的 admission 重放直接返回成员（未校验 digest/owner/branch）；`cancel`/`confirmCleanup` 未使用 `owned()`；service owner 检查仅在双方 sessionId 都存在时生效。
-- **B4**：facade resume 重放摘要取自可变 `previous.attemptId` → 重启后同请求 CONFLICT；task resume/follow_up 重放直接返回 `service.get(runId)` 的最新 attempt，未核对 admission 的初始 attempt 与摘要。
+| ID | 处理 |
+|---|---|
+| B3 | facade `spawn/spawnMany` 重放校验 `requestDigest`（不符 `CONFLICT`）与 admission owner（不符 `FORBIDDEN`）；`cancel`/`confirmCleanup` 改用 `owned()`（session+branch）；service 重放在 admission 有 owner 而请求无 owner 时也拒绝 |
+| B4 | facade resume 摘要改为不可变字段 `{method, runId, task, mode}`（不再依赖会变化的源 attempt）；task resume/follow_up 重放要求 `live.attemptId === member.initialAttemptId`，否则 `REPLAY_UNAVAILABLE`，不再返回最新 attempt |
+
+补充说明：facade `spawn/spawnMany` 的 CONFLICT/FORBIDDEN 与 task 重放 attempt 一致性目前由代码内联校验，缺少独立红测（既有 T67 覆盖重放不重派与 resume 计数）。
 
 ## 仍阻断签收的环境项
 

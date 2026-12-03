@@ -19,7 +19,7 @@
 bun run verify:release    # = node scripts/verify-release.mjs --require-mandatory --report release-report.json
 ```
 
-最近一次结果：`pass:true`，**314 tests / 314 pass / 0 skipped**，**152 个 `[Txx]` mandatory 全部实际执行且通过**；
+最近一次结果：`pass:true`，**318 tests / 318 pass / 0 skipped**，**156 个 `[Txx]` mandatory 全部实际执行且通过**；
 typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `2765f7bb…`。
 报告：`docs/hardening/evidence/h5/release-report-final.json`（本轮）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
@@ -72,7 +72,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 
 ## 7.1 第三轮独立复查（2026-12-03）
 
-`reviewer`/`oracle` 增量复查结论：仍不可签收。B1/B5/B6 已修（T08/T66 回归），B2 已修（恢复路径校验 manifest nonce，T02 回归）；B3（facade 重放未校验 digest/owner/branch；cancel/confirmCleanup 未走 owned）、B4（resume 重放摘要依赖可变 attempt；task 重放返回最新 attempt）仍 open。详见 `evidence/h5/reviews/third-round-2026-12-03.md`。
+`reviewer`/`oracle` 增量复查结论：仍不可签收。B1/B5/B6 已修（T08/T66 回归），B2 已修（恢复路径校验 manifest nonce，T02 回归）；B3/B4 已修（重放校验 digest/owner/branch、cancel/confirmCleanup 走 owned、resume 摘要不可变、task 重放核对 initialAttemptId）。详见 `evidence/h5/reviews/third-round-2026-12-03.md`。
 
 ## 8. 签收
 

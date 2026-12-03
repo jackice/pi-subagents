@@ -123,6 +123,9 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     // 先用稳定 requestId 查已提交 admission：跨重启/缓存淘汰的重放不再取新 worktree 或重新派发。
     const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
     if (existing !== undefined) {
+      if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawn request');
+      const existingOwner = existing.owner.sessionId;
+      if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
       const run = deps.service.get(existing.members[0]?.runId as string);
       if (run === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `admission ${existing.admissionId} exists but its run is not loaded`);
       return run;
@@ -184,6 +187,9 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const requestDigest = digestOf({ method: 'spawnMany', mode, tasks: inputs.map((input) => ({ agent: input.agent.id, task: input.task })) });
       const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
       if (existing !== undefined) {
+        if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawnMany request');
+        const existingOwner = existing.owner.sessionId;
+        if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
         return existing.members.map((member: { runId: string; initialAttemptId: string }) => serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.initialAttemptId, state: 'unknown', availability: 'unknown' } as never)));
       }
       const admitted = deps.service.admitBatch({
@@ -227,7 +233,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
       const sessionId = ctx.sessionManager?.getSessionId();
       const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/api-resume/v1', sessionId ?? 'unknown-session', requestIdRaw, method]));
-      const requestDigest = digestOf({ method, runId: previous.runId, sourceAttempt: previous.attemptId, task, mode, worktree: previous.worktreePath ?? null, schema: previous.outputSchema ?? null });
+      // 摘要只用不可变请求语义（源 attempt 会随 resume 变化，不能作为重放键的一部分）。
+      const requestDigest = digestOf({ method, runId: previous.runId, task, mode });
       // 重放先于状态校验：缓存淘汰/重启后源 run 可能已变化，但仍必须返回已提交 attempt。
       const existing = deps.admissions?.findByRequest(requestId)[0];
       if (existing !== undefined) {
@@ -279,11 +286,11 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'confirmCleanup') {
       strictKeys(params, ['runId'], 'confirmCleanup params');
-      return serialize(deps.service.confirmCleanup(run(params.runId).runId));
+      return serialize(deps.service.confirmCleanup(owned(params.runId).runId));
     }
     if (method === 'cancel') {
       strictKeys(params, ['runId'], 'cancel params');
-      return serialize(await deps.service.cancel(run(params.runId).runId));
+      return serialize(await deps.service.cancel(owned(params.runId).runId));
     }
     if (method === 'steer') {
       strictKeys(params, ['runId', 'message'], 'steer params');
