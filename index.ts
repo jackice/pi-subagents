@@ -773,7 +773,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   }
 
-  createSubagentFacade(pi, { service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
+  createSubagentFacade(pi, {
+    admissions: new AdmissionStore(agentDirectory()), service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
   if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory()) }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {

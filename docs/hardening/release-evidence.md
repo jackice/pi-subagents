@@ -79,5 +79,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
   - 实施者已逐条核对关键代码位置，全部属实；修复前不得签收、不得替换生产。
   - 修复进度（review 后）：#11 结果证据严格 envelope（`src/runtime/result-envelope.ts` + runner 写入 + run-store/detached 校验 + T02）；#6 损坏槽占位不覆盖（`capacity.occupancy` + repair 报告 + T08/T64）；#4 释放路径锁竞争不再抛 unhandled（有界异步重试 + 本地 active 结算 + 回归测试）；#10 `confirmCleanup` 按 ref/token 释放 retained unknown 槽并恢复调度（含幂等）；附带修正 #5 的一部分：`reattach` 优先接管既有 reservation 而不是新占槽。#1 任务工具的控制/查询入口统一校验 session owner（`assertOwner`，跨 session → `FORBIDDEN`，含 status/wait/cancel/steer/resume/follow_up 回归测试）；#2 `createMany` 应用与 `admitBatch` 相同的 `assertWorkspacePolicy` 与全局排队计数（后台写/混批零派发），工作树字段透传。#3 启动前强制持久化：新增 `onBeforeStart`，失败 → `PERSISTENCE_FAILED` 且 backend 零启动（index 传入 `store.save`，回归测试）；#7 跨进程终态保护：`RunStore.save` 在 runtime lock 内重读权威记录再比较，`countByState` 合并他进程新增记录（锁竞争用 `withRuntimeLockRetry` 有界短重试）；两条跨进程回归测试。#8 admission 成员快照：成员持久化 `task/cwd/tools`，重启重放从快照重建为 `availability=unknown`（`not re-dispatched`），不再静默消失或重派（含回归测试）；#9 SDD 节点占用前移：`claimNode` write-once 占用先于 admission 提交与 pump，准入失败释放本次占用，同一 toolCall 幂等、异调用 `SDD_NODE_ALREADY_DISPATCHED`（含回归测试）。#12 review 证据先解析 Git 顶层并统一用于哈希/输出边界（子目录回归测试：`pkg/nested/a.txt` 正确、证据落仓库内被拒）；#5 剩余：`reattach` 对既有 reservation 用原身份 claim，失败即拒绝 attach，不再新占槽（含回归测试）。审查 12 条全部处理完毕。
 
-剩余（规格审查 + 计划门禁）：facade/SDD 直派发收敛到 admission、T11/T13/T14/T17/T74 测试标记、CI 首跑、真实 PTY/性能、Skill 迁移与用户签收。
+facade `spawn`/`spawnMany` 已收敛到 `admitBatch`：envelope id 作为稳定 requestId，`deriveApiDelegationId` 派生 delegationId，重放先查已提交 admission（不取新 worktree、不重派），`worktree` 必须为 boolean；新增 T67 回归测试。`resume/followUp` 仍走 create（下一轮收敛）。
+
+剩余（规格审查 + 计划门禁）：SDD 直派发收敛 admission、T11/T13/T14/T17/T74 测试标记、CI 首跑、真实 PTY/性能、Skill 迁移与用户签收。
 - 用户签收：**未完成**。

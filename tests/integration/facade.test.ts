@@ -25,16 +25,16 @@ function makeHarness() {
     reuse: (source: AgentRun) => ({ ...run(`reused-${source.runId}`), reusedFrom: { runId: source.runId, attemptId: source.attemptId } }),
     steer: async () => undefined,
     confirmCleanup: (id: string) => run(id),
-    create: (input: { agent: { id: string }; task: string; mode: string; cwd: string }, onCreate?: (created: AgentRun) => void) => {
-      const created = run(`spawned-${input.agent.id}`);
+    create: (input: { agent: { id: string } }, onCreate?: (created: AgentRun) => void) => {
+      const created = run(`resumed-${input.agent.id}`);
       onCreate?.(created);
       return created;
     },
-    createMany: (inputs: Array<{ agent: { id: string } }>, onCreate?: (created: AgentRun) => void) => inputs.map((input, index) => {
-      const created = run(`many-${index}-${input.agent.id}`);
-      onCreate?.(created);
-      return created;
-    }),
+    admitBatch: (request: { items: Array<{ agent: { id: string } }> }, onCreate?: (created: AgentRun) => void) => {
+      const runs = request.items.map((input, index) => run(request.items.length === 1 ? `spawned-${input.agent.id}` : `many-${index}-${input.agent.id}`));
+      for (const created of runs) onCreate?.(created);
+      return { admission: { version: 1, admissionId: 'adm', requestId: 'req', requestDigest: 'd', delegationId: 'del', goal: 'g', mode: 'background', owner: {}, members: runs.map((item, index) => ({ index, agentId: 'probe', runId: item.runId, initialAttemptId: item.attemptId })), createdAt: 1 }, runs, created: true };
+    },
   } as unknown as SubagentService;
   const pi = {
     events: {
@@ -49,8 +49,8 @@ function makeHarness() {
   const registrations: string[] = [];
   let epoch = '';
   let index = 0;
-  async function request(method: string, params: unknown = {}, extra: Record<string, unknown> = {}) {
-    const id = `req-${index++}`;
+  async function request(method: string, params: unknown = {}, extra: Record<string, unknown> = {}, explicitId?: string) {
+    const id = explicitId ?? `req-${index++}`;
     const response = new Promise<Record<string, unknown>>((resolve) => {
       const topic = `${API_PREFIX}reply:${id}`;
       replies.set(topic, (payload) => resolve(payload as Record<string, unknown>));
@@ -60,7 +60,14 @@ function makeHarness() {
     });
     return response;
   }
-  return { pi, service, registrations, request, setEpoch: (value: string) => { epoch = value; } };
+  return {
+    pi,
+    service,
+    registrations,
+    request,
+    requestWithId: (id: string, method: string, params: unknown) => request(method, params, {}, id),
+    setEpoch: (value: string) => { epoch = value; },
+  };
 }
 
 test('facade hello, list, inspect and stale epoch', async () => {
@@ -206,11 +213,12 @@ test('facade spawn acquires a worktree lease and uses its cwd', async () => {
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: write\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
     const inputs: Array<{ cwd: string; runId?: string }> = [];
-    (h.service as unknown as { create: (input: { cwd: string; runId?: string }, onCreate?: (run: AgentRun) => void) => AgentRun }).create = (input, onCreate) => {
-      inputs.push(input);
-      const created = { ...run('worktree-run'), cwd: input.cwd, runId: input.runId ?? 'worktree-run' };
+    (h.service as unknown as { admitBatch: (request: { items: Array<{ cwd: string }> }, onCreate?: (run: AgentRun) => void) => { runs: AgentRun[] } }).admitBatch = (request, onCreate) => {
+      const item = request.items[0] as { cwd: string };
+      inputs.push({ cwd: item.cwd });
+      const created = { ...run('worktree-run'), cwd: item.cwd };
       onCreate?.(created);
-      return created;
+      return { runs: [created] } as never;
     };
     let released = '';
     createSubagentFacade(h.pi as never, {
@@ -227,7 +235,6 @@ test('facade spawn acquires a worktree lease and uses its cwd', async () => {
     const response = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background', worktree: true });
     assert.equal(response.ok, true);
     assert.equal(inputs[0]?.cwd, path.join(root, 'wt'));
-    assert.notEqual(inputs[0]?.runId, undefined);
     assert.equal(released, '');
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -252,6 +259,48 @@ test('facade confirmCleanup returns the terminal run', async () => {
     const response = await h.request('confirmCleanup', { runId: 'r1' });
     assert.equal(response.ok, true);
     assert.equal((response.result as AgentRun).runId, 'r1');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T67] facade spawn replays the committed admission instead of dispatching twice', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-admission-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const admissions = new AdmissionStore(agentDir);
+    const h = makeHarness();
+    let dispatched = 0;
+    const realAdmit = (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch;
+    (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = (request: never, onCreate: never) => {
+      dispatched += 1;
+      const result = realAdmit(request, onCreate) as { admission: { members: Array<{ runId: string; initialAttemptId: string }> } };
+      // 模拟真实实现把 admission 落盘（harness 的 service 是 stub）
+      const member = result.admission.members[0] as { runId: string; initialAttemptId: string };
+      admissions.commit({
+        version: 1, admissionId: 'env-1', requestId: 'env-1', requestDigest: 'd', delegationId: 'del-env',
+        goal: 'g', mode: 'background', owner: {}, createdAt: 1,
+        members: [{ index: 0, agentId: 'probe', runId: member.runId, initialAttemptId: member.initialAttemptId, task: 'g', cwd: root, tools: ['read'] }],
+      });
+      return result;
+    };
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      admissions,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const first = await h.requestWithId('env-1', 'spawn', { agent: 'probe', task: 'x' });
+    assert.equal(first.ok, true);
+    assert.equal(dispatched, 1);
+    const replay = await h.requestWithId('env-1', 'spawn', { agent: 'probe', task: 'x' });
+    assert.equal(replay.ok, true);
+    assert.equal(dispatched, 1, 'a replayed envelope must not dispatch again');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
