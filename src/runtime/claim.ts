@@ -15,8 +15,9 @@ export interface ClaimInput {
  * - token 不匹配或已撤销：返回 rejected，调用方必须在任何模型/工具副作用前退出
  * - manifest 无 token（旧数据）：返回 skipped，保持旧运行可恢复
  */
-export function claimReservation(input: ClaimInput): 'claimed' | 'rejected' | 'skipped' {
+export async function claimReservation(input: ClaimInput): Promise<'claimed' | 'rejected' | 'skipped'> {
   if (input.token === undefined) return 'skipped';
   const capacity = new GlobalCapacity(input.agentDir, input.maxSlots ?? 2);
-  return capacity.claim(input.ref, input.token, input.executor) ? 'claimed' : 'rejected';
+  // 两个 runner 可能几乎同时启动；短暂锁竞争必须退避重试，不能把任务直接判失败。
+  return (await capacity.claimAsync(input.ref, input.token, input.executor)) ? 'claimed' : 'rejected';
 }

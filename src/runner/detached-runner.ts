@@ -129,7 +129,7 @@ async function main(): Promise<void> {
     isProjectTrusted: () => false,
   } as never as ExtensionContext;
   // runner 必须先 claim 父进程的容量 token；撤销或过期的 token 一律拒绝执行。
-  const claimed = claimReservation({
+  const claimed = await claimReservation({
     agentDir: manifest.agentDir,
     ref: { runId: manifest.runId, attemptId: manifest.attemptId },
     token: manifest.reservationToken,

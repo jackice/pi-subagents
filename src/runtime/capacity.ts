@@ -65,16 +65,28 @@ export class GlobalCapacity {
 
   /** runner/inline 启动后把 reserved 绑定到真实执行进程。token 必须匹配。 */
   claim(ref: AttemptRef, token: string, executor: { pid: number; start: string | null }): boolean {
-    return withRuntimeLock(this.agentDir, () => {
-      const record = this.findLocked(ref);
-      if (record === undefined || record.token !== token) return false;
-      record.state = 'claimed';
-      record.pid = executor.pid;
-      record.start = executor.start;
-      record.updatedAt = Date.now();
-      this.write(record);
-      return true;
-    });
+    return withRuntimeLock(this.agentDir, () => this.claimLocked(ref, token, executor));
+  }
+
+  /** 启动竞争时使用：锁外有界退避，避免另一个 runner 短暂持有运行时锁导致整个执行失败。 */
+  async claimAsync(
+    ref: AttemptRef,
+    token: string,
+    executor: { pid: number; start: string | null },
+    options: { signal?: AbortSignal; budgetMs?: number } = {},
+  ): Promise<boolean> {
+    return withRuntimeLockAsync(this.agentDir, () => this.claimLocked(ref, token, executor), options);
+  }
+
+  private claimLocked(ref: AttemptRef, token: string, executor: { pid: number; start: string | null }): boolean {
+    const record = this.findLocked(ref);
+    if (record === undefined || record.token !== token) return false;
+    record.state = 'claimed';
+    record.pid = executor.pid;
+    record.start = executor.start;
+    record.updatedAt = Date.now();
+    this.write(record);
+    return true;
   }
 
   /** 标记证据不足（保留槽与工作区使用预留）。 */
