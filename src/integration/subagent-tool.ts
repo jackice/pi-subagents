@@ -93,17 +93,22 @@ async function waitFor(service: SubagentService, ref: { runId: string; attemptId
   const current = service.get(ref.runId);
   if (current !== undefined && current.attemptId !== ref.attemptId) return { kind: 'unavailable', reason: 'ATTEMPT_MISMATCH' };
   if (signal?.aborted === true) return { kind: 'wait_cancelled' };
-  const run = await new Promise<AgentRun>((resolve, reject) => {
-    const onAbort = () => resolve(service.get(ref.runId) ?? (undefined as never));
+  const outcome = await new Promise<WaitOutcome>((resolve, reject) => {
+    const onAbort = () => resolve({ kind: 'wait_cancelled' });
     signal?.addEventListener('abort', onAbort, { once: true });
     service.wait(ref.runId).then((value) => {
       signal?.removeEventListener('abort', onAbort);
-      resolve(value);
-    }, reject);
+      resolve({ kind: 'terminal', result: value });
+    }, (error: unknown) => {
+      signal?.removeEventListener('abort', onAbort);
+      // 断线/重建成员是观察不可用，不是执行失败；返回 DTO 而不是普通 error。
+      if ((error as { code?: string } | undefined)?.code === 'RUN_UNAVAILABLE') resolve({ kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) });
+      else reject(error);
+    });
   });
-  if (run === undefined) return { kind: 'wait_cancelled' };
-  if (run.attemptId !== ref.attemptId) return { kind: 'unavailable', reason: 'ATTEMPT_MISMATCH' };
-  return { kind: 'terminal', result: run };
+  if (outcome.kind !== 'terminal') return outcome;
+  if (outcome.result.attemptId !== ref.attemptId) return { kind: 'unavailable', reason: 'ATTEMPT_MISMATCH' };
+  return outcome;
 }
 
 /** 控制/查询入口统一校验 owner 与精确 attempt（审查 #1）。 */

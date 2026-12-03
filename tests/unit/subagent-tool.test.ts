@@ -429,3 +429,21 @@ test('[T67] resume replay refuses when the run moved past the committed attempt'
     await env.cleanup();
   }
 });
+
+test('[T15] wait reports unavailable for an unknown run instead of rejecting', async () => {
+  const env = await setup();
+  try {
+    env.service.registerUnknown({
+      runId: 'unknown-1', attemptId: 'attempt-1', agentId: 'worker', task: 'x', mode: 'foreground',
+      state: 'running', cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' },
+      cleanup: 'unknown', revision: 1, sessionId: 'test-session', branchId: 'entry-1',
+    }, 'runner disconnected');
+    const result = await env.tool.execute('call-wait-unknown', {
+      action: 'wait', runId: 'unknown-1', attemptId: 'attempt-1',
+    }, undefined, undefined, env.ctx);
+    assert.equal(result.isError, true);
+    assert.match(body(result), /UNAVAILABLE/);
+  } finally {
+    await env.cleanup();
+  }
+});
