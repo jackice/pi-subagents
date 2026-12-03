@@ -1,5 +1,5 @@
 {
-  "commit": "25922b138b3c899ba66a017d38be477a40e97a30",
+  "commit": "5a88350259c65aea37493ff3734ad1512e5cab22",
   "platform": "darwin/arm64 node v25.9.0",
   "versions": {
     "node": "v25.9.0",
@@ -11,7 +11,7 @@
       "name": "typecheck",
       "command": "bun run typecheck",
       "exitCode": 0,
-      "durationMs": 2231,
+      "durationMs": 1790,
       "stdout": "",
       "stderr": "$ tsc -p tsconfig.json --noEmit\n"
     },
@@ -19,21 +19,21 @@
       "name": "build",
       "command": "bun run build",
       "exitCode": 0,
-      "durationMs": 33,
-      "stdout": "Bundled 48 modules in 21ms\n\n  index.js            0.34 MB   (entry point)\n  detached-runner.js  93.97 KB  (entry point)\n  repair-cli.js       28.90 KB  (entry point)\n\n",
+      "durationMs": 17,
+      "stdout": "Bundled 48 modules in 6ms\n\n  index.js            0.34 MB   (entry point)\n  detached-runner.js  93.97 KB  (entry point)\n  repair-cli.js       28.90 KB  (entry point)\n\n",
       "stderr": "$ bun build index.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
     },
     {
       "name": "test",
       "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
       "exitCode": 0,
-      "durationMs": 17805
+      "durationMs": 21492
     },
     {
       "name": "pack",
-      "command": "npm pack --json --pack-destination /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/verify-release-pack-GZpnxy",
+      "command": "npm pack --json --pack-destination /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/verify-release-pack-aAHXCo",
       "exitCode": 0,
-      "durationMs": 257
+      "durationMs": 253
     }
   ],
   "pass": true,
@@ -47,8 +47,8 @@
   },
   "tarball": {
     "file": "jackice-pi-subagents-0.1.0.tgz",
-    "sha256": "522d404282709cca08cb2bc400756234041d1556332acdb20663be94ae81f182",
+    "sha256": "866b25d89729ae0c234b117fe35f4ac01c032f9de509a178ba803e21459a31f3",
     "files": 6,
-    "size": 106784
+    "size": 106910
   }
 }

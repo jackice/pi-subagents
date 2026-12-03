@@ -1,0 +1,26 @@
+{
+  "implement-r1": {
+    "nodeId": "implement-r1",
+    "role": "worker",
+    "agentId": "worker",
+    "schemaSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "round": "r1",
+    "boundAt": 1796283814190
+  },
+  "spec-r1": {
+    "nodeId": "spec-r1",
+    "role": "spec-reviewer",
+    "agentId": "spec-reviewer",
+    "schemaSha256": "86b5ca5bdbdd3306814192054c051e754712e00b5cd7d8093ef93a52d49a4747",
+    "round": "r1",
+    "boundAt": 1796283814731
+  },
+  "quality-r1": {
+    "nodeId": "quality-r1",
+    "role": "quality-reviewer",
+    "agentId": "quality-reviewer",
+    "schemaSha256": "86b5ca5bdbdd3306814192054c051e754712e00b5cd7d8093ef93a52d49a4747",
+    "round": "r1",
+    "boundAt": 1796283815248
+  }
+}

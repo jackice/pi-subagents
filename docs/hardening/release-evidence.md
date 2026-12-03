@@ -20,8 +20,6 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 ```
 
 最近一次结果：`pass:true`，**324 tests / 324 pass / 0 skipped**，162 mandatory 全部实际执行且通过；
-typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `522d4042…`。
-报告：`docs/hardening/evidence/h5/release-report-pty.json`（代码提交 `25922b13`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 

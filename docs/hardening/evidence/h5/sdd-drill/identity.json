@@ -1,0 +1,15 @@
+{
+  "deliveryId": "drill",
+  "base": "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-sdd-drill-RATi4V/wt",
+  "createdAt": 1796283813196,
+  "owner": {
+    "sessionId": "01a23adb-cb88-715a-9d66-76032c7e6641",
+    "branchId": "8ccb6e25"
+  },
+  "git": {
+    "root": "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-sdd-drill-RATi4V/wt",
+    "commonDir": "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-sdd-drill-RATi4V/repo/.git",
+    "worktree": "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-sdd-drill-RATi4V/wt",
+    "baseHead": "8d43f39e83a9687887a14c9cfed2d86d3690c5b3"
+  }
+}

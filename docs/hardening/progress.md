@@ -271,3 +271,10 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 首跑修复：
   - 门禁改为 build 先于 test，避免干净 checkout 缺 `bundle/`；
   - Node 22 事件循环在只剩 `unref()` 计时器时提前结束，导致 cancel/detached 测试 `cancelledByParent`；`SubagentService` 的 cancel race/启动 fallback timer 与 `detached-backend` 结果轮询改为引用计时器。Node 22.23.5 本机全量 324/324 通过。
+
+## 真实用户 SDD Skill 演练（2026-12-03）
+
+- 证据：`docs/hardening/evidence/h5/sdd-drill.md` + `sdd-drill/` 原始记录；真实 Pi 1.7.0 + 用户 Skill/agents，faux provider，无付费调用。
+- 通过：worker 实现并测试通过；spec/quality 后台批次 verdict=pass/cleanup confirmed；同节点再派发被拒；`sdd reuse` 零重执行且保留 verdict。
+- 修复：非审查节点无 schema 绑定；SDD delivery 工作树先于 workspace gate；detached verdict 归一；reuse 采用分支 ancestry；reuse 复制 verdict。
+- 缺口：用户 Skill §1 的 `sdd-workspace` identity 与运行时 `SddStore` 不兼容（演练走 §4 运行时命令）；用户 spec/quality 角色带 bash，按 Skill §2 使用只读副本。
