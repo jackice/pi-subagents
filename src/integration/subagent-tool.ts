@@ -8,7 +8,7 @@ import type { AdmissionStore, AdmissionRecord } from '../storage/admission-store
 import { resolveTaskOrigin } from './delegation.ts';
 import { deriveControlId, deriveDelegationId, deriveRequestId, digestOf, type TaskOrigin } from '../runtime/identity.ts';
 import { schema, validateTaskParams, TaskValidationError, type Params, type TaskItem } from './tool-schema.ts';
-import { createTextComponent, toolCardLines } from '../ui/tool-card.ts';
+import { createTaskCardRenderers } from '../ui/tool-card.ts';
 import { SddStore, SddError } from './sdd.ts';
 import { sddRoot, schemaForRole } from './sdd-command.ts';
 
@@ -121,8 +121,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
     parameters: schema,
     promptSnippet: 'task: delegate work to a configured agent',
     executionMode: 'sequential',
-    renderCall: (args) => createTextComponent([`task ${args.action}`]),
-    renderResult: (result, options) => createTextComponent(toolCardLines(result, options.expanded)),
+    ...createTaskCardRenderers(),
     execute: async (toolCallId, raw: Params, signal, onUpdate, ctx) => {
       let validated;
       try {
