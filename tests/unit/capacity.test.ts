@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -160,4 +160,18 @@ test('[T10] lock record carries pid/start/token and never deletes a foreign lock
 
 test('[T08] lock wait budget constant is the documented 2s', () => {
   assert.equal(LOCK_WAIT_BUDGET_MS, 2000);
+});
+
+test('[T64] acquiring and releasing the runtime lock leaves no temp files behind', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'lock-temp-'));
+  try {
+    withRuntimeLock(root, () => undefined);
+    await withRuntimeLockAsync(root, () => undefined, { budgetMs: 1000 });
+    const dir = path.join(root, 'subagents', 'runtime');
+    const leftovers = (await readdir(dir)).filter((name) => name.endsWith('.tmp'));
+    assert.deepEqual(leftovers, [], `temporary lock files must be removed: ${leftovers.join(',')}`);
+    assert.equal(existsSync(runtimeLockPath(root)), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

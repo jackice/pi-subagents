@@ -105,6 +105,8 @@ function acquireRuntimeLock(agentDir: string): HeldLock {
   }
   try {
     linkSync(tmp, lockPath);
+    // 锁是 tmp 的硬链接；link 成功后必须删除 tmp，避免遗留 `*.tmp`。
+    unlinkSync(tmp);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? '';
     try {

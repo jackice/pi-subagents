@@ -1,0 +1,55 @@
+{
+  "active": [
+    "read",
+    "bash",
+    "edit",
+    "write",
+    "task"
+  ],
+  "all": [
+    {
+      "name": "read",
+      "source": "builtin:read"
+    },
+    {
+      "name": "bash",
+      "source": "/tmp/h5-combination/app/node_modules/@jackice/pi-approval-gate/index.ts"
+    },
+    {
+      "name": "powershell",
+      "source": "builtin:powershell"
+    },
+    {
+      "name": "edit",
+      "source": "builtin:edit"
+    },
+    {
+      "name": "write",
+      "source": "builtin:write"
+    },
+    {
+      "name": "grep",
+      "source": "builtin:grep"
+    },
+    {
+      "name": "find",
+      "source": "builtin:find"
+    },
+    {
+      "name": "ls",
+      "source": "builtin:ls"
+    },
+    {
+      "name": "task",
+      "source": "/tmp/h5-combination/app/node_modules/@jackice/pi-subagents/bundle/index.js"
+    },
+    {
+      "name": "codemode",
+      "source": "builtin:codemode"
+    },
+    {
+      "name": "tool_search",
+      "source": "builtin:tool-search"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+61ac4cad63c9988f85881a6e8bf9ac7b38b16614ca13957361ae8f5bb8e0b2b1  pkgs/jackice-pi-approval-gate-0.2.0.tgz
+33e0c0c44900d9fcc9e48d0da0f9abb07a526704ed754068b2d2638773d7f852  pkgs/jackice-pi-subagents-0.1.0.tgz
+e9f1e14c502d3f5ce1f6029bf9e7946fba1fc75917f21020ef4f9b35d0d95057  pkgs/pi-tool-ui-1.2.6.tgz
+3195658b70f9a61184ec125399171b8f97fe8cd237cb1e46d0e3004b58583cf4  pkgs/pi-ui-0.9.3.tgz
