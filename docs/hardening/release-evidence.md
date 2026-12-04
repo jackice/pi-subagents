@@ -54,6 +54,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 |---|---|---|
 | CI 首次实跑（ubuntu Node 22） | pass | run 47057283886；324 tests / 0 fail / 5 非 mandatory skip。macOS 托管 runner 不可调度，改由本机 ARM64 证据覆盖 |
 | 真实 TUI/PTY 验收 T49/T52/T60/T72 | pass | packed + tmux：40–240 列单卡、后台 admitted/HUD、前台 success/partial、展开 refs、Dashboard/Inspector 键盘；resize 120/80/40/240 + TODO/Prompt 混装通过（`evidence/h5/ui-controls/summary.md`、`evidence/h5/resize-todo/summary.md`） |
+| 性能预算对照（serial100/长任务/render） | pass | serial100 100/100、并发 1/2/4、300s 与 2h 长任务、render 均通过；见 `evidence/h5/perf/summary.md` |
 | Gate 新版发布到 registry | pass | `@jackice/pi-approval-gate@0.2.1` 已发布并安装生产；headless deny 与父 TUI 对话框/拒绝已实测（`evidence/h5/release-gate-0.2.1.md`、`production-switch-gate-0.2.1.md`） |
 | 用户 SDD Skill 迁移应用 | pass | 已备份并应用：§1 改运行时 `init/bind`，审查角色改为只读；真实 Skill 演练通过（`evidence/h5/sdd-drill.md`）。旧脚本保留但不再调用 |
 | 真实付费模型验收 | pass | 2026-12-04 用户授权 `openai-codex/gpt-6-luna`；前台/后台+wait/review schema 实测通过，见 `evidence/h5/real-model-2026-12-04.md` |
