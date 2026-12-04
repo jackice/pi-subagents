@@ -339,3 +339,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - `PI_PERF_LONG_MS=7200000 node --experimental-strip-types scripts/perf-long-task.mjs`
 - 720 samples，7211.6s；parent 130.3/131.7/171.6 MiB，runner 133.5/135.5/173.7 MiB（min/median/max）；
 - 5s 后 `leases=0`、`alive=[]`；数据 `evidence/h5/perf/long-task-2h.json`。
+
+## 最终签收（2026-12-04）
+
+- 用户明确指令最终签收；生产 pi-subagents 0.1.1 + Gate 0.2.2；备份 `~/.pi/agent/backups/final-signoff-20261204-111627`。
+- 最终门禁 327/327 / 165 mandatory；CI `47254866353` 通过。
+- 签收记录：`docs/hardening/evidence/h5/final-signoff.md`。
