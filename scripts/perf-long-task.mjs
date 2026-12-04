@@ -61,7 +61,8 @@ const handle = await startDetachedRun({
 }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
 const samples = [];
 const pids = [];
-for (let elapsed = 0; elapsed < 300_000; elapsed += 10_000) {
+const durationMs = Number(process.env.PI_PERF_LONG_MS ?? 300_000);
+for (let elapsed = 0; elapsed < durationMs; elapsed += 10_000) {
   await new Promise((resolve) => setTimeout(resolve, 10_000));
   for (const pid of runnerPids(agentDir)) if (!pids.includes(pid)) pids.push(pid);
   samples.push({
