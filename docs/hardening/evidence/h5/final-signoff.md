@@ -6,11 +6,12 @@
 
 | 项 | 值 |
 |---|---|
-| pi-subagents | `@jackice/pi-subagents@0.1.1` |
-| tarball sha256 | `16a1829474744ab8e02ffc55d8495f7e3b5c0177a3a01dabc4244c14aecc7408` |
-| 发布提交 | `f31297382481db1892d4ec9b50c61a861922a95e` |
+| pi-subagents | `@jackice/pi-subagents@0.1.2`（签收后 UI 统一更新） |
+| tarball sha256 | `4856e69b0b3cc160a466da377ae7da355114a45ed0762d4ac2837752a80bd8c5` |
+| 发布提交 | `546fb41a47c1ba3c9685307f03b3573e63d2ca75` |
 | 最终 main | `8c2e66e622667b4b64caa03a216040847b279546` |
 | Gate | `@jackice/pi-approval-gate@0.2.2`（提交 `56706a0`） |
+| pi-ui | `0.10.1`（单一顶层副本） |
 | Gate integrity | `sha512-Qgo+Thf0iOSVkPf6YjYFVqN4Uo65xg/YlwDgKjBe+RwFw0WP8H1i+yj61VrmcpdkSFU22dSP0P61lygzqn+Dpw==` |
 | 生产 Pi | 1.7.0，macOS arm64 |
 
@@ -62,3 +63,7 @@ CI：run `47254866353`（`8c2e66e`）success。
 4. 同 UID 本地进程不视为沙盒威胁；审查证据只覆盖 Git 可见状态。
 
 **签收：通过。**
+
+## 签收后维护更新（2026-12-04）
+
+pi-ui 统一到 0.10.1；pi-subagents 0.1.2、pi-tool-ui 1.2.7、pi-sources 0.1.5、pi-prompt 0.3.1、pi-session-todo 0.1.3、pi-lsp 0.2.1。生产无嵌套 pi-ui 副本，工具快照与 TUI 复验通过。详见 `ui-unification.md`。

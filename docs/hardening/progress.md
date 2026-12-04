@@ -345,3 +345,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 用户明确指令最终签收；生产 pi-subagents 0.1.1 + Gate 0.2.2；备份 `~/.pi/agent/backups/final-signoff-20261204-111627`。
 - 最终门禁 327/327 / 165 mandatory；CI `47254866353` 通过。
 - 签收记录：`docs/hardening/evidence/h5/final-signoff.md`。
+
+## pi-ui 统一 0.10.1（2026-12-04）
+
+- 发布 subagents 0.1.2、tool-ui 1.2.7、sources 0.1.5、prompt 0.3.1、session-todo 0.1.3、lsp 0.2.1。
+- 生产安装后所有消费者 dedupe 到顶层 pi-ui 0.10.1；无嵌套副本。
+- 各包测试通过；生产工具快照 errors=[]、TUI `/subagents` 正常。证据：`evidence/h5/ui-unification.md`。
