@@ -10,7 +10,8 @@
 | concurrency n=2 | ready 422 ms，peak sum 364,336 KiB，cleanup leases=0/alive=0/fdDelta=0 | median<=550，p95<=600 |
 | concurrency n=4 | ready 521 ms，peak sum 766,416 KiB，cleanup leases=0/alive=0/fdDelta=0 | median<=650，p95<=700；fourPeakSum<=800,000 |
 | long task 300s | 30 samples，307.6s，parent ~130 MiB，runner ~141 MiB，5s 后 leases=0/alive=0 | runner medianMax 200,000 KiB |
+| long task 2h | 720 samples，7211.6s，parent 130.3/131.7/171.6 MiB（min/median/max），runner 133.5/135.5/173.7 MiB，5s 后 leases=0/alive=0 | runner max 173.7 MiB < 200 MiB |
 | render | toolCard p95 0.0036 ms，inspector p95 0.1075 ms | 2 ms / 15 ms |
 
 原始数据：`serial100.json`、`concurrency.json`、`long-task-300s.json`。
-两小时长任务未在本轮重跑；历史 2h clean 证据仍为 2026-11-30，未冒充本轮。
+两小时长任务本轮已重跑：`long-task-2h.json`，无残留。

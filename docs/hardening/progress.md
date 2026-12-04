@@ -333,3 +333,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - 用户授权 `openai-codex/gpt-6-luna`；生产 0.1.1 + Gate 0.2.1 实测。
 - 前台 oracle、后台+精确 wait、reviewer JSON 均成功；非 JSON reviewer 结果按 `structured output is not valid JSON` 失败关闭。
 - 证据：`docs/hardening/evidence/h5/real-model-2026-12-04.md`。
+
+## 两小时长任务（2026-12-04）
+
+- `PI_PERF_LONG_MS=7200000 node --experimental-strip-types scripts/perf-long-task.mjs`
+- 720 samples，7211.6s；parent 130.3/131.7/171.6 MiB，runner 133.5/135.5/173.7 MiB（min/median/max）；
+- 5s 后 `leases=0`、`alive=[]`；数据 `evidence/h5/perf/long-task-2h.json`。
