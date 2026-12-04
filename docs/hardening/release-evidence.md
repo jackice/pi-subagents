@@ -11,7 +11,6 @@
 | 包版本 | `@jackice/pi-subagents` 0.1.2（tarball sha256 见 §4） |
 | 宿主 | Pi 1.7.0（本地生产）/ 1.6.1（最低端，bun cache 离线可复现） |
 | 运行环境 | macOS 26.7.3 arm64；Node 25.9.0（CI 目标 Node 22）；Bun 1.3.14 |
-| 配套包 | pi-ui 0.9.3、pi-tool-ui 1.2.6、pi-approval-gate 0.2.2 |
 | 配套包 | pi-ui 0.10.1、pi-tool-ui 1.2.7、pi-approval-gate 0.2.2（见 `evidence/h5/ui-unification.md`） |
 
 ## 2. 门禁执行（可复跑）
