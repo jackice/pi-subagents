@@ -8,9 +8,11 @@
 | 项 | 值 |
 |---|---|
 | 仓库 / 分支 | `github.com/jackice/pi-subagents`，`main`（本轮 33 个提交，基线 `0d836b7`） |
+| 包版本 | `@jackice/pi-subagents` 0.1.2（tarball sha256 见 §4） |
 | 宿主 | Pi 1.7.0（本地生产）/ 1.6.1（最低端，bun cache 离线可复现） |
 | 运行环境 | macOS 26.7.3 arm64；Node 25.9.0（CI 目标 Node 22）；Bun 1.3.14 |
 | 配套包 | pi-ui 0.9.3、pi-tool-ui 1.2.6、pi-approval-gate 0.2.2 |
+| 配套包 | pi-ui 0.10.1、pi-tool-ui 1.2.7、pi-approval-gate 0.2.2（见 `evidence/h5/ui-unification.md`） |
 
 ## 2. 门禁执行（可复跑）
 
@@ -21,6 +23,8 @@ bun run verify:release    # = node scripts/verify-release.mjs --require-mandator
 最近一次结果：`pass:true`，**327 tests / 327 pass / 0 skipped**，165 mandatory 全部实际执行且通过；
 typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `16a18294…`。
 报告：`docs/hardening/evidence/h5/release-report-0.1.1.json`（发布提交 `f3129738`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
+typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/package.json`），sha256 `4856e69b…`。
+报告：`docs/hardening/evidence/h5/release-report-0.1.2.json`（发布提交 `546fb41a`）；`evidence/h0/release-report-2026-12-02.json` 为更早快照。
 
 ## 3. 功能与正确性证据（按计划阶段）
 
@@ -79,6 +83,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 ## 8. 签收
 
 - **最终签收：通过（2026-12-04，用户明确指令）**。详见 `evidence/h5/final-signoff.md`。
+- **签收后维护更新**：pi-ui 统一到 0.10.1，pi-subagents 0.1.2 / tool-ui 1.2.7 / sources 0.1.5 / prompt 0.3.1 / session-todo 0.1.3 / lsp 0.2.1；生产无嵌套副本，复验通过（`evidence/h5/ui-unification.md`）。
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
 - 独立 reviewer：**代码层确认已完成；整体仍不建议签收（原因均为环境门禁）**。
   - 最终一轮增量确认（代码提交 `c9f9ae5`/`1722d22`）：B7 的 null-leaf 缺口与错误卡片均已关闭；未发现新的代码 P1；其保留意见"报告与 HEAD 不一致"已由 `scripts/check-report-commit.mjs` 机械校验解决（`offenders: []`）。
