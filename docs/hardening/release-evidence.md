@@ -57,7 +57,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | 性能预算对照（serial100/长任务/render） | partial | serial100 100/100、并发 1/2/4、300s 长任务与 render 均通过；见 `evidence/h5/perf/summary.md`。两小时端点未重跑，沿用历史证据 |
 | Gate 新版发布到 registry | pass | `@jackice/pi-approval-gate@0.2.1` 已发布并安装生产；headless deny 与父 TUI 对话框/拒绝已实测（`evidence/h5/release-gate-0.2.1.md`、`production-switch-gate-0.2.1.md`） |
 | 用户 SDD Skill 迁移应用 | pass | 已备份并应用：§1 改运行时 `init/bind`，审查角色改为只读；真实 Skill 演练通过（`evidence/h5/sdd-drill.md`）。旧脚本保留但不再调用 |
-| 真实付费模型验收 | 未授权 | 默认禁止；确定性 provider 覆盖执行语义 |
+| 真实付费模型验收 | pass | 2026-12-04 用户授权 `openai-codex/gpt-6-luna`；前台/后台+wait/review schema 实测通过，见 `evidence/h5/real-model-2026-12-04.md` |
 | 独立 reviewer 子代理 | pass（代码层） | `ResolvedDigestReview` 复查 P1 无、P2/P3 已修并回归（`evidence/h5/reviews/resolved-digest-2026-12-03.md`）；环境门禁仍见上表 |
 | 生产替换 | pass | 2026-12-03 安装 npm 0.1.1；备份与回滚见 `evidence/h5/production-switch-0.1.1.md` |
 

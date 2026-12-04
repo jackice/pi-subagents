@@ -327,3 +327,9 @@ SDD 窄命令 + reviewer schema 接线 → H3-03（Skill 单一来源与迁移�
 - Gate 测试 130/130；发布 0.2.1，`latest=0.2.1`，包含 headless deny 修复与 `PI_SUBAGENT_CHILD` 移除。
 - 生产 Gate 0.2.1，备份 `~/.pi/agent/backups/pi-approval-gate-0.2.1-pre-20261203-180142`。
 - 校验：headless 危险命令 deny 且 canary 保留；父 TUI 安全命令执行，危险命令弹窗 Esc 拒绝且 canary 保留。
+
+## 真实付费模型验收（2026-12-04）
+
+- 用户授权 `openai-codex/gpt-6-luna`；生产 0.1.1 + Gate 0.2.1 实测。
+- 前台 oracle、后台+精确 wait、reviewer JSON 均成功；非 JSON reviewer 结果按 `structured output is not valid JSON` 失败关闭。
+- 证据：`docs/hardening/evidence/h5/real-model-2026-12-04.md`。
