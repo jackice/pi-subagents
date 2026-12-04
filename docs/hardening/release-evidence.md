@@ -1,6 +1,6 @@
 # Release evidence（已签收：2026-12-04）
 
-> 本文件是**候选交付证据汇总**，不是发布签收。未完成项明确列在 §6，不得当作已通过。
+> 本文件是**最终交付证据汇总**。最终签收记录见 `evidence/h5/final-signoff.md`。
 > 生成时间：2026-12-03。
 
 ## 1. 候选与版本
@@ -11,7 +11,7 @@
 | 包版本 | `@jackice/pi-subagents` 0.1.1（tarball sha256 见 §4） |
 | 宿主 | Pi 1.7.0（本地生产）/ 1.6.1（最低端，bun cache 离线可复现） |
 | 运行环境 | macOS 26.7.3 arm64；Node 25.9.0（CI 目标 Node 22）；Bun 1.3.14 |
-| 配套包 | pi-ui 0.9.3、pi-tool-ui 1.2.6、pi-approval-gate 0.2.0 + 本地修复提交 `c9d6bc9` |
+| 配套包 | pi-ui 0.9.3、pi-tool-ui 1.2.6、pi-approval-gate 0.2.2 |
 
 ## 2. 门禁执行（可复跑）
 
@@ -56,6 +56,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 | 真实 TUI/PTY 验收 T49/T52/T60/T72 | pass | packed + tmux：40–240 列单卡、后台 admitted/HUD、前台 success/partial、展开 refs、Dashboard/Inspector 键盘；resize 120/80/40/240 + TODO/Prompt 混装通过（`evidence/h5/ui-controls/summary.md`、`evidence/h5/resize-todo/summary.md`） |
 | 性能预算对照（serial100/长任务/render） | pass | serial100 100/100、并发 1/2/4、300s 与 2h 长任务、render 均通过；见 `evidence/h5/perf/summary.md` |
 | Gate 新版发布到 registry | pass | `@jackice/pi-approval-gate@0.2.1` 已发布并安装生产；headless deny 与父 TUI 对话框/拒绝已实测（`evidence/h5/release-gate-0.2.1.md`、`production-switch-gate-0.2.1.md`） |
+| Gate 新版发布到 registry | pass | `@jackice/pi-approval-gate@0.2.2` 已安装生产；0.2.1 headless/TUI 校验与 0.2.2 Gate tests 130/130 通过（`evidence/h5/release-gate-0.2.1.md`、`final-signoff.md`） |
 | 用户 SDD Skill 迁移应用 | pass | 已备份并应用：§1 改运行时 `init/bind`，审查角色改为只读；真实 Skill 演练通过（`evidence/h5/sdd-drill.md`）。旧脚本保留但不再调用 |
 | 真实付费模型验收 | pass | 2026-12-04 用户授权 `openai-codex/gpt-6-luna`；前台/后台+wait/review schema 实测通过，见 `evidence/h5/real-model-2026-12-04.md` |
 | 独立 reviewer 子代理 | pass（代码层） | `ResolvedDigestReview` 复查 P1 无、P2/P3 已修并回归（`evidence/h5/reviews/resolved-digest-2026-12-03.md`）；环境门禁仍见上表 |
@@ -79,6 +80,7 @@ typecheck/build/pack 全 exit 0；tarball 6 文件（`LICENSE/README/bundle×3/p
 
 ## 8. 签收
 
+- **最终签收：通过（2026-12-04，用户明确指令）**。详见 `evidence/h5/final-signoff.md`。
 - 实施者自检：已完成（§2 门禁 + §3/4/5 证据）。
 - 独立 reviewer：**代码层确认已完成；整体仍不建议签收（原因均为环境门禁）**。
   - 最终一轮增量确认（代码提交 `c9f9ae5`/`1722d22`）：B7 的 null-leaf 缺口与错误卡片均已关闭；未发现新的代码 P1；其保留意见"报告与 HEAD 不一致"已由 `scripts/check-report-commit.mjs` 机械校验解决（`offenders: []`）。
