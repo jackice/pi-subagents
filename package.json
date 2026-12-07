@@ -4,7 +4,12 @@
   "description": "Candidate durable subagent runtime and product commands for Pi",
   "type": "module",
   "exports": {
-    ".": "./bundle/index.js"
+    ".": "./bundle/index.js",
+    "./protocol": {
+      "types": "./src/api/protocol-v2.ts",
+      "import": "./bundle/protocol-v2.js",
+      "default": "./bundle/protocol-v2.js"
+    }
   },
   "pi": {
     "extensions": [
@@ -13,10 +18,11 @@
   },
   "files": [
     "bundle",
-    "README.md"
+    "README.md",
+    "src/api/protocol-v2.ts"
   ],
   "scripts": {
-    "build": "bun build index.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui",
+    "build": "bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui",
     "test": "PI_SUBAGENTS_TEST_HOOKS=1 node --test tests/unit/*.test.ts tests/integration/*.test.ts",
     "prepack": "bun run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
