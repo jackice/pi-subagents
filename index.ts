@@ -12,6 +12,7 @@ import { createTaskTool } from './src/integration/subagent-tool.ts';
 import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { AdmissionStore } from './src/storage/admission-store.ts';
+import { OperationStore } from './src/storage/operation-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
@@ -691,7 +692,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   const service: SubagentService = new SubagentService({
     capacity,
-    admissions: new AdmissionStore(agentDirectory()),
+    admissions: new AdmissionStore(agentDirectory(), 'v2'),
+    operations: new OperationStore(agentDirectory()),
     queuedCount: () => store.countByState('queued'),
     onBeforeStart: (run) => store.save(run),
     backend: sdk.backend,
@@ -731,7 +733,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   const stored = sessionId === undefined ? [] : store.list().filter((run) => run.sessionId === sessionId);
   // admission 已提交但缺少 run 记录的成员：重建 available 快照并可查询，不重派。
   if (sessionId !== undefined) {
-    const admissions = new AdmissionStore(agentDirectory()).listBySession(sessionId);
+    const admissions = new AdmissionStore(agentDirectory(), 'v2').listBySession(sessionId);
     for (const rebuilt of service.restoreAdmissionMembers(admissions, (runId, attemptId) => store.get(runId, attemptId))) {
       store.save(rebuilt);
     }
@@ -788,8 +790,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
 
   createSubagentFacade(pi, {
-    admissions: new AdmissionStore(agentDirectory()), service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
-  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory()) }));
+    admissions: new AdmissionStore(agentDirectory(), 'v2'), operations: new OperationStore(agentDirectory()), service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
+  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory(), 'v2') }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
       hudContext = ctx;

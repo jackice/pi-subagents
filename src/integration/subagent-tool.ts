@@ -347,6 +347,8 @@ async function runBatch(
       goal: validated.goal,
       mode: validated.mode,
       requestId,
+      operationId: requestId,
+      ...(origin.ownerSessionId === undefined ? {} : { ownerRef: origin.ownerSessionId }),
       requestDigest,
       ...(validated.deliveryId === undefined ? {} : { admissionId: `${delegationId}-${validated.deliveryId}` }),
       owner: {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createSubagentFacade, API_PREFIX } from '../../src/api/facade.ts';
+import { digestOf } from '../../src/runtime/identity.ts';
 import { SubagentRuntimeError, type AgentRun, type BackendHandle, type SubagentService } from '../../src/runtime/subagent-service.ts';
 
 function run(id: string): AgentRun {
@@ -488,6 +489,48 @@ test('[T67] spawn replay with a branch-scoped admission and no current leaf fail
     const replay = await h.requestWithId('env-null', 'spawn', { agent: 'probe', task: 'x' });
     assert.equal(replay.ok, false);
     assert.equal((replay.error as { code: string }).code, 'FORBIDDEN');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('[H1-02] facade spawn replays a durable operation receipt after its run is gone', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-operation-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const { OperationStore } = await import('../../src/storage/operation-store.ts');
+    const admissions = new AdmissionStore(agentDir);
+    const operations = new OperationStore(agentDir);
+    const digest = digestOf({ method: 'spawn', agent: 'probe', task: 'x', mode: 'background', worktree: false, schema: null });
+    admissions.commit({
+      version: 1, admissionId: 'env-op', requestId: 'env-op', requestDigest: digest, delegationId: 'del-op',
+      goal: 'x', mode: 'background', owner: { sessionId: 'unknown-session' }, createdAt: 1,
+      members: [{ index: 0, agentId: 'probe', runId: 'run-op-1', initialAttemptId: 'attempt-op-1', task: 'x', cwd: root, tools: ['read'] }],
+    });
+    operations.prepare({ ownerRef: 'unknown-session', operationId: 'env-op', requestDigest: digest, planned: [{ index: 0, runId: 'run-op-1', attemptId: 'attempt-op-1' }] });
+    operations.commit({ ownerRef: 'unknown-session', operationId: 'env-op', requestDigest: digest, admissionId: 'env-op', members: [{ index: 0, runId: 'run-op-1', attemptId: 'attempt-op-1' }] });
+    const h = makeHarness();
+    let dispatched = 0;
+    const realAdmit = (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch;
+    (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = (...args: never[]) => { dispatched += 1; return realAdmit(...args); };
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      admissions,
+      operations,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const response = await h.requestWithId('env-op', 'spawn', { agent: 'probe', task: 'x' });
+    assert.equal(response.ok, true);
+    assert.equal(dispatched, 0, 'durable replay must not dispatch');
+    assert.equal((response.result as AgentRun).runId, 'run-op-1');
+    assert.equal((response.result as AgentRun).attemptId, 'attempt-op-1');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -89,6 +89,14 @@ export class GlobalCapacity {
     return true;
   }
 
+  /** 启动栅栏：ref+token 必须匹配，且槽不得是 unknown。 */
+  verify(ref: AttemptRef, token: string): boolean {
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.findLocked(ref);
+      return record !== undefined && record.token === token && record.state !== 'unknown';
+    });
+  }
+
   /** 标记证据不足（保留槽与工作区使用预留）。 */
   markUnknown(ref: AttemptRef, token: string, reason: string): boolean {
     return withRuntimeLock(this.agentDir, () => {

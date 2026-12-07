@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
 import { AdmissionStore } from '../../src/storage/admission-store.ts';
+import { OperationStore } from '../../src/storage/operation-store.ts';
 import type { AgentRun, BackendHandle, BackendInput, BackendResult, RunBackend } from '../../src/runtime/subagent-service.ts';
 import { SubagentRuntimeError, SubagentService } from '../../src/runtime/subagent-service.ts';
 
@@ -470,6 +471,174 @@ test('[T03] resolvedDigest covers resolved instructions and effective model', as
     const second = admit('req-b', 'del-b', right, 'provider-b');
     assert.notEqual(first.admission.resolvedDigest, second.admission.resolvedDigest, 'resolved content and model must change the snapshot');
     await Promise.all([...first.runs, ...second.runs].map((run) => service.wait(run.runId).catch(() => undefined)));
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+
+test('[H1-02] operation receipt survives restart and replays original member refs without starts', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-operation-'));
+  try {
+    const backend = new FakeBackend();
+    const admissions = new AdmissionStore(agentDir);
+    const operations = new OperationStore(agentDir);
+    const service = new SubagentService({ backend, admissions, operations, maxConcurrent: 2 });
+    const first = service.admitBatch(request({ operationId: 'op-1' }));
+    await Promise.all(first.runs.map((run) => service.wait(run.runId)));
+    const committed = operations.get('session-1', 'op-1');
+    assert.equal(committed?.state, 'committed');
+    assert.deepEqual(
+      committed?.state === 'committed' ? committed.receipt.members.map((member) => `${member.runId}/${member.attemptId}`) : [],
+      first.admission.members.map((member) => `${member.runId}/${member.initialAttemptId}`),
+    );
+    await service.dispose();
+
+    const restartedBackend = new FakeBackend();
+    const restarted = new SubagentService({
+      backend: restartedBackend,
+      admissions: new AdmissionStore(agentDir),
+      operations: new OperationStore(agentDir),
+      maxConcurrent: 2,
+    });
+    const replay = restarted.admitBatch(request({ operationId: 'op-1' }));
+    assert.equal(replay.created, false);
+    assert.deepEqual(replay.runs.map((run) => run.runId), first.runs.map((run) => run.runId));
+    assert.deepEqual(replay.runs.map((run) => run.attemptId), first.runs.map((run) => run.attemptId));
+    assert.equal(restartedBackend.starts.length, 0, 'restart replay must not start a second execution');
+    await restarted.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[H1-02] same operation with a different digest is rejected before any start', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-operation-conflict-'));
+  try {
+    const backend = new FakeBackend();
+    const service = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      operations: new OperationStore(agentDir),
+      maxConcurrent: 2,
+    });
+    const first = service.admitBatch(request({ operationId: 'op-1' }));
+    await Promise.all(first.runs.map((run) => service.wait(run.runId)));
+    const starts = backend.starts.length;
+    assert.throws(
+      () => service.admitBatch(request({ operationId: 'op-1', requestDigest: 'digest-b' })),
+      (error: unknown) => error instanceof SubagentRuntimeError && error.code === 'PERSISTENCE_FAILED' && error.causeCode === 'OPERATION_CONFLICT',
+    );
+    assert.equal(backend.starts.length, starts);
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[H1-02] prepared intent without admission is safely retried and committed once', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-operation-prepared-'));
+  try {
+    const failing = {
+      findByRequest: () => [],
+      commit: () => { throw new Error('disk full'); },
+    } as unknown as AdmissionStore;
+    const operations = new OperationStore(agentDir);
+    const backend = new FakeBackend();
+    const service = new SubagentService({ backend, admissions: failing, operations, maxConcurrent: 2 });
+    assert.throws(() => service.admitBatch(request({ operationId: 'op-1' })), SubagentRuntimeError);
+    assert.equal(backend.starts.length, 0);
+    await service.dispose();
+
+    const retried = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      operations: new OperationStore(agentDir),
+      maxConcurrent: 2,
+    });
+    const accepted = retried.admitBatch(request({ operationId: 'op-1' }));
+    assert.equal(accepted.created, true);
+    await Promise.all(accepted.runs.map((run) => retried.wait(run.runId)));
+    assert.equal(backend.starts.length, 2, 'retry starts each member exactly once');
+    assert.equal(new OperationStore(agentDir).get('session-1', 'op-1')?.state, 'committed');
+    await retried.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+
+test('[H1-02] lost slot fence blocks backend start', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-fence-'));
+  try {
+    const backend = new FakeBackend();
+    const capacity = {
+      reserve: (ref: { runId: string; attemptId: string }) => ({ ...ref, token: 'token-1', slot: 1, state: 'reserved', pid: process.pid, start: null, createdAt: 1, updatedAt: 1, version: 1 }),
+      verify: () => false,
+      releaseAsync: async () => true,
+    } as never;
+    const service = new SubagentService({ backend, capacity, maxConcurrent: 2 });
+    const accepted = service.admitBatch(request({ items: [request().items[0] as never] }));
+    const run = await service.wait(accepted.runs[0]?.runId as string);
+    assert.equal(run.state, 'failed');
+    assert.match(run.error ?? '', /SLOT_FENCE_LOST/);
+    assert.equal(backend.starts.length, 0);
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+
+test('[H1-02] replay returns original refs even when the effective config changed', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-operation-config-'));
+  try {
+    const backend = new FakeBackend();
+    const service = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      operations: new OperationStore(agentDir),
+      maxConcurrent: 2,
+    });
+    const first = service.admitBatch(request({ operationId: 'op-config' }));
+    await Promise.all(first.runs.map((run) => service.wait(run.runId)));
+    const starts = backend.starts.length;
+    const changed = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\n---\nChanged instructions.\n', '/agents/worker.md');
+    const replay = service.admitBatch(request({
+      operationId: 'op-config',
+      items: [
+        { agent: changed, task: 'implement', mode: 'foreground' as const, cwd: '/tmp', name: 'Worker' },
+        { agent: reviewer, task: 'review', mode: 'foreground' as const, cwd: '/tmp', name: 'Reviewer' },
+      ],
+    }));
+    assert.equal(replay.created, false);
+    assert.deepEqual(replay.runs.map((run) => `${run.runId}/${run.attemptId}`), first.runs.map((run) => `${run.runId}/${run.attemptId}`));
+    assert.equal(backend.starts.length, starts, 'config change must not re-dispatch a committed operation');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[H1-02] operation prepare failure aborts before admission and start', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-operation-prepare-'));
+  try {
+    const backend = new FakeBackend();
+    const admissions = new AdmissionStore(agentDir);
+    const operations = {
+      get: () => undefined,
+      prepare: () => { throw new Error('disk full'); },
+      commit: () => { throw new Error('unreachable'); },
+    } as unknown as OperationStore;
+    const service = new SubagentService({ backend, admissions, operations, maxConcurrent: 2 });
+    assert.throws(
+      () => service.admitBatch(request({ operationId: 'op-1' })),
+      (error: unknown) => error instanceof SubagentRuntimeError && error.code === 'PERSISTENCE_FAILED',
+    );
+    assert.equal(backend.starts.length, 0);
+    assert.deepEqual(admissions.listAll(), [], 'admission must not commit when prepare failed');
+    assert.deepEqual(service.list(), []);
     await service.dispose();
   } finally {
     await rm(agentDir, { recursive: true, force: true });

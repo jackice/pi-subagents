@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createTaskTool } from '../../src/integration/subagent-tool.ts';
 import { AdmissionStore } from '../../src/storage/admission-store.ts';
+import { OperationStore } from '../../src/storage/operation-store.ts';
 import { SubagentService, type BackendHandle, type BackendInput, type BackendResult } from '../../src/runtime/subagent-service.ts';
 
 const WORKER = '---\nname: worker\ndescription: Work\ntools: read\n---\nWork.\n';
@@ -44,7 +45,8 @@ async function setup(options: { toolCallId?: string } = {}) {
   process.env.PI_CODING_AGENT_DIR = dir;
   const fake = fakeBackend();
   const admissions = new AdmissionStore(dir);
-  const service = new SubagentService({ backend: fake.backend, admissions, maxConcurrent: 2, cancelTimeoutMs: 100 });
+  const operations = new OperationStore(dir);
+  const service = new SubagentService({ backend: fake.backend, admissions, operations, maxConcurrent: 2, cancelTimeoutMs: 100 });
   const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions });
   const toolCallId = options.toolCallId ?? 'call-1';
   const ctx = {
@@ -63,6 +65,7 @@ async function setup(options: { toolCallId?: string } = {}) {
     tool,
     service,
     admissions,
+    operations,
     ctx,
     toolCallId,
     cleanup: async () => {
@@ -443,6 +446,31 @@ test('[T15] wait reports unavailable for an unknown run instead of rejecting', a
     }, undefined, undefined, env.ctx);
     assert.equal(result.isError, true);
     assert.match(body(result), /UNAVAILABLE/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+
+test('[H1-02] task run commits a durable operation receipt bound to its ordered member refs', async () => {
+  const env = await setup();
+  try {
+    const pending = env.tool.execute(env.toolCallId, { action: 'run', goal: 'check', tasks: [{ agent: 'worker', task: 'do it', name: 'W' }], mode: 'foreground' }, undefined, undefined, env.ctx);
+    const [handle] = env.fake.handles;
+    handle?.finish({ output: 'ok' });
+    const result = (await pending) as TextResult;
+    const receipt = result.details as { items: Array<{ ref: { runId: string; attemptId: string } }> };
+    const admission = env.admissions.listAll()[0];
+    assert.ok(admission);
+    const operation = env.operations.get('test-session', admission.requestId);
+    assert.equal(operation?.state, 'committed');
+    if (operation?.state === 'committed') {
+      assert.equal(operation.receipt.admissionId, admission.admissionId);
+      assert.deepEqual(
+        operation.receipt.members.map((member) => `${member.runId}/${member.attemptId}`),
+        receipt.items.map((item) => `${item.ref.runId}/${item.ref.attemptId}`),
+      );
+    }
   } finally {
     await env.cleanup();
   }

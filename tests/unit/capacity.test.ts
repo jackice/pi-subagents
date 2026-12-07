@@ -28,6 +28,22 @@ test('[T08] global capacity is shared across instances and rejects over-capacity
   }
 });
 
+test('[H1-02] slot fence verifies ref and token before start', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-fence-'));
+  try {
+    const capacity = new GlobalCapacity(root, 1);
+    const held = capacity.reserve(ref('r1'));
+    assert.ok(held);
+    assert.equal(capacity.verify(held.ref, held.token), true);
+    assert.equal(capacity.verify(ref('r2'), held.token), false);
+    assert.equal(capacity.verify(held.ref, 'wrong-token'), false);
+    capacity.markUnknown(held.ref, held.token, 'test');
+    assert.equal(capacity.verify(held.ref, held.token), false, 'unknown slots must not start');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('[T08] release requires the owning token', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'capacity-token-'));
   try {

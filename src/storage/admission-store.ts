@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, renameSync } from 'no
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { RunMode } from '../runtime/subagent-service.ts';
+import { RuntimePaths, type StorageGeneration } from '../runtime/paths.ts';
 import { StorageError, assertNotSymlink, assertSafeId, ensurePrivateDir, readJsonFile, writeOnceFile } from './atomic.ts';
 
 /** 单批最大成员数（已签收 4）。 */
@@ -68,9 +69,10 @@ export class AdmissionStore {
   readonly quarantineRoot: string;
   private readonly corruptReports: AdmissionCorruption[] = [];
 
-  constructor(agentDir: string) {
-    this.dir = path.join(agentDir, 'subagents', 'runtime', 'admissions');
-    this.quarantineRoot = path.join(agentDir, 'subagents', 'quarantine');
+  constructor(agentDir: string, generation: StorageGeneration = 'v1') {
+    const paths = new RuntimePaths(agentDir, generation);
+    this.dir = paths.admissionsDir;
+    this.quarantineRoot = paths.quarantineRoot;
     ensurePrivateDir(this.dir);
   }
 

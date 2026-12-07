@@ -8,6 +8,7 @@ import { SubagentRuntimeError, type AgentRun, type RunMode, type SubagentService
 import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 import type { WorktreeManager } from '../worktree/manager.ts';
 import type { AdmissionStore } from '../storage/admission-store.ts';
+import type { OperationStore } from '../storage/operation-store.ts';
 
 export const API_PREFIX = 'jackice:subagents:v1:';
 const MAX_BYTES = 128 * 1024;
@@ -22,6 +23,7 @@ export interface FacadeDeps {
   getContext(): ExtensionContext | undefined;
   worktrees?: WorktreeManager | undefined;
   admissions?: AdmissionStore | undefined;
+  operations?: OperationStore | undefined;
 }
 
 interface Reply {
@@ -107,6 +109,23 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     const branchId = ctx.sessionManager.getLeafId();
     return { sessionId: ctx.sessionManager.getSessionId(), ...(branchId === null ? {} : { branchId }) };
   };
+  /** v2 operation receipt 的持久重放：跨重启返回原 member refs，不重新派发。 */
+  const operationReplay = (ctx: ExtensionContext, requestIdRaw: string, requestDigest: string): { admission: NonNullable<ReturnType<AdmissionStore['read']>>; members: Array<{ runId: string; attemptId: string }> } | undefined => {
+    const operations = deps.operations;
+    if (operations === undefined) return undefined;
+    const sessionId = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+    const lookup = operations.get(sessionId, requestIdRaw);
+    if (lookup?.state !== 'committed') return undefined;
+    if (lookup.receipt.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different request');
+    const admission = deps.admissions?.read(lookup.receipt.admissionId);
+    if (admission === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `operation receipt ${lookup.receipt.admissionId} has no admission`);
+    const existingOwner = admission.owner.sessionId;
+    if (existingOwner !== undefined && existingOwner !== sessionId) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
+    const currentBranch = ctx.sessionManager?.getLeafId() ?? null;
+    if (admission.owner.branchId !== undefined && admission.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
+    return { admission, members: lookup.receipt.members.map((member) => ({ runId: member.runId, attemptId: member.attemptId })) };
+  };
+
   const spawn = (ctx: ExtensionContext, params: Record<string, unknown>, requestIdRaw: string): AgentRun => {
     const agent = findAgent(definitions(ctx), params.agent);
     const task = textParam(params.task, 'task', 64 * 1024);
@@ -120,6 +139,12 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     const sessionId = ctx.sessionManager?.getSessionId();
     const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestIdRaw);
     const requestDigest = digestOf({ method: 'spawn', agent: agent.id, task, mode, worktree: wantsWorktree, schema: outputSchema ?? null });
+    const durable = operationReplay(ctx, requestIdRaw, requestDigest);
+    if (durable !== undefined) {
+      const member = durable.members[0];
+      if (member === undefined) throw new ApiError('CONFLICT', 'operation receipt has no members');
+      return deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.attemptId, state: 'unknown', availability: 'unknown' } as never);
+    }
     // 先用稳定 requestId 查已提交 admission：跨重启/缓存淘汰的重放不再取新 worktree 或重新派发。
     const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
     if (existing !== undefined) {
@@ -138,6 +163,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const admitted = deps.service.admitBatch({
         delegationId,
         requestId: requestIdRaw,
+        operationId: requestIdRaw,
+        ownerRef: sessionId ?? 'unknown-session',
         requestDigest,
         goal: task.length > 1024 ? `${task.slice(0, 1021)}…` : task,
         mode,
@@ -187,6 +214,10 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const sessionId = ctx.sessionManager?.getSessionId();
       const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestIdRaw);
       const requestDigest = digestOf({ method: 'spawnMany', mode, tasks: inputs.map((input) => ({ agent: input.agent.id, task: input.task })) });
+      const durable = operationReplay(ctx, requestIdRaw, requestDigest);
+      if (durable !== undefined) {
+        return durable.members.map((member) => deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.attemptId, state: 'unknown', availability: 'unknown' } as never));
+      }
       const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
       if (existing !== undefined) {
         if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawnMany request');
@@ -197,7 +228,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         return existing.members.map((member: { runId: string; initialAttemptId: string }) => serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.initialAttemptId, state: 'unknown', availability: 'unknown' } as never)));
       }
       const admitted = deps.service.admitBatch({
-        delegationId, requestId: requestIdRaw, requestDigest, goal: 'Delegated tasks', mode,
+        delegationId, requestId: requestIdRaw, operationId: requestIdRaw, ownerRef: sessionId ?? 'unknown-session', requestDigest, goal: 'Delegated tasks', mode,
         owner: {
           ...(sessionId === undefined ? {} : { sessionId }),
           ...(ctx.sessionManager?.getLeafId() === null ? {} : { branchId: ctx.sessionManager?.getLeafId() as string }),

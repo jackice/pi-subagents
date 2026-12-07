@@ -6,7 +6,8 @@ import type { GlobalCapacity, Reservation } from './capacity.ts';
 import { AdmissionStore, type AdmissionOwner, type AdmissionRecord } from '../storage/admission-store.ts';
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
-import { digestOf } from './identity.ts';
+import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
+import type { OperationMember, OperationStore } from '../storage/operation-store.ts';
 import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 
 export type RunState =
@@ -114,6 +115,7 @@ export interface RunInput {
   mode: RunMode;
   cwd: string;
   runId?: string | undefined;
+  attemptId?: string | undefined;
   sessionId?: string | undefined;
   branchId?: string | undefined;
   worktreePath?: string | undefined;
@@ -201,6 +203,10 @@ export interface AdmissionRequest {
   mode: RunMode;
   requestId: string;
   requestDigest: string;
+  /** v2 持久 operation 身份；缺省时保持旧 admission 行为。 */
+  operationId?: string;
+  /** 可信 owner 引用（真实 sessionId 或 opaque ownerRef）；缺省取 owner.sessionId。 */
+  ownerRef?: string;
   owner?: AdmissionOwner;
   admissionId?: string;
   items: ReadonlyArray<RunInput & { name?: string }>;
@@ -214,6 +220,8 @@ export interface SubagentServiceOptions {
   cancelTimeoutMs?: number;
   capacity?: GlobalCapacity;
   admissions?: AdmissionStore;
+  /** 持久 operation receipt；提供后启用 v2 幂等与重启重放。 */
+  operations?: OperationStore;
   /** 跨进程排队计数（来自持久化记录）；缺省只统计本进程队列。 */
   queuedCount?: () => number;
   /** 启动前的强制持久化（失败则不得启动执行）。 */
@@ -248,6 +256,13 @@ export class SubagentRuntimeError extends Error {
   }
 }
 
+function sameOperationRefs(receipt: readonly OperationMember[], admission: readonly AdmissionRecord['members'][number][]): boolean {
+  return receipt.length === admission.length && receipt.every((member, index) => {
+    const expected = admission[index];
+    return expected !== undefined && member.index === expected.index && member.runId === expected.runId && member.attemptId === expected.initialAttemptId;
+  });
+}
+
 function copyRun(run: AgentRun): AgentRun {
   return { ...run, usage: { ...run.usage } };
 }
@@ -260,6 +275,7 @@ export class SubagentService {
   private readonly cancelTimeoutMs: number;
   private readonly capacity: GlobalCapacity | undefined;
   private readonly admissions: AdmissionStore | undefined;
+  private readonly operations: OperationStore | undefined;
   private readonly queuedCount: (() => number) | undefined;
   private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
@@ -280,6 +296,7 @@ export class SubagentService {
     this.cancelTimeoutMs = options.cancelTimeoutMs ?? 30_000;
     this.capacity = options.capacity;
     this.admissions = options.admissions;
+    this.operations = options.operations;
     this.queuedCount = options.queuedCount;
     this.onBeforeStart = options.onBeforeStart;
     this.onUpdate = options.onUpdate;
@@ -311,6 +328,34 @@ export class SubagentService {
     if (request.items.length === 0 || request.items.length > this.maxBatch) {
       throw new SubagentRuntimeError(`batch size must be 1..${this.maxBatch}`, 'INVALID_BATCH');
     }
+    const operationId = request.operationId;
+    const ownerRef = request.ownerRef ?? request.owner?.sessionId ?? request.requestId;
+    const operations = this.operations;
+    const operationEnabled = operations !== undefined && operationId !== undefined && this.admissions !== undefined;
+    if (operations !== undefined && operationId !== undefined) {
+      let lookup: ReturnType<OperationStore['get']>;
+      try {
+        lookup = operations.get(ownerRef, operationId);
+      } catch (error) {
+        throw this.operationFailure(error);
+      }
+      if (lookup?.state === 'committed') {
+        if (lookup.receipt.requestDigest !== request.requestDigest) {
+          throw new SubagentRuntimeError('PERSISTENCE_FAILED: operation digest mismatch', 'PERSISTENCE_FAILED', 'OPERATION_CONFLICT');
+        }
+        const admission = this.admissions?.read(lookup.receipt.admissionId);
+        if (admission === undefined) {
+          throw new SubagentRuntimeError(`PERSISTENCE_FAILED: operation ${operationId} has no admission`, 'PERSISTENCE_FAILED', 'OPERATION_UNKNOWN');
+        }
+        if (!sameOperationRefs(lookup.receipt.members, admission.members)) {
+          throw new SubagentRuntimeError(`PERSISTENCE_FAILED: operation ${operationId} receipt does not match admission`, 'PERSISTENCE_FAILED', 'CORRUPT_OPERATION');
+        }
+        return { admission, runs: this.replayAdmission(admission), created: false };
+      }
+      if (lookup?.state === 'prepared' && lookup.prepared.requestDigest !== request.requestDigest) {
+        throw new SubagentRuntimeError('PERSISTENCE_FAILED: operation prepared with a different request', 'PERSISTENCE_FAILED', 'OPERATION_CONFLICT');
+      }
+    }
     if (this.admissions !== undefined) {
       const existing = this.admissions.findByRequest(request.requestId)[0];
       if (existing !== undefined) {
@@ -322,23 +367,21 @@ export class SubagentService {
         if (admissionOwner !== undefined && requestOwner !== admissionOwner) {
           throw new SubagentRuntimeError('FORBIDDEN: admission belongs to another session', 'FORBIDDEN');
         }
-        const runs: AgentRun[] = [];
-        for (const member of existing.members) {
-          const live = this.jobs.get(member.runId)?.run;
-          if (live !== undefined) {
-            runs.push(copyRun(live));
-            continue;
-          }
-          // 崩溃后只凭 admission 快照重建：显式 unavailable，绝不重派。
-          const rebuilt = this.rebuildMissingMember(existing, member);
-          runs.push(rebuilt);
+        if (operationEnabled && operations !== undefined && operationId !== undefined) {
+          this.commitOperation(operations, ownerRef, operationId, request.requestDigest, existing);
         }
-        return { admission: existing, runs, created: false };
+        return { admission: existing, runs: this.replayAdmission(existing), created: false };
       }
     }
     assertWorkspacePolicy(request.items.map((item) => ({ agent: item.agent, mode: item.mode, ...(item.worktreePath === undefined ? {} : { worktreePath: item.worktreePath }) })));
     if (this.queuedTotal() + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
-    const runs = request.items.map((item) => this.buildRun(item));
+    const refs = operationEnabled && operationId !== undefined
+      ? this.deriveOperationRefs(ownerRef, operationId, request.items.length)
+      : undefined;
+    const runs = request.items.map((item, index) => this.buildRun({
+      ...item,
+      ...(refs?.[index] === undefined ? {} : { runId: refs[index].runId, attemptId: refs[index].attemptId }),
+    }));
     const resolvedDigest = digestOf({
       version: 1,
       members: runs.map((run, index) => {
@@ -393,6 +436,18 @@ export class SubagentService {
       })),
       createdAt: Date.now(),
     };
+    if (operationEnabled && operations !== undefined && operationId !== undefined) {
+      try {
+        operations.prepare({
+          ownerRef,
+          operationId,
+          requestDigest: request.requestDigest,
+          planned: record.members.map((member) => ({ index: member.index, runId: member.runId, attemptId: member.initialAttemptId })),
+        });
+      } catch (error) {
+        throw this.operationFailure(error);
+      }
+    }
     if (this.admissions !== undefined) {
       try {
         this.admissions.commit(record);
@@ -400,6 +455,9 @@ export class SubagentService {
         const causeCode = error instanceof StorageError || error instanceof SubagentRuntimeError ? (error as { code?: string }).code : undefined;
         throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED', causeCode);
       }
+    }
+    if (operationEnabled && operations !== undefined && operationId !== undefined) {
+      this.commitOperation(operations, ownerRef, operationId, request.requestDigest, record);
     }
     const accepted: AgentRun[] = [];
     request.items.forEach((item, index) => {
@@ -419,6 +477,40 @@ export class SubagentService {
     });
     this.pump();
     return { admission: record, runs: accepted, created: true };
+  }
+
+  private replayAdmission(admission: AdmissionRecord): AgentRun[] {
+    return admission.members.map((member) => {
+      const live = this.jobs.get(member.runId)?.run;
+      return live === undefined ? this.rebuildMissingMember(admission, member) : copyRun(live);
+    });
+  }
+
+  private deriveOperationRefs(ownerRef: string, operationId: string, count: number): Array<{ runId: string; attemptId: string }> {
+    return Array.from({ length: count }, (_, index) => ({
+      runId: uuidV5(TASK_NAMESPACE, canonicalJson(['operation-run/v2', ownerRef, operationId, index])),
+      attemptId: uuidV5(TASK_NAMESPACE, canonicalJson(['operation-attempt/v2', ownerRef, operationId, index, 0])),
+    }));
+  }
+
+  private commitOperation(operations: OperationStore, ownerRef: string, operationId: string, requestDigest: string, admission: AdmissionRecord): void {
+    const members: OperationMember[] = admission.members.map((member) => ({ index: member.index, runId: member.runId, attemptId: member.initialAttemptId }));
+    try {
+      const existing = operations.get(ownerRef, operationId);
+      if (existing === undefined) {
+        // 旧 admission（v1）没有 prepared intent：以 admission 原始 refs 补齐一次。
+        operations.prepare({ ownerRef, operationId, requestDigest, planned: members });
+      }
+      operations.commit({ ownerRef, operationId, requestDigest, admissionId: admission.admissionId, members });
+    } catch (error) {
+      throw this.operationFailure(error);
+    }
+  }
+
+  private operationFailure(error: unknown): SubagentRuntimeError {
+    if (error instanceof SubagentRuntimeError) return error;
+    const code = (error as { code?: string } | undefined)?.code ?? 'OPERATION_ERROR';
+    return new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED', code);
   }
 
   /** 从 admission 快照重建缺失成员（不创建 job、不启动执行）。 */
@@ -462,7 +554,7 @@ export class SubagentService {
     const now = Date.now();
     const run: AgentRun = {
       runId: input.runId ?? randomUUID(),
-      attemptId: randomUUID(),
+      attemptId: input.attemptId ?? randomUUID(),
       agentId: input.agent.id,
       task: input.task,
       mode: input.mode,
@@ -969,6 +1061,11 @@ export class SubagentService {
     } catch (error) {
       job.run.startedAt = undefined;
       this.terminal(job, 'failed', `PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (job.reservation !== undefined && this.capacity !== undefined
+      && !this.capacity.verify({ runId: job.run.runId, attemptId: job.run.attemptId }, job.reservation.token)) {
+      this.terminal(job, 'failed', 'SLOT_FENCE_LOST: reservation no longer owned at start');
       return;
     }
     try {
