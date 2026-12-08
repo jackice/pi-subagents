@@ -21,6 +21,8 @@ export interface AdmissionMember {
   task: string;
   cwd: string;
   tools: readonly string[];
+  /** H1-04：已暂存输入的私有路径。 */
+  inputPaths?: readonly string[];
   /** SDD 节点关联（普通批次缺省）。 */
   nodeId?: string;
 }
@@ -208,6 +210,7 @@ export function validateAdmission(record: AdmissionRecord): void {
     if (Buffer.byteLength(member.task, 'utf8') > 64 * 1024) invalid(`member ${member.index} task exceeds 64 KiB`);
     if (typeof member.cwd !== 'string' || !path.isAbsolute(member.cwd)) invalid(`member ${member.index} cwd must be absolute`);
     if (!Array.isArray(member.tools)) invalid(`member ${member.index} tools must be an array`);
+    if (member.inputPaths !== undefined && (!Array.isArray(member.inputPaths) || member.inputPaths.some((item) => typeof item !== 'string' || !path.isAbsolute(item)))) invalid(`member ${member.index} inputPaths must be absolute paths`);
     if (runIds.has(member.runId)) invalid(`duplicate runId ${member.runId}`);
     runIds.add(member.runId);
   });
@@ -236,7 +239,7 @@ function canonical(record: AdmissionRecord): unknown {
     goal: record.goal,
     mode: record.mode,
     owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
-    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], nodeId: member.nodeId })),
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], nodeId: member.nodeId })),
     createdAt: record.createdAt,
   };
 }
@@ -262,7 +265,8 @@ function isAdmission(value: unknown): value is AdmissionRecord {
     && typeof (member as AdmissionMember).initialAttemptId === 'string'
     && typeof (member as AdmissionMember).task === 'string'
     && typeof (member as AdmissionMember).cwd === 'string'
-    && Array.isArray((member as AdmissionMember).tools));
+    && Array.isArray((member as AdmissionMember).tools)
+    && ((member as AdmissionMember).inputPaths === undefined || Array.isArray((member as AdmissionMember).inputPaths)));
 }
 
 function describe(error: unknown): string {

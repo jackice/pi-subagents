@@ -693,6 +693,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     store.save(run);
   }
   const service: SubagentService = new SubagentService({
+    agentDir: agentDirectory(),
     capacity,
     admissions: new AdmissionStore(agentDirectory(), 'v2'),
     operations: new OperationStore(agentDirectory()),

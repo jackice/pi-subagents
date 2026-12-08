@@ -45,6 +45,8 @@ interface DetachedManifest {
   agentDir: string;
   sessionPath?: string;
   outputSchema?: Record<string, unknown>;
+  genericSchema?: boolean;
+  inputPaths?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;
   socketPath: string;
@@ -168,6 +170,8 @@ async function main(): Promise<void> {
     cwd: manifest.cwd,
     ...(manifest.sessionPath === undefined ? {} : { sessionPath: manifest.sessionPath }),
     ...(manifest.outputSchema === undefined ? {} : { outputSchema: manifest.outputSchema }),
+    ...(manifest.genericSchema === true ? { genericSchema: true } : {}),
+    ...(manifest.inputPaths === undefined ? {} : { inputPaths: manifest.inputPaths }),
     onTool: (toolName, phase, isError) => {
       if (phase === 'start') lastTool = toolName;
       const event = { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) };

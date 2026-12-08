@@ -8,6 +8,7 @@ import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
 import type { OperationMember, OperationStore } from '../storage/operation-store.ts';
+import { InputStagingError, stageInputs, type InputSpec } from './input-staging.ts';
 import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 
 export type RunState =
@@ -48,6 +49,10 @@ export interface AgentRun {
   structured?: unknown | undefined;
   lastTool?: string | undefined;
   outputSchema?: Record<string, unknown> | undefined;
+  /** H1-04：通用 caller schema 模式；不派生工程 verdict。 */
+  genericSchema?: boolean | undefined;
+  /** H1-04：只读 path guard 允许的额外受信根。 */
+  inputPaths?: readonly string[] | undefined;
   error?: string | undefined;
   sessionPath?: string | undefined;
   parentRunId?: string | undefined;
@@ -100,6 +105,10 @@ export interface BackendInput {
   cwd: string;
   sessionPath?: string | undefined;
   outputSchema?: Record<string, unknown> | undefined;
+  /** 通用 caller schema：不自动绑定 review schema、不解析 verdict。 */
+  genericSchema?: boolean | undefined;
+  /** 受信输入暂存根（只读 path guard 允许的额外根）。 */
+  inputPaths?: readonly string[] | undefined;
   /** 父进程已占用的容量 token；runner 必须用同一 token claim 才能执行。 */
   reservation?: { token: string } | undefined;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
@@ -125,6 +134,8 @@ export interface RunInput {
   parentRunId?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   outputSchema?: Record<string, unknown> | undefined;
+  genericSchema?: boolean | undefined;
+  inputPaths?: readonly string[] | undefined;
   nodeId?: string | undefined;
   /** 调用方解析后的实际执行模型/思考等级；缺省时回退到定义字段。 */
   resolvedModel?: { provider: string; id: string } | undefined;
@@ -205,6 +216,11 @@ export interface AdmissionRequest {
   requestDigest: string;
   /** v2 持久 operation 身份；缺省时保持旧 admission 行为。 */
   operationId?: string;
+  /** 未提供时按 operationId 是否存在决定：v2 operation 一律通用 schema。 */
+  genericSchema?: boolean;
+  inputPaths?: readonly string[];
+  /** H1-04：受信输入声明；generic 派发前暂存到 attempt 私有目录。 */
+  inputs?: readonly InputSpec[];
   /** 可信 owner 引用（真实 sessionId 或 opaque ownerRef）；缺省取 owner.sessionId。 */
   ownerRef?: string;
   owner?: AdmissionOwner;
@@ -222,6 +238,8 @@ export interface SubagentServiceOptions {
   admissions?: AdmissionStore;
   /** 持久 operation receipt；提供后启用 v2 幂等与重启重放。 */
   operations?: OperationStore;
+  /** H1-04：输入暂存所需的 agentDir。 */
+  agentDir?: string;
   /** 跨进程排队计数（来自持久化记录）；缺省只统计本进程队列。 */
   queuedCount?: () => number;
   /** 启动前的强制持久化（失败则不得启动执行）。 */
@@ -276,6 +294,7 @@ export class SubagentService {
   private readonly capacity: GlobalCapacity | undefined;
   private readonly admissions: AdmissionStore | undefined;
   private readonly operations: OperationStore | undefined;
+  private readonly agentDir: string | undefined;
   private readonly queuedCount: (() => number) | undefined;
   private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
@@ -297,6 +316,7 @@ export class SubagentService {
     this.capacity = options.capacity;
     this.admissions = options.admissions;
     this.operations = options.operations;
+    this.agentDir = options.agentDir;
     this.queuedCount = options.queuedCount;
     this.onBeforeStart = options.onBeforeStart;
     this.onUpdate = options.onUpdate;
@@ -378,10 +398,25 @@ export class SubagentService {
     const refs = operationEnabled && operationId !== undefined
       ? this.deriveOperationRefs(ownerRef, operationId, request.items.length)
       : undefined;
+    const genericSchema = request.genericSchema ?? (request.operationId !== undefined);
     const runs = request.items.map((item, index) => this.buildRun({
       ...item,
+      ...(genericSchema ? { genericSchema: true } : {}),
+      ...(request.inputPaths === undefined ? {} : { inputPaths: request.inputPaths }),
       ...(refs?.[index] === undefined ? {} : { runId: refs[index].runId, attemptId: refs[index].attemptId }),
     }));
+    if (genericSchema && request.inputs !== undefined && request.inputs.length > 0) {
+      if (this.agentDir === undefined) throw new SubagentRuntimeError('PERSISTENCE_FAILED: input staging requires agentDir', 'PERSISTENCE_FAILED', 'INPUT_STAGING_UNAVAILABLE');
+      for (const run of runs) {
+        try {
+          const staged = stageInputs({ agentDir: this.agentDir, runId: run.runId, attemptId: run.attemptId, allowedRoot: run.cwd, inputs: request.inputs });
+          if (staged.length > 0) run.inputPaths = staged.map((item) => item.staged);
+        } catch (error) {
+          if (error instanceof InputStagingError) throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error.message}`, 'PERSISTENCE_FAILED', error.code);
+          throw error;
+        }
+      }
+    }
     const resolvedDigest = digestOf({
       version: 1,
       members: runs.map((run, index) => {
@@ -431,6 +466,7 @@ export class SubagentService {
         task: run.task,
         cwd: run.cwd,
         tools: [...run.tools],
+        ...(run.inputPaths === undefined ? {} : { inputPaths: [...run.inputPaths] }),
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
         ...(request.items[index]?.nodeId === undefined ? {} : { nodeId: request.items[index]?.nodeId as string }),
       })),
@@ -524,6 +560,7 @@ export class SubagentService {
       state: 'interrupted',
       cwd: member.cwd,
       tools: [...member.tools],
+      ...(member.inputPaths === undefined ? {} : { inputPaths: [...member.inputPaths] }),
       queuedAt: admission.createdAt,
       endedAt: admission.createdAt,
       availability: 'unknown',
@@ -571,7 +608,9 @@ export class SubagentService {
       ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
       ...(input.nodeId === undefined ? {} : { nodeId: input.nodeId }),
-      ...((input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? REVIEW_SCHEMA }),
+      ...((input.genericSchema === true ? input.outputSchema : input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? (input.genericSchema === true ? undefined : REVIEW_SCHEMA) }),
+      ...(input.genericSchema === true ? { genericSchema: true } : {}),
+      ...(input.inputPaths === undefined ? {} : { inputPaths: [...input.inputPaths] }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',
       revision: 1,
@@ -1102,6 +1141,8 @@ export class SubagentService {
         cwd: job.run.cwd,
         ...(job.run.sessionPath === undefined ? {} : { sessionPath: job.run.sessionPath }),
         ...(job.run.outputSchema === undefined ? {} : { outputSchema: job.run.outputSchema }),
+        ...(job.run.genericSchema === true ? { genericSchema: true } : {}),
+        ...(job.run.inputPaths === undefined ? {} : { inputPaths: job.run.inputPaths }),
         ...(job.reservation === undefined ? {} : { reservation: { token: job.reservation.token } }),
         onTool: (toolName, phase) => {
           if (phase === 'start') job.run.lastTool = toolName;
@@ -1136,7 +1177,9 @@ export class SubagentService {
       }
       job.run.output = result.output;
       if (result.structured !== undefined) job.run.structured = result.structured;
-      if (result.verdict !== undefined) job.run.verdict = result.verdict;
+      if (job.run.genericSchema === true) {
+        // H1-04：通用 caller schema 不派生任何工程 verdict。
+      } else if (result.verdict !== undefined) job.run.verdict = result.verdict;
       else if (result.structured !== undefined && isReviewRole(job.run.agentId)) {
         // detached 结果信封不携带 verdict；审查角色的结构化结果必须在这里归一出两轴语义。
         const verdict = reviewVerdictOf(result.structured);

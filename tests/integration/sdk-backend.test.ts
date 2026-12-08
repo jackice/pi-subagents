@@ -368,3 +368,91 @@ test('[T72] inline children can use the deterministic test provider', async () =
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('[H1-04] generic caller schema returns structured data without engineering verdict', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-generic-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const reviewer = parseAgentMarkdown('---\nname: reviewer\ndescription: R\ntools: read\n---\nReview.\n', '/agents/reviewer.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-generic', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-generic', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const schema = { type: 'object', properties: { answer: { type: 'number' } }, required: ['answer'], additionalProperties: false };
+    faux.setResponses([fauxAssistantMessage('{"answer":42}')]);
+    sdk.register('run-g1', ctx, agentDir);
+    const valid = await (await sdk.backend.start({ runId: 'run-g1', attemptId: 'attempt-g1', agent: reviewer, task: 'answer', cwd, mode: 'foreground', outputSchema: schema, genericSchema: true })).result;
+    assert.equal(valid.error, undefined);
+    assert.deepEqual(valid.structured, { answer: 42 });
+    assert.equal(valid.verdict, undefined, 'generic execution must not derive a review verdict');
+
+    faux.setResponses([fauxAssistantMessage('{"verdict":"fail","summary":"bad","findings":[]}')]);
+    sdk.register('run-g2', ctx, agentDir);
+    const verdictLike = await (await sdk.backend.start({
+      runId: 'run-g2', attemptId: 'attempt-g2', agent: reviewer, task: 'answer', cwd, mode: 'foreground', genericSchema: true,
+      outputSchema: { type: 'object', properties: { verdict: { type: 'string' } }, required: ['verdict'], additionalProperties: true },
+    })).result;
+    assert.equal(verdictLike.error, undefined);
+    assert.deepEqual(verdictLike.structured, { verdict: 'fail', summary: 'bad', findings: [] });
+    assert.equal(verdictLike.verdict, undefined, 'valid-looking verdict data stays plain structured data');
+
+    faux.setResponses([fauxAssistantMessage('not json')]);
+    sdk.register('run-g3', ctx, agentDir);
+    const invalid = await (await sdk.backend.start({ runId: 'run-g3', attemptId: 'attempt-g3', agent: reviewer, task: 'answer', cwd, mode: 'foreground', outputSchema: schema, genericSchema: true })).result;
+    assert.match(invalid.error ?? '', /not valid JSON/);
+    assert.equal(invalid.structured, undefined);
+    sdk.release('run-g1');
+    sdk.release('run-g2');
+    sdk.release('run-g3');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[H1-04] generic read-only scope allows the canonical root and rejects non-read tools', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-scope-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    await writeFile(path.join(cwd, 'fixture.txt'), 'fixture');
+    const reader = parseAgentMarkdown('---\nname: reader\ndescription: R\ntools: read\n---\nRead.\n', '/agents/reader.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-scope', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-scope', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const tools: string[] = [];
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('read', { path: path.join(cwd, 'fixture.txt') })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('DONE'),
+    ]);
+    sdk.register('run-scope', ctx, agentDir);
+    const result = await (await sdk.backend.start({
+      runId: 'run-scope', attemptId: 'attempt-scope', agent: reader, task: 'read', cwd, mode: 'foreground', genericSchema: true,
+      onTool: (name, phase, isError) => { if (phase === 'start') tools.push(name); void isError; },
+    })).result;
+    assert.equal(result.error, undefined);
+    assert.deepEqual(tools, ['read'], 'inside-scope read executes under the guard');
+
+    const writer = parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: read,write\n---\nWrite.\n', '/agents/writer.md');
+    sdk.register('run-scope-write', ctx, agentDir);
+    await assert.rejects(
+      sdk.backend.start({ runId: 'run-scope-write', attemptId: 'attempt-scope-write', agent: writer, task: 'write', cwd, mode: 'foreground', genericSchema: true }),
+      /generic read-only delegation cannot use tools/,
+    );
+    sdk.release('run-scope');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

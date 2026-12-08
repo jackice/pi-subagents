@@ -25,6 +25,8 @@ export interface DetachedManifest {
   agentDir: string;
   sessionPath?: string;
   outputSchema?: Record<string, unknown>;
+  genericSchema?: boolean;
+  inputPaths?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;
   socketPath: string;
@@ -99,6 +101,8 @@ export async function startDetachedRun(
     agentDir,
     ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
     ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+    ...(input.genericSchema === true ? { genericSchema: true } : {}),
+    ...(input.inputPaths === undefined ? {} : { inputPaths: input.inputPaths }),
     model: testModel ?? { provider: model.provider, id: model.id },
     thinkingLevel,
     socketPath,

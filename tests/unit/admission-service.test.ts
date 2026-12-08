@@ -644,3 +644,88 @@ test('[H1-02] operation prepare failure aborts before admission and start', asyn
     await rm(agentDir, { recursive: true, force: true });
   }
 });
+
+
+test('[H1-04] generic operation results keep structured data without deriving a verdict', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-generic-'));
+  try {
+    const backend = new FakeBackend();
+    backend.autoResolve = false;
+    const service = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      operations: new OperationStore(agentDir),
+      maxConcurrent: 2,
+    });
+    const accepted = service.admitBatch({
+      delegationId: 'del-generic',
+      goal: 'generic review',
+      mode: 'foreground',
+      requestId: 'req-generic',
+      operationId: 'op-generic',
+      ownerRef: 'session-1',
+      requestDigest: 'digest-generic',
+      owner: { sessionId: 'session-1' },
+      items: [{ agent: reviewer, task: 'review', mode: 'foreground' as const, cwd: '/tmp', outputSchema: { type: 'object' } }],
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const structured = { verdict: 'fail', summary: 'data', findings: [] };
+    backend.deferred[0]?.resolve('', { structured, verdict: 'fail' });
+    const settled = await service.wait(accepted.runs[0]?.runId as string);
+    assert.equal(settled.state, 'succeeded');
+    assert.deepEqual(settled.structured, structured);
+    assert.equal(settled.verdict, undefined, 'generic execution must not expose an engineering verdict');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+
+test('[H1-04] generic service stages trusted inputs and exposes them to the backend scope', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'admission-inputs-'));
+  try {
+    const work = path.join(agentDir, 'work');
+    await (await import('node:fs/promises')).mkdir(work, { recursive: true });
+    const file = path.join(work, 'evidence.txt');
+    await (await import('node:fs/promises')).writeFile(file, 'EVIDENCE');
+    const backend = new FakeBackend();
+    const service = new SubagentService({
+      backend,
+      admissions: new AdmissionStore(agentDir),
+      operations: new OperationStore(agentDir),
+      agentDir,
+      maxConcurrent: 2,
+    });
+    const accepted = service.admitBatch(request({
+      operationId: 'op-inputs',
+      ownerRef: 'session-1',
+      inputs: [{ path: file }],
+      items: [{ agent: worker, task: 'read', mode: 'foreground' as const, cwd: work }],
+    }));
+    await new Promise((resolve) => setImmediate(resolve));
+    const started = backend.starts[0];
+    assert.ok(started);
+    assert.equal(started?.inputPaths?.length, 1);
+    assert.equal(await (await import('node:fs/promises')).readFile(started?.inputPaths?.[0] as string, 'utf8'), 'EVIDENCE');
+    assert.notEqual(started?.inputPaths?.[0], file, 'backend must receive the staged copy, not the live source');
+    backend.deferred[0]?.resolve('ok');
+    await service.wait(accepted.runs[0]?.runId as string);
+
+    const tampered = await (await import('node:fs/promises')).mkdtemp(path.join(agentDir, 'bad-'));
+    const bad = path.join(tampered, 'bad.txt');
+    await (await import('node:fs/promises')).writeFile(bad, 'x');
+    assert.throws(() => service.admitBatch(request({
+      operationId: 'op-bad',
+      requestId: 'req-bad',
+      requestDigest: 'digest-bad',
+      ownerRef: 'session-1',
+      inputs: [{ path: bad, sha256: 'a'.repeat(64) }],
+      items: [{ agent: worker, task: 'read', mode: 'foreground' as const, cwd: work }],
+    })), SubagentRuntimeError);
+    assert.equal(backend.starts.length, 1, 'tampered inputs must not start');
+    await service.dispose();
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

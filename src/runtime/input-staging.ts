@@ -1,0 +1,120 @@
+import { createHash } from 'node:crypto';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { RuntimePaths } from './paths.ts';
+
+/**
+ * H1-04 受信输入暂存：admission 前把调用方声明的输入复制到 attempt 私有目录。
+ * 只接受 allowedRoot 内的普通文件/目录；拒绝 symlink、特殊文件、越界与摘要不符。
+ */
+export interface InputSpec {
+  readonly path: string;
+  readonly sha256?: string;
+}
+
+export interface StagedInput {
+  readonly index: number;
+  readonly source: string;
+  readonly staged: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly files: number;
+}
+
+export type InputStagingCode = 'INPUT_LIMIT' | 'INPUT_OUTSIDE_SCOPE' | 'INPUT_SYMLINK' | 'INPUT_TAMPERED' | 'INPUT_UNREADABLE';
+
+export class InputStagingError extends Error {
+  readonly code: InputStagingCode;
+
+  constructor(code: InputStagingCode, message: string) {
+    super(message);
+    this.name = 'InputStagingError';
+    this.code = code;
+  }
+}
+
+const MAX_INPUTS = 16;
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_FILES = 1000;
+
+function sha256(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function within(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+function walk(source: string, root: string, state: { bytes: number; files: number; hashes: string[] }): void {
+  const info = lstatSync(source);
+  if (info.isSymbolicLink()) throw new InputStagingError('INPUT_SYMLINK', `input must not contain symlinks: ${source}`);
+  if (info.isDirectory()) {
+    for (const name of readdirSync(source).sort()) walk(path.join(source, name), root, state);
+    return;
+  }
+  if (!info.isFile()) throw new InputStagingError('INPUT_UNREADABLE', `input must be a regular file: ${source}`);
+  if (info.size > MAX_FILE_BYTES) throw new InputStagingError('INPUT_LIMIT', `input file exceeds ${MAX_FILE_BYTES} bytes: ${source}`);
+  state.bytes += info.size;
+  state.files += 1;
+  if (state.bytes > MAX_TOTAL_BYTES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_TOTAL_BYTES} bytes`);
+  if (state.files > MAX_FILES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_FILES} files`);
+  const resolved = realpathSync(source);
+  if (!within(root, resolved)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input resolves outside the allowed root: ${source}`);
+  state.hashes.push(`${path.relative(root, source)}:${sha256(readFileSync(source))}`);
+}
+
+function copy(source: string, target: string): void {
+  const info = lstatSync(source);
+  if (info.isSymbolicLink()) throw new InputStagingError('INPUT_SYMLINK', `input must not contain symlinks: ${source}`);
+  if (info.isDirectory()) {
+    mkdirSync(target, { recursive: true, mode: 0o700 });
+    for (const name of readdirSync(source)) copy(path.join(source, name), path.join(target, name));
+    return;
+  }
+  if (!info.isFile()) throw new InputStagingError('INPUT_UNREADABLE', `input must be a regular file: ${source}`);
+  mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+  writeFileSync(target, readFileSync(source), { mode: 0o600 });
+}
+
+export function stageInputs(options: {
+  agentDir: string;
+  runId: string;
+  attemptId: string;
+  allowedRoot: string;
+  inputs: readonly InputSpec[];
+}): StagedInput[] {
+  if (options.inputs.length > MAX_INPUTS) throw new InputStagingError('INPUT_LIMIT', `at most ${MAX_INPUTS} inputs are allowed`);
+  const root = realpathSync(options.allowedRoot);
+  const destinationRoot = path.join(new RuntimePaths(options.agentDir, 'v2').runtimeRoot, 'staging', options.runId, options.attemptId);
+  const staged: StagedInput[] = [];
+  let total = 0;
+  options.inputs.forEach((input, index) => {
+    const source = path.resolve(input.path);
+    try {
+      if (lstatSync(source).isSymbolicLink()) throw new InputStagingError('INPUT_SYMLINK', `input must not be a symlink: ${input.path}`);
+    } catch (error) {
+      if (error instanceof InputStagingError) throw error;
+    }
+    let real: string;
+    try {
+      real = realpathSync(source);
+    } catch {
+      throw new InputStagingError('INPUT_UNREADABLE', `input is not readable: ${input.path}`);
+    }
+    if (!within(root, real)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input is outside the allowed root: ${input.path}`);
+    const state = { bytes: 0, files: 0, hashes: [] as string[] };
+    walk(real, root, state);
+    total += state.bytes;
+    if (total > MAX_TOTAL_BYTES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_TOTAL_BYTES} bytes`);
+    const digest = sha256(Buffer.from(`${state.hashes.join('\n')}\n`));
+    const fileDigest = state.files === 1 ? sha256(readFileSync(real)) : digest;
+    if (input.sha256 !== undefined && input.sha256 !== fileDigest) throw new InputStagingError('INPUT_TAMPERED', `input digest mismatch: ${input.path}`);
+    const target = path.join(destinationRoot, `${index}-${path.basename(real)}`);
+    mkdirSync(destinationRoot, { recursive: true, mode: 0o700 });
+    copy(real, target);
+    staged.push({ index, source: real, staged: target, sha256: fileDigest, bytes: state.bytes, files: state.files });
+  });
+  return staged;
+}

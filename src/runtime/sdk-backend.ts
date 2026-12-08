@@ -15,6 +15,7 @@ import type { AgentDefinition } from '../definitions/agents.ts';
 import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
 import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
 import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
+import { READ_ONLY_TOOLS, isPathAllowed, pathFromToolInput, readScopeRoots } from './read-scope.ts';
 
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
@@ -89,7 +90,12 @@ export class SdkRunBackend implements RunBackend {
     }
     const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
     const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
-    const review = await prepareReviewEvidence(input, agentDir);
+    const generic = input.genericSchema === true;
+    if (generic && input.agent.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool))) {
+      throw new Error(`generic read-only delegation cannot use tools: ${input.agent.tools.filter((tool) => !READ_ONLY_TOOLS.includes(tool)).join(', ')}`);
+    }
+    const scopeRoots = generic ? await readScopeRoots([input.cwd, ...(input.inputPaths ?? [])]) : [];
+    const review = generic ? undefined : await prepareReviewEvidence(input, agentDir);
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir,
@@ -105,7 +111,7 @@ export class SdkRunBackend implements RunBackend {
         input.agent.skillInstructions,
         input.agent.optionalSkillInstructions,
         input.agent.inheritedSkills,
-        review.prompt,
+        review?.prompt,
       ].filter((part) => part !== undefined && part.length > 0).join('\n\n'),
       ...(extensionPaths.length === 0 ? {} : { additionalExtensionPaths: extensionPaths }),
       extensionFactories: [{
@@ -113,8 +119,14 @@ export class SdkRunBackend implements RunBackend {
         factory: (pi) => {
           const allowed = new Set(input.agent.tools);
           pi.on('tool_call', (event) => {
-            if (allowed.has(event.toolName)) return undefined;
-            return { block: true, reason: `tool not allowed for this child: ${event.toolName}` };
+            if (!allowed.has(event.toolName)) return { block: true, reason: `tool not allowed for this child: ${event.toolName}` };
+            if (generic) {
+              const target = pathFromToolInput(event.toolName, event.input);
+              if (target !== undefined && !isPathAllowed(scopeRoots, path.resolve(input.cwd, target))) {
+                return { block: true, reason: `path outside the read-only scope: ${target}` };
+              }
+            }
+            return undefined;
           });
         },
       }],
@@ -192,7 +204,7 @@ export class SdkRunBackend implements RunBackend {
             resolve({ ...base, error: providerError });
             return;
           }
-          const evidenceChange = await review.recheck();
+          const evidenceChange = review === undefined ? undefined : await review.recheck();
           if (evidenceChange !== undefined) {
             resolve({ ...base, error: evidenceChange });
             return;
@@ -220,7 +232,7 @@ export class SdkRunBackend implements RunBackend {
             resolve({ ...base, error: 'structured output does not match schema' });
             return;
           }
-          const verdict = reviewVerdictOf(structured);
+          const verdict = generic ? undefined : reviewVerdictOf(structured);
           resolve({ ...base, structured, ...(verdict === undefined ? {} : { verdict }) });
         } catch (error) {
           const sessionPath = sessionManager.getSessionFile();

@@ -1,0 +1,40 @@
+import { realpathSync } from 'node:fs';
+import path from 'node:path';
+
+/** H1-04：只读委派的路径作用域。 */
+export const READ_ONLY_TOOLS: readonly string[] = ['read', 'grep', 'find', 'ls'];
+
+export function readScopeRoots(roots: readonly string[]): Promise<string[]> {
+  return Promise.resolve(roots.map((root) => {
+    try {
+      return realpathSync(root);
+    } catch {
+      return path.resolve(root);
+    }
+  }));
+}
+
+function canonical(target: string): string {
+  const absolute = path.resolve(target);
+  try {
+    return realpathSync(absolute);
+  } catch {
+    return absolute;
+  }
+}
+
+export function isPathAllowed(roots: readonly string[], target: string): boolean {
+  const resolved = canonical(target);
+  return roots.some((root) => {
+    const relative = path.relative(canonical(root), resolved);
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  });
+}
+
+/** 只读工具的真实目标参数；未知工具/命令不提供可信路径。 */
+export function pathFromToolInput(toolName: string, input: unknown): string | undefined {
+  if (!READ_ONLY_TOOLS.includes(toolName)) return undefined;
+  if (input === null || typeof input !== 'object') return undefined;
+  const value = (input as Record<string, unknown>).path;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
