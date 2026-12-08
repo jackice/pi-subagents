@@ -1,5 +1,5 @@
 import { appendFile, writeFile } from 'node:fs/promises';
-const P='jackice:subagents:v1:';
+const P='jackice:subagents:v2:';
 export default function (pi) {
   const stages=[];
   const log=async(name,value)=>{stages.push({name,value,at:Date.now()}); await appendFile(process.env.P0_STAGES, JSON.stringify({name,value,at:Date.now()})+'\n');};

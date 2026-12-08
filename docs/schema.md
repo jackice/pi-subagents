@@ -9,7 +9,8 @@ task?: string
 mode?: foreground | background
 runId?: string
 message?: string
-tasks?: Array<{ agent: string; task: string }>
+tasks?: Array<{ agent: string; task: string; name?: string; nodeId?: string }>
+workspaceRef?: { workspaceId: string; generation: number }
 ```
 
 - `tools` frontmatter is mandatory for an agent.
@@ -21,22 +22,23 @@ tasks?: Array<{ agent: string; task: string }>
 Request:
 
 ```text
-jackice:subagents:v1:request
-{ v: 1, id, method, params, epoch? }
+jackice:subagents:v2:request
+{ v: 2, callId, method, params, epoch?, ownerRef?, controllerToken? }
 ```
 
 Reply:
 
 ```text
-jackice:subagents:v1:reply:<id>
-{ v: 1, id, epoch, ok, result? | error? }
+jackice:subagents:v2:reply:<callId>
+{ v: 2, callId, epoch, ok, result? | error? }
 ```
 
 Methods:
 
 ```text
 hello, listAgents, spawn, spawnMany, list, inspect, wait, cancel, steer,
-reuse, resume, followUp, reattach, confirmCleanup
+reuse, resume, followUp, reattach, confirmCleanup, owner.open, owner.acquire,
+owner.release, owner.close, workspace.open, workspace.close
 ```
 
 Owner checks apply to run-targeted methods. `spawn` accepts `worktree: true`.

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 
-const PREFIX = 'jackice:subagents:v1:';
+const PREFIX = 'jackice:subagents:v2:';
 
 export default function secondExtension(pi) {
   pi.on('session_start', async () => {
@@ -8,7 +8,7 @@ export default function secondExtension(pi) {
     const reply = new Promise((resolve) => {
       pi.events.on(`${PREFIX}reply:${id}`, resolve);
     });
-    pi.events.emit(`${PREFIX}request`, { v: 1, id, method: 'hello', params: {} });
+    pi.events.emit(`${PREFIX}request`, { v: 2, callId: id, method: 'hello', params: {} });
     const hello = await reply;
     if (hello?.ok !== true) {
       await writeFile(process.env.P0_RESULT, JSON.stringify({ hello }, null, 2));
@@ -34,7 +34,7 @@ export default function secondExtension(pi) {
       const reply = new Promise((resolve) => {
         pi.events.on(`${PREFIX}reply:${id}`, resolve);
       });
-      pi.events.emit(`${PREFIX}request`, { v: 1, id, method, params, ...(requestEpoch === undefined ? {} : { epoch: requestEpoch }) });
+      pi.events.emit(`${PREFIX}request`, { v: 2, callId: id, method, params, ...(requestEpoch === undefined ? {} : { epoch: requestEpoch }) });
       return reply;
     }
     if (process.env.P0_DUP_TEST) {
@@ -140,7 +140,7 @@ export default function secondExtension(pi) {
         const waitReply = new Promise((resolve) => {
           pi.events.on(`${PREFIX}reply:${waitId}`, resolve);
         });
-        pi.events.emit(`${PREFIX}request`, { v: 1, id: waitId, method: 'wait', params: { runId: spawned.result.runId }, epoch: hello.epoch });
+        pi.events.emit(`${PREFIX}request`, { v: 2, callId: waitId, method: 'wait', params: { runId: spawned.result.runId }, epoch: hello.epoch });
         waited = await waitReply;
       }
       let followed = null;
@@ -150,14 +150,14 @@ export default function secondExtension(pi) {
         const followReply = new Promise((resolve) => {
           pi.events.on(`${PREFIX}reply:${followId}`, resolve);
         });
-        pi.events.emit(`${PREFIX}request`, { v: 1, id: followId, method: 'followUp', params: { runId: waited.result.runId, task: 'follow up from packed extension' }, epoch: hello.epoch });
+        pi.events.emit(`${PREFIX}request`, { v: 2, callId: followId, method: 'followUp', params: { runId: waited.result.runId, task: 'follow up from packed extension' }, epoch: hello.epoch });
         followed = await followReply;
         if (followed?.ok === true) {
           const followWaitId = 'packed-follow-wait';
           const followWaitReply = new Promise((resolve) => {
             pi.events.on(`${PREFIX}reply:${followWaitId}`, resolve);
           });
-          pi.events.emit(`${PREFIX}request`, { v: 1, id: followWaitId, method: 'wait', params: { runId: followed.result.runId }, epoch: hello.epoch });
+          pi.events.emit(`${PREFIX}request`, { v: 2, callId: followWaitId, method: 'wait', params: { runId: followed.result.runId }, epoch: hello.epoch });
           followedWait = await followWaitReply;
         }
       }
