@@ -95,3 +95,10 @@ test('[T49] an error result without members is rendered as an error, never succe
   assert.match(rendered, /✗/);
   assert.doesNotMatch(rendered, /✓/);
 });
+
+test('[T49] an empty receipt without isError is rendered as an error, never success', () => {
+  const renderers = createTaskCardRenderers();
+  const rendered = renderers.renderResult({ details: { version: 1, goal: 'x', mode: 'foreground', items: [] }, isError: false }, { expanded: false, isPartial: false }, theme as never, context(0)).render(60).join('\n');
+  assert.match(rendered, /✗/);
+  assert.doesNotMatch(rendered, /✓/);
+});
