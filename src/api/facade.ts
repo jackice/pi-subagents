@@ -27,6 +27,7 @@ export interface FacadeDeps {
   operations?: OperationStore | undefined;
   controls?: ControlStore | undefined;
   owners?: OwnerStore | undefined;
+  activeWorkspaceClaims?: ((ownerRef: string) => number) | undefined;
   readAttempt?: ((ref: { runId: string; attemptId: string }) => AgentRun | undefined) | undefined;
 }
 
@@ -191,6 +192,13 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
 
   const dispatch = async (method: string, params: unknown, requestIdRaw: string): Promise<unknown> => {
     const ctx = context();
+    const assertMutationOwner = (value: Record<string, unknown>): void => {
+      const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      const record = deps.owners?.read(ownerRef);
+      if (record?.state !== 'active') return;
+      const token = typeof value.ownerToken === 'string' ? value.ownerToken : '';
+      if (!deps.owners?.authenticate(ownerRef, token)) throw new ApiError('FORBIDDEN', 'active owner requires a matching ownerToken for mutations');
+    };
     if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'] };
     if (method === 'listAgents') {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
@@ -201,11 +209,13 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     if (method === 'spawn') {
-      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree'], 'spawn params');
+      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree', 'ownerToken'], 'spawn params');
+      assertMutationOwner(params);
       return serialize(spawn(ctx, params, requestIdRaw));
     }
     if (method === 'spawnMany') {
-      strictKeys(params, ['tasks', 'mode'], 'spawnMany params');
+      strictKeys(params, ['tasks', 'mode', 'ownerToken'], 'spawnMany params');
+      assertMutationOwner(params);
       if (!Array.isArray(params.tasks) || params.tasks.length === 0) throw new ApiError('INVALID_REQUEST', 'tasks must be a non-empty array');
       const agents = definitions(ctx);
       const mode = (params.mode ?? 'background') as RunMode;
@@ -356,7 +366,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'cancel' || method === 'steer') {
       const isCancel = method === 'cancel';
-      strictKeys(params, isCancel ? ['runId', 'attemptId', 'commandId'] : ['runId', 'attemptId', 'message', 'commandId'], `${method} params`);
+      strictKeys(params, isCancel ? ['runId', 'attemptId', 'commandId', 'ownerToken'] : ['runId', 'attemptId', 'message', 'commandId', 'ownerToken'], `${method} params`);
+      assertMutationOwner(params);
       const exact = exactOwned(params);
       const message = isCancel ? undefined : textParam(params.message, 'message', 32 * 1024);
       const commandId = params.commandId === undefined ? undefined : textParam(params.commandId, 'commandId', 128);
@@ -394,6 +405,9 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       strictKeys(params, ['token'], `${method} params`);
       const token = textParam(params.token, 'token', 256);
       if (method === 'owner.release') return { released: owners.release({ ownerRef, token }) };
+      const activeRuns = deps.service.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state));
+      if (activeRuns.length > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has ${activeRuns.length} active run(s)`);
+      if ((deps.activeWorkspaceClaims?.(ownerRef) ?? 0) > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has active workspace claims`);
       return owners.close({ ownerRef, token });
     }
     throw new ApiError('UNKNOWN_METHOD', `unknown method: ${method}`);

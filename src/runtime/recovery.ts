@@ -21,6 +21,7 @@ export interface RuntimeRecoveryPlan {
   readonly repair: RepairPlan;
   readonly controls: readonly ControlRecoveryPlan[];
   readonly orphanPrepared: readonly { readonly ownerRef: string; readonly operationId: string; readonly file: string }[];
+  readonly activeWorkspaceClaims: number;
   readonly blockers: readonly string[];
 }
 
@@ -126,7 +127,18 @@ export function planRuntimeRecovery(agentDir: string, options: {
     }
     if (!existsSync(operations.receiptPath(parsed.ownerRef, parsed.operationId))) orphanPrepared.push({ ownerRef: parsed.ownerRef, operationId: parsed.operationId, file });
   }
-  return { repair, controls, orphanPrepared, blockers: [...new Set(blockers)] };
+  let activeWorkspaceClaims = 0;
+  for (const file of listFiles(paths.claimsRoot)) {
+    if (!file.endsWith('.json')) continue;
+    try {
+      const claim = JSON.parse(readFileSync(file, 'utf8')) as { state?: unknown };
+      if (claim.state === 'active') activeWorkspaceClaims += 1;
+    } catch {
+      blockers.push(`WORKSPACE_CLAIM_UNREADABLE:${file}`);
+    }
+  }
+  if (activeWorkspaceClaims > 0) blockers.push(`WORKSPACE_CLAIMS_PRESENT:${activeWorkspaceClaims}`);
+  return { repair, controls, orphanPrepared, activeWorkspaceClaims, blockers: [...new Set(blockers)] };
 }
 
 /** 应用离线恢复：仅在有明确回调证明目标已结束时 settle-unknown；其余保持原样。 */

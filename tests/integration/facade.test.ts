@@ -643,6 +643,57 @@ test('[H1-03] owner open recovers a token after ACK loss and fences generation',
     const acquired = await h.request('owner.acquire', { operationId: 'op-acquire', nonce: 'n2' });
     assert.equal(acquired.ok, true);
     assert.equal((acquired.result as { generation: number }).generation, 2);
+    const acquiredToken = (acquired.result as { token: string }).token;
+    const missingOwnerToken = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background' });
+    assert.equal(missingOwnerToken.ok, false);
+    assert.equal((missingOwnerToken.error as { code: string }).code, 'FORBIDDEN');
+    const withOwnerToken = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background', ownerToken: acquiredToken });
+    assert.equal(withOwnerToken.ok, true);
+    const missingCancelToken = await h.request('cancel', { runId: 'r1', ownerToken: 'wrong' });
+    assert.equal(missingCancelToken.ok, false);
+    assert.equal((missingCancelToken.error as { code: string }).code, 'FORBIDDEN');
+    const releasedAgain = await h.request('owner.release', { token: acquiredToken });
+    assert.equal(releasedAgain.ok, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('[H6-03] owner close refuses while runs or workspace claims remain', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-owner-busy-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+    const owners = new OwnerStore(agentDir);
+    const h = makeHarness();
+    const running = { ...run('r1'), state: 'running' as const, sessionId: 's1' };
+    let active: AgentRun[] = [running];
+    (h.service as unknown as { list: () => AgentRun[] }).list = () => active;
+    let claims = 0;
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      owners,
+      activeWorkspaceClaims: () => claims,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = owners.open({ ownerRef: 's1', operationId: 'op', nonce: 'n' });
+    owners.release({ ownerRef: 's1', token: opened.token as string });
+    const busy = await h.request('owner.close', { token: opened.token });
+    assert.equal(busy.ok, false);
+    assert.equal((busy.error as { code: string }).code, 'OWNER_BUSY');
+    active = [{ ...running, state: 'succeeded' as const }];
+    claims = 1;
+    const claimsBusy = await h.request('owner.close', { token: opened.token });
+    assert.equal((claimsBusy.error as { code: string }).code, 'OWNER_BUSY');
+    claims = 0;
+    const closed = await h.request('owner.close', { token: opened.token });
+    assert.equal(closed.ok, true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

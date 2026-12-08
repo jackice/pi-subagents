@@ -8,6 +8,7 @@ import { ControlStore } from '../../src/storage/control-store.ts';
 import { OperationStore } from '../../src/storage/operation-store.ts';
 import { GlobalCapacity } from '../../src/runtime/capacity.ts';
 import { RuntimePaths } from '../../src/runtime/paths.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 function setup() {
   const dir = mkdtempSync(path.join(tmpdir(), 'runtime-recovery-'));
@@ -94,6 +95,22 @@ test('[H5-02] offline confirmation is mandatory', () => {
   const env = setup();
   try {
     assert.throws(() => applyRuntimeRecovery(env.dir, { offlineConfirm: false }), (error: unknown) => error instanceof RuntimeRecoveryError && error.code === 'OFFLINE_CONFIRM_REQUIRED');
+  } finally {
+    env.cleanup();
+  }
+});
+
+
+test('[H6-03] active workspace claims are reported as recovery blockers', () => {
+  const env = setup();
+  try {
+    const paths = new RuntimePaths(env.dir, 'v2');
+    const dir = path.join(paths.claimsRoot, 'ws-1');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'claim-1.json'), JSON.stringify({ state: 'active' }));
+    const plan = planRuntimeRecovery(env.dir, { isTargetAlive: () => false });
+    assert.equal(plan.activeWorkspaceClaims, 1);
+    assert.ok(plan.blockers.includes('WORKSPACE_CLAIMS_PRESENT:1'));
   } finally {
     env.cleanup();
   }
