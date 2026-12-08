@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -98,6 +98,47 @@ test('[H3-01] close retains by default and removes only clean unclaimed trees', 
     const removed = workspaces.close({ operationId: 'close-3', ref: ref2, disposition: 'remove_clean' });
     assert.equal(removed.state, 'closed');
     assert.equal(existsSync(second.record.canonicalRoot), false);
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+
+test('[H6-03] interrupted creating replay completes the same workspace operation', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-replay-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const first = workspaces.open({ operationId: 'op-crash', ownerRef: 'session-1', baseOid: env.baseOid });
+    const recordFile = path.join(workspaces.paths.workspacesRoot, `${first.record.workspaceId}.json`);
+    const record = JSON.parse(readFileSync(recordFile, 'utf8')) as { state: string };
+    record.state = 'creating';
+    writeFileSync(recordFile, JSON.stringify(record));
+    execFileSync('git', ['-C', env.dir, 'worktree', 'remove', '--force', first.record.canonicalRoot]);
+    const replay = new ManagedWorkspaces({ agentDir, repoRoot: env.dir }).open({ operationId: 'op-crash', ownerRef: 'session-1', baseOid: env.baseOid });
+    assert.equal(replay.record.state, 'ready');
+    assert.equal(replay.created, true);
+    assert.equal(existsSync(replay.record.canonicalRoot), true);
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[H6-03] lost-ACK claim retry rotates token for the same operation', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-claim-replay-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const first = workspaces.acquireAccess({ operationId: 'w-lost', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 });
+    const replay = workspaces.acquireAccess({ operationId: 'w-lost', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 });
+    assert.equal(replay.claim.claimRef, first.claim.claimRef);
+    assert.notEqual(replay.token, first.token);
+    assert.throws(() => workspaces.releaseAccess({ operationId: 'r1', ref, claimToken: first.token }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_TOKEN');
+    workspaces.releaseAccess({ operationId: 'r2', ref, claimToken: replay.token });
   } finally {
     rmSync(agentDir, { recursive: true, force: true });
     env.cleanup();

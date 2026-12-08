@@ -234,7 +234,8 @@ export class GlobalCapacity {
     if (record.state !== 'reserved') return false;
     if (record.pid === process.pid) return false;
     const alive = isAlive(record.pid);
-    const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
+    const currentStart = alive ? processStart(record.pid) : null;
+    const sameIdentity = alive && (record.start === null || currentStart === null || currentStart === record.start);
     if (sameIdentity) return false;
     if (options.hasLaunchEvidence?.(record.ref) === true) return false;
     if (this.defaultHasLaunchEvidence(record.ref)) return false;

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { RuntimePaths } from '../runtime/paths.ts';
 import { withRuntimeLock } from '../runtime/lock.ts';
@@ -134,16 +134,17 @@ export class ManagedWorkspaces {
       this.writeRecord(intent);
       return undefined;
     });
-    if (existing !== undefined) return { record: existing, created: existing.state === 'ready' ? false : true };
+    if (existing !== undefined && existing.state === 'ready') return { record: existing, created: false };
 
-    if (!existsSync(root)) {
+    const listed = () => git(this.repoRoot, ['worktree', 'list', '--porcelain']).includes(root);
+    if (!listed()) {
+      if (existsSync(root) && readdirSync(root).length > 0) throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `workspace path exists but is not a registered worktree: ${root}`);
+      if (existsSync(root)) rmSync(root, { recursive: true, force: true });
       try {
         ensurePrivateDir(this.paths.worktreesRoot);
         git(this.repoRoot, ['worktree', 'add', '--detach', root, input.baseOid]);
       } catch {
-        if (!git(this.repoRoot, ['worktree', 'list', '--porcelain']).includes(root)) {
-          throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `git worktree add failed for ${root}`);
-        }
+        if (!listed()) throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `git worktree add failed for ${root}`);
       }
     }
     const record = withRuntimeLock(this.agentDir, () => {
@@ -182,6 +183,15 @@ export class ManagedWorkspaces {
       if (record.state !== 'ready') throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace is ${record.state}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
       const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
+      const existingClaim = active.find((claim) => claim.operationId === input.operationId);
+      if (existingClaim !== undefined) {
+        if (existingClaim.access !== input.access || existingClaim.ownerRef !== input.ownerRef || existingClaim.controllerGeneration !== input.controllerGeneration) {
+          throw new WorkspaceError('CLAIM_CONFLICT', `operation ${input.operationId} already owns a different claim`);
+        }
+        const token = randomUUID();
+        this.writeClaim({ ...existingClaim, tokenHash: hashToken(token) });
+        return { claim: { ...existingClaim, tokenHash: hashToken(token) }, token };
+      }
       if (input.access === 'write' && active.length > 0) throw new WorkspaceError('CLAIM_CONFLICT', 'write access requires an exclusive workspace');
       if (input.access === 'read' && active.some((claim) => claim.access === 'write')) throw new WorkspaceError('CLAIM_CONFLICT', 'workspace has an active writer');
       const token = randomUUID();

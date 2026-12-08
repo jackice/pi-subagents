@@ -195,14 +195,14 @@ export class SddStore {
   private readonly identityPath: string;
   private readonly nodesPath: string;
 
-  constructor(root: string, deliveryId: string) {
+  constructor(root: string, deliveryId: string, options: { create?: boolean } = {}) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(deliveryId)) throw new SddError('invalid delivery id', 'INVALID_DELIVERY');
     this.root = path.join(path.resolve(root), deliveryId);
     this.deliveryId = deliveryId;
     this.identityPath = path.join(this.root, 'identity.json');
     this.nodesPath = path.join(this.root, 'runtime-nodes.jsonl');
-    mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    if (lstatSync(this.root).isSymbolicLink()) throw new SddError('sdd root must not be a symlink', 'UNSAFE_PATH');
+    if (options.create !== false) mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    if (existsSync(this.root) && lstatSync(this.root).isSymbolicLink()) throw new SddError('sdd root must not be a symlink', 'UNSAFE_PATH');
     if (existsSync(this.nodesPath) && lstatSync(this.nodesPath).isSymbolicLink()) throw new SddError('sdd nodes must not be a symlink', 'UNSAFE_PATH');
   }
 

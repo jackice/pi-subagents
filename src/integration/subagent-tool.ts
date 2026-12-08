@@ -10,8 +10,6 @@ import { resolveTaskOrigin } from './delegation.ts';
 import { deriveControlId, deriveDelegationId, deriveRequestId, digestOf, type TaskOrigin } from '../runtime/identity.ts';
 import { schema, validateTaskParams, TaskValidationError, type Params, type TaskItem } from './tool-schema.ts';
 import { createTaskCardRenderers } from '../ui/tool-card.ts';
-import { SddStore, SddError } from './sdd.ts';
-import { NO_SCHEMA_SHA256, sddRoot, schemaForRoleOptional } from './sdd-command.ts';
 import type { ControlStore } from '../storage/control-store.ts';
 
 export interface SubagentToolDeps {
@@ -327,33 +325,15 @@ async function runBatch(
     if (agent === undefined) return errorText(`agent not found: ${item.agent}`);
     resolvedItems.push({ item, agent });
   }
-  // 普通模型调用没有任意 worktree 入口；SDD delivery 在下面解析并由 service 校验其绑定工作树。
+  if (validated.deliveryId !== undefined) return errorText('LEGACY_SDD_DISABLED: use Workflow v2 SDD; legacy delivery dispatch is retired');
+  // 普通模型调用没有任意 worktree 入口。
   if (validated.deliveryId === undefined) {
     const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
     if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
   }
-  if (validated.deliveryId !== undefined && deps.admissions === undefined) return errorText('SDD_BINDING_UNAVAILABLE: no admission store configured');
-  const delivery = validated.deliveryId === undefined
-    ? undefined
-    : resolveDelivery(ctx.cwd, validated.deliveryId, origin.ownerSessionId, resolvedItems, validated.items);
-  if (delivery !== undefined && 'error' in delivery) return errorText(delivery.error);
   const delegationId = deriveDelegationId(origin, 'run');
   const requestId = deriveRequestId(origin, 'run', -1);
   const requestDigest = digestOf({ action: 'run', goal: validated.goal, mode: validated.mode, items: validated.items.map((item) => ({ agent: item.agent, task: item.task, name: item.name ?? null, nodeId: item.nodeId ?? null })), deliveryId: validated.deliveryId ?? null });
-  // 先占用节点（write-once），再提交 admission 与 pump；失败释放本次占用（#9）。
-  const claimedNodes: string[] = [];
-  if (delivery !== undefined) {
-    for (const entry of resolvedItems) {
-      const nodeId = entry.item.nodeId as string;
-      try {
-        delivery.store.claimNode(nodeId, toolCallId);
-        claimedNodes.push(nodeId);
-      } catch (error) {
-        for (const claimed of claimedNodes) delivery.store.releaseClaim(claimed, toolCallId);
-        return errorText(error instanceof SddError ? `${error.code}: ${error.message}` : String(error));
-      }
-    }
-  }
   // 在 admission try 之外解析 effective model/thinking，避免模型配置错误被误报为 PERSISTENCE_FAILED。
   const execution = resolvedItems.map((entry) => ({
     thinking: resolveThinkingForDetached(entry.agent, ctx),
@@ -380,10 +360,9 @@ async function runBatch(
         agent: entry.agent,
         task: entry.item.task,
         mode: validated.mode,
-        cwd: delivery === undefined ? ctx.cwd : delivery.worktree,
+        cwd: ctx.cwd,
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(entry.item.nodeId === undefined ? {} : { nodeId: entry.item.nodeId }),
-        ...(delivery === undefined ? {} : { worktreePath: delivery.worktree }),
         resolvedThinking: execution[index]?.thinking as string,
         ...(execution[index]?.model === undefined ? {} : {
           resolvedModel: { provider: execution[index]?.model?.provider as string, id: execution[index]?.model?.id as string },
@@ -392,16 +371,8 @@ async function runBatch(
       })),
     }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
   } catch (error) {
-    if (delivery !== undefined) for (const nodeId of claimedNodes) delivery.store.releaseClaim(nodeId, toolCallId);
     const message = error instanceof Error ? error.message : String(error);
     return errorText(message.includes('PERSISTENCE_FAILED') ? message : `PERSISTENCE_FAILED: ${message}`);
-  }
-  if (delivery !== undefined) {
-    try {
-      receiptDispatch(delivery.store, admitted.admission, validated.items);
-    } catch (error) {
-      return errorText(error instanceof SddError ? `${error.code}: ${error.message}` : String(error));
-    }
   }
   const liveRuns = new Map(admitted.runs.map((run) => [run.runId, run]));
   const receipt: TaskReceipt = {
@@ -443,60 +414,6 @@ async function runBatch(
     onUpdate?.(text(receiptText(receipt), receipt));
   }
   return text(receiptText(receipt), receipt, failed);
-}
-
-type DeliveryResolution = { store: SddStore; worktree: string } | { error: string };
-
-/**
- * SDD 交付绑定校验（H3-02a B）：owner、节点绑定、角色/schema、工作树与派发一次。
- * 只索引已提交 admission/attempt；不在此处派发任何任务。
- */
-function resolveDelivery(cwd: string, deliveryId: string, ownerSessionId: string, resolvedItems: ReadonlyArray<{ item: TaskItem; agent: AgentDefinition }>, items: readonly TaskItem[]): DeliveryResolution {
-  if (process.env.PI_SUBAGENTS_LEGACY_SDD !== '1') return { error: 'LEGACY_SDD_DISABLED: use Workflow v2 SDD; set PI_SUBAGENTS_LEGACY_SDD=1 only for read-only migration verification' };
-  let store: SddStore;
-  try {
-    store = new SddStore(sddRoot(cwd), deliveryId);
-  } catch (error) {
-    return { error: `SDD_BINDING_UNAVAILABLE: ${error instanceof Error ? error.message : String(error)}` };
-  }
-  const identity = store.readIdentity();
-  if (identity === undefined) return { error: `SDD_DELIVERY_NOT_INITIALIZED: run /subagents sdd init ${deliveryId} first` };
-  if (identity.owner !== undefined && identity.owner.sessionId !== ownerSessionId) return { error: 'SDD_DELIVERY_FORBIDDEN: delivery belongs to another session' };
-  const bindings = store.readBindings();
-  const dispatches = store.readDispatches();
-  if (items.some((item) => item.nodeId === undefined)) return { error: 'SDD_NODE_REQUIRED: every item in a delivery batch needs nodeId' };
-  const seen = new Set<string>();
-  for (const entry of resolvedItems) {
-    const nodeId = entry.item.nodeId as string;
-    if (seen.has(nodeId)) return { error: `SDD_NODE_DUPLICATE: ${nodeId}` };
-    seen.add(nodeId);
-    const binding = bindings[nodeId];
-    if (binding === undefined) return { error: `SDD_NODE_NOT_BOUND: ${nodeId}` };
-    if (binding.agentId !== entry.agent.id) return { error: `SDD_NODE_ROLE_MISMATCH: ${nodeId} is bound to ${binding.agentId}` };
-    const schema = schemaForRoleOptional(entry.agent.id);
-    const expected = schema === undefined ? NO_SCHEMA_SHA256 : SddStore.schemaHash(schema);
-    if (binding.schemaSha256 !== expected) return { error: `SDD_SCHEMA_CHANGED: ${nodeId} was bound to another schema` };
-    const existing = dispatches[nodeId];
-    if (existing !== undefined) {
-      return { error: `SDD_NODE_ALREADY_DISPATCHED: ${nodeId} already dispatched as ${existing.runId}/${existing.attemptId}` };
-    }
-  }
-  const worktree = identity.git?.worktree ?? identity.base;
-  return { store, worktree };
-}
-
-/** 把已提交 admission 的成员写入节点派发索引（幂等；重复派发同一 attempt 允许）。 */
-function receiptDispatch(store: SddStore, admission: AdmissionRecord, items: readonly TaskItem[]): void {
-  for (const member of admission.members) {
-    if (member.nodeId === undefined) continue;
-    const existing = store.readDispatches()[member.nodeId];
-    if (existing !== undefined) {
-      if (existing.runId === member.runId && existing.attemptId === member.initialAttemptId) continue;
-      throw new SddError(`SDD_NODE_ALREADY_DISPATCHED: ${member.nodeId}`, 'SDD_NODE_ALREADY_DISPATCHED');
-    }
-    store.markDispatched({ nodeId: member.nodeId, runId: member.runId, attemptId: member.initialAttemptId });
-  }
-  void items;
 }
 
 export { runBatch as runTaskBatch };

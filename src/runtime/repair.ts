@@ -74,7 +74,8 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
     } else {
       lock.record = record;
       const alive = isAlive(record.pid);
-      const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
+      const currentStart = alive ? processStart(record.pid) : null;
+      const sameIdentity = alive && (record.start === null || currentStart === null || currentStart === record.start);
       lock.stale = !sameIdentity;
       lock.reason = sameIdentity ? 'lock owner is alive' : alive ? 'lock pid was reused by another process (start differs)' : 'lock owner process is gone';
     }
@@ -94,7 +95,8 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
     const file = path.join(capacity.dir, `slot-${record.slot}.json`);
     if (record.state === 'reserved') {
       const alive = isAlive(record.pid);
-      const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
+      const currentStart = alive ? processStart(record.pid) : null;
+      const sameIdentity = alive && (record.start === null || currentStart === null || currentStart === record.start);
       if (sameIdentity) {
         slots.push({ file, record, action: 'keep-live', reason: 'reservation owner is alive' });
       } else if (options.cleanupConfirmed?.(record.ref) === true) {
@@ -108,7 +110,8 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
     }
     if (record.state === 'claimed') {
       const alive = isAlive(record.pid);
-      const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
+      const currentStart = alive ? processStart(record.pid) : null;
+      const sameIdentity = alive && (record.start === null || currentStart === null || currentStart === record.start);
       if (sameIdentity) slots.push({ file, record, action: 'keep-live', reason: 'executor is alive' });
       else if (options.cleanupConfirmed?.(record.ref) === true) slots.push({ file, record, action: 'release-clean', reason: 'executor is gone with confirmed cleanup evidence' });
       else slots.push({ file, record, action: 'keep-unknown', reason: 'executor is gone; cleanup evidence required before release' });

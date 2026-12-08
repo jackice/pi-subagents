@@ -234,3 +234,20 @@ test('[T08] a slot record whose internal id disagrees with its filename cannot h
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('[H6-03] alive PID with unknown start identity is never reclaimed', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-unknown-start-'));
+  try {
+    const capacity = new GlobalCapacity(root, 1);
+    await mkdir(capacity.dir, { recursive: true });
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), JSON.stringify({
+      version: 1, ref: ref('live-unknown'), token: 'token', slot: 0, state: 'reserved',
+      pid: process.pid, start: null, createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    assert.equal(capacity.reserve(ref('contender')), undefined, 'alive unknown identity must stay occupied');
+    assert.equal(capacity.get(ref('live-unknown'))?.token, 'token');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

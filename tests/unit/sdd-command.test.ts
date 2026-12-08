@@ -31,11 +31,11 @@ test('[T57] role schema binding is explicit for review roles only', () => {
 test('[T57] status formatting is read-only and shows hints before init', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'sdd-status-'));
   try {
-    const store = new SddStore(root, 'delivery-x');
+    const store = new SddStore(root, 'delivery-x', { create: false });
     const lines = formatSddStatus(store, []);
     assert.match(lines.join('\n'), /not initialized/);
     assert.match(lines.join('\n'), /sdd init/);
-    assert.equal(existsSync(path.join(store.root, 'identity.json')), false);
+    assert.equal(existsSync(store.root), false, 'status must not create the delivery directory');
     store.init({ base: '/wt', owner: { sessionId: 's1' }, git: { root: '/wt', commonDir: '/repo/.git', worktree: '/wt', baseHead: null } });
     store.bind({ nodeId: 'q1', role: 'quality-reviewer', agentId: 'quality-reviewer', schemaSha256: 'a'.repeat(64), round: 'r1' });
     store.markDispatched({ nodeId: 'q1', runId: 'run-1', attemptId: 'attempt-1' });
