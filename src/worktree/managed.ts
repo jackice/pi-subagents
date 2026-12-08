@@ -1,0 +1,298 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { RuntimePaths } from '../runtime/paths.ts';
+import { withRuntimeLock } from '../runtime/lock.ts';
+import { canonicalJson, TASK_NAMESPACE, uuidV5 } from '../runtime/identity.ts';
+import { atomicWriteFile, ensurePrivateDir, writeOnceFile } from '../storage/atomic.ts';
+
+export type WorkspaceState = 'creating' | 'ready' | 'closed';
+export type AccessMode = 'read' | 'write';
+
+export interface WorkspaceRef {
+  readonly workspaceId: string;
+  readonly generation: number;
+}
+
+export interface WorkspaceRecord {
+  readonly version: 1;
+  readonly workspaceId: string;
+  readonly generation: number;
+  readonly ownerRef: string;
+  readonly repoCommonDir: string;
+  readonly canonicalRoot: string;
+  readonly baseOid: string;
+  state: WorkspaceState;
+  readonly creationOperation: string;
+  readonly createdAt: number;
+  updatedAt: number;
+}
+
+export interface AccessClaim {
+  readonly version: 1;
+  readonly claimRef: string;
+  readonly workspaceId: string;
+  readonly workspaceGeneration: number;
+  readonly access: AccessMode;
+  readonly ownerRef: string;
+  readonly controllerGeneration: number;
+  readonly subjectRef?: string;
+  readonly operationId: string;
+  readonly tokenHash: string;
+  state: 'active' | 'released';
+  readonly acquiredAt: number;
+  releasedAt?: number;
+}
+
+export type WorkspaceErrorCode =
+  | 'INVALID_WORKSPACE'
+  | 'WORKSPACE_NOT_FOUND'
+  | 'WORKSPACE_BASE_INVALID'
+  | 'WORKSPACE_OPEN_FAILED'
+  | 'GENERATION_MISMATCH'
+  | 'CLAIM_CONFLICT'
+  | 'CLAIM_TOKEN'
+  | 'WORKSPACE_DIRTY'
+  | 'WORKSPACE_CLAIMED'
+  | 'CLOSE_FAILED'
+  | 'CORRUPT_WORKSPACE';
+
+export class WorkspaceError extends Error {
+  readonly code: WorkspaceErrorCode;
+
+  constructor(code: WorkspaceErrorCode, message: string) {
+    super(message);
+    this.name = 'WorkspaceError';
+    this.code = code;
+  }
+}
+
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const SHA256 = /^[0-9a-f]{40,64}$/iu;
+
+function safeId(value: string, what: string): void {
+  if (!SAFE_ID.test(value) || value.includes('..')) throw new WorkspaceError('INVALID_WORKSPACE', `unsafe ${what}: ${JSON.stringify(value)}`);
+}
+
+function git(cwd: string, args: readonly string[]): string {
+  return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export class ManagedWorkspaces {
+  readonly agentDir: string;
+  readonly repoRoot: string;
+  readonly paths: RuntimePaths;
+  readonly commonDir: string;
+  readonly topLevel: string;
+
+  constructor(input: { agentDir: string; repoRoot: string }) {
+    this.agentDir = input.agentDir;
+    this.repoRoot = realpathSync(input.repoRoot);
+    this.paths = new RuntimePaths(input.agentDir, 'v2');
+    this.commonDir = realpathSync(path.resolve(this.repoRoot, git(this.repoRoot, ['rev-parse', '--git-common-dir']).trim()));
+    this.topLevel = realpathSync(git(this.repoRoot, ['rev-parse', '--show-toplevel']).trim());
+    if (this.topLevel !== this.repoRoot) throw new WorkspaceError('INVALID_WORKSPACE', 'repoRoot must be the canonical top-level worktree');
+  }
+
+  open(input: { operationId: string; ownerRef: string; baseOid: string }): { record: WorkspaceRecord; created: boolean } {
+    safeId(input.operationId, 'operationId');
+    safeId(input.ownerRef, 'ownerRef');
+    if (!SHA256.test(input.baseOid)) throw new WorkspaceError('WORKSPACE_BASE_INVALID', 'baseOid must be a Git commit');
+    try {
+      git(this.repoRoot, ['cat-file', '-e', `${input.baseOid}^{commit}`]);
+    } catch {
+      throw new WorkspaceError('WORKSPACE_BASE_INVALID', `baseOid is not a commit: ${input.baseOid}`);
+    }
+    const workspaceId = uuidV5(TASK_NAMESPACE, canonicalJson(['managed-workspace/v1', this.commonDir, this.topLevel, input.ownerRef, input.operationId, input.baseOid]));
+    const root = path.join(this.paths.worktreesRoot, workspaceId);
+    const existing = withRuntimeLock(this.agentDir, () => {
+      const current = this.readRecord(workspaceId);
+      if (current !== undefined) {
+        if (current.creationOperation !== input.operationId || current.ownerRef !== input.ownerRef || current.baseOid !== input.baseOid) {
+          throw new WorkspaceError('CLAIM_CONFLICT', `workspace ${workspaceId} was created from a different operation`);
+        }
+        return current;
+      }
+      const intent: WorkspaceRecord = {
+        version: 1,
+        workspaceId,
+        generation: 1,
+        ownerRef: input.ownerRef,
+        repoCommonDir: this.commonDir,
+        canonicalRoot: root,
+        baseOid: input.baseOid,
+        state: 'creating',
+        creationOperation: input.operationId,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      this.writeRecord(intent);
+      return undefined;
+    });
+    if (existing !== undefined) return { record: existing, created: existing.state === 'ready' ? false : true };
+
+    if (!existsSync(root)) {
+      try {
+        ensurePrivateDir(this.paths.worktreesRoot);
+        git(this.repoRoot, ['worktree', 'add', '--detach', root, input.baseOid]);
+      } catch {
+        if (!git(this.repoRoot, ['worktree', 'list', '--porcelain']).includes(root)) {
+          throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `git worktree add failed for ${root}`);
+        }
+      }
+    }
+    const record = withRuntimeLock(this.agentDir, () => {
+      const current = this.readRecord(workspaceId);
+      if (current === undefined) throw new WorkspaceError('CORRUPT_WORKSPACE', 'workspace intent disappeared');
+      const canonical = realpathSync(root);
+      const managedRoot = realpathSync(this.paths.worktreesRoot);
+      if (path.relative(managedRoot, canonical).startsWith('..')) throw new WorkspaceError('INVALID_WORKSPACE', 'workspace escaped the managed root');
+      const ready: WorkspaceRecord = { ...current, canonicalRoot: canonical, state: 'ready', updatedAt: Date.now() };
+      this.writeRecord(ready);
+      return ready;
+    });
+    return { record, created: true };
+  }
+
+  inspect(ref: WorkspaceRef): { record: WorkspaceRecord; claims: AccessClaim[] } {
+    const record = this.readRecord(ref.workspaceId);
+    if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${ref.workspaceId}`);
+    if (record.generation !== ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${ref.generation}`);
+    return { record, claims: this.listClaims(ref.workspaceId) };
+  }
+
+  acquireAccess(input: {
+    operationId: string;
+    ref: WorkspaceRef;
+    access: AccessMode;
+    ownerRef: string;
+    controllerGeneration: number;
+    subjectRef?: string;
+  }): { claim: AccessClaim; token: string } {
+    safeId(input.operationId, 'operationId');
+    safeId(input.ownerRef, 'ownerRef');
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.readRecord(input.ref.workspaceId);
+      if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
+      if (record.state !== 'ready') throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace is ${record.state}`);
+      if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
+      const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
+      if (input.access === 'write' && active.length > 0) throw new WorkspaceError('CLAIM_CONFLICT', 'write access requires an exclusive workspace');
+      if (input.access === 'read' && active.some((claim) => claim.access === 'write')) throw new WorkspaceError('CLAIM_CONFLICT', 'workspace has an active writer');
+      const token = randomUUID();
+      const claim: AccessClaim = {
+        version: 1,
+        claimRef: randomUUID(),
+        workspaceId: record.workspaceId,
+        workspaceGeneration: record.generation,
+        access: input.access,
+        ownerRef: input.ownerRef,
+        controllerGeneration: input.controllerGeneration,
+        ...(input.subjectRef === undefined ? {} : { subjectRef: input.subjectRef }),
+        operationId: input.operationId,
+        tokenHash: hashToken(token),
+        state: 'active',
+        acquiredAt: Date.now(),
+      };
+      this.writeClaim(claim);
+      return { claim, token };
+    });
+  }
+
+  releaseAccess(input: { operationId: string; ref: WorkspaceRef; claimToken: string }): AccessClaim {
+    return withRuntimeLock(this.agentDir, () => {
+      const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
+      const claim = active.find((candidate) => candidate.tokenHash === hashToken(input.claimToken));
+      if (claim === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match an active claim');
+      if (claim.workspaceGeneration !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'claim belongs to another workspace generation');
+      const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
+      this.writeClaim(released);
+      return released;
+    });
+  }
+
+  close(input: { operationId: string; ref: WorkspaceRef; disposition: 'retain' | 'remove_clean'; finalReadClaimToken?: string }): WorkspaceRecord {
+    safeId(input.operationId, 'operationId');
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.readRecord(input.ref.workspaceId);
+      if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
+      if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'workspace generation mismatch');
+      const active = this.listClaims(record.workspaceId).filter((claim) => claim.state === 'active');
+      let finalClaim: AccessClaim | undefined;
+      if (input.finalReadClaimToken !== undefined) {
+        finalClaim = active.find((claim) => claim.access === 'read' && claim.tokenHash === hashToken(input.finalReadClaimToken as string));
+        if (finalClaim === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'final read claim token does not match');
+      }
+      const blocking = active.filter((claim) => claim.claimRef !== finalClaim?.claimRef);
+      if (blocking.length > 0) throw new WorkspaceError('WORKSPACE_CLAIMED', 'workspace still has active claims');
+      if (finalClaim !== undefined) this.writeClaim({ ...finalClaim, state: 'released', releasedAt: Date.now() });
+      if (input.disposition === 'remove_clean') {
+        const status = git(record.canonicalRoot, ['status', '--porcelain=v1', '--untracked-files=all']).trim();
+        if (status.length > 0) throw new WorkspaceError('WORKSPACE_DIRTY', 'workspace has uncommitted or untracked changes');
+        const head = git(record.canonicalRoot, ['rev-parse', 'HEAD']).trim();
+        if (head !== record.baseOid) throw new WorkspaceError('WORKSPACE_DIRTY', 'workspace has undelivered commits');
+        try {
+          git(this.repoRoot, ['worktree', 'remove', record.canonicalRoot]);
+        } catch {
+          throw new WorkspaceError('CLOSE_FAILED', `git worktree remove failed: ${record.canonicalRoot}`);
+        }
+      }
+      const closed: WorkspaceRecord = { ...record, state: 'closed', updatedAt: Date.now() };
+      this.writeRecord(closed);
+      return closed;
+    });
+  }
+
+  private recordPath(workspaceId: string): string {
+    safeId(workspaceId, 'workspaceId');
+    return path.join(this.paths.workspacesRoot, `${workspaceId}.json`);
+  }
+
+  private claimDir(workspaceId: string): string {
+    safeId(workspaceId, 'workspaceId');
+    return path.join(this.paths.claimsRoot, workspaceId);
+  }
+
+  private readRecord(workspaceId: string): WorkspaceRecord | undefined {
+    const file = this.recordPath(workspaceId);
+    if (!existsSync(file)) return undefined;
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as WorkspaceRecord;
+      if (parsed.version !== 1 || parsed.workspaceId !== workspaceId) throw new Error('identity mismatch');
+      return parsed;
+    } catch {
+      throw new WorkspaceError('CORRUPT_WORKSPACE', `workspace record is corrupt: ${workspaceId}`);
+    }
+  }
+
+  private writeRecord(record: WorkspaceRecord): void {
+    ensurePrivateDir(this.paths.workspacesRoot);
+    atomicWriteFile(this.recordPath(record.workspaceId), `${JSON.stringify(record, null, 2)}\n`);
+  }
+
+  private listClaims(workspaceId: string): AccessClaim[] {
+    const dir = this.claimDir(workspaceId);
+    if (!existsSync(dir)) return [];
+    const claims: AccessClaim[] = [];
+    for (const name of readdirSync(dir).sort()) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const claim = JSON.parse(readFileSync(path.join(dir, name), 'utf8')) as AccessClaim;
+        if (claim.version === 1 && claim.workspaceId === workspaceId) claims.push(claim);
+      } catch {
+        throw new WorkspaceError('CORRUPT_WORKSPACE', `claim record is corrupt: ${name}`);
+      }
+    }
+    return claims;
+  }
+
+  private writeClaim(claim: AccessClaim): void {
+    ensurePrivateDir(this.claimDir(claim.workspaceId));
+    atomicWriteFile(path.join(this.claimDir(claim.workspaceId), `${claim.claimRef}.json`), `${JSON.stringify(claim, null, 2)}\n`);
+  }
+}

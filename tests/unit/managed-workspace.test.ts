@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { ManagedWorkspaces, WorkspaceError } from '../../src/worktree/managed.ts';
+
+function repo() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'managed-ws-'));
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+  execFileSync('git', ['config', 'user.email', 'h3@example.com'], { cwd: dir });
+  execFileSync('git', ['config', 'user.name', 'H3'], { cwd: dir });
+  writeFileSync(path.join(dir, 'a.txt'), 'base');
+  execFileSync('git', ['add', '-A'], { cwd: dir });
+  execFileSync('git', ['commit', '-qm', 'base'], { cwd: dir });
+  const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+  return { dir, baseOid, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('[H3-01] managed workspace opens once per operation and replays durably', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-agent-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const first = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    assert.equal(first.created, true);
+    assert.equal(first.record.state, 'ready');
+    assert.equal(existsSync(first.record.canonicalRoot), true);
+    const replay = new ManagedWorkspaces({ agentDir, repoRoot: env.dir }).open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    assert.equal(replay.created, false);
+    assert.equal(replay.record.workspaceId, first.record.workspaceId);
+    const listed = execFileSync('git', ['-C', env.dir, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
+    assert.equal(listed.match(/^worktree /gmu)?.length, 2, 'exactly one managed worktree must exist');
+    assert.equal(workspaces.inspect({ workspaceId: first.record.workspaceId, generation: first.record.generation }).record.canonicalRoot, first.record.canonicalRoot);
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[H3-01] access claims enforce single writer and concurrent readers', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-claims-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const read1 = workspaces.acquireAccess({ operationId: 'r1', ref, access: 'read', ownerRef: 'flow', controllerGeneration: 1 });
+    const read2 = workspaces.acquireAccess({ operationId: 'r2', ref, access: 'read', ownerRef: 'flow', controllerGeneration: 1 });
+    assert.notEqual(read1.claim.claimRef, read2.claim.claimRef);
+    assert.throws(() => workspaces.acquireAccess({ operationId: 'w1', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
+    workspaces.releaseAccess({ operationId: 'rel1', ref, claimToken: read1.token });
+    workspaces.releaseAccess({ operationId: 'rel2', ref, claimToken: read2.token });
+    const write = workspaces.acquireAccess({ operationId: 'w2', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 });
+    assert.throws(() => workspaces.acquireAccess({ operationId: 'r3', ref, access: 'read', ownerRef: 'flow', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
+    assert.throws(() => workspaces.releaseAccess({ operationId: 'rel3', ref, claimToken: 'wrong' }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_TOKEN');
+    workspaces.releaseAccess({ operationId: 'rel4', ref, claimToken: write.token });
+    assert.equal(workspaces.inspect(ref).claims.filter((claim) => claim.state === 'active').length, 0);
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[H3-01] generation fencing and unsafe ids fail closed', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-fence-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    assert.throws(() => workspaces.acquireAccess({
+      operationId: 'x', ref: { workspaceId: record.workspaceId, generation: record.generation + 1 }, access: 'read', ownerRef: 'flow', controllerGeneration: 1,
+    }), (error: unknown) => error instanceof WorkspaceError && error.code === 'GENERATION_MISMATCH');
+    assert.throws(() => workspaces.inspect({ workspaceId: '../escape', generation: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'INVALID_WORKSPACE');
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[H3-01] close retains by default and removes only clean unclaimed trees', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-close-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const retained = workspaces.close({ operationId: 'close-1', ref, disposition: 'retain' });
+    assert.equal(retained.state, 'closed');
+    assert.equal(existsSync(record.canonicalRoot), true, 'retain must not delete the delivery tree');
+
+    const second = workspaces.open({ operationId: 'op-2', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref2 = { workspaceId: second.record.workspaceId, generation: second.record.generation };
+    writeFileSync(path.join(second.record.canonicalRoot, 'dirty.txt'), 'dirty');
+    assert.throws(() => workspaces.close({ operationId: 'close-2', ref: ref2, disposition: 'remove_clean' }), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_DIRTY');
+    rmSync(path.join(second.record.canonicalRoot, 'dirty.txt'));
+    const removed = workspaces.close({ operationId: 'close-3', ref: ref2, disposition: 'remove_clean' });
+    assert.equal(removed.state, 'closed');
+    assert.equal(existsSync(second.record.canonicalRoot), false);
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
