@@ -326,6 +326,15 @@ async function runBatch(
     resolvedItems.push({ item, agent });
   }
   if (validated.deliveryId !== undefined) return errorText('LEGACY_SDD_DISABLED: use Workflow v2 SDD; legacy delivery dispatch is retired');
+  let validatedWorkspaceRef = validated.kind === 'run' ? validated.workspaceRef : undefined;
+  if (validatedWorkspaceRef === undefined && process.env.PI_SUBAGENTS_WORKSPACE_REF !== undefined) {
+    try {
+      const parsed = JSON.parse(process.env.PI_SUBAGENTS_WORKSPACE_REF) as { workspaceId?: unknown; generation?: unknown };
+      if (typeof parsed.workspaceId === 'string' && Number.isInteger(parsed.generation) && (parsed.generation as number) > 0) {
+        validatedWorkspaceRef = { workspaceId: parsed.workspaceId, generation: parsed.generation as number };
+      }
+    } catch { /* invalid env is ignored; normal worktree rules still apply */ }
+  }
   // 普通模型调用没有任意 worktree 入口。
   if (validated.deliveryId === undefined) {
     const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
@@ -360,10 +369,10 @@ async function runBatch(
         agent: entry.agent,
         task: entry.item.task,
         mode: validated.mode,
-        cwd: validated.workspaceRef === undefined ? ctx.cwd : (deps.service.workspaceRoot?.(validated.workspaceRef) ?? ctx.cwd),
+        cwd: validatedWorkspaceRef === undefined ? ctx.cwd : (deps.service.workspaceRoot?.(validatedWorkspaceRef) ?? ctx.cwd),
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(entry.item.nodeId === undefined ? {} : { nodeId: entry.item.nodeId }),
-        ...(validated.workspaceRef === undefined ? {} : { workspaceRef: validated.workspaceRef }),
+        ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }),
         resolvedThinking: execution[index]?.thinking as string,
         ...(execution[index]?.model === undefined ? {} : {
           resolvedModel: { provider: execution[index]?.model?.provider as string, id: execution[index]?.model?.id as string },

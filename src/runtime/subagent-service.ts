@@ -408,7 +408,7 @@ export class SubagentService {
     const refs = operationEnabled && operationId !== undefined
       ? this.deriveOperationRefs(ownerRef, operationId, request.items.length)
       : undefined;
-    const genericSchema = request.genericSchema ?? (request.operationId !== undefined);
+    const genericSchema = request.genericSchema ?? (request.operationId !== undefined && request.items.every((item) => !isMutatingAgent(item.agent)));
     const runs = request.items.map((item, index) => this.buildRun({
       ...item,
       ...(genericSchema ? { genericSchema: true } : {}),
