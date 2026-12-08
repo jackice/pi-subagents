@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,16 +20,20 @@ test('event journal persists, replays after a sequence and keeps private files',
   await rm(root, { recursive: true, force: true });
 });
 
-test('event journal trims the file when it exceeds the byte budget', async () => {
+test('event journal rotates segments when it exceeds the byte budget', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'event-journal-'));
   const file = path.join(root, 'events.jsonl');
-  const journal = new EventJournal(file, { maxBytes: 200 });
+  const journal = new EventJournal(file, { maxBytes: 200, maxSegments: 2 });
   for (let sequence = 1; sequence <= 20; sequence++) {
     journal.append({ runId: 'r', attemptId: 'a', sequence, event: { type: 'tool', payload: 'x'.repeat(40) } });
   }
   const events = journal.load();
-  assert.ok(events.length < 20);
   assert.equal(events.at(-1)?.sequence, 20);
+  assert.deepEqual(events.map((event) => event.sequence), events.map((event) => event.sequence).sort((a, b) => a - b));
+  assert.equal(existsSync(`${file}.1`), true);
+  assert.equal(existsSync(`${file}.2`), true);
+  assert.equal(existsSync(`${file}.3`), false);
+  assert.equal(new EventJournal(file, { maxBytes: 200, maxSegments: 2 }).load(15).at(-1)?.sequence, 20);
   await rm(root, { recursive: true, force: true });
 });
 
