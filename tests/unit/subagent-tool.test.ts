@@ -266,7 +266,25 @@ test('[T18] resume inherits the verified worktree and rejects a missing one', as
   }
 });
 
+test('[T57] legacy SDD dispatch is disabled by default', async () => {
+  const previous = process.env.PI_SUBAGENTS_LEGACY_SDD;
+  delete process.env.PI_SUBAGENTS_LEGACY_SDD;
+  const env = await setup();
+  try {
+    const result = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', deliveryId: 'legacy-del',
+      tasks: [{ agent: 'worker', task: 'a', nodeId: 'q1' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(result.isError, true);
+    assert.match(body(result), /LEGACY_SDD_DISABLED/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
 test('[T57] a delivery batch requires bound nodes, runs in the delivery worktree and dispatches once', async () => {
+  const previous = process.env.PI_SUBAGENTS_LEGACY_SDD;
+  process.env.PI_SUBAGENTS_LEGACY_SDD = '1';
   const env = await setup();
   const { SddStore } = await import('../../src/integration/sdd.ts');
   const { sddRoot } = await import('../../src/integration/sdd-command.ts');
@@ -308,11 +326,15 @@ test('[T57] a delivery batch requires bound nodes, runs in the delivery worktree
     assert.equal(roleMismatch.isError, true);
     assert.match(body(roleMismatch), /SDD_NODE_ROLE_MISMATCH/);
   } finally {
+    if (previous === undefined) delete process.env.PI_SUBAGENTS_LEGACY_SDD;
+    else process.env.PI_SUBAGENTS_LEGACY_SDD = previous;
     await env.cleanup();
   }
 });
 
 test('[T57] a bound review node dispatches once and cannot be dispatched again', async () => {
+  const previous = process.env.PI_SUBAGENTS_LEGACY_SDD;
+  process.env.PI_SUBAGENTS_LEGACY_SDD = '1';
   const env = await setup();
   const { SddStore } = await import('../../src/integration/sdd.ts');
   const { sddRoot } = await import('../../src/integration/sdd-command.ts');
@@ -341,6 +363,8 @@ test('[T57] a bound review node dispatches once and cannot be dispatched again',
     assert.equal(env.fake.handles.length, 1, 'the duplicate dispatch must not start another execution');
     for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
   } finally {
+    if (previous === undefined) delete process.env.PI_SUBAGENTS_LEGACY_SDD;
+    else process.env.PI_SUBAGENTS_LEGACY_SDD = previous;
     await env.cleanup();
   }
 });

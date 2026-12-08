@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { TASK_NAMESPACE, canonicalJson, deriveApiDelegationId, digestOf, uuidV5 } from '../runtime/identity.ts';
-import path from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { loadAgentDefinitions } from '../definitions/agents.ts';
@@ -469,6 +468,3 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
   });
 }
 
-export function facadeAgentDir(agentDir: string): string {
-  return path.resolve(agentDir);
-}

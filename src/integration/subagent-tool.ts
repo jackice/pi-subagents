@@ -452,6 +452,7 @@ type DeliveryResolution = { store: SddStore; worktree: string } | { error: strin
  * 只索引已提交 admission/attempt；不在此处派发任何任务。
  */
 function resolveDelivery(cwd: string, deliveryId: string, ownerSessionId: string, resolvedItems: ReadonlyArray<{ item: TaskItem; agent: AgentDefinition }>, items: readonly TaskItem[]): DeliveryResolution {
+  if (process.env.PI_SUBAGENTS_LEGACY_SDD !== '1') return { error: 'LEGACY_SDD_DISABLED: use Workflow v2 SDD; set PI_SUBAGENTS_LEGACY_SDD=1 only for read-only migration verification' };
   let store: SddStore;
   try {
     store = new SddStore(sddRoot(cwd), deliveryId);
