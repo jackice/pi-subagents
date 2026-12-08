@@ -12,7 +12,10 @@ import type { ControlStore } from '../storage/control-store.ts';
 import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
 import type { ManagedWorkspaces } from '../worktree/managed.ts';
 
-export const API_PREFIX = 'jackice:subagents:v1:';
+import { PROTOCOL_VERSION } from './protocol-v2.ts';
+
+export const API_PREFIX = 'jackice:subagents:v2:';
+export const API_VERSION = PROTOCOL_VERSION;
 const MAX_BYTES = 128 * 1024;
 const MAX_SEEN = 128;
 
@@ -34,8 +37,8 @@ export interface FacadeDeps {
 }
 
 interface Reply {
-  v: 1;
-  id: string;
+  v: 2;
+  callId: string;
   epoch: string;
   ok: boolean;
   result?: unknown;
@@ -81,7 +84,7 @@ function serialize(run: AgentRun): AgentRun {
   return { ...run, usage: { ...run.usage } };
 }
 
-export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
+export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void {
   if (typeof pi.events?.on !== 'function') return;
   let epoch = randomUUID();
   const seen = new Map<string, Reply>();
@@ -192,14 +195,13 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
   };
 
-  const dispatch = async (method: string, params: unknown, requestIdRaw: string): Promise<unknown> => {
+  const dispatch = async (method: string, params: unknown, requestIdRaw: string, controllerToken: string | undefined): Promise<unknown> => {
     const ctx = context();
-    const assertMutationOwner = (value: Record<string, unknown>): void => {
+    const assertMutationOwner = (_value: Record<string, unknown>): void => {
       const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
       const record = deps.owners?.read(ownerRef);
       if (record?.state !== 'active') return;
-      const token = typeof value.ownerToken === 'string' ? value.ownerToken : '';
-      if (!deps.owners?.authenticate(ownerRef, token)) throw new ApiError('FORBIDDEN', 'active owner requires a matching ownerToken for mutations');
+      if (!deps.owners?.authenticate(ownerRef, controllerToken ?? '')) throw new ApiError('FORBIDDEN', 'active owner requires a matching controllerToken for mutations');
     };
     if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.close'] };
     if (method === 'listAgents') {
@@ -211,12 +213,12 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     if (method === 'spawn') {
-      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree', 'ownerToken'], 'spawn params');
+      strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree'], 'spawn params');
       assertMutationOwner(params);
       return serialize(spawn(ctx, params, requestIdRaw));
     }
     if (method === 'spawnMany') {
-      strictKeys(params, ['tasks', 'mode', 'ownerToken'], 'spawnMany params');
+      strictKeys(params, ['tasks', 'mode'], 'spawnMany params');
       assertMutationOwner(params);
       if (!Array.isArray(params.tasks) || params.tasks.length === 0) throw new ApiError('INVALID_REQUEST', 'tasks must be a non-empty array');
       const agents = definitions(ctx);
@@ -368,7 +370,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
     }
     if (method === 'cancel' || method === 'steer') {
       const isCancel = method === 'cancel';
-      strictKeys(params, isCancel ? ['runId', 'attemptId', 'commandId', 'ownerToken'] : ['runId', 'attemptId', 'message', 'commandId', 'ownerToken'], `${method} params`);
+      strictKeys(params, isCancel ? ['runId', 'attemptId', 'commandId'] : ['runId', 'attemptId', 'message', 'commandId'], `${method} params`);
       assertMutationOwner(params);
       const exact = exactOwned(params);
       const message = isCancel ? undefined : textParam(params.message, 'message', 32 * 1024);
@@ -435,19 +437,24 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
   };
 
   const reply = (value: Reply): void => {
-    pi.events.emit(`${API_PREFIX}reply:${value.id}`, value);
+    pi.events.emit(`${API_PREFIX}reply:${value.callId}`, value);
   };
 
   pi.events.on(`${API_PREFIX}request`, (raw: unknown) => {
     void (async () => {
       let id = '';
+      let requestEpoch = '';
       try {
-        if (record(raw) && typeof raw.id === 'string') id = raw.id;
+        if (record(raw) && typeof raw.callId === 'string') id = raw.callId;
         assertSize(raw);
         if (!record(raw)) throw new ApiError('INVALID_REQUEST', 'request must be an object');
-        strictKeys(raw, ['v', 'id', 'method', 'params', 'epoch'], 'request');
-        if (raw.v !== 1) throw new ApiError('UNSUPPORTED_VERSION', 'request version must be 1');
-        id = textParam(raw.id, 'id', 128);
+        strictKeys(raw, ['v', 'callId', 'method', 'params', 'epoch', 'ownerRef', 'controllerToken'], 'request');
+        if (raw.v !== API_VERSION) throw new ApiError('UNSUPPORTED_VERSION', 'request version must be 2');
+        id = textParam(raw.callId, 'callId', 128);
+        requestEpoch = typeof raw.epoch === 'string' ? raw.epoch : '';
+        const envelopeOwner = raw.ownerRef;
+        if (envelopeOwner !== undefined && envelopeOwner !== (context().sessionManager?.getSessionId() ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'envelope ownerRef does not match the session');
+        if (raw.controllerToken !== undefined && typeof raw.controllerToken !== 'string') throw new ApiError('INVALID_REQUEST', 'controllerToken must be a string');
         const cached = seen.get(id);
         if (cached !== undefined) { reply(cached); return; }
         const inFlight = pending.get(id);
@@ -459,10 +466,11 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
           throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         }
+        const controllerToken = typeof raw.controllerToken === 'string' ? raw.controllerToken : undefined;
         const work = (async (): Promise<Reply> => {
           try {
-            const result = await dispatch(method, raw.params ?? {}, id);
-            return { v: 1, id, epoch, ok: true, result };
+            const result = await dispatch(method, raw.params ?? {}, id, controllerToken);
+            return { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: true, result };
           } catch (error) {
             const code = error instanceof ApiError
               ? error.code
@@ -471,7 +479,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
                 : error instanceof OwnerError
                   ? error.code
                   : 'INTERNAL_ERROR';
-            return { v: 1, id, epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
+            return { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
           }
         })();
         pending.set(id, work);
@@ -486,7 +494,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
           : error instanceof SubagentRuntimeError
             ? error.code
             : 'INTERNAL_ERROR';
-        const out: Reply = { v: 1, id, epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
+        const out: Reply = { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
         if (id.length > 0) {
           seen.set(id, out);
           if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);

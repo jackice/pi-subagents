@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createSubagentFacade, API_PREFIX } from '../../src/api/facade.ts';
+import { createSubagentFacadeV2, API_PREFIX } from '../../src/api/facade-v2.ts';
 import { digestOf } from '../../src/runtime/identity.ts';
 import { SubagentRuntimeError, type AgentRun, type BackendHandle, type SubagentService } from '../../src/runtime/subagent-service.ts';
 
@@ -59,7 +59,7 @@ function makeHarness() {
       replies.set(topic, (payload) => resolve(payload as Record<string, unknown>));
     });
     handlers.get(`${API_PREFIX}request`)?.({
-      v: 1, id, method, params, ...(epoch === '' ? {} : { epoch }), ...extra,
+      v: 2, callId: id, method, params, ...(epoch === '' ? {} : { epoch }), ...extra,
     });
     return response;
   }
@@ -80,7 +80,7 @@ test('facade hello, list, inspect and stale epoch', async () => {
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: (runId: string) => { h.registrations.push(runId); } },
       agentDir: () => agentDir,
@@ -113,7 +113,7 @@ test('facade exposes confirmCleanup with owner checks', async () => {
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: (runId: string) => { h.registrations.push(runId); } },
       agentDir: () => agentDir,
@@ -151,7 +151,7 @@ test('facade wait/reuse/resume/followUp enforce state and register children', as
     h.service.list = () => [succeeded, failed];
     h.service.get = (id: string) => id === 'succeeded' ? succeeded : id === 'failed' ? failed : undefined;
     h.service.wait = async (id: string) => id === 'succeeded' ? succeeded : failed;
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: (runId: string) => { h.registrations.push(runId); } },
       agentDir: () => agentDir,
@@ -184,7 +184,7 @@ test('facade rejects oversized payloads and replays duplicate request ids once',
     const agentDir = path.join(root, 'agent');
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     const h = makeHarness();
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -224,7 +224,7 @@ test('facade spawn acquires a worktree lease and uses its cwd', async () => {
       return { runs: [created] } as never;
     };
     let released = '';
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -251,7 +251,7 @@ test('facade confirmCleanup returns the terminal run', async () => {
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -290,7 +290,7 @@ test('[T67] facade spawn replays the committed admission instead of dispatching 
       });
       return result;
     };
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -326,7 +326,7 @@ test('[T67] resume replays through admission without creating a second attempt',
       (onCreate as (value: AgentRun) => void)?.(created);
       return { runs: [created], created: true, admission: { version: 1, admissionId: 'a', requestId: 'r', requestDigest: 'd', delegationId: 'g', goal: 'g', mode: 'background', owner: {}, members: [{ index: 0, agentId: 'probe', runId: created.runId, initialAttemptId: created.attemptId, task: 't', cwd: root, tools: ['read'] }], createdAt: 1 } };
     };
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -368,7 +368,7 @@ test('[T04] facade control enforces session and branch ownership when a session 
     const h = makeHarness();
     let ctxSession = 'session-a';
     let ctxBranch = 'leaf-a';
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -410,7 +410,7 @@ test('[T67] spawn replay rejects a different digest and a foreign owner', async 
       goal: 'g', mode: 'background', owner: { sessionId: ownerSession }, createdAt: 1,
       members: [{ index: 0, agentId: 'probe', runId: 'replay-run', initialAttemptId: 'replay-attempt', task: 't', cwd: root, tools: ['read'] }],
     });
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
       getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
       admissions,
@@ -451,7 +451,7 @@ test('[T67] spawn replay from another branch is rejected', async () => {
       goal: 'g', mode: 'background', owner: { sessionId: 's1', branchId: 'branch-a' }, createdAt: 1,
       members: [{ index: 0, agentId: 'probe', runId: 'branch-run', initialAttemptId: 'a', task: 't', cwd: root, tools: ['read'] }],
     });
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
       getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'branch-b', getBranch: () => [{ id: 'branch-b' }] } } as never),
       admissions,
@@ -481,7 +481,7 @@ test('[T67] spawn replay with a branch-scoped admission and no current leaf fail
       delegationId: 'del-null', goal: 'g', mode: 'background', owner: { sessionId: 's1', branchId: 'branch-a' }, createdAt: 1,
       members: [{ index: 0, agentId: 'probe', runId: 'null-leaf-run', initialAttemptId: 'a', task: 't', cwd: root, tools: ['read'] }],
     });
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
       getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => null, getBranch: () => [] } } as never),
       admissions,
@@ -518,7 +518,7 @@ test('[H1-02] facade spawn replays a durable operation receipt after its run is 
     let dispatched = 0;
     const realAdmit = (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch;
     (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = (...args: never[]) => { dispatched += 1; return realAdmit(...args); };
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -557,7 +557,7 @@ test('[H1-03] facade exact controls reject stale attempts and replay control rec
     service.exact = (ref) => run(ref.runId);
     service.cancelExact = async (ref) => { cancels += 1; return service.cancel(ref.runId); };
     service.steerExact = async () => undefined;
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -590,7 +590,7 @@ test('[H1-03] facade historical inspect uses the exact attempt reader', async ()
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -617,7 +617,7 @@ test('[H1-03] owner open recovers a token after ACK loss and fences generation',
     const { OwnerStore } = await import('../../src/storage/owner-store.ts');
     const owners = new OwnerStore(agentDir);
     const h = makeHarness();
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -648,9 +648,9 @@ test('[H1-03] owner open recovers a token after ACK loss and fences generation',
     const missingOwnerToken = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background' });
     assert.equal(missingOwnerToken.ok, false);
     assert.equal((missingOwnerToken.error as { code: string }).code, 'FORBIDDEN');
-    const withOwnerToken = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background', ownerToken: acquiredToken });
+    const withOwnerToken = await h.request('spawn', { agent: 'probe', task: 'x', mode: 'background' }, { controllerToken: acquiredToken });
     assert.equal(withOwnerToken.ok, true);
-    const missingCancelToken = await h.request('cancel', { runId: 'r1', ownerToken: 'wrong' });
+    const missingCancelToken = await h.request('cancel', { runId: 'r1' }, { controllerToken: 'wrong' });
     assert.equal(missingCancelToken.ok, false);
     assert.equal((missingCancelToken.error as { code: string }).code, 'FORBIDDEN');
     const releasedAgain = await h.request('owner.release', { token: acquiredToken });
@@ -674,7 +674,7 @@ test('[H6-03] owner close refuses while runs or workspace claims remain', async 
     let active: AgentRun[] = [running];
     (h.service as unknown as { list: () => AgentRun[] }).list = () => active;
     let claims = 0;
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
@@ -718,7 +718,7 @@ test('[H6-03] facade exposes owner-scoped managed workspace open/close', async (
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
     const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
-    createSubagentFacade(h.pi as never, {
+    createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,

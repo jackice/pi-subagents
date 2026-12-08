@@ -9,7 +9,7 @@ import { SubagentService, type AgentRun } from './src/runtime/subagent-service.t
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createTaskTool } from './src/integration/subagent-tool.ts';
-import { createSubagentFacade } from './src/api/facade.ts';
+import { createSubagentFacadeV2 } from './src/api/facade-v2.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { AdmissionStore } from './src/storage/admission-store.ts';
 import { OperationStore } from './src/storage/operation-store.ts';
@@ -738,7 +738,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   }
 
-  createSubagentFacade(pi, {
+  createSubagentFacadeV2(pi, {
     admissions: new AdmissionStore(agentDirectory(), 'v2'),
     operations: new OperationStore(agentDirectory()),
     controls: new ControlStore(agentDirectory()),
