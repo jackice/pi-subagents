@@ -67,3 +67,14 @@ test('[T05] tool results and non-assistant entries are ignored', () => {
   ];
   assert.equal(resolveTaskOrigin(session(entries), 'call-1', 'task').ok, false);
 });
+
+test('[H7] nested executeTool resolves persisted workflow parent', () => {
+  const entries = [
+    { id: 'parent', type: 'message', parentId: null, message: { role: 'assistant', content: [{ type: 'toolCall', id: 'workflow-call', name: 'workflow' }] } },
+    { id: 'leaf', type: 'message', parentId: 'parent', message: { role: 'user', content: 'x' } },
+  ];
+  const resolved = resolveTaskOrigin(session(entries), 'workflow-call/1', 'task', { nestedParentNames: ['workflow'] });
+  assert.equal(resolved.ok, true);
+  if (resolved.ok) assert.equal(resolved.origin.parentAssistantEntryId, 'parent');
+  assert.equal(resolveTaskOrigin(session(entries), 'other-call/1', 'task', { nestedParentNames: ['workflow'] }).ok, false);
+});

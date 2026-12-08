@@ -64,7 +64,7 @@ function ownerOf(ctx: { sessionManager?: { getSessionId(): string; getLeafId(): 
 
 function originOf(ctx: { sessionManager?: ExtensionToolContext['sessionManager'] }, toolCallId: string): { origin: TaskOrigin } | { reason: string } {
   if (ctx.sessionManager === undefined) return { reason: 'MISSING_SESSION_MANAGER' };
-  const resolved = resolveTaskOrigin(ctx.sessionManager, toolCallId, 'task');
+  const resolved = resolveTaskOrigin(ctx.sessionManager, toolCallId, 'task', { nestedParentNames: ['workflow'] });
   return resolved.ok ? { origin: resolved.origin } : { reason: resolved.reason };
 }
 

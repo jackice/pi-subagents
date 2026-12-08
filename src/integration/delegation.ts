@@ -25,7 +25,7 @@ export type OriginResolution =
  * 不从 leaf 推断（execute 期间 leaf 就是当前 entry，随后会移动）。
  * 匹配不唯一或找不到时 fail closed：调用方不得执行可重放的 mutating 动作。
  */
-export function resolveTaskOrigin(session: SessionBranchLike, toolCallId: string, toolName: string): OriginResolution {
+export function resolveTaskOrigin(session: SessionBranchLike, toolCallId: string, toolName: string, options: { nestedParentNames?: readonly string[] } = {}): OriginResolution {
   if (typeof toolCallId !== 'string' || toolCallId.length === 0) return { ok: false, reason: 'MISSING_TOOL_CALL_ID' };
   let ownerSessionId: string;
   try {
@@ -47,7 +47,22 @@ export function resolveTaskOrigin(session: SessionBranchLike, toolCallId: string
     }
     if (matches.length > 1) return { ok: false, reason: 'AMBIGUOUS_TOOL_CALL_ID' };
   }
-  const match = matches[0];
+  let match = matches[0];
+  if (match === undefined && toolCallId.includes('/')) {
+    const parentToolCallId = toolCallId.slice(0, toolCallId.indexOf('/'));
+    const allowed = options.nestedParentNames ?? [];
+    for (let index = branch.length - 1; index >= 0; index -= 1) {
+      const entry = branch[index];
+      if (entry === undefined || entry.type !== 'message') continue;
+      const message = entry.message as { role?: unknown; content?: unknown } | undefined;
+      if (message?.role !== 'assistant' || !Array.isArray(message.content)) continue;
+      for (const block of message.content as Array<{ type?: unknown; id?: unknown; name?: unknown }>) {
+        if (block?.type !== 'toolCall' || block.id !== parentToolCallId || typeof block.name !== 'string' || !allowed.includes(block.name)) continue;
+        if (match !== undefined) return { ok: false, reason: 'AMBIGUOUS_TOOL_CALL_ID' };
+        match = { entry };
+      }
+    }
+  }
   if (match === undefined) return { ok: false, reason: 'TOOL_CALL_NOT_PERSISTED' };
   const parentId = match.entry.parentId;
   return {
