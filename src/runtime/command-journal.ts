@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -43,11 +43,21 @@ function fsyncDir(dir: string): void {
 export class CommandJournal {
   readonly file: string;
   private readonly maxBytes: number;
+  private readonly maxSegments: number;
 
-  constructor(file: string, options: { maxBytes?: number } = {}) {
+  constructor(file: string, options: { maxBytes?: number; maxSegments?: number } = {}) {
     this.file = path.resolve(file);
     this.maxBytes = options.maxBytes ?? 1024 * 1024;
+    this.maxSegments = Math.max(1, options.maxSegments ?? 4);
     mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+  }
+
+  private segmentPath(index: number): string {
+    return `${this.file}.${index}`;
+  }
+
+  private get stubsPath(): string {
+    return `${this.file}.stubs.jsonl`;
   }
 
   append(record: CommandRecord): void {
@@ -61,25 +71,33 @@ export class CommandJournal {
       closeSync(fd);
     }
     fsyncDir(path.dirname(this.file));
-    if (existsSync(this.file) && statSync(this.file).size > this.maxBytes) this.trim();
+    if (existsSync(this.file) && statSync(this.file).size > this.maxBytes) this.rotate();
   }
 
   load(): Map<string, CommandRecord> {
     const result = new Map<string, CommandRecord>();
-    if (!existsSync(this.file)) return result;
-    const lines = readFileSync(this.file, 'utf8').split('\n');
-    for (const [index, line] of lines.entries()) {
-      if (line.length === 0) continue;
-      let record: CommandRecord;
-      try {
-        record = JSON.parse(line) as CommandRecord;
-      } catch (error) {
-        throw new CommandJournalError(`corrupt command line ${index + 1}: ${String(error)}`, 'CORRUPT_COMMAND');
+    const files: string[] = [];
+    if (existsSync(this.stubsPath)) files.push(this.stubsPath);
+    for (let index = this.maxSegments; index >= 1; index -= 1) {
+      const file = this.segmentPath(index);
+      if (existsSync(file)) files.push(file);
+    }
+    if (existsSync(this.file)) files.push(this.file);
+    for (const file of files) {
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (const [index, line] of lines.entries()) {
+        if (line.length === 0) continue;
+        let record: CommandRecord;
+        try {
+          record = JSON.parse(line) as CommandRecord;
+        } catch (error) {
+          throw new CommandJournalError(`corrupt command line ${index + 1} in ${path.basename(file)}: ${String(error)}`, 'CORRUPT_COMMAND');
+        }
+        if (typeof record.commandId !== 'string' || record.commandId.length === 0) {
+          throw new CommandJournalError(`invalid commandId on line ${index + 1} in ${path.basename(file)}`, 'CORRUPT_COMMAND');
+        }
+        result.set(record.commandId, record);
       }
-      if (typeof record.commandId !== 'string' || record.commandId.length === 0) {
-        throw new CommandJournalError(`invalid commandId on line ${index + 1}`, 'CORRUPT_COMMAND');
-      }
-      result.set(record.commandId, record);
     }
     return result;
   }
@@ -132,28 +150,45 @@ export class CommandJournal {
     return record;
   }
 
-  private trim(): void {
-    const records = [...this.load().values()];
-    const keepCount = Math.max(1, Math.floor(records.length / 2));
-    const keep = records.slice(-keepCount);
-    const stubs: CommandRecord[] = records.slice(0, -keepCount).map((record) => ({
-      commandId: record.commandId,
-      kind: record.kind,
-      payload: record.payload,
-      state: record.state,
-      ...(record.result === undefined ? {} : { result: record.result }),
-      timestamp: record.timestamp,
-    }));
+  private rotate(): void {
+    const oldest = this.segmentPath(this.maxSegments);
+    if (existsSync(oldest)) {
+      this.absorb(oldest);
+      unlinkSync(oldest);
+    }
+    for (let index = this.maxSegments - 1; index >= 1; index -= 1) {
+      const from = this.segmentPath(index);
+      if (existsSync(from)) renameSync(from, this.segmentPath(index + 1));
+    }
+    renameSync(this.file, this.segmentPath(1));
+    fsyncDir(path.dirname(this.file));
+  }
+
+  /** 被淘汰段的最新状态进入 stubs，保证 commandId 去重与终态不随分段丢失。 */
+  private absorb(file: string): void {
+    const states = new Map<string, CommandRecord>();
+    if (existsSync(this.stubsPath)) {
+      for (const line of readFileSync(this.stubsPath, 'utf8').split('\n')) {
+        if (line.length === 0) continue;
+        const record = JSON.parse(line) as CommandRecord;
+        states.set(record.commandId, record);
+      }
+    }
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (line.length === 0) continue;
+      const record = JSON.parse(line) as CommandRecord;
+      states.set(record.commandId, record);
+    }
     const dir = path.dirname(this.file);
-    const tmp = `${this.file}.${process.pid}.${randomUUID()}.tmp`;
+    const tmp = `${this.stubsPath}.${process.pid}.${randomUUID()}.tmp`;
     const fd = openSync(tmp, 'w', 0o600);
     try {
-      for (const record of [...stubs, ...keep]) writeSync(fd, `${JSON.stringify(record)}\n`, undefined, 'utf8');
+      for (const record of states.values()) writeSync(fd, `${JSON.stringify(record)}\n`, undefined, 'utf8');
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
-    renameSync(tmp, this.file);
+    renameSync(tmp, this.stubsPath);
     fsyncDir(dir);
   }
 }

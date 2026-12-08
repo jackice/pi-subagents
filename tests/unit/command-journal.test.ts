@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -60,11 +61,11 @@ test('keeps accepting new commands after 300 historical requests', async () => {
   }
 });
 
-test('trim keeps old command ids for dedup', async () => {
+test('segmented journal keeps old command ids for dedup', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'command-journal-'));
   const file = path.join(root, 'commands.jsonl');
   try {
-    const journal = new CommandJournal(file, { maxBytes: 600 });
+    const journal = new CommandJournal(file, { maxBytes: 600, maxSegments: 2 });
     for (let index = 0; index < 40; index += 1) {
       journal.append({ commandId: `c${index}`, kind: 'steer', payload: 'hi', state: 'accepted', timestamp: index });
     }
@@ -72,6 +73,9 @@ test('trim keeps old command ids for dedup', async () => {
     assert.equal(records.get('c0')?.state, 'accepted');
     assert.equal(records.get('c0')?.payload, 'hi');
     assert.equal(records.get('c39')?.state, 'accepted');
+    assert.equal(existsSync(`${file}.1`), true);
+    assert.equal(existsSync(`${file}.stubs.jsonl`), true);
+    assert.equal(new CommandJournal(file, { maxBytes: 600, maxSegments: 2 }).get('c0')?.payload, 'hi');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
