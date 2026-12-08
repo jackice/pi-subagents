@@ -39,4 +39,6 @@ test('[H1-04] read tools expose their target path, unknown tools do not', () => 
   assert.equal(pathFromToolInput('ls', { path: '/tmp/a' }), '/tmp/a');
   assert.equal(pathFromToolInput('read', {}), undefined);
   assert.equal(pathFromToolInput('bash', { command: 'cat /etc/hosts' }), undefined);
+  assert.equal(pathFromToolInput('edit', { path: '/tmp/a' }), '/tmp/a');
+  assert.equal(pathFromToolInput('write', { path: '/tmp/a' }), '/tmp/a');
 });

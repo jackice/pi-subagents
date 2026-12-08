@@ -23,6 +23,8 @@ export interface AdmissionMember {
   tools: readonly string[];
   /** H1-04：已暂存输入的私有路径。 */
   inputPaths?: readonly string[];
+  /** H3 managed workspace 引用。 */
+  workspaceRef?: { readonly workspaceId: string; readonly generation: number };
   /** SDD 节点关联（普通批次缺省）。 */
   nodeId?: string;
 }

@@ -456,3 +456,37 @@ test('[H1-04] generic read-only scope allows the canonical root and rejects non-
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('[H3-02] managed workspace guard blocks file writes outside allowedRoots', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-ws-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const outside = path.join(root, 'outside');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const writer = parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: write\n---\nWrite.\n', '/agents/writer.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-ws', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-ws', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('write', { path: outside, content: 'escaped' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('DONE'),
+    ]);
+    sdk.register('run-ws', ctx, agentDir);
+    const result = await (await sdk.backend.start({
+      runId: 'run-ws', attemptId: 'attempt-ws', agent: writer, task: 'write', cwd, mode: 'foreground',
+      allowedRoots: [cwd],
+    })).result;
+    assert.equal(result.error, undefined);
+    assert.equal(existsSync(outside), false, 'write outside the managed workspace must be blocked');
+    sdk.release('run-ws');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

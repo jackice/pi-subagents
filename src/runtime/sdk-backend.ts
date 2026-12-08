@@ -95,6 +95,7 @@ export class SdkRunBackend implements RunBackend {
       throw new Error(`generic read-only delegation cannot use tools: ${input.agent.tools.filter((tool) => !READ_ONLY_TOOLS.includes(tool)).join(', ')}`);
     }
     const scopeRoots = generic ? await readScopeRoots([input.cwd, ...(input.inputPaths ?? [])]) : [];
+    const workspaceRoots = input.allowedRoots === undefined ? undefined : await readScopeRoots(input.allowedRoots);
     const review = generic ? undefined : await prepareReviewEvidence(input, agentDir);
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
@@ -124,6 +125,12 @@ export class SdkRunBackend implements RunBackend {
               const target = pathFromToolInput(event.toolName, event.input);
               if (target !== undefined && !isPathAllowed(scopeRoots, path.resolve(input.cwd, target))) {
                 return { block: true, reason: `path outside the read-only scope: ${target}` };
+              }
+            }
+            if (workspaceRoots !== undefined) {
+              const target = pathFromToolInput(event.toolName, event.input);
+              if (target !== undefined && !isPathAllowed(workspaceRoots, path.resolve(input.cwd, target))) {
+                return { block: true, reason: `path outside the managed workspace: ${target}` };
               }
             }
             return undefined;

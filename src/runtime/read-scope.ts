@@ -3,6 +3,8 @@ import path from 'node:path';
 
 /** H1-04：只读委派的路径作用域。 */
 export const READ_ONLY_TOOLS: readonly string[] = ['read', 'grep', 'find', 'ls'];
+export const FILE_MUTATION_TOOLS: readonly string[] = ['edit', 'write', 'hashline'];
+export const FILE_TOOLS: readonly string[] = [...READ_ONLY_TOOLS, ...FILE_MUTATION_TOOLS];
 
 export function readScopeRoots(roots: readonly string[]): Promise<string[]> {
   return Promise.resolve(roots.map((root) => {
@@ -31,9 +33,9 @@ export function isPathAllowed(roots: readonly string[], target: string): boolean
   });
 }
 
-/** 只读工具的真实目标参数；未知工具/命令不提供可信路径。 */
+/** 文件工具的真实目标参数；未知工具/命令不提供可信路径。 */
 export function pathFromToolInput(toolName: string, input: unknown): string | undefined {
-  if (!READ_ONLY_TOOLS.includes(toolName)) return undefined;
+  if (!FILE_TOOLS.includes(toolName)) return undefined;
   if (input === null || typeof input !== 'object') return undefined;
   const value = (input as Record<string, unknown>).path;
   return typeof value === 'string' && value.length > 0 ? value : undefined;

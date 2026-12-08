@@ -8,6 +8,7 @@ import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
 import type { OperationMember, OperationStore } from '../storage/operation-store.ts';
+import type { AccessClaim, ManagedWorkspaces, WorkspaceRef } from '../worktree/managed.ts';
 import { InputStagingError, stageInputs, type InputSpec } from './input-staging.ts';
 import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 
@@ -62,6 +63,8 @@ export interface AgentRun {
   worktreePath?: string | undefined;
   worktreeLease?: string | undefined;
   worktreeRoot?: string | undefined;
+  workspaceRef?: WorkspaceRef | undefined;
+  workspaceClaimRef?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   /** SDD 节点身份（仅受信 delivery 绑定使用）。 */
   nodeId?: string | undefined;
@@ -109,6 +112,8 @@ export interface BackendInput {
   genericSchema?: boolean | undefined;
   /** 受信输入暂存根（只读 path guard 允许的额外根）。 */
   inputPaths?: readonly string[] | undefined;
+  /** H3 managed workspace：文件工具只允许写入这些 canonical roots。 */
+  allowedRoots?: readonly string[] | undefined;
   /** 父进程已占用的容量 token；runner 必须用同一 token claim 才能执行。 */
   reservation?: { token: string } | undefined;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
@@ -130,6 +135,7 @@ export interface RunInput {
   worktreePath?: string | undefined;
   worktreeLease?: string | undefined;
   worktreeRoot?: string | undefined;
+  workspaceRef?: WorkspaceRef | undefined;
   sessionPath?: string | undefined;
   parentRunId?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
@@ -240,6 +246,7 @@ export interface SubagentServiceOptions {
   operations?: OperationStore;
   /** H1-04：输入暂存所需的 agentDir。 */
   agentDir?: string;
+  workspaces?: ManagedWorkspaces;
   /** 跨进程排队计数（来自持久化记录）；缺省只统计本进程队列。 */
   queuedCount?: () => number;
   /** 启动前的强制持久化（失败则不得启动执行）。 */
@@ -259,6 +266,7 @@ interface Job {
   slotReleased?: boolean;
   activeReleased?: boolean;
   reservation?: Reservation;
+  workspaceClaim?: { claim: AccessClaim; token: string };
   cancelTimer?: NodeJS.Timeout;
 }
 
@@ -295,6 +303,7 @@ export class SubagentService {
   private readonly admissions: AdmissionStore | undefined;
   private readonly operations: OperationStore | undefined;
   private readonly agentDir: string | undefined;
+  private readonly workspaces: ManagedWorkspaces | undefined;
   private readonly queuedCount: (() => number) | undefined;
   private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
@@ -317,6 +326,7 @@ export class SubagentService {
     this.admissions = options.admissions;
     this.operations = options.operations;
     this.agentDir = options.agentDir;
+    this.workspaces = options.workspaces;
     this.queuedCount = options.queuedCount;
     this.onBeforeStart = options.onBeforeStart;
     this.onUpdate = options.onUpdate;
@@ -467,6 +477,7 @@ export class SubagentService {
         cwd: run.cwd,
         tools: [...run.tools],
         ...(run.inputPaths === undefined ? {} : { inputPaths: [...run.inputPaths] }),
+        ...(run.workspaceRef === undefined ? {} : { workspaceRef: run.workspaceRef }),
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
         ...(request.items[index]?.nodeId === undefined ? {} : { nodeId: request.items[index]?.nodeId as string }),
       })),
@@ -561,6 +572,7 @@ export class SubagentService {
       cwd: member.cwd,
       tools: [...member.tools],
       ...(member.inputPaths === undefined ? {} : { inputPaths: [...member.inputPaths] }),
+      ...(member.workspaceRef === undefined ? {} : { workspaceRef: member.workspaceRef }),
       queuedAt: admission.createdAt,
       endedAt: admission.createdAt,
       availability: 'unknown',
@@ -606,6 +618,7 @@ export class SubagentService {
       ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
       ...(input.worktreeLease === undefined ? {} : { worktreeLease: input.worktreeLease }),
       ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
+      ...(input.workspaceRef === undefined ? {} : { workspaceRef: input.workspaceRef }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
       ...(input.nodeId === undefined ? {} : { nodeId: input.nodeId }),
       ...((input.genericSchema === true ? input.outputSchema : input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? (input.genericSchema === true ? undefined : REVIEW_SCHEMA) }),
@@ -972,6 +985,7 @@ export class SubagentService {
     if (reservation === undefined) return;
     try {
       await this.capacity.releaseAsync(reservation.ref, reservation.token);
+      this.releaseWorkspace(job);
       job.slotReleased = true;
       this.pendingReleases.delete(job.run.runId);
       this.pump();
@@ -1046,6 +1060,7 @@ export class SubagentService {
     }
     const reservation = job.reservation;
     if (reservation === undefined || this.capacity === undefined) {
+      this.releaseWorkspace(job);
       job.slotReleased = true;
       this.pump();
       return;
@@ -1058,6 +1073,7 @@ export class SubagentService {
       } else {
         await this.capacity.markUnknownAsync(reservation.ref, reservation.token, `cleanup ${job.run.cleanup} after ${job.run.state}`);
       }
+      this.releaseWorkspace(job);
       job.slotReleased = true;
       this.pendingReleases.delete(job.run.runId);
     } catch {
@@ -1065,6 +1081,15 @@ export class SubagentService {
       this.scheduleReleaseRetry(job);
     }
     if (!fromRetry) this.pump();
+  }
+
+  private releaseWorkspace(job: Job): void {
+    if (job.workspaceClaim === undefined || this.workspaces === undefined || job.run.cleanup !== 'confirmed' || job.run.workspaceRef === undefined) return;
+    try {
+      this.workspaces.releaseAccess({ operationId: `${job.run.runId}-${job.run.attemptId}-workspace-release`, ref: job.run.workspaceRef, claimToken: job.workspaceClaim.token });
+    } catch {
+      // 释放失败保留 claim；离线 repair 负责对账。
+    }
   }
 
   private scheduleReleaseRetry(job: Job): void {
@@ -1118,6 +1143,24 @@ export class SubagentService {
     job.run.state = 'starting';
     job.run.startedAt = Date.now();
     this.emit(job);
+    if (this.workspaces !== undefined && job.run.workspaceRef !== undefined) {
+      try {
+        const access = job.agent !== undefined && isMutatingAgent(job.agent) ? 'write' : 'read';
+        const claim = this.workspaces.acquireAccess({
+          operationId: `${job.run.runId}-${job.run.attemptId}-workspace`,
+          ref: job.run.workspaceRef,
+          access,
+          ownerRef: job.run.sessionId ?? 'unknown-session',
+          controllerGeneration: 1,
+          subjectRef: `${job.run.runId}/${job.run.attemptId}`,
+        });
+        job.workspaceClaim = claim;
+        job.run.workspaceClaimRef = claim.claim.claimRef;
+      } catch (error) {
+        this.terminal(job, 'failed', `WORKSPACE_CLAIM_FAILED: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
     try {
       // 启动前必须完成必要持久化；失败则零执行（审查 #3）。
       this.onBeforeStart?.(copyRun(job.run));
@@ -1143,6 +1186,7 @@ export class SubagentService {
         ...(job.run.outputSchema === undefined ? {} : { outputSchema: job.run.outputSchema }),
         ...(job.run.genericSchema === true ? { genericSchema: true } : {}),
         ...(job.run.inputPaths === undefined ? {} : { inputPaths: job.run.inputPaths }),
+        ...(job.run.workspaceRef === undefined || this.workspaces === undefined ? {} : { allowedRoots: [this.workspaces.inspect(job.run.workspaceRef).record.canonicalRoot] }),
         ...(job.reservation === undefined ? {} : { reservation: { token: job.reservation.token } }),
         onTool: (toolName, phase) => {
           if (phase === 'start') job.run.lastTool = toolName;
