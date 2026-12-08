@@ -9,16 +9,17 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-work
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
 import { createSdkRunBackend } from '../../src/runtime/sdk-backend.ts';
 
-const gate = path.join(homedir(), '.pi', 'agent', 'npm', 'node_modules', '@jackice', 'pi-approval-gate', 'index.ts');
+const gate = [process.env.PI_APPROVAL_GATE_PATH, path.join(homedir(), '.pi', 'agent', 'npm', 'node_modules', '@jackice', 'pi-approval-gate', 'index.ts'), path.resolve('../pi-approval-gate/index.ts')].find((candidate): candidate is string => typeof candidate === 'string' && existsSync(candidate));
 const agent = parseAgentMarkdown('---\nname: shell\ndescription: Runs shell\ntools: bash\n---\nRun one safe shell command.\n', '/agents/shell.md');
 
-test('SDK backend loads the approval gate before allowing bash', { skip: !existsSync(gate) }, async () => {
+test('SDK backend loads the approval gate before allowing bash', { skip: gate === undefined ? 'GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate' : false }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-'));
   try {
     const cwd = path.join(root, 'work');
     const agentDir = path.join(root, 'agent');
     await mkdir(path.join(agentDir, 'subagents'), { recursive: true });
     await mkdir(cwd, { recursive: true });
+    if (gate === undefined) throw new Error('GATE_FIXTURE_MISSING');
     await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
     const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
     const faux = fauxProvider({ provider: 'faux-gate-test', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
@@ -52,7 +53,7 @@ test('SDK backend loads the approval gate before allowing bash', { skip: !exists
   }
 });
 
-test('dangerous bash is denied before spawn', { skip: !existsSync(gate) }, async () => {
+test('dangerous bash is denied before spawn', { skip: gate === undefined ? 'GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate' : false }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-danger-'));
   try {
     const cwd = path.join(root, 'work');
@@ -62,6 +63,7 @@ test('dangerous bash is denied before spawn', { skip: !existsSync(gate) }, async
     await mkdir(cwd, { recursive: true });
     await mkdir(canary, { recursive: true });
     await writeFile(path.join(canary, 'keep.txt'), 'KEEP', 'utf8');
+    if (gate === undefined) throw new Error('GATE_FIXTURE_MISSING');
     await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
     const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
     const faux = fauxProvider({ provider: 'faux-gate-danger', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
@@ -94,13 +96,14 @@ test('dangerous bash is denied before spawn', { skip: !existsSync(gate) }, async
   }
 });
 
-test('uv guard blocks pip before spawn', { skip: !existsSync(gate) }, async () => {
+test('uv guard blocks pip before spawn', { skip: gate === undefined ? 'GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate' : false }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-uv-'));
   try {
     const cwd = path.join(root, 'work');
     const agentDir = path.join(root, 'agent');
     await mkdir(path.join(agentDir, 'subagents'), { recursive: true });
     await mkdir(cwd, { recursive: true });
+    if (gate === undefined) throw new Error('GATE_FIXTURE_MISSING');
     await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
     const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
     const faux = fauxProvider({ provider: 'faux-gate-uv', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
@@ -132,7 +135,7 @@ test('uv guard blocks pip before spawn', { skip: !existsSync(gate) }, async () =
   }
 });
 
-test('unparsed command substitution is denied before spawn', { skip: !existsSync(gate) }, async () => {
+test('unparsed command substitution is denied before spawn', { skip: gate === undefined ? 'GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate' : false }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'sdk-gate-unknown-'));
   try {
     const cwd = path.join(root, 'work');
@@ -142,6 +145,7 @@ test('unparsed command substitution is denied before spawn', { skip: !existsSync
     await mkdir(cwd, { recursive: true });
     await mkdir(canary, { recursive: true });
     await writeFile(path.join(canary, 'keep.txt'), 'KEEP', 'utf8');
+    if (gate === undefined) throw new Error('GATE_FIXTURE_MISSING');
     await writeFile(path.join(agentDir, 'subagents', 'settings.json'), JSON.stringify({ approvalGateEntry: gate }), 'utf8');
     const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
     const faux = fauxProvider({ provider: 'faux-gate-unknown', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
