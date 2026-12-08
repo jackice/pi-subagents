@@ -10,6 +10,7 @@ import type { AdmissionStore } from '../storage/admission-store.ts';
 import type { OperationStore } from '../storage/operation-store.ts';
 import type { ControlStore } from '../storage/control-store.ts';
 import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
+import type { ManagedWorkspaces } from '../worktree/managed.ts';
 
 export const API_PREFIX = 'jackice:subagents:v1:';
 const MAX_BYTES = 128 * 1024;
@@ -23,6 +24,7 @@ export interface FacadeDeps {
   agentDir(): string;
   getContext(): ExtensionContext | undefined;
   worktrees?: WorktreeManager | undefined;
+  workspaces?: ManagedWorkspaces | undefined;
   admissions?: AdmissionStore | undefined;
   operations?: OperationStore | undefined;
   controls?: ControlStore | undefined;
@@ -199,7 +201,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const token = typeof value.ownerToken === 'string' ? value.ownerToken : '';
       if (!deps.owners?.authenticate(ownerRef, token)) throw new ApiError('FORBIDDEN', 'active owner requires a matching ownerToken for mutations');
     };
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'] };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.close'] };
     if (method === 'listAgents') {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
     }
@@ -390,6 +392,25 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         try { deps.controls.settle({ ownerRef, commandId, state: 'unknown', reason: error instanceof Error ? error.message : String(error) }); } catch { /* keep original error */ }
         throw error;
       }
+    }
+    if (method.startsWith('workspace.')) {
+      const workspaces = deps.workspaces;
+      if (workspaces === undefined) throw new ApiError('WORKSPACE_UNAVAILABLE', 'managed workspaces are not configured');
+      const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      if (method === 'workspace.open') {
+        strictKeys(params, ['operationId', 'baseOid'], 'workspace.open params');
+        const operationId = textParam(params.operationId, 'operationId', 128);
+        const baseOid = textParam(params.baseOid, 'baseOid', 128);
+        const opened = workspaces.open({ operationId, ownerRef, baseOid });
+        return { workspaceRef: { workspaceId: opened.record.workspaceId, generation: opened.record.generation }, root: opened.record.canonicalRoot, created: opened.created };
+      }
+      strictKeys(params, ['operationId', 'workspaceId', 'generation', 'disposition'], 'workspace.close params');
+      const operationId = textParam(params.operationId, 'operationId', 128);
+      const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
+      if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
+      if (params.disposition !== undefined && params.disposition !== 'retain') throw new ApiError('INVALID_REQUEST', 'only retain disposition is supported over the API');
+      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition: 'retain' });
+      return { workspaceId: record.workspaceId, generation: record.generation, state: record.state };
     }
     if (method.startsWith('owner.')) {
       const owners = deps.owners;

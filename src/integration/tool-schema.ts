@@ -32,6 +32,7 @@ export const schema = Type.Object({
   attemptId: Type.Optional(Type.String()),
   delegationId: Type.Optional(Type.String()),
   deliveryId: Type.Optional(Type.String()),
+  workspaceRef: Type.Optional(Type.Object({ workspaceId: Type.String(), generation: Type.Number() })),
   tasks: Type.Optional(Type.Array(taskItem, { minItems: 1, maxItems: MAX_BATCH })),
 }, { additionalProperties: false });
 
@@ -46,6 +47,7 @@ export type Params = {
   attemptId?: string;
   delegationId?: string;
   deliveryId?: string;
+  workspaceRef?: { workspaceId: string; generation: number };
   tasks?: Array<{ agent: string; task: string; name?: string; nodeId?: string }>;
 };
 
@@ -58,7 +60,7 @@ export interface TaskItem {
 
 export type ValidatedTask =
   | { kind: 'list' }
-  | { kind: 'run'; goal: string; mode: RunMode; deliveryId?: string; items: TaskItem[] }
+  | { kind: 'run'; goal: string; mode: RunMode; deliveryId?: string; workspaceRef?: { workspaceId: string; generation: number }; items: TaskItem[] }
   | { kind: 'status'; delegationId?: string; ref?: { runId: string; attemptId: string } }
   | { kind: 'wait'; ref: { runId: string; attemptId: string } }
   | { kind: 'cancel'; ref: { runId: string; attemptId: string } }
@@ -104,7 +106,7 @@ export function validateTaskParams(raw: Params): ValidatedTask {
       rejectExtras(raw, ['action']);
       return { kind: 'list' };
     case 'run': {
-      rejectExtras(raw, ['action', 'goal', 'mode', 'tasks', 'deliveryId']);
+      rejectExtras(raw, ['action', 'goal', 'mode', 'tasks', 'deliveryId', 'workspaceRef']);
       const goal = optionalString(raw.goal, 'goal', MAX_GOAL_BYTES);
       if (goal === undefined) throw new TaskValidationError('goal is required');
       if (raw.mode !== 'foreground' && raw.mode !== 'background') throw new TaskValidationError('mode must be foreground or background');
@@ -112,6 +114,14 @@ export function validateTaskParams(raw: Params): ValidatedTask {
       if (raw.tasks.length > MAX_BATCH) throw new TaskValidationError(`tasks exceeds ${MAX_BATCH} items`);
       const deliveryId = optionalString(raw.deliveryId, 'deliveryId', 128);
       if (deliveryId !== undefined && !SAFE_NODE_ID.test(deliveryId)) throw new TaskValidationError('deliveryId has an unsafe format');
+      let workspaceRef: { workspaceId: string; generation: number } | undefined;
+      if (raw.workspaceRef !== undefined) {
+        const workspaceId = requireString(raw.workspaceRef.workspaceId, 'workspaceRef.workspaceId');
+        if (!SAFE_NODE_ID.test(workspaceId)) throw new TaskValidationError('workspaceRef.workspaceId has an unsafe format');
+        if (!Number.isInteger(raw.workspaceRef.generation) || raw.workspaceRef.generation < 1) throw new TaskValidationError('workspaceRef.generation must be a positive integer');
+        if (deliveryId !== undefined) throw new TaskValidationError('workspaceRef cannot be combined with deliveryId');
+        workspaceRef = { workspaceId, generation: raw.workspaceRef.generation };
+      }
       const items: TaskItem[] = raw.tasks.map((item, index) => {
         const agent = requireString(item.agent, `tasks[${index}].agent`);
         const task = requireString(item.task, `tasks[${index}].task`);
@@ -124,7 +134,7 @@ export function validateTaskParams(raw: Params): ValidatedTask {
       });
       const totalTaskBytes = items.reduce((sum, item) => sum + bytes(item.task), 0);
       if (totalTaskBytes > MAX_REQUEST_BYTES) throw new TaskValidationError(`batch task text exceeds ${MAX_REQUEST_BYTES} bytes`);
-      return { kind: 'run', goal, mode: raw.mode, ...(deliveryId === undefined ? {} : { deliveryId }), items };
+      return { kind: 'run', goal, mode: raw.mode, ...(deliveryId === undefined ? {} : { deliveryId }), ...(workspaceRef === undefined ? {} : { workspaceRef }), items };
     }
     case 'status': {
       rejectExtras(raw, ['action', 'delegationId', 'runId', 'attemptId']);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -694,6 +695,44 @@ test('[H6-03] owner close refuses while runs or workspace claims remain', async 
     claims = 0;
     const closed = await h.request('owner.close', { token: opened.token });
     assert.equal(closed.ok, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('[H6-03] facade exposes owner-scoped managed workspace open/close', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-workspace-'));
+  try {
+    const { ManagedWorkspaces } = await import('../../src/worktree/managed.ts');
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'h6@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'H6'], { cwd: root });
+    await writeFile(path.join(root, 'a.txt'), 'base');
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
+    const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      workspaces,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('workspace.open', { operationId: 'op-ws', baseOid });
+    assert.equal(opened.ok, true);
+    const workspace = opened.result as { workspaceRef: { workspaceId: string; generation: number }; root: string };
+    assert.equal(existsSync(workspace.root), true);
+    const closed = await h.request('workspace.close', { operationId: 'op-close', workspaceId: workspace.workspaceRef.workspaceId, generation: workspace.workspaceRef.generation });
+    assert.equal(closed.ok, true);
+    assert.equal((closed.result as { state: string }).state, 'closed');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

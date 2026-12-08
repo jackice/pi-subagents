@@ -22,6 +22,7 @@ import { showDashboard } from './src/ui/dashboard.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
+import { ManagedWorkspaces } from './src/worktree/managed.ts';
 import { SDD_USAGE, formatSddStatus, parseSddArgs, sddRoot } from './src/integration/sdd-command.ts';
 import { SddStore } from './src/integration/sdd.ts';
 import { GlobalCapacity } from './src/runtime/capacity.ts';
@@ -634,6 +635,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     persistedState.set(key, run.state);
     store.save(run);
   }
+  let managedWorkspaces: ManagedWorkspaces | undefined;
+  try { managedWorkspaces = new ManagedWorkspaces({ agentDir: agentDirectory(), repoRoot: process.cwd() }); } catch { managedWorkspaces = undefined; }
   const service: SubagentService = new SubagentService({
     agentDir: agentDirectory(),
     capacity,
@@ -642,6 +645,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     queuedCount: () => store.countByState('queued'),
     onBeforeStart: (run) => store.save(run),
     backend: sdk.backend,
+    ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }),
     onUpdate: (run) => {
       persistTransition(run);
       renderHud();
@@ -740,7 +744,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     controls: new ControlStore(agentDirectory()),
     owners: new OwnerStore(agentDirectory()),
     readAttempt: (ref) => store.get(ref.runId, ref.attemptId),
-    service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
+    service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees, ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }) });
   if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory(), 'v2'), controls: new ControlStore(agentDirectory()) }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {

@@ -899,6 +899,10 @@ export class SubagentService {
     return this.list().filter((run) => run.sessionId === sessionId && (run.branchId === undefined || allowed === undefined || allowed.has(run.branchId)));
   }
 
+  workspaceRoot(ref: { workspaceId: string; generation: number }): string | undefined {
+    try { return this.workspaces?.inspect(ref).record.canonicalRoot; } catch { return undefined; }
+  }
+
   list(): AgentRun[] {
     return [...this.jobs.values()].map((job) => copyRun(job.run)).sort((left, right) => right.queuedAt - left.queuedAt);
   }
