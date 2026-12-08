@@ -1,5 +1,5 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { displayWidth, singleLine, wrapLines } from './format.ts';
+import { singleLine, wrapLines } from './format.ts';
 
 export interface TextComponent {
   render(width: number): readonly string[];
@@ -51,7 +51,7 @@ export function toolCardLines(result: { content?: Array<{ type: string; text?: s
 // Task 单卡片（renderShell:"self"）：call 与 result 共享 state，调用方只产生一组边框。
 // H0 实测：宿主不替 self 渲染加 padding，且传入的是 outer width → 这里自行应用 outputPad。
 // ---------------------------------------------------------------------------
-import { ToolCard, fromPiTheme, plainTheme, type ToolStatus, type ThemeLike } from '@jackice/pi-ui';
+import { Inset, ToolCard, fromPiTheme, plainTheme, type ToolStatus, type ThemeLike } from '@jackice/pi-ui';
 
 export interface TaskCardMember {
   name?: string;
@@ -123,21 +123,6 @@ function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, wid
   return [...card.render(width)];
 }
 
-/** 扩展自行应用 outputPad：inner = width - 2*pad，返回行可见宽度 <= outer width。 */
-function padLines(lines: readonly string[], outerWidth: number, pad: number): string[] {
-  if (outerWidth <= 0) return [];
-  // 极窄时退化 padding，保证可见宽度不超过 outer width（0 列已在上面返回空）。
-  const effectivePad = Math.max(0, Math.min(pad, Math.floor((outerWidth - 1) / 2)));
-  const prefix = ' '.repeat(effectivePad);
-  const inner = Math.max(1, outerWidth - effectivePad * 2);
-  const rendered = lines.flatMap((line) => {
-    const visible = displayWidth(line);
-    if (visible <= inner) return [line];
-    return wrapLines([line], inner);
-  });
-  return rendered.map((line) => `${prefix}${line}`);
-}
-
 export interface TaskRenderers {
   renderShell: 'self';
   renderCall: (args: Record<string, unknown>, theme: ThemeLike, context: RenderContextLike) => { render(width: number): readonly string[]; invalidate(): void };
@@ -185,32 +170,37 @@ export function createTaskCardRenderers(): TaskRenderers {
     renderShell: 'self',
     renderCall: (args, theme, context) => {
       const view = viewFromArgs(args);
-      const pad = Math.max(0, context.outputPad ?? 0);
-      return {
-        render: (width: number) => {
-          if (context.state.hasResult === true) return [];
-          const status: ToolStatus = context.argsComplete === true ? 'running' : 'pending';
-          const lines = context.argsComplete === true ? cardLines(view, status, theme ?? plainTheme(), Math.max(1, width - pad * 2)) : ['Preparing…'];
-          return padLines(lines, width, pad);
-        },
+      const pad = context.outputPad ?? 1;
+      const status: ToolStatus = context.argsComplete === true ? 'running' : 'pending';
+      const card = {
+        render: (width: number) => context.argsComplete === true
+          ? cardLines(view, status, theme ?? plainTheme(), width)
+          : ['Preparing…'],
         invalidate: () => {},
+      };
+      const inset = new Inset(card, pad);
+      return {
+        render: (width: number) => context.state.hasResult === true ? [] : inset.render(width),
+        invalidate: () => inset.invalidate(),
       };
     },
     renderResult: (result, options, theme, context) => {
       context.state.hasResult = true;
       const view = viewFromDetails(result.details, viewFromArgs({}));
-      const pad = Math.max(0, context.outputPad ?? 0);
+      const pad = context.outputPad ?? 1;
       const states = view.members.map((member) => member.state);
       const failed = states.some((state) => ['failed', 'interrupted', 'error'].includes(state));
       const unknown = states.some((state) => ['unknown', 'admitted', 'unavailable', 'wait_cancelled', 'cancelling'].includes(state));
       // 错误结果且没有成员（例如身份/准入被拒）不能显示成功。
       const status: ToolStatus = (result.isError === true && states.length === 0) ? 'error' : failed ? 'error' : unknown ? 'unknown' : 'success';
-      return {
-        render: (width: number) => {
-          const inner = Math.max(1, width - pad * 2);
-          return padLines(cardLines({ ...view, expanded: options.expanded }, status, theme ?? plainTheme(), inner), width, pad);
-        },
+      const card = {
+        render: (width: number) => cardLines({ ...view, expanded: options.expanded }, status, theme ?? plainTheme(), width),
         invalidate: () => {},
+      };
+      const inset = new Inset(card, pad);
+      return {
+        render: (width: number) => inset.render(width),
+        invalidate: () => inset.invalidate(),
       };
     },
   };

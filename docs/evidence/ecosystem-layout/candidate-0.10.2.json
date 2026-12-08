@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "gate": "A-H3E",
+  "candidate": {
+    "package": "@jackice/pi-ui",
+    "version": "0.10.2",
+    "tarball": "pi-ui/docs/evidence/artifacts/jackice-pi-ui-0.10.2.tgz",
+    "sha256": "7670bf733b0b56e64c58d1ec6d1e72b8b31d330989cfa413193757d25b0845ec"
+  },
+  "repo": "pi-subagents",
+  "commit": "d992029c5186d66f12b8f0a30927952192620792",
+  "tree": "bbf38bc6988b88a26ad6c20af275376d4798b30a",
+  "statusShort": [
+    "## main...origin/main",
+    " M package.json",
+    " M src/ui/tool-card.ts",
+    "?? docs/evidence/ecosystem-layout/candidate-0.10.2.json",
+    "?? docs/evidence/ecosystem-layout/task-export-1.7.0.json",
+    "?? docs/evidence/ecosystem-layout/task-export-1.8.0.json",
+    "?? docs/evidence/ecosystem-layout/task-pad-1.7.0-p0.json",
+    "?? docs/evidence/ecosystem-layout/task-pad-1.7.0-p1.json",
+    "?? docs/evidence/ecosystem-layout/task-pad-1.8.0-p0.json",
+    "?? docs/evidence/ecosystem-layout/task-pad-1.8.0-p1.json",
+    "?? tests/pty/task-export-provider.ts",
+    "?? tests/pty/task-export.py",
+    "?? tests/pty/task-pad.py"
+  ],
+  "install": "候选 tarball 解包覆盖 node_modules/@jackice/pi-ui；pnpm 仓库补 get-east-asian-width 链接",
+  "results": {
+    "tests": 327,
+    "build": "PASS",
+    "changes": [
+      "src/ui/tool-card.ts 移除 padLines，改用公共 Inset"
+    ],
+    "commands": [
+      "npm run typecheck",
+      "npm test",
+      "npm run build"
+    ],
+    "pty": "PASS: tests/pty/task-pad.py pad 0/1 on 1.7.0/1.8.0; leading == pad",
+    "rerun": "2026-12-05 with final pi-ui 7670bf73"
+  },
+  "generatedAt": "2026-12-04T14:16:41.229760+00:00"
+}
