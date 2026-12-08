@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createTaskTool } from '../../src/integration/subagent-tool.ts';
 import { AdmissionStore } from '../../src/storage/admission-store.ts';
 import { OperationStore } from '../../src/storage/operation-store.ts';
+import { ControlStore } from '../../src/storage/control-store.ts';
 import { SubagentService, type BackendHandle, type BackendInput, type BackendResult } from '../../src/runtime/subagent-service.ts';
 
 const WORKER = '---\nname: worker\ndescription: Work\ntools: read\n---\nWork.\n';
@@ -46,8 +47,9 @@ async function setup(options: { toolCallId?: string } = {}) {
   const fake = fakeBackend();
   const admissions = new AdmissionStore(dir);
   const operations = new OperationStore(dir);
+  const controls = new ControlStore(dir);
   const service = new SubagentService({ backend: fake.backend, admissions, operations, maxConcurrent: 2, cancelTimeoutMs: 100 });
-  const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions });
+  const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions, controls });
   const toolCallId = options.toolCallId ?? 'call-1';
   const ctx = {
     cwd: workDir,
@@ -66,6 +68,7 @@ async function setup(options: { toolCallId?: string } = {}) {
     service,
     admissions,
     operations,
+    controls,
     ctx,
     toolCallId,
     cleanup: async () => {
@@ -471,6 +474,34 @@ test('[H1-02] task run commits a durable operation receipt bound to its ordered 
         receipt.items.map((item) => `${item.ref.runId}/${item.ref.attemptId}`),
       );
     }
+  } finally {
+    await env.cleanup();
+  }
+});
+
+
+test('[H1-03] repeated steer reuses its durable control receipt without steering twice', async () => {
+  const env = await setup();
+  try {
+    const started = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    const ref = (JSON.parse(body(started)) as { items: Array<{ ref: { runId: string; attemptId: string } }> }).items[0]?.ref;
+    assert.ok(ref);
+    await new Promise((resolve) => setImmediate(resolve));
+    let steers = 0;
+    const original = env.service.steer.bind(env.service);
+    env.service.steer = async (runId: string, text: string) => { steers += 1; return original(runId, text); };
+    const first = await env.tool.execute(env.toolCallId, { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'hint' }, undefined, undefined, env.ctx);
+    const second = await env.tool.execute(env.toolCallId, { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'hint' }, undefined, undefined, env.ctx);
+    const one = JSON.parse(body(first)) as { commandId: string; state: string };
+    const two = JSON.parse(body(second)) as { commandId: string; state: string };
+    assert.equal(one.state, 'delivered');
+    assert.equal(two.state, 'delivered');
+    assert.equal(two.commandId, one.commandId);
+    assert.equal(steers, 1, 'replayed command must not steer twice');
+    assert.equal(env.controls.get('test-session', one.commandId)?.state, 'delivered');
+    for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
   } finally {
     await env.cleanup();
   }

@@ -9,6 +9,8 @@ import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 import type { WorktreeManager } from '../worktree/manager.ts';
 import type { AdmissionStore } from '../storage/admission-store.ts';
 import type { OperationStore } from '../storage/operation-store.ts';
+import type { ControlStore } from '../storage/control-store.ts';
+import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
 
 export const API_PREFIX = 'jackice:subagents:v1:';
 const MAX_BYTES = 128 * 1024;
@@ -24,6 +26,9 @@ export interface FacadeDeps {
   worktrees?: WorktreeManager | undefined;
   admissions?: AdmissionStore | undefined;
   operations?: OperationStore | undefined;
+  controls?: ControlStore | undefined;
+  owners?: OwnerStore | undefined;
+  readAttempt?: ((ref: { runId: string; attemptId: string }) => AgentRun | undefined) | undefined;
 }
 
 interface Reply {
@@ -187,7 +192,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
 
   const dispatch = async (method: string, params: unknown, requestIdRaw: string): Promise<unknown> => {
     const ctx = context();
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup'] };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'] };
     if (method === 'listAgents') {
       return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
     }
@@ -245,14 +250,33 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       }
       return target;
     };
+    const attemptIdOf = (params: Record<string, unknown>): string | undefined => params.attemptId === undefined ? undefined : textParam(params.attemptId, 'attemptId', 128);
+    const exactOwned = (params: Record<string, unknown>): { run: AgentRun; attemptId?: string } => {
+      const attemptId = attemptIdOf(params);
+      const target = owned(params.runId);
+      if (attemptId !== undefined && target.attemptId !== attemptId) {
+        throw new ApiError('ATTEMPT_MISMATCH', `attempt mismatch for ${target.runId}: current ${target.attemptId}`);
+      }
+      return { run: target, ...(attemptId === undefined ? {} : { attemptId }) };
+    };
     if (method === 'inspect') {
-      strictKeys(params, ['runId'], 'inspect params');
-      return serialize(owned(params.runId));
+      strictKeys(params, ['runId', 'attemptId'], 'inspect params');
+      const attemptId = attemptIdOf(params);
+      if (attemptId === undefined) return serialize(owned(params.runId));
+      const current = deps.service.get(textParam(params.runId, 'runId', 128));
+      if (current !== undefined && current.attemptId === attemptId) {
+        if (ctx.sessionManager !== undefined) deps.service.assertOwner(current.runId, ctx.sessionManager.getSessionId(), branchIds(ctx));
+        return serialize(current);
+      }
+      const historical = deps.readAttempt?.({ runId: textParam(params.runId, 'runId', 128), attemptId });
+      if (historical === undefined) throw new ApiError('NOT_FOUND', `attempt not found: ${String(params.runId)}/${attemptId}`);
+      return serialize(historical);
     }
     if (method === 'wait') {
-      strictKeys(params, ['runId'], 'wait params');
-      const target = owned(params.runId);
-      return serialize(await deps.service.wait(target.runId));
+      strictKeys(params, ['runId', 'attemptId'], 'wait params');
+      const exact = exactOwned(params);
+      if (exact.attemptId === undefined) return serialize(await deps.service.wait(exact.run.runId));
+      return serialize(await deps.service.waitExact({ runId: exact.run.runId, attemptId: exact.attemptId }));
     }
     if (method === 'reuse') {
       strictKeys(params, ['runId', 'attemptId'], 'reuse params');
@@ -260,8 +284,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       return serialize(deps.service.reuse(owned(params.runId), ownerOf(ctx), attemptId === undefined ? {} : { attemptId }));
     }
     if (method === 'resume' || method === 'followUp') {
-      strictKeys(params, ['runId', 'task', 'mode'], `${method} params`);
-      const previous = owned(params.runId);
+      strictKeys(params, ['runId', 'task', 'mode', 'attemptId'], `${method} params`);
+      const previous = exactOwned(params).run;
       const agent = findAgent(definitions(ctx), previous.agentId);
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
@@ -270,6 +294,12 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/api-resume/v1', sessionId ?? 'unknown-session', requestIdRaw, method]));
       // 摘要只用不可变请求语义（源 attempt 会随 resume 变化，不能作为重放键的一部分）。
       const requestDigest = digestOf({ method, runId: previous.runId, task, mode });
+      const durable = operationReplay(ctx, requestId, requestDigest);
+      if (durable !== undefined) {
+        const member = durable.members[0];
+        if (member === undefined) throw new ApiError('CONFLICT', 'operation receipt has no members');
+        return serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.attemptId, state: 'unknown', availability: 'unknown' } as never));
+      }
       // 重放先于状态校验：缓存淘汰/重启后源 run 可能已变化，但仍必须返回已提交 attempt。
       const existing = deps.admissions?.findByRequest(requestId)[0];
       if (existing !== undefined) {
@@ -288,6 +318,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       const admitted = deps.service.admitBatch({
         delegationId,
         requestId,
+        operationId: requestId,
+        ownerRef: sessionId ?? 'unknown-session',
         requestDigest,
         goal: `resume ${previous.runId}`.slice(0, 1024),
         mode,
@@ -308,8 +340,8 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       return serialize(admitted.runs[0] as AgentRun);
     }
     if (method === 'reattach') {
-      strictKeys(params, ['runId'], 'reattach params');
-      const previous = owned(params.runId);
+      strictKeys(params, ['runId', 'attemptId'], 'reattach params');
+      const previous = exactOwned(params).run;
       if (deps.service.hasHandle(previous.runId)) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
       const attachment = await reattachDetachedRun(previous, deps.agentDir());
       if (attachment.kind !== 'handle') throw new ApiError('REATTACH_FAILED', `reattach returned ${attachment.kind}`);
@@ -320,18 +352,50 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
       return serialize(owned(params.runId));
     }
     if (method === 'confirmCleanup') {
-      strictKeys(params, ['runId'], 'confirmCleanup params');
-      return serialize(deps.service.confirmCleanup(owned(params.runId).runId));
+      strictKeys(params, ['runId', 'attemptId'], 'confirmCleanup params');
+      return serialize(deps.service.confirmCleanup(exactOwned(params).run.runId));
     }
-    if (method === 'cancel') {
-      strictKeys(params, ['runId'], 'cancel params');
-      return serialize(await deps.service.cancel(owned(params.runId).runId));
+    if (method === 'cancel' || method === 'steer') {
+      const isCancel = method === 'cancel';
+      strictKeys(params, isCancel ? ['runId', 'attemptId', 'commandId'] : ['runId', 'attemptId', 'message', 'commandId'], `${method} params`);
+      const exact = exactOwned(params);
+      const message = isCancel ? undefined : textParam(params.message, 'message', 32 * 1024);
+      const commandId = params.commandId === undefined ? undefined : textParam(params.commandId, 'commandId', 128);
+      const ref = { runId: exact.run.runId, attemptId: exact.run.attemptId };
+      if (commandId === undefined || deps.controls === undefined) {
+        if (isCancel) return serialize(await deps.service.cancelExact(ref));
+        await deps.service.steerExact(ref, message as string);
+        return { accepted: true };
+      }
+      const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      const existing = deps.controls.get(ownerRef, commandId);
+      if (existing !== undefined) return { commandId, state: existing.state, ref: existing.target };
+      const digest = digestOf({ method, ref, message: message ?? null });
+      deps.controls.begin({ ownerRef, commandId, kind: isCancel ? 'cancel' : 'steer', target: ref, payloadDigest: digest });
+      try {
+        if (isCancel) await deps.service.cancelExact(ref);
+        else await deps.service.steerExact(ref, message as string);
+        return { commandId, state: deps.controls.settle({ ownerRef, commandId, state: 'delivered' }).state, ref };
+      } catch (error) {
+        try { deps.controls.settle({ ownerRef, commandId, state: 'unknown', reason: error instanceof Error ? error.message : String(error) }); } catch { /* keep original error */ }
+        throw error;
+      }
     }
-    if (method === 'steer') {
-      strictKeys(params, ['runId', 'message'], 'steer params');
-      const target = owned(params.runId);
-      await deps.service.steer(target.runId, textParam(params.message, 'message', 32 * 1024));
-      return { accepted: true };
+    if (method.startsWith('owner.')) {
+      const owners = deps.owners;
+      if (owners === undefined) throw new ApiError('OWNER_UNAVAILABLE', 'owner fence is not configured');
+      const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      if (method === 'owner.open' || method === 'owner.acquire') {
+        strictKeys(params, ['operationId', 'nonce'], `${method} params`);
+        const operationId = textParam(params.operationId, 'operationId', 128);
+        const nonce = textParam(params.nonce, 'nonce', 128);
+        const receipt = method === 'owner.open' ? owners.open({ ownerRef, operationId, nonce }) : owners.acquire({ ownerRef, operationId, nonce });
+        return { ownerRef, generation: receipt.record.generation, state: receipt.record.state, created: receipt.created, ...(receipt.token === undefined ? {} : { token: receipt.token }) };
+      }
+      strictKeys(params, ['token'], `${method} params`);
+      const token = textParam(params.token, 'token', 256);
+      if (method === 'owner.release') return { released: owners.release({ ownerRef, token }) };
+      return owners.close({ ownerRef, token });
     }
     throw new ApiError('UNKNOWN_METHOD', `unknown method: ${method}`);
   };
@@ -355,7 +419,7 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
         const inFlight = pending.get(id);
         if (inFlight !== undefined) { reply(await inFlight); return; }
         const method = textParam(raw.method, 'method', 64);
-        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup'].includes(method);
+        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'].includes(method);
         if (mutating) {
           if (typeof raw.epoch !== 'string' || raw.epoch !== epoch) throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
@@ -370,7 +434,9 @@ export function createSubagentFacade(pi: ExtensionAPI, deps: FacadeDeps): void {
               ? error.code
               : error instanceof SubagentRuntimeError
                 ? error.code
-                : 'INTERNAL_ERROR';
+                : error instanceof OwnerError
+                  ? error.code
+                  : 'INTERNAL_ERROR';
             return { v: 1, id, epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
           }
         })();

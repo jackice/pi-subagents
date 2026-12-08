@@ -535,3 +535,115 @@ test('[H1-02] facade spawn replays a durable operation receipt after its run is 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('[H1-03] facade exact controls reject stale attempts and replay control receipts', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-exact-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { ControlStore } = await import('../../src/storage/control-store.ts');
+    const h = makeHarness();
+    const controls = new ControlStore(agentDir);
+    let cancels = 0;
+    const service = h.service as unknown as {
+      cancelExact: (ref: { runId: string; attemptId: string }) => Promise<AgentRun>;
+      steerExact: (ref: { runId: string; attemptId: string }, text: string) => Promise<void>;
+      exact: (ref: { runId: string; attemptId: string }) => AgentRun;
+      cancel: (runId: string) => Promise<AgentRun>;
+    };
+    service.exact = (ref) => run(ref.runId);
+    service.cancelExact = async (ref) => { cancels += 1; return service.cancel(ref.runId); };
+    service.steerExact = async () => undefined;
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      controls,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const stale = await h.request('cancel', { runId: 'r1', attemptId: 'other-attempt' });
+    assert.equal(stale.ok, false);
+    assert.equal((stale.error as { code: string }).code, 'ATTEMPT_MISMATCH');
+    const staleResume = await h.request('resume', { runId: 'r1', attemptId: 'other-attempt', task: 'x' });
+    assert.equal(staleResume.ok, false);
+    assert.equal((staleResume.error as { code: string }).code, 'ATTEMPT_MISMATCH');
+
+    const first = await h.request('cancel', { runId: 'r1', attemptId: 'r1-attempt', commandId: 'cmd-1' });
+    assert.equal(first.ok, true);
+    assert.equal((first.result as { state: string }).state, 'delivered');
+    const replay = await h.requestWithId('retry-1', 'cancel', { runId: 'r1', attemptId: 'r1-attempt', commandId: 'cmd-1' });
+    assert.equal(replay.ok, true);
+    assert.equal(cancels, 1, 'replayed command must not control twice');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[H1-03] facade historical inspect uses the exact attempt reader', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-history-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      readAttempt: (ref) => ref.attemptId === 'old-attempt' ? { ...run(ref.runId), attemptId: 'old-attempt' } : undefined,
+    });
+    const response = await h.request('inspect', { runId: 'r1', attemptId: 'old-attempt' });
+    assert.equal(response.ok, true);
+    assert.equal((response.result as AgentRun).attemptId, 'old-attempt');
+    const missing = await h.request('inspect', { runId: 'r1', attemptId: 'missing' });
+    assert.equal(missing.ok, false);
+    assert.equal((missing.error as { code: string }).code, 'NOT_FOUND');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[H1-03] owner open recovers a token after ACK loss and fences generation', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-owner-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+    const owners = new OwnerStore(agentDir);
+    const h = makeHarness();
+    createSubagentFacade(h.pi as never, {
+      service: h.service,
+      sdk: { register: () => undefined },
+      agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      owners,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('owner.open', { operationId: 'op-open', nonce: 'nonce-1' });
+    assert.equal(opened.ok, true);
+    const first = opened.result as { token: string; generation: number };
+    assert.ok(first.token);
+    const replay = await h.requestWithId('ack-lost', 'owner.open', { operationId: 'op-open', nonce: 'nonce-1' });
+    const recovered = replay.result as { token: string; generation: number };
+    assert.ok(recovered.token);
+    assert.notEqual(recovered.token, first.token);
+    assert.equal(recovered.generation, first.generation);
+    const noToken = await h.request('owner.open', { operationId: 'op-open', nonce: 'other' });
+    assert.equal((noToken.result as { token?: string }).token, undefined);
+    const active = await h.request('owner.acquire', { operationId: 'op-acquire', nonce: 'n2' });
+    assert.equal(active.ok, false);
+    assert.equal((active.error as { code: string }).code, 'OWNER_ACTIVE');
+    const released = await h.request('owner.release', { token: recovered.token });
+    assert.equal(released.ok, true);
+    const acquired = await h.request('owner.acquire', { operationId: 'op-acquire', nonce: 'n2' });
+    assert.equal(acquired.ok, true);
+    assert.equal((acquired.result as { generation: number }).generation, 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -63,6 +63,8 @@ export class RuntimePaths {
   readonly transactionLock: string;
   readonly worktreesRoot: string;
   readonly operationsRoot: string;
+  readonly controlRoot: string;
+  readonly ownersRoot: string;
   readonly runnerManifest: string;
 
   constructor(agentDir: string, generation: StorageGeneration = 'v1') {
@@ -79,6 +81,8 @@ export class RuntimePaths {
     this.transactionLock = path.join(this.runtimeRoot, 'transaction.lock');
     this.worktreesRoot = generation === 'v2' ? path.join(this.runtimeRoot, 'worktrees') : path.join(agentDir, 'worktrees');
     this.operationsRoot = path.join(this.runtimeRoot, 'operations');
+    this.controlRoot = path.join(this.runtimeRoot, 'control');
+    this.ownersRoot = path.join(this.runtimeRoot, 'owners');
     this.runnerManifest = path.join(this.runtimeRoot, 'runner-manifest.json');
   }
 

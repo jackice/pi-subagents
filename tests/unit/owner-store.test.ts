@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { OwnerError, OwnerStore } from '../../src/storage/owner-store.ts';
+
+const open = (store: OwnerStore, overrides: Record<string, unknown> = {}) => store.open({
+  ownerRef: 'session-1',
+  operationId: 'op-open',
+  nonce: 'nonce-1',
+  ...overrides,
+});
+
+test('[H1-03] owner open is durable and lost ACK can recover a valid token', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    assert.equal(first.created, true);
+    assert.equal(first.record.generation, 1);
+    assert.equal(first.record.state, 'active');
+    assert.ok(first.token);
+
+    const replay = open(store);
+    assert.equal(replay.created, false);
+    assert.ok(replay.token);
+    assert.notEqual(replay.token, first.token);
+    assert.equal(store.authenticate('session-1', replay.token as string), true);
+    assert.equal(store.authenticate('session-1', first.token as string), false, 'recovered token replaces the lost one');
+
+    const other = open(store, { nonce: 'nonce-2' });
+    assert.equal(other.token, undefined, 'a different nonce must not receive a token');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[H1-03] release and acquire advance generation; old token cannot control', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-acquire-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    assert.equal(store.release({ ownerRef: 'session-1', token: first.token as string }), true);
+    assert.equal(store.authenticate('session-1', first.token as string), false);
+
+    const acquired = store.acquire({ ownerRef: 'session-1', operationId: 'op-acquire', nonce: 'nonce-2' });
+    assert.equal(acquired.record.generation, 2);
+    assert.equal(acquired.record.state, 'active');
+    assert.equal(store.authenticate('session-1', acquired.token as string), true);
+    assert.throws(() => store.acquire({ ownerRef: 'session-1', operationId: 'op-acquire-2', nonce: 'nonce-3' }), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_ACTIVE');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[H1-03] close requires released state and keeps owner terminal', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-close-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    assert.throws(() => store.close({ ownerRef: 'session-1', token: first.token as string }), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_ACTIVE');
+    store.release({ ownerRef: 'session-1', token: first.token as string });
+    const closed = store.close({ ownerRef: 'session-1', token: first.token as string });
+    assert.equal(closed.state, 'closed');
+    assert.throws(() => store.acquire({ ownerRef: 'session-1', operationId: 'op-3', nonce: 'n3' }), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_CLOSED');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -13,6 +13,8 @@ import { createSubagentFacade } from './src/api/facade.ts';
 import { RunStore } from './src/storage/run-store.ts';
 import { AdmissionStore } from './src/storage/admission-store.ts';
 import { OperationStore } from './src/storage/operation-store.ts';
+import { ControlStore } from './src/storage/control-store.ts';
+import { OwnerStore } from './src/storage/owner-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
@@ -790,8 +792,13 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
 
   createSubagentFacade(pi, {
-    admissions: new AdmissionStore(agentDirectory(), 'v2'), operations: new OperationStore(agentDirectory()), service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
-  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory(), 'v2') }));
+    admissions: new AdmissionStore(agentDirectory(), 'v2'),
+    operations: new OperationStore(agentDirectory()),
+    controls: new ControlStore(agentDirectory()),
+    owners: new OwnerStore(agentDirectory()),
+    readAttempt: (ref) => store.get(ref.runId, ref.attemptId),
+    service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees });
+  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory(), 'v2'), controls: new ControlStore(agentDirectory()) }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
       hudContext = ctx;

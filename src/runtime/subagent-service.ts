@@ -860,6 +860,30 @@ export class SubagentService {
     return this.jobs.get(runId)?.handle !== undefined;
   }
 
+  exact(ref: { runId: string; attemptId: string }): AgentRun {
+    const run = this.jobs.get(ref.runId)?.run;
+    if (run === undefined) throw new SubagentRuntimeError(`run not found: ${ref.runId}`, 'RUN_NOT_FOUND');
+    if (run.attemptId !== ref.attemptId) throw new SubagentRuntimeError(`attempt mismatch for ${ref.runId}: current ${run.attemptId}`, 'ATTEMPT_MISMATCH');
+    return copyRun(run);
+  }
+
+  async waitExact(ref: { runId: string; attemptId: string }): Promise<AgentRun> {
+    this.exact(ref);
+    const result = await this.wait(ref.runId);
+    if (result.attemptId !== ref.attemptId) throw new SubagentRuntimeError(`attempt mismatch for ${ref.runId}: current ${result.attemptId}`, 'ATTEMPT_MISMATCH');
+    return result;
+  }
+
+  async cancelExact(ref: { runId: string; attemptId: string }): Promise<AgentRun> {
+    this.exact(ref);
+    return this.cancel(ref.runId);
+  }
+
+  async steerExact(ref: { runId: string; attemptId: string }, text: string): Promise<void> {
+    this.exact(ref);
+    await this.steer(ref.runId, text);
+  }
+
   async wait(runId: string): Promise<AgentRun> {
     const job = this.jobs.get(runId);
     if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');

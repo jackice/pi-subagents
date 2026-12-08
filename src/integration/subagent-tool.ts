@@ -12,11 +12,13 @@ import { schema, validateTaskParams, TaskValidationError, type Params, type Task
 import { createTaskCardRenderers } from '../ui/tool-card.ts';
 import { SddStore, SddError } from './sdd.ts';
 import { NO_SCHEMA_SHA256, sddRoot, schemaForRoleOptional } from './sdd-command.ts';
+import type { ControlStore } from '../storage/control-store.ts';
 
 export interface SubagentToolDeps {
   service: SubagentService;
   sdk: ReturnType<typeof import('../runtime/sdk-backend.ts').createSdkRunBackend>;
   admissions?: AdmissionStore;
+  controls?: ControlStore;
 }
 
 interface TaskReceiptItem {
@@ -171,13 +173,30 @@ export function createTaskTool(deps: SubagentToolDeps) {
           const commandId = originCtx(origin) === undefined
             ? `legacy-${validated.kind}-${validated.ref.runId}-${validated.ref.attemptId}`
             : deriveControlId(originCtx(origin) as TaskOrigin, validated.kind, validated.ref);
-          if (validated.kind === 'steer') {
-            await deps.service.steer(validated.ref.runId, validated.message);
-            return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'steer', state: 'delivered' }, null, 2));
+          const ownerRef = originCtx(origin)?.ownerSessionId ?? 'legacy';
+          const controls = deps.controls;
+          const replay = controls?.get(ownerRef, commandId);
+          if (replay !== undefined) {
+            return text(JSON.stringify({ version: 1, commandId, ref: replay.target, action: validated.kind, state: replay.state, ...(replay.reason === undefined ? {} : { reason: replay.reason }) }, null, 2), replay, replay.state === 'rejected');
           }
-          const run = await deps.service.cancel(validated.ref.runId);
-          const state = run.state === 'succeeded' || run.state === 'failed' ? 'rejected' : 'delivered';
-          return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'cancel', state, ...(state === 'rejected' ? { reason: 'ALREADY_TERMINAL' } : {}) }, null, 2), run, state === 'rejected');
+          if (controls !== undefined) {
+            controls.begin({ ownerRef, commandId, kind: validated.kind, target: validated.ref, payloadDigest: digestOf({ kind: validated.kind, ref: validated.ref, message: validated.kind === 'steer' ? validated.message : null }) });
+          }
+          try {
+            if (validated.kind === 'steer') {
+              await deps.service.steer(validated.ref.runId, validated.message);
+              controls?.settle({ ownerRef, commandId, state: 'delivered' });
+              return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'steer', state: 'delivered' }, null, 2));
+            }
+            const run = await deps.service.cancel(validated.ref.runId);
+            const state = run.state === 'succeeded' || run.state === 'failed' ? 'rejected' : 'delivered';
+            if (state === 'rejected') controls?.settle({ ownerRef, commandId, state: 'rejected', reason: 'ALREADY_TERMINAL' });
+            else controls?.settle({ ownerRef, commandId, state: 'delivered' });
+            return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'cancel', state, ...(state === 'rejected' ? { reason: 'ALREADY_TERMINAL' } : {}) }, null, 2), run, state === 'rejected');
+          } catch (error) {
+            try { controls?.settle({ ownerRef, commandId, state: 'unknown', reason: error instanceof Error ? error.message : String(error) }); } catch { /* keep original failure */ }
+            throw error;
+          }
         }
         if (validated.kind === 'resume' || validated.kind === 'follow_up') {
           const resolvedOrigin = originOf(ctx, toolCallId);
