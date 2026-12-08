@@ -15,7 +15,7 @@ export class RepairError extends Error {
   }
 }
 
-export type SlotAction = 'keep' | 'release-unstarted' | 'keep-unknown' | 'keep-live';
+export type SlotAction = 'keep' | 'release-unstarted' | 'release-clean' | 'keep-unknown' | 'keep-live';
 
 export interface SlotPlan {
   file: string;
@@ -47,6 +47,8 @@ export interface RepairOptions {
   hasLaunchEvidence?: (ref: { runId: string; attemptId: string }) => boolean;
   now?: () => number;
   maxSlots?: number;
+  /** 显式清理证据：仅在证明副作用已收尾时允许释放 claimed/unknown 槽。 */
+  cleanupConfirmed?: (ref: { runId: string; attemptId: string }) => boolean;
 }
 
 export interface RepairApplyResult {
@@ -95,6 +97,8 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
       const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
       if (sameIdentity) {
         slots.push({ file, record, action: 'keep-live', reason: 'reservation owner is alive' });
+      } else if (options.cleanupConfirmed?.(record.ref) === true) {
+        slots.push({ file, record, action: 'release-clean', reason: 'reserved with confirmed cleanup evidence' });
       } else if (hasEvidence(record.ref)) {
         slots.push({ file, record, action: 'keep-unknown', reason: 'launch/claim evidence exists; executor state must be verified' });
       } else {
@@ -105,7 +109,13 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
     if (record.state === 'claimed') {
       const alive = isAlive(record.pid);
       const sameIdentity = alive && record.start !== null && processStart(record.pid) === record.start;
-      slots.push({ file, record, action: sameIdentity ? 'keep-live' : 'keep-unknown', reason: sameIdentity ? 'executor is alive' : 'executor is gone; cleanup evidence required before release' });
+      if (sameIdentity) slots.push({ file, record, action: 'keep-live', reason: 'executor is alive' });
+      else if (options.cleanupConfirmed?.(record.ref) === true) slots.push({ file, record, action: 'release-clean', reason: 'executor is gone with confirmed cleanup evidence' });
+      else slots.push({ file, record, action: 'keep-unknown', reason: 'executor is gone; cleanup evidence required before release' });
+      continue;
+    }
+    if (options.cleanupConfirmed?.(record.ref) === true) {
+      slots.push({ file, record, action: 'release-clean', reason: 'unknown slot with confirmed cleanup evidence' });
       continue;
     }
     slots.push({ file, record, action: 'keep-unknown', reason: record.reason ?? 'unknown cleanup evidence' });
@@ -129,11 +139,11 @@ export function planRepair(agentDir: string, options: RepairOptions = {}): Repai
  * - 不存在存活 writer/executor（否则拒绝，不猜测）
  * 先备份原件，再按计划移除锁/释放可证明未执行的槽；其他一律保留并报告。
  */
-export function applyRepair(agentDir: string, options: { offlineConfirm: boolean; forceUnknownLock?: boolean; hasLaunchEvidence?: RepairOptions['hasLaunchEvidence']; maxSlots?: number }): RepairApplyResult {
+export function applyRepair(agentDir: string, options: { offlineConfirm: boolean; forceUnknownLock?: boolean; hasLaunchEvidence?: RepairOptions['hasLaunchEvidence']; cleanupConfirmed?: RepairOptions['cleanupConfirmed']; maxSlots?: number }): RepairApplyResult {
   if (options.offlineConfirm !== true) {
     throw new RepairError('apply requires explicit offline confirmation (--offline-confirm)', 'OFFLINE_CONFIRM_REQUIRED');
   }
-  const plan = planRepair(agentDir, { ...(options.hasLaunchEvidence === undefined ? {} : { hasLaunchEvidence: options.hasLaunchEvidence }), ...(options.maxSlots === undefined ? {} : { maxSlots: options.maxSlots }) });
+  const plan = planRepair(agentDir, { ...(options.hasLaunchEvidence === undefined ? {} : { hasLaunchEvidence: options.hasLaunchEvidence }), ...(options.cleanupConfirmed === undefined ? {} : { cleanupConfirmed: options.cleanupConfirmed }), ...(options.maxSlots === undefined ? {} : { maxSlots: options.maxSlots }) });
   const liveWriter = plan.blockers.includes('LOCK_OWNER_ALIVE') || plan.blockers.includes('LIVE_EXECUTOR');
   if (liveWriter) throw new RepairError(`refusing to repair while a live writer/executor exists: ${plan.blockers.join(',')}`, 'LIVE_WRITER');
   if (plan.blockers.includes('LOCK_IDENTITY_UNREADABLE') && options.forceUnknownLock !== true) {
@@ -160,10 +170,10 @@ export function applyRepair(agentDir: string, options: { offlineConfirm: boolean
   }
   const releasedSlots: string[] = [];
   for (const slot of plan.slots) {
-    if (slot.action !== 'release-unstarted' || slot.record === undefined) continue;
+    if ((slot.action !== 'release-unstarted' && slot.action !== 'release-clean') || slot.record === undefined) continue;
     if (capacity.release(slot.record.ref, slot.record.token)) releasedSlots.push(`${slot.record.ref.runId}/${slot.record.ref.attemptId}`);
   }
-  return { backupDir, removedLock, releasedSlots, plan: planRepair(agentDir, { ...(options.hasLaunchEvidence === undefined ? {} : { hasLaunchEvidence: options.hasLaunchEvidence }), ...(options.maxSlots === undefined ? {} : { maxSlots: options.maxSlots }) }) };
+  return { backupDir, removedLock, releasedSlots, plan: planRepair(agentDir, { ...(options.hasLaunchEvidence === undefined ? {} : { hasLaunchEvidence: options.hasLaunchEvidence }), ...(options.cleanupConfirmed === undefined ? {} : { cleanupConfirmed: options.cleanupConfirmed }), ...(options.maxSlots === undefined ? {} : { maxSlots: options.maxSlots }) }) };
 }
 
 function safeReaddir(dir: string): string[] {
