@@ -124,7 +124,11 @@ try {
     if (args.evidenceFile === undefined) fail('EVIDENCE_INVALID', '--confirm-cleanup requires --evidence-file');
     const plan = planRepair(args.agentDir);
     const evidence = validateEvidence(args.evidenceFile, args.confirmCleanup, plan);
-    const result = applyRepair(args.agentDir, { offlineConfirm: args.offlineConfirm, ...(args.forceUnknownLock ? { forceUnknownLock: true } : {}) });
+    const result = applyRepair(args.agentDir, {
+      offlineConfirm: args.offlineConfirm,
+      ...(args.forceUnknownLock ? { forceUnknownLock: true } : {}),
+      cleanupConfirmed: (ref) => ref.runId === args.confirmCleanup?.runId && ref.attemptId === args.confirmCleanup?.attemptId,
+    });
     console.log(JSON.stringify({ mode: 'apply', confirmedCleanup: { ref: `${args.confirmCleanup.runId}/${args.confirmCleanup.attemptId}`, evidence }, backupDir: result.backupDir, removedLock: result.removedLock, releasedSlots: result.releasedSlots, plan: summarize(result.plan) }, null, 2));
     process.exit(0);
   }
