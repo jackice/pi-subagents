@@ -1,5 +1,5 @@
 {
-  "commit": "8ef3ffddd7beeacad8e2438541b1bd900aea5128",
+  "commit": "a61e305038705b0dab4d6956b5acc490f14f3d7e",
   "dirty": false,
   "platform": "darwin/arm64 node v25.9.0",
   "versions": {
@@ -12,7 +12,7 @@
       "name": "typecheck",
       "command": "bun run typecheck",
       "exitCode": 0,
-      "durationMs": 2073,
+      "durationMs": 2048,
       "stdout": "",
       "stderr": "$ tsc -p tsconfig.json --noEmit\n"
     },
@@ -20,15 +20,15 @@
       "name": "build",
       "command": "bun run build",
       "exitCode": 0,
-      "durationMs": 20,
-      "stdout": "Bundled 63 modules in 9ms\n\n  index.js            0.49 MB   (entry point)\n  protocol-v2.js      13.86 KB  (entry point)\n  detached-runner.js  103.1 KB  (entry point)\n  repair-cli.js       30.45 KB  (entry point)\n\n",
+      "durationMs": 18,
+      "stdout": "Bundled 63 modules in 6ms\n\n  index.js            0.49 MB   (entry point)\n  protocol-v2.js      13.86 KB  (entry point)\n  detached-runner.js  103.1 KB  (entry point)\n  repair-cli.js       30.45 KB  (entry point)\n\n",
       "stderr": "$ bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
     },
     {
       "name": "test",
       "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
       "exitCode": 0,
-      "durationMs": 18637
+      "durationMs": 21231
     },
     {
       "name": "candidate",
@@ -39,8 +39,8 @@
   ],
   "pass": true,
   "tests": {
-    "total": 492,
-    "pass": 492,
+    "total": 495,
+    "pass": 495,
     "fail": 0,
     "skipped": 0,
     "mandatory": 165,
@@ -343,6 +343,205 @@
         {
           "id": "U22",
           "name": "[T74] the release registers only the task tool and keeps the /subagents commands"
+        },
+        {
+          "id": "G01",
+          "name": "[G01] returns no rows for zero width or height",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G01",
+          "name": "[G01] splits 38/62 with one divider once the real widths fit",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G01",
+          "name": "[G01] falls back to one active pane below the outer threshold",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G01",
+          "name": "[G01] distinguishes 63 and 64 columns by actual minimum widths",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G01",
+          "name": "[G01] clamps height, pads short children and never exceeds the width",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G01",
+          "name": "[G01] caches by width, revision and height",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] returns an empty layout for zero height",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] clamps offsets and reports hidden content on both sides",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] follows the end only when followEnd is explicit",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] keeps the anchor stable when new rows are appended and follow is off",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] pages, clamps and handles one-row and empty inputs",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] renders exactly the height budget and requested width",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G02",
+          "name": "[G02] invalidates when props change",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G03",
+          "name": "[G03] keeps the original line layout when no selection is configured",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G03",
+          "name": "[G03] marks the selected node by stable id even with duplicate labels",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G03",
+          "name": "[G03] never maps group titles or overflow rows to a member",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G03",
+          "name": "[G03] collapse hides children from lines and row mapping",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G03",
+          "name": "[G03] keeps every line within the requested width",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G04",
+          "name": "[G04] pads the body to minBodyRows without changing the frame",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G04",
+          "name": "[G04] keeps the main identity when meta would consume the whole narrow line",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G04",
+          "name": "[G04] truncates meta before dropping the title",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G05",
+          "name": "[G05] exports the shared Hub components from the package root",
+          "source": "pi-ui"
+        },
+        {
+          "id": "G05",
+          "name": "[G05] has no Pi SDK, pi-tui or runtime extension dependency",
+          "source": "pi-ui"
+        },
+        {
+          "id": "C01",
+          "name": "[H2] bare/dashboard/status 进入同一 Runs 路由"
+        },
+        {
+          "id": "C01",
+          "name": "[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返回"
+        },
+        {
+          "id": "C02",
+          "name": "[H2] 未知命令不落入 reconcile，且零副作用"
+        },
+        {
+          "id": "C02",
+          "name": "[H2] list/status/dashboard 的多余参数明确拒绝"
+        },
+        {
+          "id": "C02",
+          "name": "[H2] 控制命令保留自由文本，不被 router 拆分"
+        },
+        {
+          "id": "C03",
+          "name": "[C03] 无 UI 的 list/help 只使用 notify，不打开 custom"
+        },
+        {
+          "id": "C04",
+          "name": "[C04] 定义详情只显示真实字段，inherit/缺省不伪装"
+        },
+        {
+          "id": "C05",
+          "name": "[H2] History 快照包含同 run 的旧 attempt 并按 endedAt 稳定分页"
+        },
+        {
+          "id": "C05",
+          "name": "[H2] 精确 attempt 历史不因 resume 折叠，缺失 endedAt 回退 queuedAt 并标记"
+        },
+        {
+          "id": "C05",
+          "name": "[H0] 只读历史快照不采纳结果、不隔离损坏记录、不写索引"
+        },
+        {
+          "id": "C06",
+          "name": "[H3] 1/2/3 切换 Runs/Agents/History，History 保留旧 attempt"
+        },
+        {
+          "id": "C07",
+          "name": "[U03] product Inspector pins the selected historical ref and fences a changed branch"
+        },
+        {
+          "id": "C08",
+          "name": "[C08] roster filter 按真实内容缩小选择，Esc 恢复"
+        },
+        {
+          "id": "C09",
+          "name": "[U01] a branch epoch change invalidates an otherwise identical cancel target"
+        },
+        {
+          "id": "C09",
+          "name": "[U03] repeat confirmations do not reissue a command with an unknown receipt"
+        },
+        {
+          "id": "C10",
+          "name": "[T64] runtime report lists lock/slots, unknown cleanup and the repair command"
+        },
+        {
+          "id": "C10",
+          "name": "[T57] status formatting is read-only and shows hints before init"
+        },
+        {
+          "id": "C11",
+          "name": "[U06] disconnected background work is visible but is not counted as running"
+        },
+        {
+          "id": "C11",
+          "name": "[U04] the HUD follows admission member order rather than snapshot order"
+        },
+        {
+          "id": "C12",
+          "name": "[T34] the runtime depends on pi-ui and never on pi-tui directly"
+        },
+        {
+          "id": "C13",
+          "name": "[H3] 窄屏与过滤不产生越界行"
         }
       ],
       "failures": [],

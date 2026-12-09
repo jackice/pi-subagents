@@ -22,7 +22,7 @@ version = subprocess.run([pi, '--version'], capture_output=True, text=True, chec
 expected = os.environ.get('PI_EXPECT_VERSION')
 assert expected is None or version == expected, (version, expected)
 repo = Path(__file__).resolve().parents[2]
-bundle = repo / 'bundle/index.js'
+bundle = Path(os.environ.get('H3_BUNDLE') or repo / 'bundle/index.js')
 session_id = 'h3-fixed-session'
 
 

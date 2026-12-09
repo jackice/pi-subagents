@@ -1,6 +1,6 @@
 {
   "host": "1.8.0",
-  "bundle": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
+  "bundle": "/tmp/h4-env/node_modules/@jackice/pi-subagents/bundle/index.js",
   "rows": 30,
   "columns": 120,
   "runsVisible": [
@@ -31,7 +31,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close ──────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h3-hub-q2w5tkr6",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h3-hub-4vfs5csi",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "overviewVisible": [
@@ -62,7 +62,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ scroll · PgUp/PgDn · / search · i back · Esc back ────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h3-hub-q2w5tkr6",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h3-hub-4vfs5csi",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "backVisible": [
@@ -93,7 +93,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close ──────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h3-hub-q2w5tkr6",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h3-hub-4vfs5csi",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "zeroWrite": true
