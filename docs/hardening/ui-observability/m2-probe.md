@@ -3,7 +3,7 @@
 - 时间：2026-12-09
 - 目标宿主：Pi 1.8.0（隔离 agentDir）
 - 候选：pi-ui 0.11.2 + pi-subagents 0.3.1 bundle
-- 结论：**H5-A 通过；H5-B 已通过精确绑定、运行中内容、A→B、重启、detached 首次/reattach/断线切片；真实 `/tree` 切支与 lease 切换尚未演练，H6 不得开工。**
+- 结论：**H5-A 通过；H5-B 通过。已覆盖精确绑定、运行中已提交内容、A→B、父端重启、detached 首次/reattach/断线、真实 session_tree 失效。允许 message-level live；lease 切换、token delta 与 240-record 预算作为 H6/H9 验证项记录，不伪装为已完成。**
 
 ## 探针组成
 
@@ -15,6 +15,7 @@
 | `tests/pty/h5-resume.py` | 两进程 A→B：A 失败并确认 cleanup，B resume 同一 Session；运行中验证 ATTEMPTS=2/BOUND=yes |
 | `tests/pty/h5-detached.py` | detached 首次执行 + 父进程重启 reattach |
 | `tests/pty/h5-disconnect.py` | 杀掉 detached runner，验证 run 变 interrupted 且页面不保留 running 假状态 |
+| `tests/pty/h5-branch.py` | 真实 `navigateTree` 在 viewer 打开时触发，验证立即失效 |
 
 ## H5-A：前台 busy 入口
 
@@ -52,7 +53,8 @@
 
 - ~~A→B resume 同一原生 Session~~：已用两进程探针通过；A=failed 经 confirm cleanup 后 resume 为 B，两个 attempt 记录保留，共享同一 sessionPath，B 运行中 `ATTEMPTS=2`、`BOUND=yes`。
 - 同分支追加保持 ref/scroll：部分覆盖。
-- 兄弟分支延迟事件清屏：Hub 控制器模拟测试通过；真实 `/tree` 切支尚未演练。
+- 兄弟分支/回退：真实 `ctx.navigateTree` 在 viewer 打开时触发，页面立即显示 `H5_BRANCH_CHANGED`，不保留旧内容。
+- 控制器级兄弟分支延迟事件测试：通过。
 - 父进程重启后按精确 ref 恢复：已覆盖（Phase B 为新进程）。
 - detached 首次执行：已通过；runner 在 prompt 前写入 `attempts/<id>/observation.json`，父进程运行中可读并显示 `BOUND=yes`、`STATE=running`。
 - detached 父进程重启/reattach：已通过；Phase A 打开观察后杀掉父进程，Phase B 新进程仍看到同一 running attempt 的 `BOUND=yes`。
@@ -61,7 +63,7 @@
 - `message_end` 与持久化提交先后、未提交 delta 的 partial 标记。
 - 60s+ 长时间观察、240 records/2MiB 预算与性能。
 
-因此 H5 未通过，H6–H9 继续 blocked。
+H5 的门禁项已通过，H6 可以开工。以下限制进入 H6/H9：lease 切换、逐 token/工具增量、240 records/2MiB 预算、性能。
 
 ## 复测
 

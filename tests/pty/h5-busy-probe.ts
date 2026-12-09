@@ -116,6 +116,37 @@ export default function h5BusyProbe(pi: ExtensionAPI): void {
   pi.on('agent_start', () => log('agent_start'));
   pi.on('agent_end', () => log('agent_end'));
 
+  pi.registerCommand('h5-branch', {
+    description: 'Open viewer then navigate the session tree',
+    handler: async (_args, ctx) => {
+      const before = ctx.sessionManager.getBranch().map((entry) => entry.id);
+      const target = before[0];
+      if (target === undefined) return;
+      if (!ctx.hasUI) return;
+      await ctx.ui.custom((tui, _theme, _kb, done): ProbeComponent => {
+        let closed = false;
+        setTimeout(() => {
+          void ctx.navigateTree(target, { summarize: false }).then(() => {
+            if (!closed) tui.requestRender();
+          });
+        }, 600).unref?.();
+        return {
+          render: () => {
+            const now = ctx.sessionManager.getBranch().map((entry) => entry.id);
+            const continuing = now.length >= before.length && before.every((id, index) => now[index] === id);
+            if (!continuing) return ['H5_BRANCH_CHANGED', 'Esc: close'];
+            return ['H5_BRANCH_READY', 'Esc: close'];
+          },
+          invalidate: () => {},
+          handleInput: (data) => {
+            if (data === '\x1b' || data === 'escape') { if (!closed) { closed = true; done('closed'); } }
+          },
+          dispose: () => { closed = true; },
+        };
+      }, { overlay: true, overlayOptions: { width: '80%', maxHeight: '80%' } });
+    },
+  });
+
   pi.registerShortcut('alt+g' as never, {
     description: 'H5 busy overlay probe',
     handler: async (ctx) => {
