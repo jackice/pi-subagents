@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-09T03:09:41Z",
+  "date": "2026-12-09T03:27:18Z",
   "host": "Pi 1.8.0",
   "agentDir": "/Users/jackice/.pi/agent",
   "versions": {
@@ -9,13 +9,13 @@
   },
   "resolver": {
     "pi-subagents": "/Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-subagents/bundle/index.js",
-    "bundleSha256": "575871b6bf8ef99702eae7ba16b32519d06df46c20019c3383c0eb99fe1fbbc8",
+    "bundleSha256": "841fe87e3e3f51669fdf9f7944de4fc8258a1d74b5f4a8ac00b193a91a0fd7ef",
     "candidateTarball": "/Users/jackice/.pi/agent/vendor/jackice-pi-subagents-0.2.2-h4.tgz",
-    "candidateSha256": "67fd9a9d936a427e2bab05b365a37d2522856e83f52dfa1984102390430b0d9d"
+    "candidateSha256": "9da4319ed64a6ec2cc51bca7bea95f6d3e537a600206f69ffd2d0ea22ac5bff9"
   },
   "piList": {
     "exitCode": 0,
-    "note": "installed candidate resolves from agent npm; query cards and full-width overlays included"
+    "note": "Inspector/command panels framed; query cards separate; full-width overlays"
   },
   "smoke": {
     "command": "tmux new-session ... pi --tui-mode regular",
