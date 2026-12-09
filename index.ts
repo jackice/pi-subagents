@@ -710,6 +710,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     agentDir: agentDirectory(),
     capacity,
     admissions,
+    onObservation: (run) => persistTransition(run, true),
     onAdmission: (record) => {
       if (record.owner.sessionId === hudContext?.sessionManager?.getSessionId()) {
         cachedAdmissions?.set(record.admissionId, record);

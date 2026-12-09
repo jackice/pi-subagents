@@ -3,7 +3,7 @@
 - 时间：2026-12-09
 - 目标宿主：Pi 1.8.0（隔离 agentDir）
 - 候选：pi-ui 0.11.2 + pi-subagents 0.3.1 bundle
-- 结论：**H5-A 通过；H5-B 仅完成“运行中已提交内容可见 + 关闭后不重复执行”切片，精确 A→B、切支和 detached 重连尚未通过，H6 不得开工。**
+- 结论：**H5-A 通过；H5-B 完成“精确 Attempt 绑定 + 运行中已提交内容可见 + 关闭后不重复执行”切片，A→B、切支和 detached 重连尚未通过，H6 不得开工。**
 
 ## 探针组成
 
@@ -43,11 +43,11 @@
 - 父任务仍在运行时，Transcript 页读取 child session JSONL，`HAS_READ=true`；证明已提交工具记录在终态前可见。
 - 关闭 overlay 后父任务继续到终态，不重复执行。
 
-关键实测（阻塞 H6 设计）：运行中 run.json 已有 `runId/attemptId` 和 `state=running`，但 `sessionPath=no`；原生 child session 文件已存在，却没有绑定到精确 Attempt。因此“最新 session 文件”无法安全替代 exact ref，H6 必须先建立 §7.4 的 observation binding，或证明 terminal 前有公开接缝。
+关键实测与修复：首轮运行中 `run.json` 只有 `runId/attemptId/state=running`，`sessionPath=no`。已在 SDK 创建 child Session 后、`prompt` 前增加可选 `observation` 绑定（`sessionPath`、`nativeSessionId`、`startAnchor`），服务层以 revision+1 持久化；H5 探针现显示 `BOUND=yes`、`OBSERVATION=yes`，运行中可按精确 run/attempt 定位原生 Session。
 
 未完成：
 
-- A→B resume/follow-up 同一原生 Session 的精确边界与 A 不串 B。
+- A→B resume/follow-up 同一原生 Session 的精确边界与 A 不串 B：busy 状态下 CLI 命令排队/cleanup 未确认，尚未完成；需改成两进程或 SDK 直接 resume 探针。
 - 同分支追加保持 ref/scroll，兄弟分支延迟事件清屏。
 - detached 首次/reattach、断线、父进程重启后按精确 ref 恢复。
 - `message_end` 与持久化提交先后、未提交 delta 的 partial 标记。

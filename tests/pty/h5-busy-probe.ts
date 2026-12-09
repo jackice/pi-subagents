@@ -30,7 +30,7 @@ function newestSession(): string | undefined {
   return newest?.file;
 }
 
-function newestRun(): { runId?: string; attemptId?: string; state?: string; sessionPath?: string } | undefined {
+function newestRun(): { runId?: string; attemptId?: string; state?: string; sessionPath?: string; observation?: { sessionPath?: string } } | undefined {
   const root = process.env.H5_RUNS;
   if (root === undefined) return undefined;
   let newest: { file: string; mtimeMs: number } | undefined;
@@ -52,6 +52,11 @@ function newestRun(): { runId?: string; attemptId?: string; state?: string; sess
   try { return JSON.parse(readFileSync(newest.file, 'utf8')); } catch { return undefined; }
 }
 
+function attemptCount(runId: string | undefined): number {
+  if (runId === undefined) return 0;
+  try { return readdirSync(path.join(process.env.H5_RUNS ?? '', runId, 'attempts')).length; } catch { return 0; }
+}
+
 function transcriptLines(): string[] {
   const file = newestSession();
   if (file === undefined) return ['H5_TRANSCRIPT_PROBE', 'FILE=none'];
@@ -61,9 +66,11 @@ function transcriptLines(): string[] {
   const read = raw.includes('"read"') || raw.includes('h5-child-read');
   const tool = raw.includes('toolCall') || raw.includes('tool_call');
   const run = newestRun();
+  const bound = run?.observation?.sessionPath;
   return [
     'H5_TRANSCRIPT_PROBE',
-    `FILE=${path.basename(file)}`,
+    `FILE=${path.basename(bound ?? file)}`,
+    `BOUND=${bound === undefined ? 'no' : 'yes'}`,
     `LINES=${lines.length}`,
     `HAS_READ=${read ? 'true' : 'false'}`,
     `HAS_TOOL=${tool ? 'true' : 'false'}`,
@@ -71,6 +78,8 @@ function transcriptLines(): string[] {
     `ATTEMPT=${run?.attemptId ?? 'none'}`,
     `STATE=${run?.state ?? 'none'}`,
     `SESSIONPATH=${run?.sessionPath === undefined ? 'no' : 'yes'}`,
+    `OBSERVATION=${bound === undefined ? 'no' : 'yes'}`,
+    `ATTEMPTS=${attemptCount(run?.runId)}`,
   ];
 }
 
@@ -93,7 +102,7 @@ export default function h5BusyProbe(pi: ExtensionAPI): void {
   pi.registerProvider(faux.provider);
 
   pi.on('tool_execution_start', (event) => log('tool_start', { tool: event.toolName }));
-  pi.on('tool_execution_end', (event) => log('tool_end', { tool: event.toolName, error: event.isError === true }));
+  pi.on('tool_execution_end', (event) => log('tool_end', { tool: event.toolName, error: event.isError === true, run: newestRun() ?? null }));
   pi.on('agent_start', () => log('agent_start'));
   pi.on('agent_end', () => log('agent_end'));
 

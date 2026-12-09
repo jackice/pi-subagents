@@ -46,6 +46,15 @@ export interface RunUsage {
   modelRequests?: number;
 }
 
+export interface ObservationBinding {
+  /** 受信 SDK 生成的 child session 路径。 */
+  readonly sessionPath: string;
+  readonly nativeSessionId?: string;
+  /** prompt 前的 branch leaf；首次为 genesis/root。 */
+  readonly startAnchor?: string | null;
+  readonly coverage: 'exact' | 'session-only';
+}
+
 export interface AgentRun {
   runId: string;
   attemptId: string;
@@ -68,6 +77,8 @@ export interface AgentRun {
   inputPaths?: readonly string[] | undefined;
   error?: string | undefined;
   sessionPath?: string | undefined;
+  /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
+  observation?: ObservationBinding | undefined;
   parentRunId?: string | undefined;
   sessionId?: string | undefined;
   branchId?: string | undefined;
@@ -102,6 +113,8 @@ export interface BackendResult {
   error?: string | undefined;
   usage?: Partial<RunUsage>;
   sessionPath?: string | undefined;
+  /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
+  observation?: ObservationBinding | undefined;
 }
 
 export type AttemptControlCommand = { commandId: string } & ({ kind: 'cancel' } | { kind: 'steer'; message: string });
@@ -130,6 +143,8 @@ export interface BackendInput {
   mode: RunMode;
   cwd: string;
   sessionPath?: string | undefined;
+  /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
+  observation?: ObservationBinding | undefined;
   outputSchema?: Record<string, unknown> | undefined;
   /** 通用 caller schema：不自动绑定 review schema、不解析 verdict。 */
   genericSchema?: boolean | undefined;
@@ -142,6 +157,8 @@ export interface BackendInput {
   /** 父进程已占用的容量 token；runner 必须用同一 token claim 才能执行。 */
   reservation?: { token: string } | undefined;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
+  /** SDK 在 prompt 前建立 native Session 后回调；失败不得影响执行。 */
+  onObservation?: (binding: ObservationBinding) => void;
   /** 真实 assistant usage 边界上的增量观测；终态仍以 BackendResult.usage 为准。 */
   onUsage?: (usage: { input?: number; output?: number; modelRequests?: number }) => void;
 }
@@ -164,6 +181,8 @@ export interface RunInput {
   worktreeRoot?: string | undefined;
   workspaceRef?: WorkspaceRef | undefined;
   sessionPath?: string | undefined;
+  /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
+  observation?: ObservationBinding | undefined;
   parentRunId?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   outputSchema?: Record<string, unknown> | undefined;
@@ -281,6 +300,7 @@ export interface SubagentServiceOptions {
   queuedCount?: () => number;
   /** 启动前的强制持久化（失败则不得启动执行）。 */
   onBeforeStart?: (run: AgentRun) => void;
+  onObservation?: (run: AgentRun) => void;
   onUpdate?: (run: AgentRun) => void;
   onPersist?: (run: AgentRun) => void;
   onSettled?: (run: AgentRun) => void;
@@ -336,6 +356,7 @@ export class SubagentService {
   private readonly capacity: GlobalCapacity | undefined;
   private readonly admissions: AdmissionStore | undefined;
   private readonly onAdmission: ((record: AdmissionRecord) => void) | undefined;
+  private readonly onObservation: ((run: AgentRun) => void) | undefined;
   private readonly operations: OperationStore | undefined;
   private readonly agentDir: string | undefined;
   private readonly workspaces: ManagedWorkspaces | undefined;
@@ -361,6 +382,7 @@ export class SubagentService {
     this.capacity = options.capacity;
     this.admissions = options.admissions;
     this.onAdmission = options.onAdmission;
+    this.onObservation = options.onObservation;
     this.operations = options.operations;
     this.agentDir = options.agentDir;
     this.workspaces = options.workspaces;
@@ -1306,6 +1328,13 @@ export class SubagentService {
         onUsage: (usage) => {
           if (this.isTerminal(job)) return;
           job.run.usage = { completeness: 'partial', ...usage };
+          this.emit(job);
+        },
+        onObservation: (binding) => {
+          if (this.isTerminal(job)) return;
+          job.run.observation = binding;
+          job.run.revision += 1;
+          try { this.onObservation?.(copyRun(job.run)); } catch { /* 可选观测失败不得影响执行 */ }
           this.emit(job);
         },
       });

@@ -2,9 +2,9 @@
   "host": "1.8.0",
   "bundle": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
   "probe": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/tests/pty/h5-busy-probe.ts",
-  "openedAt": 1796796831889,
-  "closedAt": 1796796832875,
-  "taskEndedAt": 1796796841795,
+  "openedAt": 1796797511642,
+  "closedAt": 1796797512624,
+  "taskEndedAt": 1796797526695,
   "agentEnds": 1,
   "draftPreserved": true,
   "transcriptVisible": [
@@ -13,63 +13,106 @@
     " Press ctrl+o to show full startup help and loaded resources.",
     " Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
     "[Extensions]",
-    "  bundle, h5-busy-probe.ts",
-    "            H5_TRANSCRIPT_PROBE",
-    " Run H5     FILE=2026-12-09T06-13-51-633Z_01a2596f-d791-71c3-bd8b-7ffe8814f17a.jsonl",
-    "            LINES=5",
+    "  bundle, h5H5_TRANSCRIPT_PROBE",
+    "            FILE=2026-12-09T06-25-11-310Z_01a2597a-368e-7042-b812-b7bf3b4af62e.jsonl",
+    "            BOUND=yes",
+    " Run H5     LINES=5",
     "            HAS_READ=true",
-    " ╭─ Task ───HAS_TOOL=false                                                                                  oreground ╮",
-    " │ H5 busy pRUN=b71a2273-fd1a-577d-9aab-d02923ce1231                                                                  │",
-    " │ ● SlowChiATTEMPT=ae4c1640-328a-5c68-9f9c-faee987a9d37                                                              │",
-    " │   —      STATE=running                                                                                             │",
-    " │ … Expand SESSIONPATH=no                                                                                            │",
-    " ╰──────────r: refresh · Esc: back                                                                          ──────────╯",
-    "── ⠼ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "            HAS_TOOL=false",
+    " ╭─ Task ───RUN=c4d627b2-aeab-5a94-90aa-17696c8f74b1                                                        oreground ╮",
+    " │ H5 busy pATTEMPT=86456b8c-8e2f-553a-a4e2-5a31909f16b1                                                              │",
+    " │ ● SlowChiSTATE=running                                                                                             │",
+    " │   —      SESSIONPATH=no                                                                                            │",
+    " │ … Expand OBSERVATION=yes                                                                                           │",
+    " ╰──────────ATTEMPTS=1                                                                                      ──────────╯",
+    "            r: refresh · Esc: back",
+    "── ⠴ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────",
     "DRAFT_KEEP",
     "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-01pms0nc",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-lz53s3r4",
     "↓35 W748 CH0.0% 0.6%/128k (auto)                                                                                   local"
   ],
   "log": [
     {
-      "at": 1796796824604,
+      "at": 1796797504338,
       "event": "agent_start"
     },
     {
-      "at": 1796796831421,
+      "at": 1796797511152,
       "event": "tool_start",
       "tool": "task"
     },
     {
-      "at": 1796796831631,
+      "at": 1796797511309,
       "event": "child_provider_registered"
     },
     {
-      "at": 1796796831889,
+      "at": 1796797511642,
       "event": "shortcut_open",
-      "leaf": "db588a56"
+      "leaf": "469505b8"
     },
     {
-      "at": 1796796832133,
+      "at": 1796797511884,
       "event": "probe_transcript",
-      "session": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-01pms0nc/agent/subagents/sessions/2026-12-09T06-13-51-633Z_01a2596f-d791-71c3-bd8b-7ffe8814f17a.jsonl"
+      "session": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-lz53s3r4/agent/subagents/sessions/2026-12-09T06-25-11-310Z_01a2597a-368e-7042-b812-b7bf3b4af62e.jsonl"
     },
     {
-      "at": 1796796832377,
+      "at": 1796797512125,
       "event": "probe_refresh"
     },
     {
-      "at": 1796796832875,
+      "at": 1796797512624,
       "event": "shortcut_close"
     },
     {
-      "at": 1796796841795,
+      "at": 1796797526695,
       "event": "tool_end",
       "tool": "task",
-      "error": false
+      "error": true,
+      "run": {
+        "runId": "c4d627b2-aeab-5a94-90aa-17696c8f74b1",
+        "attemptId": "86456b8c-8e2f-553a-a4e2-5a31909f16b1",
+        "agentId": "h5-worker",
+        "task": "child slow task",
+        "mode": "foreground",
+        "state": "failed",
+        "cwd": "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-lz53s3r4",
+        "tools": [
+          "read"
+        ],
+        "queuedAt": 1796797511156,
+        "sessionId": "h5-busy-session",
+        "branchId": "469505b8",
+        "usage": {
+          "completeness": "partial",
+          "modelRequests": 3,
+          "input": 0,
+          "output": 79,
+          "cacheRead": 464,
+          "cacheWrite": 314
+        },
+        "cleanup": "unknown",
+        "revision": 16,
+        "reservation": {
+          "slot": 0,
+          "token": "1e844bf3-f835-4aea-b4a5-54da20372752"
+        },
+        "startedAt": 1796797511232,
+        "observation": {
+          "sessionPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-lz53s3r4/agent/subagents/sessions/2026-12-09T06-25-11-310Z_01a2597a-368e-7042-b812-b7bf3b4af62e.jsonl",
+          "nativeSessionId": "01a2597a-368e-7042-b812-b7bf3b4af62e",
+          "startAnchor": "4359bd64",
+          "coverage": "exact"
+        },
+        "lastTool": "read",
+        "sessionPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-lz53s3r4/agent/subagents/sessions/2026-12-09T06-25-11-310Z_01a2597a-368e-7042-b812-b7bf3b4af62e.jsonl",
+        "output": "FAIL",
+        "endedAt": 1796797526627,
+        "error": "H5_CHILD_FAIL"
+      }
     },
     {
-      "at": 1796796842601,
+      "at": 1796797527500,
       "event": "agent_end"
     }
   ]

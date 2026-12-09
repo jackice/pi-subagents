@@ -156,6 +156,17 @@ export class SdkRunBackend implements RunBackend {
       settingsManager: SettingsManager.inMemory(this.settings as never),
     });
     const { session, extensionsResult } = created;
+    try {
+      const sessionPath = sessionManager.getSessionFile();
+      if (sessionPath !== undefined && input.onObservation !== undefined) {
+        input.onObservation({
+          sessionPath,
+          ...(sessionManager.getSessionId === undefined ? {} : { nativeSessionId: sessionManager.getSessionId() }),
+          startAnchor: sessionManager.getLeafId?.() ?? null,
+          coverage: 'exact',
+        });
+      }
+    } catch { /* 可选观测绑定失败不改变执行 */ }
     const extensionErrors = extensionsResult.errors ?? [];
     if (extensionErrors.length > 0) {
       session.dispose();

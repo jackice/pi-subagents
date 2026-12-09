@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory(prefix='h5-busy-') as directory:
     child_provider = repo / 'tests/pty/h5-child-provider.ts'
     (agent / 'agents/h5-worker.md').write_text('---\nname: h5-worker\ndescription: H5 worker\ntools: read\nextensions: h5-child-provider\n---\nWork slowly.\n')
     (root / 'h5-child-fixture.txt').write_text('H5_CHILD_FIXTURE\n')
+    (root / 'h5-child-fixture-2.txt').write_text('H5_CHILD_FIXTURE_2\n')
     (agent / 'settings.json').write_text(json.dumps({'theme': 'dark', 'subagents': {'allowedExtensions': {'h5-child-provider': {'entry': str(child_provider)}}}}))
     env = dict(PATH=os.environ['PATH'], HOME=str(home), TERM='xterm-256color', PI_CODING_AGENT_DIR=str(agent),
                PI_TELEMETRY='0', H5_LOG=str(log), H5_SESSIONS=str(agent / 'subagents/sessions'),
@@ -94,6 +95,8 @@ with tempfile.TemporaryDirectory(prefix='h5-busy-') as directory:
             read(0.3)
             os.write(master, b'r')
         assert b'HAS_READ=true' in output, output[-6000:].decode(errors='replace')
+        assert b'BOUND=yes' in output, output[-6000:].decode(errors='replace')
+        assert b'OBSERVATION=yes' in output, output[-6000:].decode(errors='replace')
         transcript = screen()
         os.write(master, b'\x1b')
         read(0.4)
@@ -102,6 +105,9 @@ with tempfile.TemporaryDirectory(prefix='h5-busy-') as directory:
         # Draft must survive; execution must still be running or finish exactly once afterwards.
         entries = wait_log(lambda entry: entry['event'] == 'tool_end' and entry.get('tool') == 'task', timeout=40)
         wait(b'H5_PARENT_DONE', timeout=30)
+        wait_log(lambda entry: entry['event'] == 'agent_end', timeout=15)
+        read(1.0)
+
     finally:
         if process.poll() is None:
             process.send_signal(signal.SIGTERM)
