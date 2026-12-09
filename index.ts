@@ -21,13 +21,12 @@ import { ControlStore, type ControlTarget } from './src/storage/control-store.ts
 import { OwnerStore } from './src/storage/owner-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { createHudWidgetController } from './src/ui/hud-widget.ts';
-import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
+import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { SUBAGENT_COMMANDS, routeSubagentsCommand, subagentsHelpLines } from './src/integration/command-router.ts';
 import { buildHistorySnapshot } from './src/integration/history-snapshot.ts';
 import { captureObservationIdentity, observationState } from './src/integration/observation-scope.ts';
 import { showHub, type HubHost } from './src/ui/hub.ts';
-import { formatAttemptDetail, showInspector } from './src/ui/inspector.ts';
-import { showDashboard, type DashboardControlIntent } from './src/ui/dashboard.ts';
+import type { DashboardControlIntent } from './src/ui/dashboard.ts';
 import { projectDelegations, statePresentation } from './src/ui/projection.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
@@ -79,9 +78,6 @@ import {
   resolveCommandJournal,
 } from './src/integration/reconcile-command.ts';
 
-function inspectorOptions(): { highlight: 'inverse' | 'bold' | 'underline' } {
-  return { highlight: loadUiSettings().highlight };
-}
 
 function notifyError(ctx: ExtensionCommandContext, error: unknown): void {
   if (error instanceof ReconcileCommandError || error instanceof DoctorCommandError || error instanceof CleanupCommandError || error instanceof StatusCommandError || error instanceof InspectCommandError || error instanceof RunCommandError) {
@@ -334,7 +330,7 @@ async function showReport(ctx: ExtensionCommandContext, title: string, lines: re
     await openReport({ title, lines });
     return;
   }
-  await showInspector(ctx.ui as never, title, lines, inspectorOptions());
+  ctx.ui.notify(`${title}\n${lines.join('\n')}`, 'info');
 }
 
 async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext, openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>): Promise<void> {
@@ -431,22 +427,6 @@ async function inspect(
   } catch (error) {
     notifyError(ctx, error);
   }
-}
-
-async function history(service: SubagentService, args: string, ctx: ExtensionCommandContext, isCurrent: () => boolean): Promise<void> {
-  if (!ctx.hasUI) {
-    ctx.ui.notify('history requires an interactive Pi TUI', 'error');
-    return;
-  }
-  let parsed: { limit: number; offset: number };
-  try {
-    parsed = parseHistoryArgs(args);
-  } catch (error) {
-    ctx.ui.notify(error instanceof RunCommandError ? error.message : HISTORY_USAGE, 'error');
-    return;
-  }
-  const runs = listVisibleAttempts(service, currentAttemptScope(ctx.sessionManager));
-  await showInspector(ctx.ui as never, 'Run history', formatHistory(runs, parsed.limit, parsed.offset), { ...inspectorOptions(), isCurrent });
 }
 
 async function sddCommand(_service: SubagentService, args: string, ctx: ExtensionCommandContext, openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>): Promise<void> {
