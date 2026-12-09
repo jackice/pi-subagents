@@ -1,4 +1,4 @@
-import { bold, displayWidth, dropLastGrapheme, highlightQuery, muted, statusColor, truncate, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
+import { bold, displayWidth, dropLastGrapheme, highlightQuery, muted, pad, statusColor, truncate, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
 
 export { formatAttemptDetail, formatRuntimeInspection, type AttemptDetailContext } from './detail.ts';
 
@@ -85,7 +85,7 @@ export async function showInspector(
         const source = query.length === 0 ? all : all.filter((line) => line.toLowerCase().includes(query.toLowerCase()));
         const header = truncate(`${bold(theme ?? {}, title)}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`, width);
         const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : `↑↓ scroll · PgUp/PgDn · / search · Esc close${options.live === true ? ' · live' : ''}`;
-        if (bodyRows === 0) return [header, truncate(muted(theme ?? {}, footer), width)].slice(0, budget);
+        if (bodyRows === 0) return [header, truncate(muted(theme ?? {}, footer), width)].slice(0, budget).map((line) => pad(line, width));
         const layoutWidth = Math.max(1, width - 2);
         if (layout === undefined || layout.source !== source || layout.width !== layoutWidth || layout.query !== query) {
           layout = { source, width: layoutWidth, query, wrapped: wrapLines(source, layoutWidth) as string[] };
@@ -103,7 +103,8 @@ export async function showInspector(
               : line.replace(match[1], statusColor(theme ?? {}, match[1], match[1]));
             return highlightQuery(styled, query, theme as UiTheme | undefined, options.highlight ?? 'inverse');
           });
-        return [header, '', ...body, '', truncate(muted(theme ?? {}, footer), width)];
+        // 每行补齐到宿主宽度：overlay 的空白单元格也必须覆盖底层内容，避免透明处穿透。
+        return [header, '', ...body, '', truncate(muted(theme ?? {}, footer), width)].map((line) => pad(line, width));
       },
       invalidate: () => {},
       handleInput: (data) => {

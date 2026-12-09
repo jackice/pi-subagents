@@ -28,7 +28,7 @@ test('inspector renders title, lines, and Esc hint', async () => {
     },
   }, 'Inspector title', ['line one']);
   assert.match(rendered[0] ?? '', /Inspector title/);
-  assert.ok(rendered.some((line) => line === 'line one'));
+  assert.ok(rendered.some((line) => line.trimEnd() === 'line one'));
   assert.ok(rendered.some((line) => line.includes('Esc close')));
 });
 
@@ -41,9 +41,9 @@ test('inspector re-reads lines on each render', async () => {
       return 'closed';
     },
   }, 'Live', () => lines);
-  assert.ok(component?.render(80).some((line) => line === 'first'));
+  assert.ok(component?.render(80).some((line) => line.trimEnd() === 'first'));
   lines = ['second'];
-  assert.ok(component?.render(80).some((line) => line === 'second'));
+  assert.ok(component?.render(80).some((line) => line.trimEnd() === 'second'));
 });
 
 test('inspector scrolls and filters lines', async () => {
