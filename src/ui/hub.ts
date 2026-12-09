@@ -194,7 +194,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const id = `${MEMBER_PREFIX}${run.runId}/${run.attemptId}`;
           members.set(id, { key: id, run });
           ids.push(id);
-          nodes.push({ id, label: runLabel(run) });
+          const meta = memberMeta(projectRun(run));
+          nodes.push({ id, label: runLabel(run), ...(meta.length === 0 ? {} : { meta }) });
         }
         return { nodes, ids, members };
       }
@@ -208,7 +209,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const id = ref === undefined ? `${MEMBER_PREFIX}missing:${group.key}:${member.itemIndex}` : `${MEMBER_PREFIX}${ref.runId}/${ref.attemptId}`;
           members.set(id, { key: id, run, view: member });
           ids.push(id);
-          children.push({ id, label: memberLabel(member), ...(run === undefined ? { selectable: false } : {}) });
+          const meta = memberMeta(member);
+          children.push({ id, label: memberLabel(member), ...(meta.length === 0 ? {} : { meta }), ...(run === undefined ? { selectable: false } : {}) });
         }
         if (children.length === 0) continue;
         nodes.push({ id: `${GROUP_PREFIX}${group.key}`, label: shortGoal(group.goal), meta: `${group.terminalCount}/${group.members.length}`, selectable: false, children });
@@ -702,6 +704,15 @@ function memberLabel(member: AgentProgressView): string {
   const presentation = statePresentation(member.state, member.availability);
   const name = singleLine(sanitizeText(member.name ?? member.agentId));
   return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
+}
+
+function projectRun(run: AgentRun): AgentProgressView {
+  return {
+    ref: { runId: run.runId, attemptId: run.attemptId }, itemIndex: 0, agentId: run.agentId, task: run.task,
+    mode: run.mode, state: run.state, availability: run.availability ?? 'known',
+    ...(run.startedAt === undefined ? {} : { elapsedMs: Math.max(0, (run.endedAt ?? Date.now()) - run.startedAt) }),
+    usage: run.usage,
+  };
 }
 
 function memberMeta(member: AgentProgressView): string {

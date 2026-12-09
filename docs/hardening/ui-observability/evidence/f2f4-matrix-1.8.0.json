@@ -12,9 +12,9 @@
           "│ Subagents / Runs              2 runs │",
           "│  [Runs]  Agents  History             │",
           "│   ├─ ▾ beta task                 1/1 │",
-          "│ › │  └─   1. beta ✗ failed           │",
+          "│ › │  └─   1. beta ✗ failed      0:00 │",
           "│   └─ ▾ alpha task                1/1 │",
-          "│      └─   1. alpha ✓ succeeded       │",
+          "│      └─   1. alpha ✓ succeeded  0:00 │",
           "│                                      │",
           "│                                      │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages … ╯",
@@ -32,9 +32,9 @@
           "│ Subagents / Runs                                      2 runs │",
           "│  [Runs]  Agents  History                                     │",
           "│   ├─ ▾ beta task                                         1/1 │",
-          "│ › │  └─   1. beta ✗ failed                                   │",
+          "│ › │  └─   1. beta ✗ failed                              0:00 │",
           "│   └─ ▾ alpha task                                        1/1 │",
-          "│      └─   1. alpha ✓ succeeded                               │",
+          "│      └─   1. alpha ✓ succeeded                          0:00 │",
           "│                                                              │",
           "│                                                              │",
           "│                                                              │",
@@ -58,9 +58,9 @@
           "│ Subagents / Runs                                                      2 runs │",
           "│  [Runs]  Agents  History                                                     │",
           "│   ├─ ▾ beta task          1/1│beta · ✗ failed                     foreground │",
-          "│ › │  └─   1. beta ✗ failed   │0:00 · partial                                 │",
+          "│ › │  └─   1. beta ✗ fai… 0:00│0:00 · partial                                 │",
           "│   └─ ▾ alpha task         1/1│                                               │",
-          "│      └─   1. alpha ✓ succeed…│TASK                                           │",
+          "│      └─   1. alpha ✓ su… 0:00│TASK                                           │",
           "│                              │beta task                                      │",
           "│                              │                                               │",
           "│                              │EXECUTION                                      │",
@@ -75,7 +75,7 @@
           "│                              │BETA RESULT                                    │",
           "│                              │                                               │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t… ╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                            unknown"
         ],
         "details": [
@@ -99,9 +99,9 @@
           "│ attemptId: attempt-b                                                         │",
           "│ cwd: /tmp/h4                                                                 │",
           "│ tools: read                                                                  │",
-          "│ sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5… │",
+          "│ sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryy… │",
           "╰ ↑↓ scroll · PgUp/PgDn · / search · i back · Esc back ────────────────────────╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                            unknown"
         ]
       }
@@ -115,9 +115,9 @@
           "│ Subagents / Runs                                                                                              2 runs │",
           "│  [Runs]  Agents  History                                                                                             │",
           "│   ├─ ▾ beta task                         1/1│beta · ✗ failed                                              foreground │",
-          "│ › │  └─   1. beta ✗ failed                  │0:00 · partial                                                          │",
+          "│ › │  └─   1. beta ✗ failed              0:00│0:00 · partial                                                          │",
           "│   └─ ▾ alpha task                        1/1│                                                                        │",
-          "│      └─   1. alpha ✓ succeeded              │TASK                                                                    │",
+          "│      └─   1. alpha ✓ succeeded          0:00│TASK                                                                    │",
           "│                                             │beta task                                                               │",
           "│                                             │                                                                        │",
           "│                                             │EXECUTION                                                               │",
@@ -138,7 +138,7 @@
           "│                                             │                                                                        │",
           "│                                             │                                                                        │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details · c/s control · … ╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                                                                    unknown"
         ],
         "details": [
@@ -167,9 +167,9 @@
           "│ attemptId: attempt-b                                                                                                 │",
           "│ cwd: /tmp/h4                                                                                                         │",
           "│ tools: read                                                                                                          │",
-          "│ sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy/agent/subagents/sessions/h4-child.… │",
+          "│ sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz/agent/subagents/sessions/h4-child.… │",
           "╰ ↑↓ scroll · PgUp/PgDn · / search · i back · Esc back ────────────────────────────────────────────────────────────────╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                                                                    unknown"
         ],
         "transcript": [
@@ -200,7 +200,7 @@
           "│                                                                                                                      │",
           "│                                                                                                                      │",
           "╰ ↑↓ scroll · [ older · Ctrl+O expand · F follow · r refresh · Esc back ───────────────────────────────────────────────╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                                                                    unknown"
         ]
       }
@@ -216,9 +216,9 @@
           "│ Subagents / Runs                                                                                                                                                                                                                      2 runs │",
           "│  [Runs]  Agents  History                                                                                                                                                                                                                     │",
           "│   ├─ ▾ beta task                                                                      1/1│beta · ✗ failed                                                                                                                         foreground │",
-          "│ › │  └─   1. beta ✗ failed                                                               │0:00 · partial                                                                                                                                     │",
+          "│ › │  └─   1. beta ✗ failed                                                           0:00│0:00 · partial                                                                                                                                     │",
           "│   └─ ▾ alpha task                                                                     1/1│                                                                                                                                                   │",
-          "│      └─   1. alpha ✓ succeeded                                                           │TASK                                                                                                                                               │",
+          "│      └─   1. alpha ✓ succeeded                                                       0:00│TASK                                                                                                                                               │",
           "│                                                                                          │beta task                                                                                                                                          │",
           "│                                                                                          │                                                                                                                                                   │",
           "│                                                                                          │EXECUTION                                                                                                                                          │",
@@ -267,7 +267,7 @@
           "│                                                                                          │                                                                                                                                                   │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details · c/s control · ? help · Esc close ───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
           "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
         ],
         "details": [
@@ -298,7 +298,7 @@
           "│ attemptId: attempt-b                                                                                                                                                                                                                         │",
           "│ cwd: /tmp/h4                                                                                                                                                                                                                                 │",
           "│ tools: read                                                                                                                                                                                                                                  │",
-          "│ sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy/agent/subagents/sessions/h4-child.jsonl                                                                                                                     │",
+          "│ sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz/agent/subagents/sessions/h4-child.jsonl                                                                                                                     │",
           "│                                                                                                                                                                                                                                              │",
           "│                                                                                                                                                                                                                                              │",
           "│                                                                                                                                                                                                                                              │",
@@ -328,7 +328,7 @@
           "│                                                                                                                                                                                                                                              │",
           "╰ ↑↓ scroll · PgUp/PgDn · / search · i back · Esc back ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
           "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
         ],
         "transcript": [
@@ -389,7 +389,7 @@
           "│                                                                                                                                                                                                                                              │",
           "╰ ↑↓ scroll · [ older · Ctrl+O expand · F follow · r refresh · Esc back ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
           "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-_i5r21iy",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-ryyruxiz",
           "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
         ]
       }
