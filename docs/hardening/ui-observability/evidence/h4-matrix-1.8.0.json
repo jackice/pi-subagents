@@ -1,13 +1,13 @@
 {
   "host": "1.8.0",
-  "bundle": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
+  "bundle": "/tmp/h9-env/node_modules/@jackice/pi-subagents/bundle/index.js",
   "sizes": [
     {
       "columns": 40,
       "rows": 12,
       "screens": {
         "runs": [
-          " e_modules/@earendil-works/pi-coding-ag",
+          " ndil-works/pi-coding-agent/docs/provid",
           "╭─ Subagents ──────────────────── Runs ╮",
           "│ Subagents / Runs              2 runs │",
           "│   ├─ ▾ beta task · 1/1               │",
@@ -75,7 +75,7 @@
           "│                              │attemptId: attempt-b                           │",
           "│                              │cwd: /tmp/h4                                   │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c… ╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-gbt33sux",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-vebwmyco",
           "0.0%/0 (auto)                                                            unknown"
         ]
       }
@@ -112,7 +112,7 @@
           "│                                             │                                                                        │",
           "│                                             │                                                                        │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close ──────────╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-gbt33sux",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-vebwmyco",
           "0.0%/0 (auto)                                                                                                    unknown"
         ],
         "transcript": [
@@ -143,7 +143,7 @@
           "│                                                                                                                      │",
           "│                                                                                                                      │",
           "╰ ↑↓ scroll · Ctrl+O expand · F follow · r refresh · Esc back ─────────────────────────────────────────────────────────╯",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-gbt33sux",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-vebwmyco",
           "0.0%/0 (auto)                                                                                                    unknown"
         ]
       }
@@ -176,7 +176,7 @@
           "│                                                                                          │attemptId: attempt-b                                                                                                                               │",
           "│                                                                                          │cwd: /tmp/h4                                                                                                                                       │",
           "│                                                                                          │tools: read                                                                                                                                        │",
-          "│                                                                                          │sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-gbt33sux/agent/subagents/sessions/h4-child.jsonl                           │",
+          "│                                                                                          │sessionPath: /var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-vebwmyco/agent/subagents/sessions/h4-child.jsonl                           │",
           "│                                                                                          │                                                                                                                                                   │",
           "│                                                                                          │                                                                                                                                                   │",
           "│                                                                                          │                                                                                                                                                   │",
@@ -210,7 +210,7 @@
           "│                                                                                          │                                                                                                                                                   │",
           "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
           "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-gbt33sux",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-vebwmyco",
           "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
         ],
         "transcript": [
@@ -271,7 +271,7 @@
           "│                                                                                                                                                                                                                                              │",
           "╰ ↑↓ scroll · Ctrl+O expand · F follow · r refresh · Esc back ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
           "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-gbt33sux",
+          "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h4-matrix-vebwmyco",
           "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
         ]
       }

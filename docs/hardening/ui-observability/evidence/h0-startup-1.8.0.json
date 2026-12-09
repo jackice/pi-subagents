@@ -1,7 +1,7 @@
 {
   "host": "1.8.0",
-  "pi": "/tmp/h4-env/node_modules/.bin/pi",
-  "agentDir": "/tmp/h4-agent",
+  "pi": "/tmp/h9-rb/node_modules/.bin/pi",
+  "agentDir": "/tmp/h9-rb-agent",
   "loaded": [
     "▀▀█  v1.8.0",
     "█▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more",
@@ -10,11 +10,11 @@
     "[Extensions]",
     "bundle, pi-approval-gate, pi-message-metrics/dist, pi-prompt, pi-session-todo, pi-tool-ui/dist",
     "Warning: No models available. Use /login to log into a provider via OAuth or API key. See:",
-    "/private/tmp/h4-env/node_modules/@earendil-works/pi-coding-agent/docs/providers.md",
-    "/private/tmp/h4-env/node_modules/@earendil-works/pi-coding-agent/docs/models.md",
+    "/private/tmp/h9-rb/node_modules/@earendil-works/pi-coding-agent/docs/providers.md",
+    "/private/tmp/h9-rb/node_modules/@earendil-works/pi-coding-agent/docs/models.md",
     "φ > unknown ? ──────────────────────────────────────────────────────────────────────────────────────",
     "╰─",
-    "/private/tmp/h4-env",
+    "/private/tmp/h9-rb",
     "0.0%/0 (auto)                                                                                unknown"
   ],
   "screen": [
@@ -30,8 +30,8 @@
     "",
     "",
     " Warning: No models available. Use /login to log into a provider via OAuth or API key. See:",
-    "   /private/tmp/h4-env/node_modules/@earendil-works/pi-coding-agent/docs/providers.md",
-    "   /private/tmp/h4-env/node_modules/@earendil-works/pi-coding-agent/docs/models.md",
+    "   /private/tmp/h9-rb/node_modules/@earendil-works/pi-coding-agent/docs/providers.md",
+    "   /private/tmp/h9-rb/node_modules/@earendil-works/pi-coding-agent/docs/models.md",
     "",
     "",
     "",
@@ -46,7 +46,7 @@
     "",
     "φ > unknown ? ──────────────────────────────────────────────────────────────────────────────────────",
     "╰─",
-    "/private/tmp/h4-env",
+    "/private/tmp/h9-rb",
     "0.0%/0 (auto)                                                                                unknown"
   ]
 }
