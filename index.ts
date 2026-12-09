@@ -325,15 +325,19 @@ function agentDirectory(): string {
   return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
 }
 
-async function showReport(ctx: ExtensionCommandContext, title: string, lines: readonly string[]): Promise<void> {
+async function showReport(ctx: ExtensionCommandContext, title: string, lines: readonly string[], openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify(`${title}\n${lines.join('\n')}`, 'info');
+    return;
+  }
+  if (openReport !== undefined) {
+    await openReport({ title, lines });
     return;
   }
   await showInspector(ctx.ui as never, title, lines, inspectorOptions());
 }
 
-async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<void> {
+async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext, openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>): Promise<void> {
   try {
     const definitions = loadAgentDefinitions({
       agentDir: agentDirectory(),
@@ -347,7 +351,7 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promi
     }
     const lines = definitions.map((agent) => `${agent.id}  model=${agent.model ?? 'inherit'} thinking=${agent.thinking ?? 'default'} tools=${agent.tools.join(',')}`);
     const toolState = pi.getActiveTools().includes('task') ? 'active' : 'inactive';
-    await showReport(ctx, `Agents (${definitions.length}) · task tool: ${toolState}`, lines);
+    await showReport(ctx, `Agents (${definitions.length}) · task tool: ${toolState}`, lines, openReport);
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -390,6 +394,7 @@ async function inspect(
   readAttempt: (ref: ControlTarget) => AgentRun | undefined,
   scopeStamp: () => string | undefined,
   openHub: (options: { overview?: { runId: string; attemptId: string } }) => Promise<void>,
+  openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>,
 ): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('inspect requires an interactive Pi TUI', 'error');
@@ -412,7 +417,7 @@ async function inspect(
       assertLaunchDir(parsed.launchDir);
       const result = inspectLaunch(parsed.launchDir, parsed.events);
       const launchDir = parsed.launchDir;
-      await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
+      await showReport(ctx, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, result.lines, openReport);
       return;
     }
     const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
@@ -444,7 +449,7 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
   await showInspector(ctx.ui as never, 'Run history', formatHistory(runs, parsed.limit, parsed.offset), { ...inspectorOptions(), isCurrent });
 }
 
-async function sddCommand(_service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function sddCommand(_service: SubagentService, args: string, ctx: ExtensionCommandContext, openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>): Promise<void> {
   let parsed: ReturnType<typeof parseSddArgs>;
   try {
     parsed = parseSddArgs(args);
@@ -458,7 +463,7 @@ async function sddCommand(_service: SubagentService, args: string, ctx: Extensio
     return;
   }
   const store = new SddStore(sddRoot(ctx.cwd), parsed.deliveryId, { create: false });
-  await showInspector(ctx.ui as never, `SDD ${parsed.deliveryId}`, () => formatSddStatus(store, store.load()), inspectorOptions());
+  await showReport(ctx, `SDD ${parsed.deliveryId}`, formatSddStatus(store, store.load()), openReport);
 }
 
 async function resumeRun(service: SubagentService, sdk: ReturnType<typeof createSdkRunBackend>, args: string, ctx: ExtensionCommandContext, owners: OwnerStore): Promise<void> {
@@ -864,8 +869,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   function hubHost(ctx: ExtensionCommandContext): HubHost {
     const observation = captureObservationIdentity(ctx.sessionManager, scopeEpoch);
-    const isCurrent = () => observation !== undefined
-      && observationState(observation, ctx.sessionManager, scopeEpoch) === 'continuing';
+    const isCurrent = () => observation === undefined
+      || observationState(observation, ctx.sessionManager, scopeEpoch) === 'continuing';
     const scoped = () => isCurrent() ? currentAttemptScope(ctx.sessionManager) : undefined;
     let definitionError: string | undefined;
     return {
@@ -930,7 +935,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       }
       if (route.kind === 'agents') {
         if (!ctx.hasUI) {
-          await listAgents(pi, ctx);
+          await listAgents(pi, ctx, (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
           return;
         }
         await showHub(ctx.ui as never, hubHost(ctx), { page: 'agents' });
@@ -958,7 +963,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           await cleanup(route.args, ctx);
           return;
         case 'list':
-          await listAgents(pi, ctx);
+          await listAgents(pi, ctx, (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
           return;
         case 'history': {
           if (!ctx.hasUI) {
@@ -976,10 +981,10 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           return;
         }
         case 'inspect':
-          await inspect(route.args, ctx, service, readAttempt, () => scopeStamp(ctx), (options) => showHub(ctx.ui as never, hubHost(ctx), options));
+          await inspect(route.args, ctx, service, readAttempt, () => scopeStamp(ctx), (options) => showHub(ctx.ui as never, hubHost(ctx), options), (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
           return;
         case 'sdd':
-          await sddCommand(service, route.args, ctx);
+          await sddCommand(service, route.args, ctx, (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
           return;
         case 'resume':
           await resumeRun(service, sdk, route.args, ctx, owners);

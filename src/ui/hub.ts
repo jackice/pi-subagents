@@ -22,7 +22,7 @@ import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
 import { statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 
 export type HubPage = 'runs' | 'agents' | 'history';
-type Page = HubPage | 'overview' | 'help';
+type Page = HubPage | 'overview' | 'help' | 'report';
 
 export interface HubHost {
   runs(): readonly AgentRun[];
@@ -47,6 +47,8 @@ export interface HubOptions {
   help?: boolean;
   /** 精确 attempt 深链接；Esc 回到 Runs。 */
   overview?: { runId: string; attemptId: string };
+  /** 诊断/报告页：同壳、只读、可滚动。 */
+  report?: { title: string; lines: readonly string[] };
   limit?: number;
   offset?: number;
 }
@@ -94,8 +96,8 @@ const HISTORY_PREFIX = 'h:';
 export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}): Promise<void> {
   await ui.custom((tui, rawTheme, _keybindings, done) => {
     const theme = typeof (rawTheme as UiTheme | undefined)?.fg === 'function' ? rawTheme as UiTheme : plainTheme();
-    let page: Page = options.overview !== undefined ? 'overview' : options.help === true ? 'help' : options.page ?? 'runs';
-    let returnPage: Page = page === 'overview' || page === 'help' ? 'runs' : page;
+    let page: Page = options.report !== undefined ? 'report' : options.overview !== undefined ? 'overview' : options.help === true ? 'help' : options.page ?? 'runs';
+    let returnPage: Page = page === 'overview' || page === 'help' || page === 'report' ? 'runs' : page;
     let focus: Focus = 'list';
     let filter = '';
     let searching = false;
@@ -267,7 +269,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       if (searching) return `Filter: ${filter}_  Enter apply · Esc clear`;
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
-      if (page === 'help') return '↑↓ scroll · Esc back';
+      if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
       if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · i overview · r refresh · Esc close';
       if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
       return '↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close';
@@ -277,6 +279,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (page === 'help') {
         const viewport = new ScrollViewport({ rows: helpLines, offset: scroll, height });
         return viewport.render(width);
+      }
+      if (page === 'report') {
+        return new ScrollViewport({ rows: options.report?.lines ?? [], offset: scroll, height }).render(width);
       }
       if (page === 'overview') {
         const run = overviewRun();
@@ -327,7 +332,10 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const inner = Math.max(0, width - 4);
       if (helpLines.length === 0) helpLines = helpLinesFor();
       const overview = page === 'overview' ? overviewRun() : undefined;
-      const title = page === 'overview' ? `Subagents / Overview · ${overview?.attemptId ?? 'unavailable'}` : page === 'help' ? 'Subagents / Help' : `Subagents / ${cap(page)}`;
+      const title = page === 'overview' ? `Subagents / Overview · ${overview?.attemptId ?? 'unavailable'}`
+        : page === 'help' ? 'Subagents / Help'
+          : page === 'report' ? `Subagents / ${truncate(options.report?.title ?? 'Report', Math.max(8, inner - 12))}`
+            : `Subagents / ${cap(page)}`;
       const bodyHeight = Math.max(0, budget - 2);
       const status = new StatusLine(theme, {
         title: title,
@@ -433,7 +441,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         }
         if (escape) {
           if (filter.length > 0) { filter = ''; return; }
-          if (page === 'overview' || page === 'help') { page = returnPage; scroll = 0; return; }
+          if (page === 'overview' || page === 'help' || page === 'report') { page = returnPage; scroll = 0; return; }
           close();
           return;
         }
@@ -492,7 +500,6 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (delta !== 0) move(delta);
       },
       dispose: () => {
-        closed = true;
         if (refreshTimer !== undefined) clearTimeout(refreshTimer);
         refreshTimer = undefined;
         unsubscribe?.();
