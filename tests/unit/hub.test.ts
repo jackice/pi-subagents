@@ -90,6 +90,8 @@ test('[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返�
     assert.match(runs, /Subagents \/ Runs/);
     assert.match(runs, /\[Runs\]\s+Agents\s+History/);
     assert.match(runs, /t transcript/);
+    assert.match(runs, /1\/1/);
+    assert.match(runs, /0:0\d/);
     assert.match(runs, /old-agent|new-agent/);
     assert.equal((runs.match(/╭─ Subagents/g) ?? []).length, 1, '只允许一层边框');
     hub.component.handleInput?.('\r');

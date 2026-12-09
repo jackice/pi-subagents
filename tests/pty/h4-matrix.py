@@ -81,7 +81,19 @@ with tempfile.TemporaryDirectory(prefix='h4-matrix-') as directory:
             wait(b'Subagents / Runs')
             runs = render(bytes(output), columns=columns, lines=rows)
             assert all(wcswidth(line) <= columns for line in runs), (columns, runs)
+            assert any('[Runs]' in line for line in runs), (columns, runs)
             screens = {'runs': [line.rstrip() for line in runs if line.strip()]}
+            if columns >= 80:
+                os.write(master, b'\r')
+                wait(b'Subagents / Overview')
+                os.write(master, b'\x1b[F')
+                read(0.3)
+                os.write(master, b'd')
+                os.write(master, b'\x1b[F')
+                wait(b'RUNTIME DETAILS')
+                screens['details'] = [line.rstrip() for line in render(bytes(output), columns=columns, lines=rows) if line.strip()]
+                os.write(master, b'\x1b')
+                read(0.4)
             read(0.6)
             if columns >= 120:
                 os.write(master, b't')

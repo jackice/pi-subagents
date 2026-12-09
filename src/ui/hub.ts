@@ -22,7 +22,7 @@ import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { DashboardControlIntent, DashboardControlReceipt } from './dashboard.ts';
 import { agentDetailLines } from './agent-detail-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
-import { statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
+import { formatElapsed, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 
 export type HubPage = 'runs' | 'agents' | 'history';
 type Page = HubPage | 'overview' | 'help' | 'report' | 'transcript';
@@ -211,7 +211,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           children.push({ id, label: memberLabel(member), ...(run === undefined ? { selectable: false } : {}) });
         }
         if (children.length === 0) continue;
-        nodes.push({ id: `${GROUP_PREFIX}${group.key}`, label: groupLabel(group), selectable: false, children });
+        nodes.push({ id: `${GROUP_PREFIX}${group.key}`, label: shortGoal(group.goal), meta: `${group.terminalCount}/${group.members.length}`, selectable: false, children });
       }
       return { nodes, ids, members };
     };
@@ -330,14 +330,25 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const visible = tree.ids;
       const first = visible[0];
       if (first !== undefined && !visible.includes(selectedId())) setSelected(first);
+      const split = new SplitPane({
+        left: lineBlock([]),
+        right: lineBlock([]),
+        ratio: 0.62,
+        minLeftWidth: 20,
+        minRightWidth: 30,
+        activePane: focus === 'list' ? 'left' : 'right',
+        height,
+      });
+      const layout = split.layout(width);
+      const listWidth = layout.twoPane ? layout.leftWidth : Math.max(1, width);
+      const detailWidth = layout.twoPane ? layout.rightWidth : Math.max(1, width);
       const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId() });
-      const listRender = list.renderRows(Math.max(1, width));
+      const listRender = list.renderRows(listWidth);
       const listRows = listRender.lines;
       const selectedRow = listRender.rows.indexOf(selectedId());
       const listStart = selectedRow < 0 ? 0 : Math.max(0, selectedRow - height + 1);
-      const detail = detailLines(Math.max(1, width));
-      const wide = width >= 64;
-      if (!wide) {
+      const detail = detailLines(detailWidth);
+      if (!layout.twoPane) {
         const content = focus === 'detail' ? detail : listRows;
         return new ScrollViewport({ rows: content, offset: focus === 'detail' ? scroll : listStart, height }).render(width);
       }
@@ -693,9 +704,22 @@ function memberLabel(member: AgentProgressView): string {
   return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
 }
 
-function groupLabel(group: DelegationViewModel): string {
-  const terminal = group.terminalCount;
-  return `${singleLine(sanitizeText(group.goal))} · ${terminal}/${group.members.length}`;
+function memberMeta(member: AgentProgressView): string {
+  const elapsed = member.elapsedMs ?? member.queueMs;
+  const parts: string[] = [];
+  if (elapsed !== undefined) parts.push(formatElapsed(elapsed));
+  const input = member.usage?.input;
+  const output = member.usage?.output;
+  if (input !== undefined || output !== undefined) {
+    const total = (input ?? 0) + (output ?? 0);
+    parts.push(`${member.usage?.completeness === 'partial' ? '~' : ''}${total >= 1000 ? `${(total / 1000).toFixed(1)}k` : String(total)}`);
+  }
+  return parts.join(' · ');
+}
+
+function shortGoal(goal: string): string {
+  const first = sanitizeText(goal).split('\n').map((line) => singleLine(line)).find((line) => line.length > 0) ?? 'task';
+  return truncate(first, 48);
 }
 
 function historyLabel(row: HistoryRow): string {
