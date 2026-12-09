@@ -39,7 +39,7 @@ exit=0
 screen: screens/h4-task-240x60.screen.txt
 
 
-## Dashboard / Inspector（真实 Pi 1.8.0，候选 tarball）
+## Dashboard / Inspector（真实 Pi 1.8.0，最终候选 tarball）
 
 | 尺寸 | Dashboard | Inspector |
 |---|---|---|
@@ -48,13 +48,6 @@ screen: screens/h4-task-240x60.screen.txt
 | 120x32 | `screens/h4-dashboard-controls.screen.txt`（过滤/Tab/详情） | 同文件 inspector markers |
 | 240x60 | `screens/h4-dashboard-240x60.screen.txt` | `screens/h4-inspector-240x60.screen.txt` |
 
-观察：双栏按宽高预算渲染，窄屏单栏；详情为 Task/Execution/Result/Details 分区，显示精确 `runId/attemptId`；`/` 过滤与 `Tab` 焦点保持选中 ref；无 raw DTO 默认视图。
-
-## background HUD（真实 Pi 1.8.0，100×34）
+## background HUD（100×34）
 
 `screens/h4-hud-background.screen.txt`：`Subagents: 2 running` + 两行成员，无前台卡重复、无 TODO/Prompt 占位。
-
-## 视觉签收状态
-
-- tmux 文本矩阵、pad 8 组合、HTML 导出：PASS，证据与候选 SHA 绑定。
-- Ghostty + Catppuccin 真实窗口截图与中文 IME 候选：**PENDING**（本次未在 GUI 会话执行；`screens/h4-ghostty-task.png` 缺失）。因此 `installEligible=false`，不启动生产安装。

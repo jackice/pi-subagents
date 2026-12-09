@@ -1,10 +1,10 @@
 # H4 candidate identity
 
-date: 2026-12-09T02:14:10Z
-source commit: f589a004bb3eb49ef8ae249fff84974bf5d1e804
-packed from worktree frozen for H4 (tree becomes clean in the final gate commit)
+date: 2026-12-09T02:37:43Z
+source commit: 36d04d2365e6879ecccf088a9a319889c3eaba1b
+candidate packed from the same worktree; final gate requires clean tree
 
-jackice-pi-subagents-0.2.2.tgz f94e9be9ccfa01855002764a57a926f341af7d98a17b9408bbcb01c8c8903408
+jackice-pi-subagents-0.2.2.tgz 538e040028eb24a1c1a76275d47266bded0ecc5dcd6efef582452368b5d90825
 jackice-pi-ui-0.11.1.tgz d8d6b54d54aca0a8c84bc4c144a329dbc651f771f96758cd7cf935920555bb65
 
 installed pi-ui: 0.11.1
