@@ -40,6 +40,7 @@ export async function showInspector(
     let closed = false;
     let scroll = 0;
     let query = '';
+    let layout: { source: readonly string[]; width: number; query: string; wrapped: string[] } | undefined;
     let searching = false;
     const stopTimer = () => {
       if (timer !== undefined) clearInterval(timer);
@@ -85,7 +86,11 @@ export async function showInspector(
         const header = truncate(`${bold(theme ?? {}, title)}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`, width);
         const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : `↑↓ scroll · PgUp/PgDn · / search · Esc close${options.live === true ? ' · live' : ''}`;
         if (bodyRows === 0) return [header, truncate(muted(theme ?? {}, footer), width)].slice(0, budget);
-        const wrapped = wrapLines(source, Math.max(1, width - 2));
+        const layoutWidth = Math.max(1, width - 2);
+        if (layout === undefined || layout.source !== source || layout.width !== layoutWidth || layout.query !== query) {
+          layout = { source, width: layoutWidth, query, wrapped: wrapLines(source, layoutWidth) as string[] };
+        }
+        const wrapped = layout.wrapped;
         const maxScroll = Math.max(0, wrapped.length - bodyRows);
         if (scroll > maxScroll) scroll = maxScroll;
         const visible = wrapped.slice(scroll, scroll + bodyRows);

@@ -27,6 +27,7 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
   let registered = false;
   let handle: { tui: HudWidgetTui; component: HudWidgetComponent } | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   const stopTimer = () => {
     if (timer !== undefined) clearInterval(timer);
     timer = undefined;
@@ -35,6 +36,15 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
     handle?.component.invalidate?.();
     handle?.tui.requestRender?.();
   };
+  // 事件合并到 ≤10Hz；终态由 elapsed 计时器或下一次刷新兜底。
+  const scheduleRefresh = () => {
+    if (refreshTimer !== undefined) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined;
+      refresh();
+    }, 100);
+    refreshTimer.unref?.();
+  };
   return {
     update(sessionKey: string, active: boolean, factory: (tui: HudWidgetTui) => HudWidgetComponent): void {
       if (sessionKey !== owner) {
@@ -42,6 +52,8 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
         registered = false;
         handle = undefined;
         stopTimer();
+        if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+        refreshTimer = undefined;
         owner = sessionKey;
       }
       if (!registered) {
@@ -52,7 +64,7 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
         }, { placement: 'aboveEditor' });
         registered = true;
       } else {
-        refresh();
+        scheduleRefresh();
       }
       if (active && timer === undefined) {
         timer = setInterval(refresh, 1000);
@@ -66,6 +78,8 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
       registered = false;
       handle = undefined;
       stopTimer();
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+      refreshTimer = undefined;
       owner = undefined;
     },
   };

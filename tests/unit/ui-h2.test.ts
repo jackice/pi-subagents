@@ -105,7 +105,7 @@ test('[U10] dashboard fits real height budgets and extreme widths', async () => 
         return 'closed';
       },
     }, 'Height', () => [run]);
-    for (const width of [0, 1, 2, 10, 20, 40, 63, 64, 80, 120]) {
+    for (const width of [0, 1, 2, 10, 20, 40, 63, 64, 80, 120, 240]) {
       for (const line of component?.render(width) ?? []) assert.ok(displayWidth(line) <= width, `${width}: ${line}`);
     }
   }
@@ -137,6 +137,23 @@ test('[U11] query-shaped results never invent an execution state', () => {
   const query = { details: { state: 'found', receipt: { state: 'delivered' } }, isError: false };
   const rendered = renderers.renderResult(query, { expanded: false, isPartial: false }, plainTheme(), context()).render(60).join('\n');
   assert.doesNotMatch(rendered, /✓|succeeded|running|●/);
+});
+
+test('[U11] list, status, wait and error receipts never invent execution success', () => {
+  const renderers = createTaskCardRenderers();
+  const context = () => ({ state: {}, outputPad: 1 });
+  const shapes = [
+    { details: { agents: [{ id: 'worker', description: 'w', tools: ['read'], mutating: false }] }, isError: false },
+    { details: { runs: [{ runId: 'r1', attemptId: 'a1', agent: 'worker', mode: 'background', state: 'queued', cleanup: 'pending' }] }, isError: false },
+    { details: { state: 'found', receipt: { state: 'delivered', commandId: 'c1' } }, isError: false },
+    { details: { items: [{ index: 0, agentId: 'worker', ref: { runId: 'r1', attemptId: 'a1' }, outcome: { kind: 'admitted' } }] }, isError: false },
+    { details: { items: [{ index: 0, agentId: 'worker', outcome: { kind: 'unavailable', reason: 'missing' } }] }, isError: false },
+    { details: null, isError: true },
+  ];
+  for (const shape of shapes) {
+    const rendered = renderers.renderResult(shape, { expanded: false, isPartial: false }, plainTheme(), context()).render(80).join('\n');
+    assert.doesNotMatch(rendered, /✓|· succeeded|Review PASS/, rendered);
+  }
 });
 
 test('[U13] HUD disconnects background work explicitly and stays within one line when narrow', async () => {

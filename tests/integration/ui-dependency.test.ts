@@ -10,7 +10,7 @@ test('[T34] the runtime depends on pi-ui and never on pi-tui directly', () => {
     peerDependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
-  assert.match(pkg.dependencies?.['@jackice/pi-ui'] ?? '', /^\^0\.10\./, 'pi-ui must be a normal runtime dependency on the unified range');
+  assert.match(pkg.dependencies?.['@jackice/pi-ui'] ?? '', /^\^0\.11\./, 'pi-ui must be a normal runtime dependency on the unified range');
   assert.equal(pkg.dependencies?.['@earendil-works/pi-tui'], undefined, 'pi-tui must not be a runtime dependency');
   assert.equal(pkg.peerDependencies?.['@earendil-works/pi-tui'], undefined);
   assert.equal(pkg.devDependencies?.['@earendil-works/pi-tui'], undefined, 'the project must not take a direct pi-tui dev dependency');

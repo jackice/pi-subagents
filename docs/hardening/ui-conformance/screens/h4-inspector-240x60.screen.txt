@@ -1,0 +1,60 @@
+
+ ▀▀█  v1.8.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  bundle, faux-task-extension.mjs
+
+
+ Run the task tool now.
+
+
+ ╭─ Task ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ✓ · 2 agents · foreground ╮
+ │ Review the fixture                                                                                                                                                                                                                         │
+ │ ✓ SpecReview / oracle · succeeded                                                                                                                                                                                                          │
+ │   0 input2eb6fde5 · 9a628056-6084-58e5-9824-39ef574900a7 · oracle · succeeded  (22 lines)                                                                                                                                                  │
+ │ ✓ Quality                                                                                                                                                                                                                                  │
+ │   0 inputoracle · ✓ succeeded                                                                                                                                                                                                              │
+ │ 2/2 finisTask                                                                                                                                                                                                                              │
+ │ … Expand Read fixture.txt and reply CHILD_DONE                                                                                                                                                                                             │
+ ╰──────────                                                                                                                                                                                                                        ──────────╯
+            Execution
+ CHILD_DONE foreground · elapsed 0:00 · last tool: —
+            Usage: 0 input · 7 output · 7 total · 1 response (observed)
+────────────Cleanup: confirmed · Review: unverified                                                                                                                                                                                 ────────────
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Result ───────────────────────────────────────────────────────────────────────────────────────────────────────  ────────────
+/private/tmpline one
+↓67 R1.7k W2                                                                                                                                                                                                                              faux-1
+            - two
+            ```
+            code
+            ```
+            ────────────────────────────────────────────────────────────────────────────────────────────────────── Details ───────────────────────────────────────────────────────────────────────────────────────────────────────
+            runId: 2eb6fde5-7013-5c59-b92b-5777d6266c7f
+            attemptId: 9a628056-6084-58e5-9824-39ef574900a7
+            cwd: /private/tmp/h4-ins.5pwl/work
+            tools: read, grep, find, ls
+            sessionPath: /tmp/h4-ins.5pwl/agent/subagents/sessions/2026-12-09T02-15-54-702Z_01a25895-fe4e-7536-a219-0f6d0be60b5e.jsonl
+
+            ↑↓ scroll · PgUp/PgDn · / search · Esc close · live
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

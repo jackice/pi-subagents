@@ -1,0 +1,9 @@
+{"host": "1.8.0", "columns": 40, "configuredPad": 0, "outputPad": 0, "leading": 0, "trailing": 0, "card": "╭─ Task ──── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 40, "configuredPad": 1, "outputPad": 1, "leading": 1, "trailing": 1, "card": " ╭─ Task ── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 40, "configuredPad": 2, "outputPad": 1, "leading": 1, "trailing": 1, "card": " ╭─ Task ── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 40, "configuredPad": 4, "outputPad": 1, "leading": 1, "trailing": 1, "card": " ╭─ Task ── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 100, "configuredPad": 0, "outputPad": 0, "leading": 0, "trailing": 0, "card": "╭─ Task ──────────────────────────────────────────────────────────────── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 100, "configuredPad": 1, "outputPad": 1, "leading": 1, "trailing": 1, "card": " ╭─ Task ────────────────────────────────────────────────────────────── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 100, "configuredPad": 2, "outputPad": 1, "leading": 1, "trailing": 1, "card": " ╭─ Task ────────────────────────────────────────────────────────────── ✗ · 2 agents · foreground ╮"}
+{"host": "1.8.0", "columns": 100, "configuredPad": 4, "outputPad": 1, "leading": 1, "trailing": 1, "card": " ╭─ Task ────────────────────────────────────────────────────────────── ✗ · 2 agents · foreground ╮"}
+TASK_PAD_PASS

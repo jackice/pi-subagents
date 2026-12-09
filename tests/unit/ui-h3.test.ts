@@ -11,7 +11,8 @@ const active: AgentRun = {
 };
 const terminal: AgentRun = { ...active, state: 'succeeded', endedAt: 2000, cleanup: 'confirmed', revision: 2, output: 'done' };
 
-test('[U17] HUD mounts once per session epoch and removes once on epoch change', () => {
+test('[U17] HUD mounts once per session epoch and removes once on epoch change', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const calls: Array<string | undefined> = [];
   let renders = 0;
   let factory: ((tui: { requestRender(): void }) => HudWidgetComponent) | undefined;
@@ -29,6 +30,7 @@ test('[U17] HUD mounts once per session epoch and removes once on epoch change',
   const tui = { requestRender: () => { renders += 1; } };
   factory?.(tui);
   controller.update('session', true, () => component);
+  t.mock.timers.tick(130);
   assert.equal(renders, 1, '数据更新只请求重绘');
   controller.update('session', false, () => component);
   assert.deepEqual(calls, ['register'], '活动结束不重建挂载');

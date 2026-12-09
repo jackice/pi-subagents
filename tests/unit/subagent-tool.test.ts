@@ -162,6 +162,78 @@ test('[U14] foreground batch refreshes a finished member without waiting for the
   }
 });
 
+test('[U17] background receipts freeze after the tool returns', async () => {
+  const env = await setup();
+  try {
+    let updates = 0;
+    const result = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'background', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, () => { updates += 1; }, env.ctx);
+    assert.equal(result.isError, false);
+    const frozen = updates;
+    const handle = env.fake.handles[0]!;
+    handle.finish({ output: 'LATE' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(updates, frozen, '后台返回后不得继续调用工具 onUpdate');
+    assert.equal(env.service.get(handle.input.runId)?.state, 'succeeded');
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[U17] foreground abort cancels observation without dispatching again', async () => {
+  const env = await setup();
+  try {
+    const controller = new AbortController();
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground',
+      tasks: [{ agent: 'worker', task: 'a' }, { agent: 'worker', task: 'b' }],
+    }, controller.signal, undefined, env.ctx);
+    for (let round = 0; round < 5 && env.fake.handles.length < 2; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    const spawned = env.fake.handles.length;
+    controller.abort();
+    const result = await pending;
+    assert.equal(result.isError, true);
+    const receipt = JSON.parse(body(result)) as { items: Array<{ outcome: { kind: string } }> };
+    assert.ok(receipt.items.every((item) => item.outcome.kind === 'wait_cancelled'));
+    assert.equal(env.fake.handles.length, spawned, 'abort 不得重新派发成员');
+    for (const handle of env.fake.handles) handle.finish({ output: 'LATE' });
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[U14] four members and an initial snapshot keep request order while completing out of order', async () => {
+  const env = await setup();
+  try {
+    const snapshots: Array<{ items: Array<{ outcome: { kind: string }; progress?: { state: string } }> }> = [];
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground',
+      tasks: [0, 1, 2, 3].map((index) => ({ agent: 'worker', task: `t${index}`, name: `M${index}` })),
+    }, undefined, (result: { details?: unknown }) => {
+      if (result.details !== null && typeof result.details === 'object') snapshots.push(result.details as never);
+    }, env.ctx);
+    for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(snapshots[0]?.items.length, 4, '准入后立即观察到全部成员');
+    // 容量 2：先完成前两个，后两个才开始。
+    env.fake.handles[1]?.finish({ output: 'D1' });
+    env.fake.handles[0]?.finish({ output: 'D0' });
+    for (let round = 0; round < 10 && env.fake.handles.length < 4; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.fake.handles.length, 4);
+    env.fake.handles[3]?.finish({ output: 'D3' });
+    for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(snapshots.at(-1)?.items[3]?.progress?.state, 'succeeded');
+    assert.notEqual(snapshots.at(-1)?.items[2]?.outcome.kind, 'terminal', '后一个成员未完成时不能被前序等待掩盖');
+    env.fake.handles[2]?.finish({ output: 'D2' });
+    const result = await pending;
+    const receipt = JSON.parse(body(result)) as { items: Array<{ index: number; outcome: { kind: string } }> };
+    assert.deepEqual(receipt.items.map((item) => item.index), [0, 1, 2, 3]);
+    assert.ok(receipt.items.every((item) => item.outcome.kind === 'terminal'));
+  } finally {
+    await env.cleanup();
+  }
+});
+
 test('[U16] live usage events reach subscribers and cannot rewrite the terminal receipt', async () => {
   const env = await setup();
   try {

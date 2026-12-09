@@ -1,0 +1,24 @@
+[Extensions]
+  buSubagents dashboard  2 runs  focus=runs
+    ┌─ Tasks ──────────────────┬─ oracle · ✓ succeeded ────────────────────┐
+    │  Review t… 2 · foreground│oracle · ✓ succeeded                       │
+ Run│> 1. SpecReview ✓ succeede│Task                                       │
+    │  2. QualityReview ✓ succe│Read fixture.txt and reply CHILD_DONE      │
+    │                          │                                           │
+ ╭─ │                          │Execution                                  │d ╮
+ │ R│                          │foreground · elapsed 0:00 · last tool: —   │  │
+ │ ✓│                          │Usage: 0 input · 3 output · 3 total · 1 re…│  │
+ │  │                          │Cleanup: confirmed · Review: unverified    │  │
+ │ ✓│                          │                                           │  │
+ │  │                          │───────────────── Result ──────────────────│  │
+ │ 2│                          │CHILD_DONE                                 │  │
+ │ …│                          │───────────────── Details ─────────────────│  │
+ ╰──│                          │runId: 5612d8a1-9edf-543d-92a2-46a09b6241a7│──╯
+    │                          │attemptId: f310ca44-1692-595d-9aea-6809653…│
+ CHI│                          │delegationId: 763c54e5-7332-518a-86d3-dde1…│
+    │                          │item index: 0                              │
+────│                          │name: SpecReview                           │────
+    └──────────────────────────┴───────────────────────────────────────────┘
+────↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / fi…────
+/private/tmp/h4-mx.xbNa/work (develop)
+↓67 R1.7k W2.5k CH65.8% 1.3%/200k (auto)                                  faux-1

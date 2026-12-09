@@ -1,0 +1,34 @@
+
+ ▀▀█  v1.8.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  bundle, faux-task-extension.mjs
+
+
+ Run the task tool now.
+
+
+ ╭─ Task ────────────────────────────────────────────────────────────── ? · 2 agents · background ╮
+ │ Review the fixture                                                                             │
+ │ ○ SpecReview / oracle · admitted                                                               │
+ │ ○ QualityReview / oracle · admitted                                                            │
+ │ 0/2 finished                                                                                   │
+ │ … Expand for details                                                                           │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ CHILD_DONE
+
+Subagents: 2 running
+SpecReview     running      0:00 · Review the fixture
+QualityReview  running      0:00
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/tmp/h4-hud.EdvO/work (develop)
+↓67 R1.7k W1.9k CH87.0% 1.0%/200k (auto)                                                      faux-1
+
+
