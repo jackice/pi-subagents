@@ -1,5 +1,5 @@
 {
-  "commit": "0f24944cfcd5569442b7ca3edaecd9e34f8b2ddd",
+  "commit": "616b104700968597cee2c30629f52984d25e44ec",
   "dirty": false,
   "platform": "darwin/arm64 node v25.9.0",
   "versions": {
@@ -12,7 +12,7 @@
       "name": "typecheck",
       "command": "bun run typecheck",
       "exitCode": 0,
-      "durationMs": 2000,
+      "durationMs": 2114,
       "stdout": "",
       "stderr": "$ tsc -p tsconfig.json --noEmit\n"
     },
@@ -28,7 +28,7 @@
       "name": "test",
       "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
       "exitCode": 0,
-      "durationMs": 19608
+      "durationMs": 17950
     },
     {
       "name": "candidate",
@@ -597,7 +597,7 @@
         {
           "name": "pi-subagents",
           "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
-          "sha256": "032c3c1d7ffc4949e9e3dc9ab82ff719e5f5aec58357274b0cef46f14136e7e4",
+          "sha256": "d0722a2df0aeb1f474dd75b5c12bf029199e8a31fb44489f1d57b5bd6aec9c7d",
           "version": "0.3.1"
         }
       ]
@@ -618,7 +618,7 @@
       {
         "name": "pi-subagents",
         "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
-        "sha256": "032c3c1d7ffc4949e9e3dc9ab82ff719e5f5aec58357274b0cef46f14136e7e4",
+        "sha256": "d0722a2df0aeb1f474dd75b5c12bf029199e8a31fb44489f1d57b5bd6aec9c7d",
         "version": "0.3.1"
       }
     ]
