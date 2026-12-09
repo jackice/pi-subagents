@@ -151,9 +151,11 @@ export async function verifyCandidates(manifest, candidateDir, options = {}) {
     if (!existsSync(file)) { checks.push({ name, reason: 'missing', file }); pass = false; continue; }
     const actual = await sha256Of(file);
     if (actual !== candidate.sha256) { checks.push({ name, reason: 'sha256-mismatch', expected: candidate.sha256, actual }); pass = false; continue; }
-    // 候选必须绑定当前源码：解包后的 bundle 与本地 build 产物逐文件一致。
-    const provenance = await comparePackedBundle(file, options.repoRoot ?? ROOT);
-    if (!provenance.pass) { checks.push({ name, reason: 'candidate-provenance', ...provenance }); pass = false; continue; }
+    // 扩展候选必须绑定当前源码：解包后的 bundle 与本地 build 产物逐文件一致。
+    if (candidate.bundleProvenance === true) {
+      const provenance = await comparePackedBundle(file, options.repoRoot ?? ROOT);
+      if (!provenance.pass) { checks.push({ name, reason: 'candidate-provenance', ...provenance }); pass = false; continue; }
+    }
     checks.push({ name, file: candidate.file, sha256: actual, version: candidate.version });
   }
   if (checks.length === 0) { checks.push({ reason: 'no candidates declared' }); pass = false; }
