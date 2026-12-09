@@ -9,16 +9,21 @@ export default function fauxTaskExtension(pi) {
     models: [{ id: 'faux-1', reasoning: false, contextWindow: 200000 }],
   });
   pi.registerProvider(faux.provider);
+  const tasks = [
+    { name: 'SpecReview', agent: 'oracle', task: 'Read fixture.txt and reply CHILD_DONE' },
+    { name: 'QualityReview', agent: 'oracle', task: 'Read fixture.txt and reply CHILD_DONE' },
+  ];
+  if (process.env.PI_H5_MEMBERS === '4') {
+    tasks.push({ name: 'DocsReview', agent: 'oracle', task: 'Review the fixture documentation.' },
+      { name: 'FinalReview', agent: 'oracle', task: 'Summarize the fixture findings.' });
+  }
   faux.setResponses([
     fauxAssistantMessage([
       fauxToolCall('task', {
         action: 'run',
         goal: 'Review the fixture',
         mode: process.env.PI_H5_MODE ?? 'background',
-        tasks: [
-          { name: 'SpecReview', agent: 'oracle', task: 'Read fixture.txt and reply CHILD_DONE' },
-          { name: 'QualityReview', agent: 'oracle', task: 'Read fixture.txt and reply CHILD_DONE' },
-        ],
+        tasks: process.env.PI_H5_MEMBERS === '1' ? tasks.slice(0, 1) : tasks,
       }),
     ], { stopReason: 'toolUse' }),
     ...Array.from({ length: 8 }, () => fauxAssistantMessage('CHILD_DONE')),

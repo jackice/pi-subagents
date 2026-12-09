@@ -29,7 +29,7 @@ delegation.
 /subagents doctor [--launch <launchDir>]
 /subagents cleanup [--launch <launchDir>] [--reason <text>]
 /subagents status
-/subagents inspect [<runId>] [--launch <launchDir>] [--events <1-50>]
+/subagents inspect [<runId> [--attempt <attemptId>] | --launch <launchDir>] [--events <1-50>]
 /subagents list
 /subagents dashboard
 /subagents history
@@ -48,10 +48,10 @@ delegation.
   command ID with `COMMAND_ABANDONED` or `COMMAND_RECONCILED_UNKNOWN`.
 - `/subagents doctor` is read-only: status, findings and actions for a launch; it never signals or cleans processes.
 - `/subagents cleanup` requires explicit confirmation, records cleanup for pending/interrupted/unknown launches, and releases a stale controller lease. It does not kill processes or delete evidence.
-- `/subagents status` lists discovered runs with doctor status and event count; read-only.
-- `/subagents inspect` shows doctor status, result state/length, and redacted event summaries; it never prints result text or tool payloads.
+- `/subagents status` lists the attempts visible from the current session branch, without modifying them.
+- `/subagents inspect` opens an authorized attempt; use `--attempt` to select a specific historical attempt. `--launch` is the explicit diagnostic view and shows redacted events without result text or tool payloads.
 - `/subagents list` shows configured agents and whether the `subagent` tool is active.
-- `/subagents dashboard` opens a two-pane run list/detail dashboard with inline cancel (`c` + confirm) and steer (`s` + Enter); `/subagents history` opens terminal-run history; `cancel`/`steer` target a specific runId with TUI confirmation where destructive.
+- `/subagents dashboard` groups visible runs by delegation and binds cancel (`c`) and steer (`s`) to the selected attempt. When a managed controller owns the session, the dashboard is read-only. `/subagents history` opens visible terminal run history.
 
 ## Runtime
 

@@ -3,7 +3,8 @@ import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { GlobalCapacity, Reservation } from './capacity.ts';
-import { AdmissionStore, type AdmissionOwner, type AdmissionRecord } from '../storage/admission-store.ts';
+import { AdmissionStore, type AdmissionOwner, type AdmissionRecord, type CommitResult } from '../storage/admission-store.ts';
+import type { ControlState, ControlTarget } from '../storage/control-store.ts';
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
@@ -33,6 +34,8 @@ export interface StageSkillInput extends StageSkillBinding {
   readonly text: string;
 }
 export type RunCleanup = 'pending' | 'confirmed' | 'unknown';
+
+export const MISSING_ADMISSION_EXECUTION = 'admission member has no live or persisted execution record; not re-dispatched';
 
 export interface RunUsage {
   completeness: 'complete' | 'partial' | 'unknown';
@@ -101,9 +104,18 @@ export interface BackendResult {
   sessionPath?: string | undefined;
 }
 
+export type AttemptControlCommand = { commandId: string } & ({ kind: 'cancel' } | { kind: 'steer'; message: string });
+export type AttemptControlOutcome = { state: ControlState; reason?: string };
+interface ControlObservation {
+  commandId: string;
+  onReceipt: (receipt: AttemptControlOutcome) => void;
+}
+
 export interface BackendHandle {
   steer(text: string): Promise<void>;
   abort(): Promise<void>;
+  /** detached 只有通过精确 ACK 才返回 delivered；旧包装不能充当该证据。 */
+  control?(command: AttemptControlCommand): Promise<AttemptControlOutcome>;
   result: Promise<BackendResult>;
   snapshot?: { state?: string; events?: number; lastTool?: string };
   subscribe?: (listener: (event: unknown) => void) => void;
@@ -256,6 +268,8 @@ export interface SubagentServiceOptions {
   cancelTimeoutMs?: number;
   capacity?: GlobalCapacity;
   admissions?: AdmissionStore;
+  /** 新准入持久提交后、成员发布前同步通知；重放不通知。 */
+  onAdmission?: (record: AdmissionRecord) => void;
   /** 持久 operation receipt；提供后启用 v2 幂等与重启重放。 */
   operations?: OperationStore;
   /** H1-04：输入暂存所需的 agentDir。 */
@@ -283,6 +297,9 @@ interface Job {
   reservation?: Reservation;
   workspaceClaim?: { claim: AccessClaim; token: string };
   cancelTimer?: NodeJS.Timeout;
+  legacyCancel?: boolean;
+  startingCancel?: AttemptControlCommand;
+  cancelDispatch?: Promise<AttemptControlOutcome>;
 }
 
 export class SubagentRuntimeError extends Error {
@@ -316,6 +333,7 @@ export class SubagentService {
   private readonly cancelTimeoutMs: number;
   private readonly capacity: GlobalCapacity | undefined;
   private readonly admissions: AdmissionStore | undefined;
+  private readonly onAdmission: ((record: AdmissionRecord) => void) | undefined;
   private readonly operations: OperationStore | undefined;
   private readonly agentDir: string | undefined;
   private readonly workspaces: ManagedWorkspaces | undefined;
@@ -339,6 +357,7 @@ export class SubagentService {
     this.cancelTimeoutMs = options.cancelTimeoutMs ?? 30_000;
     this.capacity = options.capacity;
     this.admissions = options.admissions;
+    this.onAdmission = options.onAdmission;
     this.operations = options.operations;
     this.agentDir = options.agentDir;
     this.workspaces = options.workspaces;
@@ -512,9 +531,10 @@ export class SubagentService {
         throw this.operationFailure(error);
       }
     }
+    let committedAdmission: CommitResult | undefined;
     if (this.admissions !== undefined) {
       try {
-        this.admissions.commit(record);
+        committedAdmission = this.admissions.commit(record);
       } catch (error) {
         const causeCode = error instanceof StorageError || error instanceof SubagentRuntimeError ? (error as { code?: string }).code : undefined;
         throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED', causeCode);
@@ -522,6 +542,12 @@ export class SubagentService {
     }
     if (operationEnabled && operations !== undefined && operationId !== undefined) {
       this.commitOperation(operations, ownerRef, operationId, request.requestDigest, record);
+    }
+    if (committedAdmission !== undefined) {
+      if (!committedAdmission.created) {
+        return { admission: committedAdmission.record, runs: this.replayAdmission(committedAdmission.record), created: false };
+      }
+      try { this.onAdmission?.(committedAdmission.record); } catch { /* UI 通知不得改变已提交的准入 */ }
     }
     const accepted: AgentRun[] = [];
     request.items.forEach((item, index) => {
@@ -593,7 +619,7 @@ export class SubagentService {
       queuedAt: admission.createdAt,
       endedAt: admission.createdAt,
       availability: 'unknown',
-      error: 'admission member has no live or persisted execution record; not re-dispatched',
+      error: MISSING_ADMISSION_EXECUTION,
       usage: { completeness: 'unknown' },
       cleanup: 'unknown',
       revision: 1,
@@ -715,7 +741,7 @@ export class SubagentService {
       job.run.lastTool = (event as unknown as { toolName: string }).toolName;
     } else if (type === 'state' || type === 'snapshot') {
       const state = (event as { state?: unknown }).state;
-      if (state === 'starting' || state === 'running' || state === 'cancelling') job.run.state = state;
+      if (state === 'cancelling' || (job.cancelTimer === undefined && (state === 'starting' || state === 'running'))) job.run.state = state;
       const lastTool = (event as { lastTool?: unknown }).lastTool;
       if (typeof lastTool === 'string') job.run.lastTool = lastTool;
     }
@@ -727,7 +753,7 @@ export class SubagentService {
       try {
         const result = await handle.result;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
-        if ((job.run.state as RunState) === 'cancelling') {
+        if (job.legacyCancel && result.error !== 'interrupted') {
           this.terminal(job, 'cancelled');
           return;
         }
@@ -737,7 +763,6 @@ export class SubagentService {
         }
         job.run.output = result.output;
         if (result.structured !== undefined) job.run.structured = result.structured;
-        if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
         this.terminal(job, result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error);
       } catch (error) {
@@ -752,12 +777,16 @@ export class SubagentService {
    * 启动对账：admission 已提交但没有任何 run 记录的成员，重建为 unavailable 并纳入 jobs，
    * 使其可 get/list/wait/confirmCleanup，且绝不重派。
    */
-  restoreAdmissionMembers(admissions: readonly AdmissionRecord[], lookup: (runId: string, attemptId: string) => AgentRun | undefined): AgentRun[] {
+  restoreAdmissionMembers(
+    admissions: readonly AdmissionRecord[],
+    lookup: (runId: string, attemptId: string) => AgentRun | undefined,
+    storedRunIds?: ReadonlySet<string>,
+  ): AgentRun[] {
     const restored: AgentRun[] = [];
     for (const admission of admissions) {
       for (const member of admission.members) {
         if (lookup(member.runId, member.initialAttemptId) !== undefined) continue;
-        if (this.jobs.has(member.runId)) continue;
+        if (this.jobs.has(member.runId) || storedRunIds?.has(member.runId) === true) continue;
         const run = this.rebuildMissingMember(admission, member);
         this.jobs.set(run.runId, { run, settled: Promise.resolve(copyRun(run)), resolve: () => undefined, reject: () => undefined });
         restored.push(copyRun(run));
@@ -935,11 +964,20 @@ export class SubagentService {
     return this.jobs.get(runId)?.handle !== undefined;
   }
 
-  exact(ref: { runId: string; attemptId: string }): AgentRun {
-    const run = this.jobs.get(ref.runId)?.run;
-    if (run === undefined) throw new SubagentRuntimeError(`run not found: ${ref.runId}`, 'RUN_NOT_FOUND');
-    if (run.attemptId !== ref.attemptId) throw new SubagentRuntimeError(`attempt mismatch for ${ref.runId}: current ${run.attemptId}`, 'ATTEMPT_MISMATCH');
-    return copyRun(run);
+  private jobFor(runId: string): Job {
+    const job = this.jobs.get(runId);
+    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    return job;
+  }
+
+  private exactJob(ref: ControlTarget): Job {
+    const job = this.jobFor(ref.runId);
+    if (job.run.attemptId !== ref.attemptId) throw new SubagentRuntimeError(`attempt mismatch for ${ref.runId}: current ${job.run.attemptId}`, 'ATTEMPT_MISMATCH');
+    return job;
+  }
+
+  exact(ref: ControlTarget): AgentRun {
+    return copyRun(this.exactJob(ref).run);
   }
 
   async waitExact(ref: { runId: string; attemptId: string }): Promise<AgentRun> {
@@ -949,14 +987,18 @@ export class SubagentService {
     return result;
   }
 
-  async cancelExact(ref: { runId: string; attemptId: string }): Promise<AgentRun> {
-    this.exact(ref);
-    return this.cancel(ref.runId);
+  async cancelExact(ref: ControlTarget, observation?: ControlObservation): Promise<AgentRun> {
+    const job = this.exactJob(ref);
+    if (observation === undefined) return this.cancelJob(job);
+    observation.onReceipt(await this.cancelWithReceipt(job, { kind: 'cancel', commandId: observation.commandId }));
+    return copyRun(job.run);
   }
 
-  async steerExact(ref: { runId: string; attemptId: string }, text: string): Promise<void> {
-    this.exact(ref);
-    await this.steer(ref.runId, text);
+  async steerExact(ref: ControlTarget, text: string, observation?: ControlObservation): Promise<void> {
+    const job = this.exactJob(ref);
+    const handle = this.steerableHandle(job);
+    if (observation === undefined) await handle.steer(text);
+    else observation.onReceipt(await this.deliverControl(job, handle, { kind: 'steer', message: text, commandId: observation.commandId }));
   }
 
   async wait(runId: string): Promise<AgentRun> {
@@ -970,13 +1012,53 @@ export class SubagentService {
   }
 
   async steer(runId: string, text: string): Promise<void> {
-    const job = this.jobs.get(runId);
-    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
+    await this.steerableHandle(this.jobFor(runId)).steer(text);
+  }
+
+  private steerableHandle(job: Job): BackendHandle {
     if (job.run.availability === 'unknown') throw new SubagentRuntimeError('run is unavailable', 'RUN_UNAVAILABLE');
     if (job.handle === undefined || (job.run.state !== 'running' && job.run.state !== 'starting')) {
       throw new SubagentRuntimeError(`run is not steerable in state ${job.run.state}`, 'NOT_RUNNING');
     }
-    await job.handle.steer(text);
+    return job.handle;
+  }
+
+  private async deliverControl(job: Job, handle: BackendHandle, command: AttemptControlCommand): Promise<AttemptControlOutcome> {
+    try {
+      if (handle.control !== undefined) return await handle.control(command);
+      if (job.run.mode === 'foreground') {
+        if (command.kind === 'cancel') await handle.abort();
+        else await handle.steer(command.message);
+        return { state: 'accepted', reason: 'LOCAL_RECEIVED' };
+      }
+      return { state: 'unknown', reason: 'ACK_UNAVAILABLE' };
+    } catch {
+      return { state: 'unknown', reason: 'ACK_UNAVAILABLE' };
+    }
+  }
+
+  private async cancelWithReceipt(job: Job, command: AttemptControlCommand): Promise<AttemptControlOutcome> {
+    if (job.run.availability === 'unknown') return { state: 'rejected', reason: 'RUN_UNAVAILABLE' };
+    if (this.isTerminal(job)) return { state: 'rejected', reason: 'ALREADY_TERMINAL' };
+    if (job.run.state === 'cancelling' || job.cancelDispatch !== undefined) return { state: 'rejected', reason: 'ALREADY_CANCELLING' };
+    if (job.run.state === 'queued') {
+      this.cancelQueued(job);
+      return { state: 'accepted', reason: 'LOCAL_QUEUE_CANCELLED' };
+    }
+    const handle = job.handle;
+    if (handle === undefined) {
+      job.startingCancel = command;
+      this.latchCancel(job);
+      return { state: 'accepted', reason: 'LOCAL_CANCEL_LATCHED' };
+    }
+    // 与协作者取消共享执行边界；在收到可信接收证据前，不把运行状态推断为 cancelling。
+    const { promise, resolve } = Promise.withResolvers<AttemptControlOutcome>();
+    job.cancelDispatch = promise;
+    const receipt = await this.deliverControl(job, handle, command);
+    if ((receipt.state === 'accepted' || receipt.state === 'delivered') && !this.isTerminal(job)) this.latchCancel(job);
+    delete job.cancelDispatch;
+    resolve(receipt);
+    return receipt;
   }
 
   confirmCleanup(runId: string): AgentRun {
@@ -1018,56 +1100,48 @@ export class SubagentService {
   }
 
   async cancel(runId: string): Promise<AgentRun> {
-    const job = this.jobs.get(runId);
-    if (job === undefined) throw new SubagentRuntimeError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
-    if (job.run.availability === 'unknown') throw new SubagentRuntimeError('run is unavailable', 'RUN_UNAVAILABLE');
-    if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state)) return copyRun(job.run);
-    if (job.run.state === 'queued') {
-      const index = this.queue.indexOf(job);
-      if (index >= 0) this.queue.splice(index, 1);
-      this.terminal(job, 'cancelled');
-      return copyRun(job.run);
-    }
+    return this.cancelJob(this.jobFor(runId));
+  }
+
+  private cancelQueued(job: Job): void {
+    const index = this.queue.indexOf(job);
+    if (index >= 0) this.queue.splice(index, 1);
+    this.terminal(job, 'cancelled');
+  }
+
+  private latchCancel(job: Job): void {
     job.run.state = 'cancelling';
+    job.cancelTimer ??= setTimeout(() => {
+      if (!this.isTerminal(job)) this.terminal(job, 'interrupted', 'cancel timeout; process cleanup is unconfirmed');
+    }, this.cancelTimeoutMs);
     this.emit(job);
-    if (job.handle === undefined) {
-      job.cancelTimer = setTimeout(() => {
-        if (!this.isTerminal(job)) {
-          this.terminal(job, 'interrupted', 'cancel timeout; process cleanup is unconfirmed');
-        }
-      }, this.cancelTimeoutMs);
-      // 启动中的取消要等这个计时器给出终态；unref 会让短生命周期进程提前退出。
+  }
+
+  private async cancelJob(job: Job): Promise<AgentRun> {
+    if (job.run.availability === 'unknown') throw new SubagentRuntimeError('run is unavailable', 'RUN_UNAVAILABLE');
+    if (this.isTerminal(job)) return copyRun(job.run);
+    if (job.run.state === 'queued') {
+      this.cancelQueued(job);
       return copyRun(job.run);
     }
-    const settled = (async () => {
-      try { await job.handle?.abort(); } catch { /* timeout handles cleanup */ }
-      try { return await job.handle?.result; } catch { return undefined; }
-    })();
-    let timedOut = false;
-    const result = await Promise.race([
-      settled,
-      new Promise<undefined>((resolve) => {
-        const timer = setTimeout(() => {
-          timedOut = true;
-          resolve(undefined);
-        }, this.cancelTimeoutMs);
-        // 这个计时器承载 cancel() 的完成：不能 unref，否则短生命周期进程会在等待结果前提前结束。
-        void settled.finally(() => clearTimeout(timer)).catch(() => undefined);
-      }),
-    ]);
-    if (timedOut) {
-      this.terminal(job, 'interrupted', 'cancel timeout; process cleanup is unconfirmed');
-      return copyRun(job.run);
+    if (job.cancelDispatch !== undefined) {
+      const receipt = await job.cancelDispatch;
+      return receipt.state === 'accepted' || receipt.state === 'delivered' ? job.settled : copyRun(job.run);
     }
-    if (result?.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
-    if (!this.isTerminal(job)) this.terminal(job, 'cancelled');
-    return copyRun(job.run);
+    if (job.cancelTimer !== undefined) return job.handle === undefined ? copyRun(job.run) : job.settled;
+    const handle = job.handle;
+    job.legacyCancel = true;
+    this.latchCancel(job);
+    if (handle === undefined) return copyRun(job.run);
+    // 旧包装仍等待原 attempt 的结果或取消超时，不替换 job，也不重复 abort。
+    try { void handle.abort().catch(() => undefined); } catch { /* 等待取消超时 */ }
+    return job.settled;
   }
 
   async dispose(): Promise<void> {
     await Promise.all([...this.jobs.values()].map((job) => {
       if (job.run.mode === 'background' && (job.run.state === 'starting' || job.run.state === 'running')) return Promise.resolve();
-      return this.cancel(job.run.runId).catch(() => undefined);
+      return this.cancelJob(job).catch(() => undefined);
     }));
   }
 
@@ -1219,27 +1293,26 @@ export class SubagentService {
       });
       job.handle = handle;
       if (this.isTerminal(job)) {
-        try { await handle.abort(); } catch { /* late handle must not revive the run */ }
+        if (job.startingCancel !== undefined) await this.deliverControl(job, handle, job.startingCancel);
+        else try { await handle.abort(); } catch { /* 迟到的 handle 不能恢复执行 */ }
         return;
       }
       if ((job.run.state as RunState) === 'cancelling') {
-        try { await handle.abort(); } catch { /* abort failures leave cleanup unknown */ }
-        const cancelled = await handle.result.catch(() => undefined);
-        if (cancelled?.sessionPath !== undefined) job.run.sessionPath = cancelled.sessionPath;
-        this.terminal(job, 'cancelled');
-        return;
+        if (job.startingCancel !== undefined) void this.deliverControl(job, handle, job.startingCancel);
+        else try { await handle.abort(); } catch { /* 等待结果或取消超时 */ }
+      } else {
+        job.run.state = 'running';
+        this.emit(job);
       }
-      job.run.state = 'running';
-      this.emit(job);
       const result = await handle.result;
-      if ((job.run.state as RunState) === 'cancelling') {
+      if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
+      if (job.legacyCancel && result.error !== 'interrupted') {
         this.terminal(job, 'cancelled');
         return;
       }
       if (result.error !== undefined) {
         job.run.output = result.output;
         if (result.structured !== undefined) job.run.structured = result.structured;
-        if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         this.terminal(job, result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error);
         return;
       }
@@ -1253,11 +1326,10 @@ export class SubagentService {
         const verdict = reviewVerdictOf(result.structured);
         if (verdict !== undefined) job.run.verdict = verdict;
       }
-      if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
       this.terminal(job, 'succeeded');
     } catch (error) {
-      if ((job.run.state as RunState) === 'cancelling') this.terminal(job, 'cancelled');
+      if (job.legacyCancel) this.terminal(job, 'cancelled');
       else this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
     }
   }

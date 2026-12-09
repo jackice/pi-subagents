@@ -4,7 +4,9 @@
 // 验证 renderShell:"self" 的 call→result 组合、共享 state、lastComponent、
 // argsComplete、outputPad 归属与宽度语义。
 import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
 import { ToolExecutionComponent, initTheme } from '@earendil-works/pi-coding-agent';
+import { displayWidth } from '@jackice/pi-ui';
 
 initTheme('dark', false);
 
@@ -48,7 +50,8 @@ const toolDefinition = {
     return {
       render: (width) => {
         observed.renderWidths.push({ slot: 'result', width, outputPad: context.outputPad });
-        return ['[result] ' + text + (options.isPartial ? ' (partial)' : ' (final)')];
+        return ['[result] ' + text + (options.isPartial ? ' (partial)' : ' (final)'),
+          ...(options.expanded ? ['[expanded] Details'] : [])];
       },
       invalidate: () => {},
     };
@@ -79,6 +82,14 @@ check('call-frame-single', () => {
   return { lines: callFrame.map(plain) };
 });
 
+component.updateResult({ content: [{ type: 'text', text: 'H0 PROGRESS' }], details: {}, isError: false }, true);
+check('partial-result-replaces-call', () => {
+  const text = component.render(outerWidth).map(plain).join('\n');
+  assert.match(text, /\[result\] H0 PROGRESS \(partial\)/);
+  assert.doesNotMatch(text, /\[call\] Task:/);
+  return { text };
+});
+
 component.updateResult({ content: [{ type: 'text', text: 'H0 RESULT' }], details: {}, isError: false }, false);
 const resultFrame = component.render(outerWidth);
 check('result-frame-replaces-call', () => {
@@ -88,6 +99,16 @@ check('result-frame-replaces-call', () => {
   return { lines: resultFrame.map(plain) };
 });
 
+check('expand-and-collapse-result', () => {
+  component.setExpanded(true);
+  const expanded = component.render(outerWidth).map(plain).join('\n');
+  component.setExpanded(false);
+  const collapsed = component.render(outerWidth).map(plain).join('\n');
+  assert.match(expanded, /\[expanded\] Details/);
+  assert.doesNotMatch(collapsed, /\[expanded\]/);
+  return { expanded, collapsed };
+});
+
 check('shared-state-between-slots', () => {
   assert.ok(observed.callStates.length >= 2);
   assert.equal(observed.resultSawState[0]?.callSeen, true, 'result renderer must see the state object written by the call renderer');
@@ -95,6 +116,8 @@ check('shared-state-between-slots', () => {
 });
 
 check('lastComponent-available-on-rerender', () => {
+  assert.ok(observed.callLastComponent.includes(true), 'call slot keeps its previous component');
+  assert.ok(observed.resultLastComponent.includes(true), 'result slot keeps its previous component');
   return { callLastComponent: observed.callLastComponent, resultLastComponent: observed.resultLastComponent };
 });
 
@@ -137,6 +160,41 @@ check('default-shell-applies-padding', () => {
 
 check('leading-blank-line', () => {
   return { firstLineEmpty: plain(resultFrame[0] ?? '').trim() === '', totalLines: resultFrame.length };
+});
+
+const taskRendererUrl = process.env.PI_H0_TASK_RENDERER_MODULE === undefined
+  ? new URL('../../src/ui/tool-card.ts', import.meta.url)
+  : pathToFileURL(process.env.PI_H0_TASK_RENDERER_MODULE);
+const { createTaskCardRenderers } = await import(taskRendererUrl.href);
+check('task-renderer-applies-passed-pad-once', () => {
+  const definition = { ...toolDefinition, ...createTaskCardRenderers() };
+  const args = { action: 'run', goal: '检查长结果', mode: 'foreground', tasks: [{ agent: 'reviewer' }] };
+  const result = {
+    content: [{ type: 'text', text: '结果' }],
+    details: {
+      goal: args.goal,
+      mode: args.mode,
+      items: [{ index: 0, agentId: 'reviewer', outcome: { kind: 'terminal', result: { state: 'succeeded' } } }],
+    },
+    isError: false,
+  };
+  const sizes = [];
+  for (const width of [40, 100]) {
+    for (const pad of [0, 1, 2, 4]) {
+      const component = new ToolExecutionComponent('task', `h0-card-${width}-${pad}`, args, { outputPad: pad }, definition, ui, process.cwd());
+      component.setArgsComplete();
+      component.markExecutionStarted();
+      component.updateResult(result, false);
+      const lines = component.render(width).map(plain);
+      const headers = lines.filter((line) => line.trimStart().startsWith('╭'));
+      assert.equal(headers.length, 1, `width=${width} pad=${pad} ${JSON.stringify(lines)}`);
+      const header = headers[0];
+      assert.equal(header.length - header.trimStart().length, pad, `width=${width} pad=${pad} 左侧 ${JSON.stringify(header)}`);
+      assert.equal(width - displayWidth(header.trimEnd()), pad, `width=${width} pad=${pad} 右侧 ${JSON.stringify(header)}`);
+      sizes.push({ width, pad });
+    }
+  }
+  return sizes;
 });
 
 report.observed = {

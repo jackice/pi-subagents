@@ -106,10 +106,22 @@ test('real detached runner executes a child session', async () => {
       mode: 'background',
       cwd,
     }, ctx, agentDir, path.resolve('src/runner/detached-runner.ts'));
-    await slow.abort();
+    assert.ok(slow.control);
+    assert.deepEqual(await slow.control({ kind: 'steer', message: 'isolated steering request', commandId: 'real-runner-steer' }), { state: 'delivered' });
+    assert.deepEqual(await slow.control({ kind: 'cancel', commandId: 'real-runner-cancel' }), { state: 'delivered' });
     const cancelled = await slow.result;
     assert.equal(cancelled.error, 'cancelled');
     assert.ok(cancelled.sessionPath, 'cancelled run must keep its resumable session');
+    const journal = await readFile(path.join(agentDir, 'subagents', 'runs', 'run-real-cancel', 'attempts', 'attempt-real-cancel', 'commands.jsonl'), 'utf8');
+    assert.deepEqual(journal.trim().split('\n').map(line => {
+      const { commandId, state } = JSON.parse(line);
+      return { commandId, state };
+    }), [
+      { commandId: 'real-runner-steer', state: 'accepted' },
+      { commandId: 'real-runner-steer', state: 'completed' },
+      { commandId: 'real-runner-cancel', state: 'accepted' },
+      { commandId: 'real-runner-cancel', state: 'completed' },
+    ]);
     delete process.env.PI_SUBAGENTS_TEST_SLOW;
   } finally {
     if (previous === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
@@ -222,7 +234,8 @@ test('[T17] reattaches to a running detached runner and cancels it', async () =>
     }, agentDir);
     assert.equal(attachment.kind, 'handle');
     if (attachment.kind !== 'handle') return;
-    await attachment.handle.abort();
+    assert.ok(attachment.handle.control);
+    assert.deepEqual(await attachment.handle.control({ kind: 'cancel', commandId: 'reattached-cancel' }), { state: 'delivered' });
     const result = await attachment.handle.result;
     assert.equal(result.error, 'cancelled');
     assert.ok(result.sessionPath, 'reattached cancelled run must keep its session');

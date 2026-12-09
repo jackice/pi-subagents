@@ -31,6 +31,8 @@ export interface ControlRecord {
   readonly updatedAt: number;
 }
 
+type ControlInput = Pick<ControlRecord, 'ownerRef' | 'commandId' | 'kind' | 'target' | 'payloadDigest'>;
+
 export type ControlErrorCode = 'CONTROL_CONFLICT' | 'CONTROL_NOT_FOUND' | 'CORRUPT_CONTROL' | 'CONTROL_TERMINAL';
 
 export class ControlError extends Error {
@@ -68,7 +70,12 @@ export class ControlStore {
     return path.join(this.root, owner, `${commandId}.json`);
   }
 
-  begin(input: { ownerRef: string; commandId: string; kind: ControlKind; target: ControlTarget; payloadDigest: string }): ControlRecord {
+  begin(input: ControlInput): ControlRecord {
+    return this.claim(input).record;
+  }
+
+  /** 只有独占写入者可派发；读取 pending 记录不会取得控制权。 */
+  claim(input: ControlInput, legacyDigest?: () => string): { record: ControlRecord; created: boolean } {
     assertSafe(input.ownerRef, 'ownerRef');
     assertSafe(input.commandId, 'commandId');
     assertSafe(input.target.runId, 'runId');
@@ -88,19 +95,23 @@ export class ControlStore {
       updatedAt: now,
     };
     ensurePrivateDir(path.dirname(file));
-    if (writeOnceFile(file, `${JSON.stringify(record, null, 2)}\n`)) return record;
-    const existing = this.get(input.ownerRef, input.commandId);
+    let existing = this.get(input.ownerRef, input.commandId);
+    if (existing === undefined) {
+      if (writeOnceFile(file, `${JSON.stringify(record, null, 2)}\n`)) return { record, created: true };
+      existing = this.get(input.ownerRef, input.commandId);
+    }
     if (existing === undefined) throw new ControlError('CORRUPT_CONTROL', `control record exists but is unreadable: ${input.commandId}`);
-    if (existing.kind !== input.kind || !sameTarget(existing.target, input.target) || existing.payloadDigest !== input.payloadDigest) {
+    if (existing.kind !== input.kind || !sameTarget(existing.target, input.target)
+      || (existing.payloadDigest !== input.payloadDigest && existing.payloadDigest !== legacyDigest?.())) {
       throw new ControlError('CONTROL_CONFLICT', `command ${input.commandId} was recorded with a different control request`);
     }
-    return existing;
+    return { record: existing, created: false };
   }
 
-  settle(input: { ownerRef: string; commandId: string; state: Exclude<ControlState, 'accepted'>; reason?: string }): ControlRecord {
+  settle(input: { ownerRef: string; commandId: string; state: ControlState; reason?: string }): ControlRecord {
     const existing = this.get(input.ownerRef, input.commandId);
     if (existing === undefined) throw new ControlError('CONTROL_NOT_FOUND', `control command not found: ${input.commandId}`);
-    if (existing.state === input.state) return existing;
+    if (existing.state === input.state && (input.state !== 'accepted' || existing.reason === input.reason)) return existing;
     if (TERMINAL.includes(existing.state)) throw new ControlError('CONTROL_TERMINAL', `control command ${input.commandId} already settled as ${existing.state}`);
     const record: ControlRecord = {
       ...existing,

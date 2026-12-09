@@ -5,10 +5,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
-sys.path.insert(0, '/Users/jackice/dev/src/github.com/jackice/pi-tool-ui/tests/pty')
+from pty_support import record_evidence, use_pty_helpers
+
+use_pty_helpers('terminal')
 from terminal import export_tui  # noqa: E402
 
 pi = os.environ.get('PI_BIN') or 'pi'
@@ -59,8 +60,5 @@ with tempfile.TemporaryDirectory(prefix='task-export-') as directory:
         'expandedHasMembers': 'SpecReview' in expanded and 'QualityReview' in expanded,
         'expandedBytes': len(expanded),
     }
-    out = repo / f'docs/evidence/ecosystem-layout/task-export-{version}.json'
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-    print(json.dumps(report, ensure_ascii=False))
+    record_evidence(f'task-export-{version}.json', report)
 print('TASK_EXPORT_PASS')

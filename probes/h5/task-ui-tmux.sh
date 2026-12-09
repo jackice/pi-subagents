@@ -19,7 +19,7 @@ trap cleanup EXIT
 
 tmux new-session -d -s "$SESSION" -x "$WIDTH" -y "$HEIGHT" \
   -c "$WORK" \
-  env PI_CODING_AGENT_DIR="$AGENT" PI_CODING_AGENT_SESSION_DIR="$SESSIONS" PI_OFFLINE=1 TERM=xterm-256color PI_H5_MODE="${PI_H5_MODE:-background}" PI_SUBAGENTS_TEST_HOOKS=1 PI_SUBAGENTS_TEST_PROVIDER_MODULE="${PI_SUBAGENTS_TEST_PROVIDER_MODULE:-$(cd "$HERE/../.." && pwd)/tests/fixtures/detached-faux-provider.mjs}" PI_SUBAGENTS_TEST_OUTPUT=CHILD_DONE PI_SUBAGENTS_TEST_SLOW="${PI_SUBAGENTS_TEST_SLOW:-}" PI_SUBAGENTS_TEST_SLOW_REPEAT="${PI_SUBAGENTS_TEST_SLOW_REPEAT:-100}" \
+  env PI_CODING_AGENT_DIR="$AGENT" PI_CODING_AGENT_SESSION_DIR="$SESSIONS" PI_OFFLINE=1 TERM=xterm-256color PI_H5_MODE="${PI_H5_MODE:-background}" PI_H5_MEMBERS="${PI_H5_MEMBERS:-2}" PI_SUBAGENTS_TEST_HOOKS=1 PI_SUBAGENTS_TEST_PROVIDER_MODULE="${PI_SUBAGENTS_TEST_PROVIDER_MODULE:-$(cd "$HERE/../.." && pwd)/tests/fixtures/detached-faux-provider.mjs}" PI_SUBAGENTS_TEST_OUTPUT="${PI_SUBAGENTS_TEST_OUTPUT:-CHILD_DONE}" PI_SUBAGENTS_TEST_SLOW="${PI_SUBAGENTS_TEST_SLOW:-}" PI_SUBAGENTS_TEST_SLOW_REPEAT="${PI_SUBAGENTS_TEST_SLOW_REPEAT:-100}" \
   pi --no-extensions -e "$HERE/faux-task-extension.mjs" -e "$EXT" \
   --no-skills --no-prompt-templates --no-themes --no-context-files --no-mcp \
   --tui-mode regular --model faux-h5/faux-1
@@ -34,10 +34,14 @@ for _ in $(seq 1 120); do
   if grep -q 'faux-1' <<<"$pane"; then send_prompt; break; fi
   sleep 0.25
 done
+FINISHED='finished'
+if [[ "${PI_H5_MEMBERS:-2}" == 1 && "${PI_H5_MODE:-background}" == foreground ]]; then
+  FINISHED='succeeded|failed|interrupted|cancelled'
+fi
 
 for _ in $(seq 1 240); do
   pane="$(tmux capture-pane -p -t "$SESSION" 2>/dev/null || true)"
-  if grep -q 'finished' <<<"$pane"; then sleep "${PI_H5_WAIT:-7}"; break; fi
+  if grep -Eq "$FINISHED" <<<"$pane"; then sleep "${PI_H5_WAIT:-7}"; break; fi
   sleep 0.25
 done
 

@@ -1,19 +1,34 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { displayWidth, normalizeWidth, pad, singleLine, truncate } from './format.ts';
-
-const ACTIVE = new Set(['queued', 'starting', 'running', 'cancelling']);
+import { normalizeWidth, pad, singleLine, truncate } from './format.ts';
+import { formatElapsed, projectAttempt, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 
 /** HUD 只显示后台任务；前台已有实时卡片，不再重复。 */
 export function selectHudRuns(runs: readonly AgentRun[]): AgentRun[] {
   return runs
-    .filter((run) => run.mode === 'background' && ACTIVE.has(run.state))
+    .filter((run) => run.mode === 'background' && statePresentation(run.state).active)
     .sort((left, right) => (left.queuedAt - right.queuedAt) || left.runId.localeCompare(right.runId));
 }
 
-function elapsed(run: AgentRun, now = Date.now()): string {
-  const started = run.startedAt ?? run.queuedAt;
-  const seconds = Math.max(0, Math.floor((now - started) / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+interface HudEntry {
+  readonly member: AgentProgressView;
+  readonly goal?: string;
+}
+
+function* hudRuns(runs: readonly AgentRun[], now: number): Iterable<HudEntry> {
+  for (const run of selectHudRuns(runs)) yield { member: projectAttempt(run, now) };
+}
+
+function* hudGroups(groups: readonly DelegationViewModel[]): Iterable<HudEntry> {
+  for (const group of groups) {
+    // 续跑可改变执行模式，是否显示由当前成员决定而不是首次准入的模式。
+    let goal = group.association === 'admission' || group.association === 'ambiguous' ? group.goal
+      : group.association === 'unavailable' ? 'association unavailable' : undefined;
+    for (const member of group.members) {
+      if (member.mode !== 'background' || !statePresentation(member.state).active) continue;
+      yield { member, ...(goal === undefined ? {} : { goal }) };
+      goal = undefined;
+    }
+  }
 }
 
 /**
@@ -21,28 +36,47 @@ function elapsed(run: AgentRun, now = Date.now()): string {
  * 宽度必须来自宿主 `render(width)`，不再读 stdout。
  */
 export function formatHudLines(runs: readonly AgentRun[], width: number): string[] {
+  return renderHud(hudRuns(runs, Date.now()), width);
+}
+
+function renderHud(entries: Iterable<HudEntry>, width: number): string[] {
   const limit = normalizeWidth(width);
   if (limit === 0) return [];
-  const active = selectHudRuns(runs);
-  if (active.length === 0) return [];
-  if (limit < 48) return [truncate(`Subagents: ${active.length} active`, limit)];
   const counts = new Map<string, number>();
-  for (const run of active) counts.set(run.state, (counts.get(run.state) ?? 0) + 1);
-  const summary = [...counts.entries()].map(([state, count]) => `${count} ${state}`).join(' · ');
-  const extra = active.length > 2 ? ` · +${active.length - 2}` : '';
-  const lines = [truncate(`Subagents: ${summary}${extra}`, limit)];
-  for (const run of active.slice(0, 2)) {
-    const tool = run.lastTool === undefined ? '' : ` · ${singleLine(run.lastTool)}`;
-    const row = `${pad(run.agentId, 14)} ${pad(run.state, 9)} ${elapsed(run)}${tool}`;
-    lines.push(truncate(row.trimEnd(), limit));
+  const rows: string[] = [];
+  let active = 0;
+  let disconnected = 0;
+  for (const { member, goal } of entries) {
+    const state = statePresentation(member.state, member.availability);
+    if (state.active) active++;
+    else disconnected++;
+    if (limit < 48) continue;
+    counts.set(state.label, (counts.get(state.label) ?? 0) + 1);
+    if (rows.length === 2) continue;
+    const tool = member.activity === undefined ? '' : ` · ${singleLine(member.activity)}`;
+    const label = goal === undefined ? '' : ` · ${singleLine(goal)}`;
+    const elapsed = member.availability === 'known' ? member.elapsedMs ?? member.queueMs : undefined;
+    const row = `${pad(member.name ?? member.agentId, 14)} ${pad(state.label, 12)} ${formatElapsed(elapsed)}${tool}${label}`;
+    rows.push(truncate(row, limit));
   }
-  return lines.map((line) => (displayWidth(line) > limit ? truncate(line, limit) : line));
+  const total = active + disconnected;
+  if (total === 0) return [];
+  if (limit < 48) {
+    const unknown = disconnected === 0 ? '' : ` · ${disconnected} disconnected`;
+    return [truncate(`Subagents: ${active} active${unknown}`, limit)];
+  }
+  const summary = [...counts.entries()].map(([state, count]) => `${count} ${state}`).join(' · ');
+  const extra = total > rows.length ? ` · +${total - rows.length}` : '';
+  return [truncate(`Subagents: ${summary}${extra}`, limit), ...rows];
 }
 
 /** 宿主 widget 组件：每次 render 用真实列宽重算，不依赖 stdout 快照。 */
-export function createHudComponent(runs: () => readonly AgentRun[]): { render(width: number): readonly string[]; invalidate(): void } {
+export function createHudComponent(
+  runs: () => readonly AgentRun[],
+  groups?: () => readonly DelegationViewModel[],
+): { render(width: number): readonly string[]; invalidate(): void } {
   return {
-    render: (width: number) => formatHudLines(runs(), width),
+    render: (width: number) => groups === undefined ? formatHudLines(runs(), width) : renderHud(hudGroups(groups()), width),
     invalidate: () => {},
   };
 }

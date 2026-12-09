@@ -1,11 +1,14 @@
+from itertools import product
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
-sys.path.insert(0, '/Users/jackice/dev/src/github.com/jackice/pi-tool-ui/tests/pty')
+from pty_support import record_evidence, use_pty_helpers
+from wcwidth import wcswidth
+
+use_pty_helpers('screen', 'terminal')
 from screen import render  # noqa: E402
 from terminal import capture_tui  # noqa: E402
 
@@ -16,10 +19,9 @@ assert expected is None or version == expected, (version, expected)
 
 repo = Path(__file__).resolve().parents[2]
 provider = repo / 'tests/pty/task-export-provider.ts'
-evidence = repo / 'docs/evidence/ecosystem-layout'
 
-for pad in (0, 1):
-    with tempfile.TemporaryDirectory(prefix=f'task-pad-{pad}-') as directory:
+for columns, pad in product((40, 100), (0, 1, 2, 4)):
+    with tempfile.TemporaryDirectory(prefix=f'task-pad-{columns}-{pad}-') as directory:
         root = Path(directory)
         agent = root / 'agent'
         agent.mkdir()
@@ -29,13 +31,18 @@ for pad in (0, 1):
         screen = capture_tui(
             [pi, '--offline', '--no-approve', '--no-mcp', '-nc', '--no-session', '-ne',
              '-e', str(provider), '--model', 'task-export/local', '--tools', 'task', 'Run the task fixture'],
-            env, root, b'TASK_EXPORT_DONE', b'TASK_EXPORT_DONE', rows=60, cols=100)
-        lines = [line.replace(str(root), '<ROOT>') for line in render(screen, columns=100, lines=60)]
-        card = next(line for line in lines if '╭─ Task' in line)
+            env, root, b'TASK_EXPORT_DONE', b'TASK_EXPORT_DONE', rows=60, cols=columns)
+        lines = render(screen, columns=columns, lines=60)
+        cards = [line for line in lines if '╭─ Task' in line]
+        assert len(cards) == 1, (columns, pad, cards)
+        card = cards[0]
         leading = len(card) - len(card.lstrip(' '))
-        assert leading == pad, (pad, leading, card)
-        assert card.rstrip().endswith('╮'), card
-        report = {'host': version, 'outputPad': pad, 'leading': leading, 'card': card}
-        (evidence / f'task-pad-{version}-p{pad}.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-        print(json.dumps({'pad': pad, 'leading': leading}, ensure_ascii=False))
+        trailing = columns - wcswidth(card)
+        # Pi 的用户设置只接受 0/1；2/4 由宿主组件探针直接传入渲染上下文。
+        effective_pad = 0 if pad == 0 else 1
+        assert (leading, trailing) == (effective_pad, effective_pad), (columns, pad, leading, trailing, card)
+        assert card.endswith('╮'), card
+        report = {'host': version, 'columns': columns, 'configuredPad': pad, 'outputPad': effective_pad,
+                  'leading': leading, 'trailing': trailing, 'card': card}
+        record_evidence(f'task-pad-{version}-w{columns}-p{pad}.json', report)
 print('TASK_PAD_PASS')

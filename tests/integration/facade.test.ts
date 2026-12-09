@@ -10,11 +10,18 @@ import { resolveSkillContent } from '../../src/definitions/agents.ts';
 import { digestOf } from '../../src/runtime/identity.ts';
 import { SubagentRuntimeError, type AgentRun, type BackendHandle, type SubagentService } from '../../src/runtime/subagent-service.ts';
 
+const testScope = {
+  getSessionId: () => 'test-session',
+  getLeafId: () => 'test-branch',
+  getBranch: () => [{ id: 'test-branch' }],
+};
+
 function run(id: string): AgentRun {
   return {
     runId: id, attemptId: `${id}-attempt`, agentId: 'probe', task: 'task', mode: 'background',
     state: 'succeeded', cwd: '/tmp', tools: ['read'], queuedAt: 1, output: 'ok',
     usage: { completeness: 'complete' }, cleanup: 'confirmed', revision: 1,
+    sessionId: 'test-session', branchId: 'test-branch',
   };
 }
 
@@ -86,7 +93,7 @@ test('facade hello, list, inspect and stale epoch', async () => {
       service: h.service,
       sdk: { register: (runId: string) => { h.registrations.push(runId); } },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
     });
     const hello = await h.request('hello');
     assert.equal(hello.ok, true);
@@ -157,7 +164,7 @@ test('facade wait/reuse/resume/followUp enforce state and register children', as
       service: h.service,
       sdk: { register: (runId: string) => { h.registrations.push(runId); } },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
     });
     const hello = await h.request('hello');
     h.setEpoch((hello.result as { epoch: string }).epoch);
@@ -257,7 +264,7 @@ test('facade confirmCleanup returns the terminal run', async () => {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
     });
     const hello = await h.request('hello').then((value) => value);
     h.setEpoch((hello.result as { epoch: string }).epoch);
@@ -332,7 +339,7 @@ test('[T67] resume replays through admission without creating a second attempt',
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
       admissions,
     });
     h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
@@ -498,7 +505,7 @@ test('[T67] spawn replay with a branch-scoped admission and no current leaf fail
 });
 
 
-test('[H1-02] facade spawn replays a durable operation receipt after its run is gone', async () => {
+test('[H1-02][U03] durable spawn replay never substitutes a newer sibling attempt', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'facade-operation-'));
   try {
     const agentDir = path.join(root, 'agent');
@@ -511,12 +518,13 @@ test('[H1-02] facade spawn replays a durable operation receipt after its run is 
     const digest = digestOf({ method: 'spawn', agent: 'probe', task: 'x', mode: 'background', worktree: false, schema: null });
     admissions.commit({
       version: 1, admissionId: 'env-op', requestId: 'env-op', requestDigest: digest, delegationId: 'del-op',
-      goal: 'x', mode: 'background', owner: { sessionId: 'unknown-session' }, createdAt: 1,
+      goal: 'x', mode: 'background', owner: { sessionId: 'test-session', branchId: 'test-branch' }, createdAt: 1,
       members: [{ index: 0, agentId: 'probe', runId: 'run-op-1', initialAttemptId: 'attempt-op-1', task: 'x', cwd: root, tools: ['read'] }],
     });
-    operations.prepare({ ownerRef: 'unknown-session', operationId: 'env-op', requestDigest: digest, planned: [{ index: 0, runId: 'run-op-1', attemptId: 'attempt-op-1' }] });
-    operations.commit({ ownerRef: 'unknown-session', operationId: 'env-op', requestDigest: digest, admissionId: 'env-op', members: [{ index: 0, runId: 'run-op-1', attemptId: 'attempt-op-1' }] });
+    operations.prepare({ ownerRef: 'test-session', operationId: 'env-op', requestDigest: digest, planned: [{ index: 0, runId: 'run-op-1', attemptId: 'attempt-op-1' }] });
+    operations.commit({ ownerRef: 'test-session', operationId: 'env-op', requestDigest: digest, admissionId: 'env-op', members: [{ index: 0, runId: 'run-op-1', attemptId: 'attempt-op-1' }] });
     const h = makeHarness();
+    h.service.get = (id) => id === 'run-op-1' ? { ...run(id), attemptId: 'replacement', branchId: 'sibling', output: 'SIBLING_OUTPUT' } : undefined;
     let dispatched = 0;
     const realAdmit = (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch;
     (h.service as unknown as { admitBatch: (...args: never[]) => unknown }).admitBatch = (...args: never[]) => { dispatched += 1; return realAdmit(...args); };
@@ -524,7 +532,7 @@ test('[H1-02] facade spawn replays a durable operation receipt after its run is 
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
       admissions,
       operations,
     });
@@ -534,6 +542,7 @@ test('[H1-02] facade spawn replays a durable operation receipt after its run is 
     assert.equal(dispatched, 0, 'durable replay must not dispatch');
     assert.equal((response.result as AgentRun).runId, 'run-op-1');
     assert.equal((response.result as AgentRun).attemptId, 'attempt-op-1');
+    assert.doesNotMatch(JSON.stringify(response.result), /replacement|SIBLING_OUTPUT/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -563,7 +572,7 @@ test('[H1-03] facade exact controls reject stale attempts and replay control rec
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
       controls,
     });
     h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
@@ -576,10 +585,12 @@ test('[H1-03] facade exact controls reject stale attempts and replay control rec
 
     const first = await h.request('cancel', { runId: 'r1', attemptId: 'r1-attempt', commandId: 'cmd-1' });
     assert.equal(first.ok, true);
-    assert.equal((first.result as { state: string }).state, 'delivered');
+    assert.equal((first.result as { state: string }).state, 'unknown', 'resolving legacy cancel does not attest runner delivery');
     const replay = await h.requestWithId('retry-1', 'cancel', { runId: 'r1', attemptId: 'r1-attempt', commandId: 'cmd-1' });
     assert.equal(replay.ok, true);
     assert.equal(cancels, 1, 'replayed command must not control twice');
+    const conflict = await h.request('steer', { runId: 'r1', attemptId: 'r1-attempt', commandId: 'cmd-1', message: 'different operation' });
+    assert.equal((conflict.error as { code: string }).code, 'CONTROL_CONFLICT');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -592,19 +603,35 @@ test('[H1-03] facade historical inspect uses the exact attempt reader', async ()
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
+    let branch = 'test-branch';
+    const sessionManager = { ...testScope, getLeafId: () => branch, getBranch: () => [{ id: branch }] };
     createSubagentFacadeV2(h.pi as never, {
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
-      readAttempt: (ref) => ref.attemptId === 'old-attempt' ? { ...run(ref.runId), attemptId: 'old-attempt' } : undefined,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager } as never),
+      readAttempt: (ref) => {
+        if (ref.attemptId === 'old-attempt') return { ...run(ref.runId), attemptId: 'old-attempt' };
+        if (ref.attemptId === 'orphan-attempt') {
+          const { branchId: _branch, ...orphan } = run(ref.runId);
+          return { ...orphan, attemptId: 'orphan-attempt' };
+        }
+        return undefined;
+      },
     });
-    const response = await h.request('inspect', { runId: 'r1', attemptId: 'old-attempt' });
+    const exact = { runId: 'r1', attemptId: 'old-attempt' };
+    const response = await h.requestWithId('exact-inspect', 'inspect', exact);
     assert.equal(response.ok, true);
     assert.equal((response.result as AgentRun).attemptId, 'old-attempt');
     const missing = await h.request('inspect', { runId: 'r1', attemptId: 'missing' });
     assert.equal(missing.ok, false);
     assert.equal((missing.error as { code: string }).code, 'NOT_FOUND');
+    const orphan = await h.request('inspect', { runId: 'r1', attemptId: 'orphan-attempt' });
+    assert.equal((orphan.error as { code: string }).code, 'FORBIDDEN');
+    branch = 'sibling-branch';
+    const replay = await h.requestWithId('exact-inspect', 'inspect', exact);
+    assert.equal((replay.error as { code: string }).code, 'FORBIDDEN', 'same callId does not bypass branch authorization');
+    assert.equal(replay.result, undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -623,7 +650,7 @@ test('[H1-03] owner open recovers a token after ACK loss and fences generation',
       service: h.service,
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
-      getContext: () => ({ cwd: root, isProjectTrusted: () => false } as never),
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
       owners,
     });
     h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
@@ -655,6 +682,16 @@ test('[H1-03] owner open recovers a token after ACK loss and fences generation',
     const missingCancelToken = await h.request('cancel', { runId: 'r1' }, { controllerToken: 'wrong' });
     assert.equal(missingCancelToken.ok, false);
     assert.equal((missingCancelToken.error as { code: string }).code, 'FORBIDDEN');
+    for (const [method, options] of [
+      ['reuse', {}], ['resume', { task: 'next' }], ['followUp', { task: 'next' }], ['reattach', {}], ['confirmCleanup', {}],
+    ] as const) {
+      const denied = await h.request(method, { runId: 'r1', ...options });
+      assert.deepEqual(denied.error, { code: 'FORBIDDEN', message: 'active owner requires a matching controllerToken for mutations' });
+    }
+    const authorized = await h.request('confirmCleanup', { runId: 'r1' }, { controllerToken: acquiredToken }, 'confirm-control');
+    assert.equal(authorized.ok, true);
+    const replayWithoutController = await h.requestWithId('confirm-control', 'confirmCleanup', { runId: 'r1' });
+    assert.equal(replayWithoutController.ok, false);
     const releasedAgain = await h.request('owner.release', { token: acquiredToken });
     assert.equal(releasedAgain.ok, true);
   } finally {

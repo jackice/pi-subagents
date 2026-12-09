@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { TASK_NAMESPACE, canonicalJson, deriveApiDelegationId, digestOf, uuidV5 } from '../runtime/identity.ts';
+import { ROOT_ANCHOR, TASK_NAMESPACE, canonicalJson, deriveApiDelegationId, digestOf, uuidV5 } from '../runtime/identity.ts';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { agentDigest, loadAgentDefinitions, resolveSkillContent, resolveSkillManifest } from '../definitions/agents.ts';
@@ -8,8 +8,10 @@ import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 import type { WorktreeManager } from '../worktree/manager.ts';
 import type { AdmissionStore } from '../storage/admission-store.ts';
 import type { OperationStore, OperationLookup } from '../storage/operation-store.ts';
-import type { ControlStore } from '../storage/control-store.ts';
+import { ControlError, type ControlStore } from '../storage/control-store.ts';
 import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
+import { assertAttemptController, assertVisibleAttempt, currentAttemptScope, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt } from '../integration/attempt-access.ts';
+import { dispatchAttemptControl } from '../integration/attempt-control.ts';
 import type { ManagedWorkspaces } from '../worktree/managed.ts';
 
 import { PROTOCOL_VERSION, ProtocolError, buildHello, parseDelegateRequest, type Receipt } from './protocol-v2.ts';
@@ -101,23 +103,21 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     projectTrusted: ctx.isProjectTrusted(),
     includeBuiltins: true,
   });
-  const run = (runId: unknown): AgentRun => {
-    const id = textParam(runId, 'runId', 128);
-    (deps.service as { assertOwner?: (runId: string, sessionId?: string) => void }).assertOwner?.call(deps.service, id, deps.getContext()?.sessionManager?.getSessionId());
-    const found = deps.service.get(id);
-    if (found === undefined) throw new ApiError('RUN_NOT_FOUND', `run not found: ${id}`);
-    return found;
-  };
-  const branchIds = (ctx: ExtensionContext): string[] | undefined => {
-    if (ctx.sessionManager === undefined) return undefined;
-    const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
-    const leaf = ctx.sessionManager.getLeafId();
-    return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
-  };
   const ownerOf = (ctx: ExtensionContext): { sessionId?: string; branchId?: string } => {
     if (ctx.sessionManager === undefined) return {};
-    const branchId = ctx.sessionManager.getLeafId();
-    return { sessionId: ctx.sessionManager.getSessionId(), ...(branchId === null ? {} : { branchId }) };
+    return { sessionId: ctx.sessionManager.getSessionId(), branchId: ctx.sessionManager.getLeafId() ?? ROOT_ANCHOR };
+  };
+  const currentRun = (id: string) => deps.service.get(id);
+  const replayMember = (ctx: ExtensionContext, ref: { runId: string; attemptId: string }): AgentRun => {
+    const scope = currentAttemptScope(ctx.sessionManager);
+    if (scope !== undefined) {
+      try {
+        return resolveVisibleAttempt(scope, ref, currentRun, deps.readAttempt);
+      } catch (error) {
+        if (!(error instanceof SubagentRuntimeError) || error.code !== 'NOT_FOUND') throw error;
+      }
+    }
+    return { ...ref, state: 'unknown', availability: 'unknown' } as never;
   };
   /** v2 operation receipt 的持久重放：跨重启返回原 member refs，不重新派发。 */
   const operationReplay = (ctx: ExtensionContext, requestIdRaw: string, requestDigest: string): { admission: NonNullable<ReturnType<AdmissionStore['read']>>; members: Array<{ runId: string; attemptId: string }> } | undefined => {
@@ -131,7 +131,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     if (admission === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `operation receipt ${lookup.receipt.admissionId} has no admission`);
     const existingOwner = admission.owner.sessionId;
     if (existingOwner !== undefined && existingOwner !== sessionId) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
-    const currentBranch = ctx.sessionManager?.getLeafId() ?? null;
+    const currentBranch = ownerOf(ctx).branchId;
     if (admission.owner.branchId !== undefined && admission.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
     return { admission, members: lookup.receipt.members.map((member) => ({ runId: member.runId, attemptId: member.attemptId })) };
   };
@@ -153,7 +153,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     if (durable !== undefined) {
       const member = durable.members[0];
       if (member === undefined) throw new ApiError('CONFLICT', 'operation receipt has no members');
-      return deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.attemptId, state: 'unknown', availability: 'unknown' } as never);
+      return replayMember(ctx, member);
     }
     // 先用稳定 requestId 查已提交 admission：跨重启/缓存淘汰的重放不再取新 worktree 或重新派发。
     const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
@@ -161,11 +161,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawn request');
       const existingOwner = existing.owner.sessionId;
       if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
-      const currentBranch = ctx.sessionManager?.getLeafId() ?? null;
+      const currentBranch = ownerOf(ctx).branchId;
       if (existing.owner.branchId !== undefined && existing.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
-      const run = deps.service.get(existing.members[0]?.runId as string);
-      if (run === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `admission ${existing.admissionId} exists but its run is not loaded`);
-      return run;
+      const member = existing.members[0];
+      if (member === undefined) throw new ApiError('REPLAY_UNAVAILABLE', 'admission has no members');
+      return replayMember(ctx, { runId: member.runId, attemptId: member.initialAttemptId });
     }
     const runId = randomUUID();
     const lease = wantsWorktree ? deps.worktrees?.acquire({ cwd: ctx.cwd, runId }) : undefined;
@@ -178,10 +178,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestDigest,
         goal: task.length > 1024 ? `${task.slice(0, 1021)}…` : task,
         mode,
-        owner: {
-          ...(sessionId === undefined ? {} : { sessionId }),
-          ...(ctx.sessionManager?.getLeafId() === null ? {} : { branchId: ctx.sessionManager?.getLeafId() as string }),
-        },
+        owner: ownerOf(ctx),
         items: [{
           agent, task, mode, cwd: lease?.worktree ?? ctx.cwd, ...ownerOf(ctx),
           ...(lease === undefined ? {} : { worktreePath: lease.worktree, worktreeLease: lease.leaseId, worktreeRoot: lease.root }),
@@ -199,9 +196,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     const ctx = context();
     const assertMutationOwner = (_value: Record<string, unknown>): void => {
       const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
-      const record = deps.owners?.read(ownerRef);
-      if (record?.state !== 'active') return;
-      if (!deps.owners?.authenticate(ownerRef, controllerToken ?? '')) throw new ApiError('FORBIDDEN', 'active owner requires a matching controllerToken for mutations');
+      assertAttemptController(deps.owners, ownerRef, controllerToken);
     };
     if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'delegate', 'getByOperation', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.close'], ...buildHello() };
     if (method === 'listAgents') {
@@ -224,8 +219,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       }));
     }
     if (method === 'list') {
-      const listFor = (deps.service as { listFor?: (sessionId: string | undefined, branchId?: string | readonly string[]) => AgentRun[] }).listFor;
-      return (listFor === undefined ? deps.service.list() : listFor.call(deps.service, ctx.sessionManager?.getSessionId(), branchIds(ctx))).map(serialize);
+      return listVisibleAttempts(deps.service, currentAttemptScope(ctx.sessionManager)).map(serialize);
     }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
     const receiptOf = (input: {
@@ -340,6 +334,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       if (lookup?.state === 'committed') {
         const admission = deps.admissions?.read(lookup.receipt.admissionId);
         if (admission === undefined) return { state: 'unknown', reason: 'ADMISSION_MISSING' };
+        if (admission.owner.branchId !== undefined) assertVisibleAttempt(admission.owner, currentAttemptScope(ctx.sessionManager));
         return {
           state: 'found',
           receipt: receiptOf({
@@ -375,71 +370,57 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const requestDigest = digestOf({ method: 'spawnMany', mode, tasks: inputs.map((input) => ({ agent: input.agent.id, task: input.task })) });
       const durable = operationReplay(ctx, requestIdRaw, requestDigest);
       if (durable !== undefined) {
-        return durable.members.map((member) => deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.attemptId, state: 'unknown', availability: 'unknown' } as never));
+        return durable.members.map((member) => serialize(replayMember(ctx, member)));
       }
       const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
       if (existing !== undefined) {
         if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawnMany request');
         const existingOwner = existing.owner.sessionId;
         if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
-        const currentBranch = ctx.sessionManager?.getLeafId() ?? null;
+        const currentBranch = ownerOf(ctx).branchId;
         if (existing.owner.branchId !== undefined && existing.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
-        return existing.members.map((member: { runId: string; initialAttemptId: string }) => serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.initialAttemptId, state: 'unknown', availability: 'unknown' } as never)));
+        return existing.members.map((member) => serialize(replayMember(ctx, { runId: member.runId, attemptId: member.initialAttemptId })));
       }
       const admitted = deps.service.admitBatch({
         delegationId, requestId: requestIdRaw, operationId: requestIdRaw, ownerRef: sessionId ?? 'unknown-session', requestDigest, goal: 'Delegated tasks', mode,
-        owner: {
-          ...(sessionId === undefined ? {} : { sessionId }),
-          ...(ctx.sessionManager?.getLeafId() === null ? {} : { branchId: ctx.sessionManager?.getLeafId() as string }),
-        },
+        owner: ownerOf(ctx),
         items: inputs,
       }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
       return admitted.runs.map(serialize);
     }
-    // 受信上下文没有 sessionManager 时保持现状；有则强制 owner + branch 可见性。
-    const owned = (id: unknown): AgentRun => {
-      const target = run(id);
-      if (ctx.sessionManager !== undefined) {
-        deps.service.assertOwner(target.runId, ctx.sessionManager.getSessionId(), branchIds(ctx));
-      }
-      return target;
-    };
     const attemptIdOf = (params: Record<string, unknown>): string | undefined => params.attemptId === undefined ? undefined : textParam(params.attemptId, 'attemptId', 128);
-    const exactOwned = (params: Record<string, unknown>): { run: AgentRun; attemptId?: string } => {
+    const exactOwned = (params: Record<string, unknown>, scope = currentAttemptScope(ctx.sessionManager)): AgentRun => {
+      const runId = textParam(params.runId, 'runId', 128);
       const attemptId = attemptIdOf(params);
-      const target = owned(params.runId);
-      if (attemptId !== undefined && target.attemptId !== attemptId) {
-        throw new ApiError('ATTEMPT_MISMATCH', `attempt mismatch for ${target.runId}: current ${target.attemptId}`);
-      }
-      return { run: target, ...(attemptId === undefined ? {} : { attemptId }) };
+      return resolveControlTarget(scope, { runId, ...(attemptId === undefined ? {} : { attemptId }) }, currentRun);
     };
     if (method === 'inspect') {
       strictKeys(params, ['runId', 'attemptId'], 'inspect params');
       const attemptId = attemptIdOf(params);
-      if (attemptId === undefined) return serialize(owned(params.runId));
-      const current = deps.service.get(textParam(params.runId, 'runId', 128));
-      if (current !== undefined && current.attemptId === attemptId) {
-        if (ctx.sessionManager !== undefined) deps.service.assertOwner(current.runId, ctx.sessionManager.getSessionId(), branchIds(ctx));
-        return serialize(current);
-      }
-      const historical = deps.readAttempt?.({ runId: textParam(params.runId, 'runId', 128), attemptId });
-      if (historical === undefined) throw new ApiError('NOT_FOUND', `attempt not found: ${String(params.runId)}/${attemptId}`);
-      return serialize(historical);
+      const runId = textParam(params.runId, 'runId', 128);
+      return serialize(resolveVisibleAttempt(currentAttemptScope(ctx.sessionManager),
+        { runId, ...(attemptId === undefined ? {} : { attemptId }) },
+        (id) => deps.service.get(id), deps.readAttempt));
     }
     if (method === 'wait') {
       strictKeys(params, ['runId', 'attemptId'], 'wait params');
-      const exact = exactOwned(params);
-      if (exact.attemptId === undefined) return serialize(await deps.service.wait(exact.run.runId));
-      return serialize(await deps.service.waitExact({ runId: exact.run.runId, attemptId: exact.attemptId }));
+      const attemptId = attemptIdOf(params);
+      const runId = textParam(params.runId, 'runId', 128);
+      const target = resolveControlTarget(currentAttemptScope(ctx.sessionManager), { runId, ...(attemptId === undefined ? {} : { attemptId }) }, (id) => deps.service.get(id));
+      const final = attemptId === undefined ? await deps.service.wait(runId) : await deps.service.waitExact({ runId, attemptId });
+      assertVisibleAttempt(final, currentAttemptScope(deps.getContext()?.sessionManager));
+      if (final.runId !== runId || final.attemptId !== target.attemptId) throw new ApiError('ATTEMPT_MISMATCH', 'wait result belongs to a different attempt');
+      return serialize(final);
     }
     if (method === 'reuse') {
       strictKeys(params, ['runId', 'attemptId'], 'reuse params');
       const attemptId = typeof params.attemptId === 'string' && params.attemptId.length > 0 ? params.attemptId : undefined;
-      return serialize(deps.service.reuse(owned(params.runId), ownerOf(ctx), attemptId === undefined ? {} : { attemptId }));
+      const source = resolveControlTarget(currentAttemptScope(ctx.sessionManager), { runId: textParam(params.runId, 'runId', 128) }, currentRun);
+      return serialize(deps.service.reuse(source, ownerOf(ctx), attemptId === undefined ? {} : { attemptId }));
     }
     if (method === 'resume' || method === 'followUp') {
       strictKeys(params, ['runId', 'task', 'mode', 'attemptId'], `${method} params`);
-      const previous = exactOwned(params).run;
+      const previous = exactOwned(params);
       const agent = findAgent(definitions(ctx), previous.agentId);
       const task = textParam(params.task, 'task', 64 * 1024);
       const mode = (params.mode ?? previous.mode) as RunMode;
@@ -452,16 +433,16 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       if (durable !== undefined) {
         const member = durable.members[0];
         if (member === undefined) throw new ApiError('CONFLICT', 'operation receipt has no members');
-        return serialize(deps.service.get(member.runId) ?? ({ runId: member.runId, attemptId: member.attemptId, state: 'unknown', availability: 'unknown' } as never));
+        return serialize(replayMember(ctx, member));
       }
       // 重放先于状态校验：缓存淘汰/重启后源 run 可能已变化，但仍必须返回已提交 attempt。
       const existing = deps.admissions?.findByRequest(requestId)[0];
       if (existing !== undefined) {
         if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different resume request');
         const member = existing.members[0];
-        const resumed = member === undefined ? undefined : deps.service.get(member.runId);
-        if (resumed === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `resume admission ${existing.admissionId} exists but its run is not loaded`);
-        return serialize(resumed);
+        assertVisibleAttempt(existing.owner, currentAttemptScope(ctx.sessionManager));
+        if (member === undefined) throw new ApiError('REPLAY_UNAVAILABLE', 'resume admission has no members');
+        return serialize(replayMember(ctx, { runId: member.runId, attemptId: member.initialAttemptId }));
       }
       const key = method === 'followUp' ? 'followUp' : 'resumable';
       const allowed = method === 'followUp' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
@@ -477,10 +458,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestDigest,
         goal: `resume ${previous.runId}`.slice(0, 1024),
         mode,
-        owner: {
-          ...(sessionId === undefined ? {} : { sessionId }),
-          ...(ctx.sessionManager?.getLeafId() === null ? {} : { branchId: ctx.sessionManager?.getLeafId() as string }),
-        },
+        owner: ownerOf(ctx),
         items: [{
           agent, task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx),
           ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
@@ -495,46 +473,48 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     }
     if (method === 'reattach') {
       strictKeys(params, ['runId', 'attemptId'], 'reattach params');
-      const previous = exactOwned(params).run;
+      const previous = exactOwned(params);
       if (deps.service.hasHandle(previous.runId)) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
       const attachment = await reattachDetachedRun(previous, deps.agentDir());
       if (attachment.kind !== 'handle') throw new ApiError('REATTACH_FAILED', `reattach returned ${attachment.kind}`);
-      if (!deps.service.reattach(previous, attachment.handle)) {
-        attachment.handle.close?.();
-        throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
+      let attached = false;
+      try {
+        const scope = requireAttemptScope(currentAttemptScope(context().sessionManager));
+        assertAttemptController(deps.owners, scope.sessionId, controllerToken);
+        const target = resolveControlTarget(scope, previous, currentRun);
+        attached = deps.service.reattach(target, attachment.handle);
+        if (!attached) throw new ApiError('ALREADY_ATTACHED', 'run already has a controller handle');
+        return serialize(resolveControlTarget(scope, previous, currentRun));
+      } finally {
+        if (!attached) attachment.handle.close?.();
       }
-      return serialize(owned(params.runId));
     }
     if (method === 'confirmCleanup') {
       strictKeys(params, ['runId', 'attemptId'], 'confirmCleanup params');
-      return serialize(deps.service.confirmCleanup(exactOwned(params).run.runId));
+      return serialize(deps.service.confirmCleanup(exactOwned(params).runId));
     }
     if (method === 'cancel' || method === 'steer') {
       const isCancel = method === 'cancel';
       strictKeys(params, isCancel ? ['runId', 'attemptId', 'commandId'] : ['runId', 'attemptId', 'message', 'commandId'], `${method} params`);
-      assertMutationOwner(params);
-      const exact = exactOwned(params);
-      const message = isCancel ? undefined : textParam(params.message, 'message', 32 * 1024);
+      const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+      assertAttemptController(deps.owners, scope.sessionId, controllerToken);
+      const runId = textParam(params.runId, 'runId', 128);
+      const attemptId = attemptIdOf(params);
+      const target = resolveControlTarget(scope, { runId, ...(attemptId === undefined ? {} : { attemptId }) }, (id) => deps.service.get(id));
+      const ref = { runId: target.runId, attemptId: target.attemptId };
       const commandId = params.commandId === undefined ? undefined : textParam(params.commandId, 'commandId', 128);
-      const ref = { runId: exact.run.runId, attemptId: exact.run.attemptId };
-      if (commandId === undefined || deps.controls === undefined) {
-        if (isCancel) return serialize(await deps.service.cancelExact(ref));
-        await deps.service.steerExact(ref, message as string);
-        return { accepted: true };
-      }
-      const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
-      const existing = deps.controls.get(ownerRef, commandId);
-      if (existing !== undefined) return { commandId, state: existing.state, ref: existing.target };
-      const digest = digestOf({ method, ref, message: message ?? null });
-      deps.controls.begin({ ownerRef, commandId, kind: isCancel ? 'cancel' : 'steer', target: ref, payloadDigest: digest });
-      try {
-        if (isCancel) await deps.service.cancelExact(ref);
-        else await deps.service.steerExact(ref, message as string);
-        return { commandId, state: deps.controls.settle({ ownerRef, commandId, state: 'delivered' }).state, ref };
-      } catch (error) {
-        try { deps.controls.settle({ ownerRef, commandId, state: 'unknown', reason: error instanceof Error ? error.message : String(error) }); } catch { /* keep original error */ }
-        throw error;
-      }
+      const command = isCancel
+        ? { kind: 'cancel' as const }
+        : { kind: 'steer' as const, message: textParam(params.message, 'message', 32 * 1024) };
+      const result = await dispatchAttemptControl(
+        { service: deps.service, controls: deps.controls, ownerRef: scope.sessionId },
+        { ref, commandId: commandId ?? uuidV5(TASK_NAMESPACE, canonicalJson(['control', scope.sessionId, requestIdRaw])), ...command },
+      );
+      if (commandId !== undefined) return { commandId, state: result.state, ref: result.ref };
+      if (result.state === 'rejected') throw new ApiError(result.reason ?? 'CONTROL_REJECTED', 'control was rejected');
+      if (isCancel) return serialize(result.run ?? target);
+      if (result.state === 'unknown') throw new ApiError('UNKNOWN', 'control delivery could not be verified');
+      return { accepted: true };
     }
     if (method.startsWith('workspace.')) {
       const workspaces = deps.workspaces;
@@ -596,10 +576,6 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const envelopeOwner = raw.ownerRef;
         if (envelopeOwner !== undefined && envelopeOwner !== (context().sessionManager?.getSessionId() ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'envelope ownerRef does not match the session');
         if (raw.controllerToken !== undefined && typeof raw.controllerToken !== 'string') throw new ApiError('INVALID_REQUEST', 'controllerToken must be a string');
-        const cached = seen.get(id);
-        if (cached !== undefined) { reply(cached); return; }
-        const inFlight = pending.get(id);
-        if (inFlight !== undefined) { reply(await inFlight); return; }
         const method = textParam(raw.method, 'method', 64);
         const mutating = ['spawn', 'spawnMany', 'delegate', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'].includes(method);
         if (mutating) {
@@ -608,6 +584,20 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         }
         const controllerToken = typeof raw.controllerToken === 'string' ? raw.controllerToken : undefined;
+        const requestOwner = ownerOf(context());
+        if (['reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup'].includes(method)) {
+          const scope = requireAttemptScope(currentAttemptScope(context().sessionManager));
+          assertAttemptController(deps.owners, scope.sessionId, controllerToken);
+        }
+        // 对受作用域保护的读取重新授权；控制重放仅使用授权后的持久命令记录。
+        const cacheable = !['inspect', 'list', 'wait', 'cancel', 'steer'].includes(method);
+        const cacheKey = JSON.stringify([epoch, requestOwner.sessionId, requestOwner.branchId, method, id]);
+        if (cacheable) {
+          const cached = seen.get(cacheKey);
+          if (cached !== undefined) { reply(cached); return; }
+          const inFlight = pending.get(cacheKey);
+          if (inFlight !== undefined) { reply(await inFlight); return; }
+        }
         const work = (async (): Promise<Reply> => {
           try {
             const result = await dispatch(method, raw.params ?? {}, id, controllerToken);
@@ -617,29 +607,24 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
               ? error.code
               : error instanceof SubagentRuntimeError
                 ? error.code
-                : error instanceof OwnerError
+                : error instanceof OwnerError || error instanceof ControlError
                   ? error.code
                   : 'INTERNAL_ERROR';
             return { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
           }
         })();
-        pending.set(id, work);
+        if (cacheable) pending.set(cacheKey, work);
         const out = await work;
-        pending.delete(id);
-        seen.set(id, out);
-        if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
-        reply(out);
-      } catch (error) {
-        const code = error instanceof ApiError
-          ? error.code
-          : error instanceof SubagentRuntimeError
-            ? error.code
-            : 'INTERNAL_ERROR';
-        const out: Reply = { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
-        if (id.length > 0) {
-          seen.set(id, out);
+        if (cacheable && pending.get(cacheKey) === work) {
+          pending.delete(cacheKey);
+          seen.set(cacheKey, out);
           if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
         }
+        reply(out);
+      } catch (error) {
+        const code = error instanceof ApiError || error instanceof SubagentRuntimeError || error instanceof OwnerError
+          ? error.code : 'INTERNAL_ERROR';
+        const out: Reply = { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
         reply(out);
       }
     })();

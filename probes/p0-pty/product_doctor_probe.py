@@ -44,6 +44,16 @@ if MODE in ("inspect", "inspect-live", "inspect-search"):
     "updatedAt": int(time.time() * 1000),
     "state": "intent",
 }, indent=2), encoding="utf-8")
+if MODE == "status":
+    attempt = AGENT / "subagents" / "runs" / "product-run" / "attempts" / "product-attempt"
+    attempt.mkdir(parents=True)
+    (attempt / "run.json").write_text(json.dumps({
+        "runId": "product-run", "attemptId": "product-attempt", "sessionId": "product-status-session",
+        "branchId": "root", "agentId": "probe", "task": "status fixture", "mode": "background",
+        "state": "succeeded", "cwd": str(WORK), "tools": [], "queuedAt": 1, "endedAt": 2,
+        "usage": {"completeness": "unknown"}, "cleanup": "confirmed", "revision": 1,
+    }), encoding="utf-8")
+    STATUS_LINE = "product-run/product-attempt state=succeeded"
 
 env = os.environ.copy()
 env.update({
@@ -55,8 +65,9 @@ env.update({
 argv = [
     PI, "--no-extensions", "-e", EXT,
     "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
-    "--no-mcp", "--no-session", "--tui-mode", "regular",
+    "--no-mcp", "--tui-mode", "regular",
 ]
+argv.extend(["--session-id", "product-status-session"] if MODE == "status" else ["--no-session"])
 
 pid, fd = pty.fork()
 if pid == 0:
@@ -90,7 +101,7 @@ while time.time() - started < 40:
             raw.extend(chunk)
     text = text_now()
     if MODE == "status":
-        wanted = ("Subagent runs (1)", "product-run status=pending")
+        wanted = ("Subagent runs (1)", STATUS_LINE)
     elif MODE in ("inspect", "inspect-live", "inspect-search"):
         wanted = ("doctor: status=pending", "result: present state=succeeded textChars=6", "#1 state=running", "#2 tool_start tool=slow_probe", "#3 tool_end tool=slow_probe") if MODE == "inspect-live" else ("doctor: status=pending", "result: present state=succeeded textChars=6", "#1 state=running", "#2 tool_start tool=slow_probe")
     else:
@@ -107,7 +118,7 @@ while time.time() - started < 40:
             command = f"/subagents doctor --launch {LAUNCH}\r"
         send_once("command", command.encode())
     if MODE == "status":
-        ready_text = "product-run status=pending"
+        ready_text = STATUS_LINE
     elif MODE in ("inspect", "inspect-live", "inspect-search"):
         ready_text = "#2 tool_start tool=slow_probe"
     else:

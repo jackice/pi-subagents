@@ -56,3 +56,16 @@ test('[H1-03] corrupt control records fail closed', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[U03] two control stores grant a dispatch claim only to the writer', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'control-claim-'));
+  try {
+    const first = new ControlStore(dir);
+    const restarted = new ControlStore(dir);
+    assert.equal(first.claim(input()).created, true);
+    assert.equal(restarted.claim(input()).created, false);
+    assert.throws(() => restarted.claim(input({ payloadDigest: 'b'.repeat(64) })), { code: 'CONTROL_CONFLICT' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

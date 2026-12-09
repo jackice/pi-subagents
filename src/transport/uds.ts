@@ -4,7 +4,11 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ControlExecutor } from '../runtime/control.ts';
 import type { LeaseCredentials } from '../runtime/lease.ts';
+import type { AttemptControlCommand, AttemptControlOutcome } from '../runtime/subagent-service.ts';
+import type { ControlTarget } from '../storage/control-store.ts';
 import { assertPrivateSocket } from './peer-auth.ts';
+
+type RunnerIdentity = ControlTarget & { nonce: string };
 
 const MAX_FRAME_BYTES = 128 * 1024;
 
@@ -253,7 +257,9 @@ export class UdsClient {
       const waiter = this.pending.get(frame.id);
       if (waiter === undefined) continue;
       this.pending.delete(frame.id);
-      if (frame.ok === true) {
+      if (frame.v !== 1 || typeof frame.ok !== 'boolean') {
+        waiter.reject(new ProtocolError('invalid response envelope'));
+      } else if (frame.ok) {
         waiter.resolve(frame.result);
       } else {
         const error = isRecord(frame.error) ? frame.error : {};
@@ -288,6 +294,13 @@ export class UdsClient {
   request(method: string, params?: unknown, timeoutMs = 5000, auth?: LeaseCredentials): Promise<unknown> {
     if (this.closed) return Promise.reject(new ProtocolError('connection closed', 'CONNECTION_CLOSED'));
     const id = randomUUID();
+    const frame = encodeFrame({
+      v: 1,
+      id,
+      method,
+      ...(params === undefined ? {} : { params }),
+      ...(auth === undefined ? {} : { auth }),
+    });
     const { promise, resolve, reject } = Promise.withResolvers<unknown>();
     const timer = setTimeout(() => {
       this.pending.delete(id);
@@ -303,18 +316,12 @@ export class UdsClient {
         reject(error);
       },
     });
-    this.socket.write(encodeFrame({
-      v: 1,
-      id,
-      method,
-      ...(params === undefined ? {} : { params }),
-      ...(auth === undefined ? {} : { auth }),
-    }));
+    this.socket.write(frame);
     return promise;
   }
 
   close(): void {
-    this.closed = true;
+    this.failAll(new ProtocolError('connection closed', 'CONNECTION_CLOSED'));
     this.socket.destroy();
   }
 }
@@ -323,6 +330,9 @@ export class RemoteControlExecutor implements ControlExecutor {
   private readonly client: UdsClient;
   private readonly auth: LeaseCredentials | undefined;
   private readonly timeoutMs: number;
+  private sequence = 0;
+  private controlsInFlight = 0;
+  private closeAfterControl = false;
 
   constructor(client: UdsClient, auth?: LeaseCredentials, timeoutMs = 30_000) {
     this.client = client;
@@ -341,6 +351,42 @@ export class RemoteControlExecutor implements ControlExecutor {
     }, this.timeoutMs, this.auth));
     if (result === 'queued' || result === 'delivered' || result === 'unknown') return result;
     throw new ProtocolError('invalid steer result', 'PROTOCOL_ERROR');
+  }
+
+  /** 有命令 ID 的业务控制只发送一次；传输错误或旧 runner 响应不得确认送达。 */
+  async control(target: RunnerIdentity, command: AttemptControlCommand): Promise<AttemptControlOutcome> {
+    const unknown = { state: 'unknown', reason: 'ACK_UNAVAILABLE' } as const;
+    if (this.closeAfterControl) return unknown;
+    const { runId, attemptId, nonce } = target;
+    const { kind, commandId } = command;
+    const sequence = ++this.sequence;
+    this.controlsInFlight += 1;
+    try {
+      this.client.reconnect();
+      const result = await this.client.request(kind, {
+        runId, attemptId, nonce, sequence, commandId,
+        ...(kind === 'steer' ? { message: command.message } : {}),
+      }, this.timeoutMs, this.auth);
+      if (isRecord(result) && result.runId === runId && result.attemptId === attemptId
+        && result.nonce === nonce && result.sequence === sequence && result.commandId === commandId) {
+        if (result.state === 'delivered') return { state: 'delivered' };
+        if (result.state === 'rejected' && (result.reason === 'ALREADY_TERMINAL' || result.reason === 'ALREADY_CANCELLING')) {
+          return { state: 'rejected', reason: result.reason };
+        }
+      }
+      return unknown;
+    } catch {
+      return unknown;
+    } finally {
+      this.controlsInFlight -= 1;
+      if (this.closeAfterControl && this.controlsInFlight === 0) this.client.close();
+    }
+  }
+
+  /** 结果文件可能先到，保留同一连接直到已发出的 ACK 收齐或超时。 */
+  closeWhenIdle(): void {
+    this.closeAfterControl = true;
+    if (this.controlsInFlight === 0) this.client.close();
   }
 
   private async withRetry<T>(operation: () => Promise<T>): Promise<T> {
@@ -362,6 +408,7 @@ export class RemoteControlExecutor implements ControlExecutor {
   }
 
   close(): void {
+    this.closeAfterControl = true;
     this.client.close();
   }
 }

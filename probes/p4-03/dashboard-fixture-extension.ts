@@ -12,8 +12,9 @@ export default function fixtureExtension(pi: ExtensionAPI): void {
     description: 'Open the subagent dashboard with a fake run',
     handler: async (_args, ctx) => {
       await showDashboard(ctx.ui as never, 'Subagents dashboard', () => [run], {
-        onCancel: async () => 'cancelled',
-        onSteer: async () => 'steered',
+        scopeToken: () => 'fixture-scope',
+        onCancel: async () => ({ state: 'accepted' }),
+        onSteer: async () => ({ state: 'accepted' }),
       });
     },
   });

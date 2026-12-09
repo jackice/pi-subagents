@@ -143,6 +143,7 @@ export async function startDetachedRun(
     executor = new RemoteControlExecutor(client, { leaseId: lease.leaseId, epoch: lease.epoch });
     return executor;
   };
+  const identity = { runId: input.runId, attemptId: input.attemptId, nonce };
   /**
    * 不设全程超时：等待权威结果文件；只有 runner 身份确证消失才判 interrupted。
    * 观察层（服务/工具）负责把长时间无结果表达为 unavailable，而不是把任务判失败。
@@ -150,22 +151,23 @@ export async function startDetachedRun(
   const resultPromise = (async (): Promise<BackendResult> => {
     try {
       for (;;) {
-        if (existsSync(resultPath)) return readResultEnvelope(resultPath, { runId: input.runId, attemptId: input.attemptId, nonce });
+        if (existsSync(resultPath)) return readResultEnvelope(resultPath, identity);
         if (child.pid === undefined || childStart === null || processStart(child.pid) !== childStart) {
-          if (existsSync(resultPath)) return readResultEnvelope(resultPath, { runId: input.runId, attemptId: input.attemptId, nonce });
+          if (existsSync(resultPath)) return readResultEnvelope(resultPath, identity);
           return { error: 'interrupted' };
         }
         // 这个轮询是结果观察的唯一驱动，不能 unref：Node 22 会在无其它引用时提前结束事件循环。
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     } finally {
-      executor?.close();
+      executor?.closeWhenIdle();
       leaseStore.release(lease.leaseId);
     }
   })();
   return {
     steer: async (text) => { await ensureExecutor().steer(text, randomUUID()); },
     abort: async () => { await ensureExecutor().abort(randomUUID()); },
+    control: (command) => ensureExecutor().control(identity, command),
     result: resultPromise,
   };
 }
@@ -232,6 +234,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   const identityPath = path.join(base, 'identity.json');
   if (!existsSync(manifestPath) || !existsSync(identityPath)) return { kind: 'unknown', reason: 'detached manifest or identity missing' };
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
+  if (typeof manifest.nonce !== 'string' || manifest.nonce.length === 0) return { kind: 'unknown', reason: 'runner nonce is missing' };
   const identity = JSON.parse(readFileSync(identityPath, 'utf8')) as { pid?: unknown; start?: unknown };
   if (typeof identity.pid !== 'number' || typeof identity.start !== 'string') return { kind: 'unknown', reason: 'identity is malformed' };
   if (processStart(identity.pid) !== identity.start) return { kind: 'dead', reason: 'runner process is not the same identity' };
@@ -280,6 +283,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   const buffered: unknown[] = [];
   let sink: (event: unknown) => void = (event) => { buffered.push(event); };
   const executor = new RemoteControlExecutor(new UdsClient(manifest.socketPath), { leaseId: lease.leaseId, epoch: lease.epoch });
+  const controlIdentity = { runId: run.runId, attemptId: run.attemptId, nonce: manifest.nonce };
   const events = new UdsEventStream({
     client: new UdsClient(manifest.socketPath),
     auth: { leaseId: lease.leaseId, epoch: lease.epoch },
@@ -304,12 +308,13 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     handle: {
       steer: async (text) => { await executor.steer(text, randomUUID()); },
       abort: async () => { await executor.abort(randomUUID()); },
+      control: (command) => executor.control(controlIdentity, command),
       result: (async () => {
         try {
-          return await waitForDetachedResult(resultPath, { runId: run.runId, attemptId: run.attemptId, ...(typeof manifest.nonce === 'string' ? { nonce: manifest.nonce } : {}) }, identity.pid as number, identity.start as string, abort.signal);
+          return await waitForDetachedResult(resultPath, controlIdentity, identity.pid as number, identity.start as string, abort.signal);
         } finally {
           events.stop();
-          executor.close();
+          executor.closeWhenIdle();
         }
       })(),
       ...(typeof observedSnapshot?.state === 'string' ? { snapshot: { state: observedSnapshot.state, ...(typeof observedSnapshot.lastTool === 'string' ? { lastTool: observedSnapshot.lastTool } : {}), ...(typeof observedSnapshot.events === 'number' ? { events: observedSnapshot.events } : {}) } } : {}),

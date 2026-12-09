@@ -73,10 +73,11 @@ export class RunStore {
   }
 
   /** 每个 run 的最新 attempt，按 queuedAt 倒序（同值以 runId 稳定排序）。 */
-  list(): AgentRun[] {
+  list(visible?: (attempt: AgentRun) => boolean): AgentRun[] {
     this.ensureLoaded();
     const latest = new Map<string, AgentRun>();
     for (const run of this.cache.values()) {
+      if (visible !== undefined && !visible(run)) continue;
       const current = latest.get(run.runId);
       if (current === undefined || compareAttempts(current, run) < 0) latest.set(run.runId, run);
     }

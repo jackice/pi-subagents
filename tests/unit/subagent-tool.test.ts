@@ -7,20 +7,31 @@ import { createTaskTool } from '../../src/integration/subagent-tool.ts';
 import { AdmissionStore } from '../../src/storage/admission-store.ts';
 import { OperationStore } from '../../src/storage/operation-store.ts';
 import { ControlStore } from '../../src/storage/control-store.ts';
+import { OwnerStore } from '../../src/storage/owner-store.ts';
 import { SubagentService, type BackendHandle, type BackendInput, type BackendResult } from '../../src/runtime/subagent-service.ts';
+import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
 
 const WORKER = '---\nname: worker\ndescription: Work\ntools: read\n---\nWork.\n';
 const WRITER = '---\nname: writer\ndescription: Write\ntools: read,edit\n---\nWrite.\n';
 
 function fakeBackend() {
   const handles: Array<{ finish(result: BackendResult): void; input: BackendInput }> = [];
+  const controls: string[] = [];
   return {
     handles,
+    controls,
     backend: {
       async start(input: BackendInput): Promise<BackendHandle> {
         const { promise, resolve } = Promise.withResolvers<BackendResult>();
         handles.push({ finish: resolve, input });
-        return { steer: async () => undefined, abort: async () => resolve({ error: 'cancelled' }), result: promise };
+        return {
+          steer: async () => undefined, abort: async () => resolve({ error: 'cancelled' }), result: promise,
+          control: async (command) => {
+            controls.push(command.commandId);
+            if (command.kind === 'cancel') resolve({ error: 'cancelled' });
+            return { state: 'accepted' };
+          },
+        };
       },
     },
   };
@@ -48,8 +59,9 @@ async function setup(options: { toolCallId?: string } = {}) {
   const admissions = new AdmissionStore(dir);
   const operations = new OperationStore(dir);
   const controls = new ControlStore(dir);
+  const owners = new OwnerStore(dir);
   const service = new SubagentService({ backend: fake.backend, admissions, operations, maxConcurrent: 2, cancelTimeoutMs: 100 });
-  const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions, controls });
+  const tool = createTaskTool({ service, sdk: { register: () => undefined, release: () => undefined } as never, admissions, controls, owners });
   const toolCallId = options.toolCallId ?? 'call-1';
   const ctx = {
     cwd: workDir,
@@ -69,6 +81,7 @@ async function setup(options: { toolCallId?: string } = {}) {
     admissions,
     operations,
     controls,
+    owners,
     ctx,
     toolCallId,
     cleanup: async () => {
@@ -205,7 +218,7 @@ test('[T04] control actions reject an attempt that does not match the current ru
     const steer = await env.tool.execute(env.toolCallId, { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'hint' }, undefined, undefined, env.ctx);
     assert.equal(steer.isError, false);
     const control = JSON.parse(body(steer)) as { state: string; commandId: string; ref: { attemptId: string } };
-    assert.equal(control.state, 'delivered');
+    assert.equal(control.state, 'accepted');
     assert.equal(control.ref.attemptId, ref.attemptId);
     assert.match(control.commandId, /^[0-9a-f-]{36}$/);
     for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
@@ -244,7 +257,7 @@ test('[T18] resume inherits the verified worktree and rejects a missing one', as
     assert.match(body(started), /WORKTREE_REQUIRED/);
     const allowed = await env.service.admitBatch({
       delegationId: 'del-wt', goal: 'g', mode: 'background', requestId: 'req-wt', requestDigest: 'd',
-      items: [{ agent: (await import('../../src/definitions/agents.ts')).parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: read,edit\n---\nWrite.\n', '/agents/writer.md'), task: 'a', mode: 'background', cwd: worktree, worktreePath: worktree, sessionId: 'test-session' }],
+      items: [{ agent: (await import('../../src/definitions/agents.ts')).parseAgentMarkdown('---\nname: writer\ndescription: W\ntools: read,edit\n---\nWrite.\n', '/agents/writer.md'), task: 'a', mode: 'background', cwd: worktree, worktreePath: worktree, sessionId: 'test-session', branchId: 'entry-root' }],
     });
     const ref = { runId: allowed.runs[0]?.runId as string, attemptId: allowed.runs[0]?.attemptId as string };
     await new Promise((resolve) => setImmediate(resolve));
@@ -426,19 +439,72 @@ test('[H1-03] repeated steer reuses its durable control receipt without steering
     const ref = (JSON.parse(body(started)) as { items: Array<{ ref: { runId: string; attemptId: string } }> }).items[0]?.ref;
     assert.ok(ref);
     await new Promise((resolve) => setImmediate(resolve));
-    let steers = 0;
-    const original = env.service.steer.bind(env.service);
-    env.service.steer = async (runId: string, text: string) => { steers += 1; return original(runId, text); };
+    const { token } = env.owners.open({ ownerRef: 'test-session', operationId: 'managed-open', nonce: 'managed-proof' });
+    const forbidden = await env.tool.execute(env.toolCallId, { action: 'steer', ...ref, message: 'hint' }, undefined, undefined, env.ctx);
+    assert.match(body(forbidden), /FORBIDDEN/);
+    assert.deepEqual(env.fake.controls, []);
+    assert.ok(token);
+    env.owners.release({ ownerRef: 'test-session', token });
     const first = await env.tool.execute(env.toolCallId, { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'hint' }, undefined, undefined, env.ctx);
     const second = await env.tool.execute(env.toolCallId, { action: 'steer', runId: ref.runId, attemptId: ref.attemptId, message: 'hint' }, undefined, undefined, env.ctx);
     const one = JSON.parse(body(first)) as { commandId: string; state: string };
     const two = JSON.parse(body(second)) as { commandId: string; state: string };
-    assert.equal(one.state, 'delivered');
-    assert.equal(two.state, 'delivered');
+    assert.equal(one.state, 'accepted');
+    assert.equal(two.state, 'accepted');
     assert.equal(two.commandId, one.commandId);
-    assert.equal(steers, 1, 'replayed command must not steer twice');
-    assert.equal(env.controls.get('test-session', one.commandId)?.state, 'delivered');
+    assert.deepEqual(env.fake.controls, [one.commandId], '同一已受理命令不可再次发送');
+    assert.equal(env.controls.get('test-session', one.commandId)?.state, 'accepted');
     for (const handle of env.fake.handles) handle.finish({ output: 'DONE' });
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[U03] a resumed attempt belongs to the triggering branch, not its source', async () => {
+  const env = await setup();
+  try {
+    const source = env.service.create({
+      agent: parseAgentMarkdown(WORKER, path.join(env.dir, 'agents', 'worker.md')),
+      task: 'source', mode: 'background', cwd: env.workDir, sessionId: 'test-session', branchId: 'entry-root',
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/branch-source.jsonl' });
+    await env.service.wait(source.runId);
+    env.service.confirmCleanup(source.runId);
+    const result = await env.tool.execute(env.toolCallId, { action: 'resume', runId: source.runId, attemptId: source.attemptId, task: 'private continuation' }, undefined, undefined, env.ctx);
+    assert.equal(result.isError, false, body(result));
+    const next = env.service.get(source.runId);
+    assert.ok(next);
+    assert.notEqual(next.attemptId, source.attemptId);
+    const sibling = {
+      ...(env.ctx as object),
+      sessionManager: { getSessionId: () => 'test-session', getLeafId: () => 'entry-sibling', getBranch: () => [{ id: 'entry-root' }, { id: 'entry-sibling' }] },
+    } as never;
+    const status = await env.tool.execute('query', { action: 'status', runId: next.runId, attemptId: next.attemptId }, undefined, undefined, sibling);
+    assert.match(body(status), /FORBIDDEN/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[U03] Tool wait withholds the result after branch visibility changes', async () => {
+  const env = await setup();
+  try {
+    const run = env.service.create({
+      agent: parseAgentMarkdown(WORKER, path.join(env.dir, 'agents', 'worker.md')),
+      task: 'expected result', mode: 'background', cwd: env.workDir, sessionId: 'test-session', branchId: 'entry-1',
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    let leaf = 'entry-1';
+    const ctx = { ...(env.ctx as object), sessionManager: {
+      getSessionId: () => 'test-session', getLeafId: () => leaf, getBranch: () => [{ id: leaf }],
+    } } as never;
+    const pending = env.tool.execute('waiter', { action: 'wait', runId: run.runId, attemptId: run.attemptId }, undefined, undefined, ctx);
+    leaf = 'sibling';
+    env.fake.handles[0]?.finish({ output: 'RESULT_FROM_ORIGINAL_BRANCH' });
+    const response = await pending;
+    assert.match(body(response), /FORBIDDEN/);
+    assert.doesNotMatch(body(response), /RESULT_FROM_ORIGINAL_BRANCH/);
   } finally {
     await env.cleanup();
   }

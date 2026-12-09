@@ -1,5 +1,6 @@
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import { bold, displayWidth, highlightText, muted, singleLine, statusColor, truncate, wrapLines, type HighlightMode, type UiTheme } from './format.ts';
+import { formatUsage, isMissingExecution, statePresentation } from './projection.ts';
 
 function reviewLine(run: AgentRun): string {
   if (run.verdict !== undefined) return `review: ${run.verdict.toUpperCase()}`;
@@ -13,14 +14,15 @@ export function formatRuntimeInspection(run: AgentRun): string[] {
     `attemptId: ${run.attemptId}`,
     `agent: ${run.agentId}`,
     `mode: ${run.mode}`,
-    `state: ${run.state}`,
+    `state: ${isMissingExecution(run.availability, run.error, run.startedAt) ? 'unavailable' : run.state}`,
     `cwd: ${run.cwd}`,
     `tools: ${run.tools.join(', ')}`,
     `task: ${truncate(singleLine(run.task), 500)}`,
-    `usage: ${JSON.stringify(run.usage)}`,
+    `usage: ${formatUsage(run.usage)}`,
     `cleanup: ${run.cleanup}`,
     reviewLine(run),
     ...(run.availability === undefined ? [] : [`availability: ${run.availability}`]),
+    ...(statePresentation(run.state, run.availability).label === 'disconnected' ? ['observation: disconnected'] : []),
     ...(run.nodeId === undefined ? [] : [`nodeId: ${run.nodeId}`]),
     ...(run.reuseKey === undefined ? [] : [`reuseKey: ${run.reuseKey}`]),
     ...(run.lastTool === undefined ? [] : [`lastTool: ${run.lastTool}`]),
@@ -67,6 +69,7 @@ export interface InspectorUi {
 
 export interface InspectorOptions {
   highlight?: HighlightMode;
+  isCurrent?: () => boolean;
   /** 仅在明确需要实时刷新时开启；静态页面不轮询。 */
   live?: boolean;
 }
@@ -98,6 +101,7 @@ export async function showInspector(
     }
     return {
       render: (width) => {
+        if (options.isCurrent?.() === false) return [truncate('Run unavailable: session branch changed.', width)];
         const all = typeof lines === 'function' ? lines() : lines;
         const source = query.length === 0 ? all : all.filter((line) => line.toLowerCase().includes(query.toLowerCase()));
         const rows = Math.max(5, (tui.terminal?.rows ?? 30) - 6);

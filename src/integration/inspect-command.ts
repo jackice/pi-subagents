@@ -2,14 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { LaunchStore } from '../runtime/launch.ts';
-import { assertLaunchDir, discoverLaunchDirs, readDoctorReport } from './doctor-command.ts';
+import { assertLaunchDir, readDoctorReport } from './doctor-command.ts';
 import type { LaunchDoctorReport } from '../runtime/doctor.ts';
 
-export const INSPECT_USAGE = 'Usage: /subagents inspect [<runId>] [--launch <launchDir>] [--events <1-50>]';
+export const INSPECT_USAGE = 'Usage: /subagents inspect [<runId> [--attempt <attemptId>] | --launch <launchDir>] [--events <1-50>]';
 
 export type ParsedInspectArgs =
   | { kind: 'help' }
-  | { kind: 'inspect'; runId?: string; launchDir?: string; events: number };
+  | { kind: 'inspect'; runId?: string; attemptId?: string; launchDir?: string; events: number };
 
 export class InspectCommandError extends Error {
   code: string;
@@ -25,6 +25,7 @@ export function parseInspectArgs(raw: string): ParsedInspectArgs {
   if (tokens.length === 0) return { kind: 'inspect', events: 10 };
   if (tokens[0] === 'help' || tokens[0] === '--help') return { kind: 'help' };
   let runId: string | undefined;
+  let attemptId: string | undefined;
   let launchDir: string | undefined;
   let events = 10;
   for (let index = 0; index < tokens.length; index += 1) {
@@ -33,6 +34,12 @@ export function parseInspectArgs(raw: string): ParsedInspectArgs {
       const value = tokens[index + 1];
       if (value === undefined || value.startsWith('--')) throw new InspectCommandError('--launch requires a directory', 'USAGE');
       launchDir = value;
+      index += 1;
+    } else if (token === '--attempt') {
+      if (attemptId !== undefined) throw new InspectCommandError('use --attempt only once', 'USAGE');
+      const value = tokens[index + 1];
+      if (value === undefined || value.startsWith('--')) throw new InspectCommandError('--attempt requires an attemptId', 'USAGE');
+      attemptId = value;
       index += 1;
     } else if (token === '--events') {
       const value = tokens[index + 1];
@@ -47,24 +54,15 @@ export function parseInspectArgs(raw: string): ParsedInspectArgs {
     }
   }
   if (runId !== undefined && launchDir !== undefined) throw new InspectCommandError('use either runId or --launch, not both', 'USAGE');
-  return { kind: 'inspect', events, ...(runId === undefined ? {} : { runId }), ...(launchDir === undefined ? {} : { launchDir }) };
-}
-
-export function findLaunchByRunId(runId: string, options: { agentDir?: string } = {}): string {
-  const matches: string[] = [];
-  const dirs = discoverLaunchDirs({ ...(options.agentDir === undefined ? {} : { agentDir: options.agentDir }) });
-  for (const launchDir of dirs) {
-    try {
-      if (new LaunchStore(launchDir).readIntent()?.runId === runId) matches.push(launchDir);
-    } catch {
-      // Corrupt launches are reported by status/doctor, not used for runId lookup.
-    }
-  }
-  if (matches.length === 0) throw new InspectCommandError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
-  if (matches.length > 1) throw new InspectCommandError(`run is ambiguous: ${runId}`, 'AMBIGUOUS_RUN');
-  const only = matches[0];
-  if (only === undefined) throw new InspectCommandError(`run not found: ${runId}`, 'RUN_NOT_FOUND');
-  return only;
+  if (attemptId !== undefined && launchDir !== undefined) throw new InspectCommandError('use either --attempt or --launch, not both', 'USAGE');
+  if (attemptId !== undefined && runId === undefined) throw new InspectCommandError('--attempt requires a runId', 'USAGE');
+  return {
+    kind: 'inspect',
+    events,
+    ...(runId === undefined ? {} : { runId }),
+    ...(attemptId === undefined ? {} : { attemptId }),
+    ...(launchDir === undefined ? {} : { launchDir }),
+  };
 }
 
 function readJson(file: string): unknown {

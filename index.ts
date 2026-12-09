@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -5,20 +6,24 @@ import path from 'node:path';
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
-import { SubagentService, type AgentRun } from './src/runtime/subagent-service.ts';
+import { SubagentRuntimeError, SubagentService, type AgentRun } from './src/runtime/subagent-service.ts';
+import { ROOT_ANCHOR } from './src/runtime/identity.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
 import { createTaskTool } from './src/integration/subagent-tool.ts';
+import { assertAttemptController, currentAttemptScope, isVisibleAttempt, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt, type AttemptScope } from './src/integration/attempt-access.ts';
+import { dispatchAttemptControl } from './src/integration/attempt-control.ts';
 import { createSubagentFacadeV2 } from './src/api/facade-v2.ts';
 import { RunStore } from './src/storage/run-store.ts';
-import { AdmissionStore } from './src/storage/admission-store.ts';
+import { AdmissionStore, type AdmissionRecord } from './src/storage/admission-store.ts';
 import { OperationStore } from './src/storage/operation-store.ts';
-import { ControlStore } from './src/storage/control-store.ts';
+import { ControlStore, type ControlTarget } from './src/storage/control-store.ts';
 import { OwnerStore } from './src/storage/owner-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
-import { showDashboard } from './src/ui/dashboard.ts';
+import { showDashboard, type DashboardControlIntent } from './src/ui/dashboard.ts';
+import { projectDelegations } from './src/ui/projection.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
@@ -48,7 +53,6 @@ import {
 import {
   INSPECT_USAGE,
   InspectCommandError,
-  findLaunchByRunId,
   inspectLaunch,
   parseInspectArgs,
   type ParsedInspectArgs,
@@ -56,8 +60,6 @@ import {
 import {
   STATUS_USAGE,
   StatusCommandError,
-  collectRunStatuses,
-  formatRunStatus,
   parseStatusArgs,
   type ParsedStatusArgs,
 } from './src/integration/status-command.ts';
@@ -338,7 +340,7 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promi
   }
 }
 
-async function status(args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function status(args: string, ctx: ExtensionCommandContext, service: SubagentService): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('status requires an interactive Pi TUI', 'error');
     return;
@@ -356,19 +358,25 @@ async function status(args: string, ctx: ExtensionCommandContext): Promise<void>
     return;
   }
   try {
-    const statuses = collectRunStatuses();
+    const statuses = listVisibleAttempts(service, requireAttemptScope(currentAttemptScope(ctx.sessionManager)));
     if (statuses.length === 0) {
       ctx.ui.notify('no runs found', 'info');
       return;
     }
-    const lines = statuses.map(formatRunStatus);
+    const lines = statuses.map((run) => `${run.runId}/${run.attemptId} state=${run.state}${run.availability === 'unknown' ? ' availability=unknown' : ''}`);
     await ctx.ui.select(`Subagent runs (${statuses.length})\n\n${lines.join('\n')}`, ['Close']);
   } catch (error) {
     notifyError(ctx, error);
   }
 }
 
-async function inspect(args: string, ctx: ExtensionCommandContext, service: SubagentService): Promise<void> {
+async function inspect(
+  args: string,
+  ctx: ExtensionCommandContext,
+  service: SubagentService,
+  readAttempt: (ref: ControlTarget) => AgentRun | undefined,
+  scopeStamp: () => string | undefined,
+): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('inspect requires an interactive Pi TUI', 'error');
     return;
@@ -388,96 +396,41 @@ async function inspect(args: string, ctx: ExtensionCommandContext, service: Suba
   try {
     if (parsed.launchDir !== undefined) {
       assertLaunchDir(parsed.launchDir);
+      const result = inspectLaunch(parsed.launchDir, parsed.events);
       const launchDir = parsed.launchDir;
-      const result = inspectLaunch(launchDir, parsed.events);
       await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
       return;
     }
+    const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+    const stamp = scopeStamp();
+    if (stamp === undefined) throw new SubagentRuntimeError('no authorized interactive session branch', 'FORBIDDEN');
+    const isCurrent = () => scopeStamp() === stamp;
+    const current = (runId: string) => service.get(runId);
+    let runtime: AgentRun;
     if (parsed.runId !== undefined) {
-      try { service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; }
-      const runtime = service.get(parsed.runId);
-      if (runtime !== undefined) {
-        await showInspector(ctx.ui as never, `${runtime.runId.slice(0, 8)} · ${runtime.agentId} · ${runtime.state}`, () => {
-          const current = service.get(runtime.runId);
-          return current === undefined ? ['run unavailable'] : formatRuntimeInspection(current);
-        }, inspectorOptions());
+      runtime = resolveVisibleAttempt(scope, { runId: parsed.runId, ...(parsed.attemptId === undefined ? {} : { attemptId: parsed.attemptId }) }, current, readAttempt);
+    } else {
+      const runs = listVisibleAttempts(service, scope);
+      if (runs.length === 0) {
+        ctx.ui.notify('no runs found', 'info');
         return;
       }
-      const launchDir = findLaunchByRunId(parsed.runId);
-      const result = inspectLaunch(launchDir, parsed.events);
-      await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launchDir, parsed.events).lines, inspectorOptions());
-      return;
+      const labels = runs.map((run) => `${run.runId}/${run.attemptId} [${run.agentId}/${run.state}]`);
+      const selected = await ctx.ui.select('Select run to inspect', labels);
+      if (selected === undefined) return;
+      if (!isCurrent()) throw new SubagentRuntimeError('session branch changed', 'FORBIDDEN');
+      const picked = runs[labels.indexOf(selected)];
+      if (picked === undefined) throw new SubagentRuntimeError('selected attempt unavailable', 'NOT_FOUND');
+      runtime = resolveVisibleAttempt(scope, picked, current, readAttempt);
     }
-    const runtimeRuns = service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx));
-    let launchRuns: ReturnType<typeof collectRunStatuses> = [];
-    try {
-      launchRuns = collectRunStatuses();
-    } catch {
-      launchRuns = [];
-    }
-    if (runtimeRuns.length === 0 && launchRuns.length === 0) {
-      ctx.ui.notify('no runs found', 'info');
-      return;
-    }
-    const labels = [
-      ...runtimeRuns.map((run) => `runtime ${run.runId} [${run.agentId}/${run.state}]`),
-      ...launchRuns.map((run) => `launch  ${run.runId ?? 'unknown'} [${run.status}] ${run.launchDir}`),
-    ];
-    const selected = await ctx.ui.select('Select run to inspect', labels);
-    if (selected === undefined) {
-      ctx.ui.notify('inspect cancelled', 'info');
-      return;
-    }
-    const index = labels.indexOf(selected);
-    if (index < runtimeRuns.length) {
-      const run = runtimeRuns[index];
-      if (run === undefined) {
-        ctx.ui.notify('selected run not found', 'error');
-        return;
-      }
-      await showInspector(ctx.ui as never, `${run.runId.slice(0, 8)} · ${run.agentId} · ${run.state}`, () => {
-        const current = service.get(run.runId);
-        return current === undefined ? ['run unavailable'] : formatRuntimeInspection(current);
-      }, inspectorOptions());
-      return;
-    }
-    const launch = launchRuns[index - runtimeRuns.length];
-    if (launch === undefined) {
-      ctx.ui.notify('selected run not found', 'error');
-      return;
-    }
-    const result = inspectLaunch(launch.launchDir, parsed.events);
-    await showInspector(ctx.ui as never, `${result.runId ?? 'unknown'} attempt=${result.attemptId ?? 'unknown'}`, () => inspectLaunch(launch.launchDir, parsed.events).lines, inspectorOptions());
+    await showInspector(ctx.ui as never, `${runtime.runId.slice(0, 8)} · ${runtime.attemptId} · ${runtime.agentId} · ${runtime.state}`,
+      formatRuntimeInspection(runtime), { ...inspectorOptions(), isCurrent });
   } catch (error) {
     notifyError(ctx, error);
   }
 }
 
-async function dashboard(service: SubagentService, ctx: ExtensionCommandContext): Promise<void> {
-  if (!ctx.hasUI) {
-    ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
-    return;
-  }
-  await showDashboard(ctx.ui as never, 'Subagents dashboard', () => service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), {
-    onCancel: async (runId) => {
-      const run = await service.cancel(runId);
-      return run.state;
-    },
-    onSteer: async (runId, message) => {
-      await service.steer(runId, message);
-      return 'steered';
-    },
-  }, loadUiSettings().dashboard);
-}
-
-function sessionBranchIds(ctx: ExtensionCommandContext): string[] | undefined {
-  if (ctx.sessionManager === undefined) return undefined;
-  const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
-  const leaf = ctx.sessionManager.getLeafId();
-  return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
-}
-
-async function history(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function history(service: SubagentService, args: string, ctx: ExtensionCommandContext, isCurrent: () => boolean): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('history requires an interactive Pi TUI', 'error');
     return;
@@ -489,7 +442,8 @@ async function history(service: SubagentService, args: string, ctx: ExtensionCom
     ctx.ui.notify(error instanceof RunCommandError ? error.message : HISTORY_USAGE, 'error');
     return;
   }
-  await showInspector(ctx.ui as never, 'Run history', () => formatHistory(service.listFor(ctx.sessionManager?.getSessionId(), sessionBranchIds(ctx)), parsed.limit, parsed.offset), inspectorOptions());
+  const runs = listVisibleAttempts(service, currentAttemptScope(ctx.sessionManager));
+  await showInspector(ctx.ui as never, 'Run history', formatHistory(runs, parsed.limit, parsed.offset), { ...inspectorOptions(), isCurrent });
 }
 
 async function sddCommand(_service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -509,7 +463,7 @@ async function sddCommand(_service: SubagentService, args: string, ctx: Extensio
   await showInspector(ctx.ui as never, `SDD ${parsed.deliveryId}`, () => formatSddStatus(store, store.load()), inspectorOptions());
 }
 
-async function resumeRun(service: SubagentService, sdk: ReturnType<typeof createSdkRunBackend>, args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function resumeRun(service: SubagentService, sdk: ReturnType<typeof createSdkRunBackend>, args: string, ctx: ExtensionCommandContext, owners: OwnerStore): Promise<void> {
   let parsed: { runId: string; task?: string };
   try {
     parsed = parseResumeArgs(args);
@@ -517,9 +471,16 @@ async function resumeRun(service: SubagentService, sdk: ReturnType<typeof create
     notifyError(ctx, error);
     return;
   }
-  try { service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; }
-  const previous = service.get(parsed.runId);
-  if (previous === undefined) { ctx.ui.notify(`run not found: ${parsed.runId}`, 'error'); return; }
+  let previous: AgentRun;
+  let scope: AttemptScope;
+  try {
+    scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+    assertAttemptController(owners, scope.sessionId);
+    previous = resolveControlTarget(scope, { runId: parsed.runId }, (id) => service.get(id));
+  } catch (error) {
+    notifyError(ctx, error);
+    return;
+  }
   if (!['failed', 'cancelled', 'interrupted'].includes(previous.state)) { ctx.ui.notify(`run is not resumable in state ${previous.state}`, 'error'); return; }
   if (previous.cleanup !== 'confirmed') { ctx.ui.notify('run cleanup is not confirmed', 'error'); return; }
   if (previous.sessionPath === undefined) { ctx.ui.notify('run has no resumable session', 'error'); return; }
@@ -531,8 +492,8 @@ async function resumeRun(service: SubagentService, sdk: ReturnType<typeof create
     mode: previous.mode,
     cwd: previous.cwd,
     runId: previous.runId,
-    sessionId: previous.sessionId,
-    branchId: previous.branchId,
+    sessionId: scope.sessionId,
+    branchId: scope.leaf ?? ROOT_ANCHOR,
     sessionPath: previous.sessionPath,
     parentRunId: previous.runId,
     reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
@@ -540,7 +501,7 @@ async function resumeRun(service: SubagentService, sdk: ReturnType<typeof create
   ctx.ui.notify(`resumed ${created.runId} attempt ${created.attemptId}`, 'info');
 }
 
-async function confirmRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function confirmRun(service: SubagentService, args: string, ctx: ExtensionCommandContext, owners: OwnerStore): Promise<void> {
   let runId: string;
   try {
     runId = parseRunId(args, CONFIRM_USAGE);
@@ -549,7 +510,9 @@ async function confirmRun(service: SubagentService, args: string, ctx: Extension
     return;
   }
   try {
-    service.assertOwner(runId, ctx.sessionManager?.getSessionId());
+    const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+    assertAttemptController(owners, scope.sessionId);
+    resolveControlTarget(scope, { runId }, (id) => service.get(id));
     const run = service.confirmCleanup(runId);
     ctx.ui.notify(`cleanup confirmed for ${run.runId}`, 'info');
   } catch (error) {
@@ -557,7 +520,14 @@ async function confirmRun(service: SubagentService, args: string, ctx: Extension
   }
 }
 
-async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+type LocalControl = (intent: DashboardControlIntent, command: { kind: 'cancel' } | { kind: 'steer'; message: string }) =>
+  Promise<{ state: string; reason?: string }>;
+
+function formatControlReceipt(result: { state: string; reason?: string }): string {
+  return `control ${result.state}${result.reason === undefined ? '' : `: ${result.reason}`}`;
+}
+
+async function cancelRun(service: SubagentService, args: string, ctx: ExtensionCommandContext, scopeToken: () => string | undefined, submit: LocalControl): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('cancel requires an interactive Pi TUI', 'error');
     return;
@@ -570,30 +540,28 @@ async function cancelRun(service: SubagentService, args: string, ctx: ExtensionC
     ctx.ui.notify(CANCEL_USAGE, 'info');
     return;
   }
-  try { service.assertOwner(runId, ctx.sessionManager?.getSessionId()); } catch (error) { notifyError(ctx, error); return; }
-  const run = service.get(runId);
-  if (run === undefined) {
-    ctx.ui.notify(`run not found: ${runId}`, 'error');
-    return;
-  }
-  if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) {
-    ctx.ui.notify(`run is already terminal: ${run.state}`, 'warning');
-    return;
-  }
-  const approved = await ctx.ui.confirm('Cancel subagent run', `Run: ${run.runId}\nAgent: ${run.agentId}\nState: ${run.state}\n\nCancel this run?`);
-  if (!approved) {
-    ctx.ui.notify('cancel aborted', 'info');
-    return;
-  }
   try {
-    const cancelled = await service.cancel(runId);
-    ctx.ui.notify(`run ${cancelled.runId.slice(0, 8)} ${cancelled.state}`, 'info');
+    const token = scopeToken();
+    if (token === undefined) throw new SubagentRuntimeError('no authorized interactive session branch', 'FORBIDDEN');
+    const run = resolveControlTarget(currentAttemptScope(ctx.sessionManager), { runId }, (id) => service.get(id));
+    if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state) || run.availability === 'unknown') {
+      ctx.ui.notify('attempt is terminal or unavailable', 'warning');
+      return;
+    }
+    const intent = { ref: { runId: run.runId, attemptId: run.attemptId }, scopeToken: token, commandId: randomUUID() };
+    const approved = await ctx.ui.confirm('Cancel subagent run', `Run: ${run.runId}/${run.attemptId}\nAgent: ${run.agentId}\nState: ${run.state}\n\nCancel this attempt?`);
+    if (!approved) {
+      ctx.ui.notify('cancel aborted', 'info');
+      return;
+    }
+    const result = await submit(intent, { kind: 'cancel' });
+    ctx.ui.notify(formatControlReceipt(result), result.state === 'rejected' || result.state === 'unknown' ? 'warning' : 'info');
   } catch (error) {
     notifyError(ctx, error);
   }
 }
 
-async function steerRun(service: SubagentService, args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function steerRun(service: SubagentService, args: string, ctx: ExtensionCommandContext, scopeToken: () => string | undefined, submit: LocalControl): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('steer requires an interactive Pi TUI', 'error');
     return;
@@ -607,9 +575,12 @@ async function steerRun(service: SubagentService, args: string, ctx: ExtensionCo
     return;
   }
   try {
-    service.assertOwner(parsed.runId, ctx.sessionManager?.getSessionId());
-    await service.steer(parsed.runId, parsed.message);
-    ctx.ui.notify(`steered ${parsed.runId.slice(0, 8)}`, 'info');
+    const token = scopeToken();
+    if (token === undefined) throw new SubagentRuntimeError('no authorized interactive session branch', 'FORBIDDEN');
+    const run = resolveControlTarget(currentAttemptScope(ctx.sessionManager), { runId: parsed.runId }, (id) => service.get(id));
+    const result = await submit({ ref: { runId: run.runId, attemptId: run.attemptId }, scopeToken: token, commandId: randomUUID() },
+      { kind: 'steer', message: parsed.message });
+    ctx.ui.notify(formatControlReceipt(result), result.state === 'rejected' || result.state === 'unknown' ? 'warning' : 'info');
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -625,6 +596,115 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     ...(detachedRunner === undefined ? {} : { runnerPath: detachedRunner, detachedStarter: startDetachedRun }),
   });
   const store = new RunStore(process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent'));
+  const admissions = new AdmissionStore(agentDirectory(), 'v2');
+  const controls = new ControlStore(agentDirectory());
+  const owners = new OwnerStore(agentDirectory());
+  const cachedOrigins = new Map<string, string | null>();
+  function observedOwner(run: AgentRun): AgentRun {
+    if (run.reusedFrom?.runId === undefined || run.parentRunId !== run.reusedFrom.runId || run.reuseKey !== undefined) return run;
+    const branchId = cachedOrigins.get(`${run.runId}/${run.attemptId}`) ?? undefined;
+    // 旧续跑可能继承源分支；没有该 attempt 的准入归属时不能把它当成当前分支数据。
+    return branchId === run.branchId ? run : { ...run, branchId };
+  }
+  const readAttempt = (ref: ControlTarget): AgentRun | undefined => {
+    const run = store.get(ref.runId, ref.attemptId);
+    return run === undefined ? undefined : observedOwner(run);
+  };
+  function cacheOrigin(record: AdmissionRecord): void {
+    const origin = record.owner.parentEntryId ?? record.owner.branchId;
+    if (origin === undefined) return;
+    for (const member of record.members) {
+      const key = `${member.runId}/${member.initialAttemptId}`;
+      const previous = cachedOrigins.get(key);
+      cachedOrigins.set(key, previous === undefined || previous === origin ? origin : null);
+    }
+  }
+  let scopeEpoch = 0;
+  let cachedAdmissions: Map<string, AdmissionRecord> | undefined;
+  const cachedLatest = new Map<string, AgentRun>();
+  const cachedLineage = new Map<string, AgentRun>();
+  function rememberLineage(run: AgentRun, scope: AttemptScope): void {
+    let from = run.reuseKey === undefined ? run.reusedFrom : undefined;
+    while (from?.runId !== undefined) {
+      const key = `${from.runId}/${from.attemptId}`;
+      if (cachedLineage.has(key)) break;
+      const previous = readAttempt({ runId: from.runId, attemptId: from.attemptId });
+      if (previous === undefined || !isVisibleAttempt(previous, scope)) break;
+      cachedLineage.set(key, previous);
+      from = previous.reuseKey === undefined ? previous.reusedFrom : undefined;
+    }
+  }
+  function projectedRuns(scope: AttemptScope | undefined): AgentRun[] {
+    if (scope === undefined) return [];
+    const current: AgentRun[] = [];
+    const loaded = new Set<string>();
+    for (const snapshot of service.list()) {
+      const run = observedOwner(snapshot);
+      if (!isVisibleAttempt(run, scope)) continue;
+      current.push(run);
+      loaded.add(run.runId);
+    }
+    for (const run of cachedLatest.values()) {
+      if (!loaded.has(run.runId) && isVisibleAttempt(run, scope)) {
+        current.push(terminalStates.has(run.state) ? run : { ...run, availability: 'unknown' });
+      }
+    }
+    return current;
+  }
+  function refreshProjection(ctx: ExtensionContext): AdmissionRecord[] | undefined {
+    cachedLatest.clear();
+    cachedLineage.clear();
+    cachedOrigins.clear();
+    const scope = currentAttemptScope(ctx.sessionManager);
+    cachedAdmissions = undefined;
+    if (scope === undefined) return;
+    let records: AdmissionRecord[] | undefined;
+    try {
+      records = admissions.listBySession(scope.sessionId);
+      for (const record of records) cacheOrigin(record);
+      if (admissions.corrupt.length === 0) cachedAdmissions = new Map(records.map((record) => [record.admissionId, record]));
+    } catch {
+      // 准入来源不可用时，不把未知关联展示为旧记录。
+    }
+    for (const stored of store.list((candidate) => isVisibleAttempt(observedOwner(candidate), scope))) {
+      const run = observedOwner(stored);
+      cachedLatest.set(run.runId, run);
+      rememberLineage(run, scope);
+    }
+    return records;
+  }
+  function groupsFor(scope: AttemptScope | undefined, runs: readonly AgentRun[]) {
+    if (scope === undefined) return [];
+    const records = cachedAdmissions === undefined ? undefined
+      : [...cachedAdmissions.values()].filter(({ owner }) => isVisibleAttempt(owner, scope)
+        && (owner.parentEntryId === undefined || scope.branches.has(owner.parentEntryId)));
+    const previous = [...cachedLineage.values()].filter((run) => isVisibleAttempt(run, scope));
+    return projectDelegations(runs, records, Date.now(), previous);
+  }
+  function scopeStamp(ctx: ExtensionContext): string | undefined {
+    const current = currentAttemptScope(ctx.sessionManager);
+    const active = currentAttemptScope(hudContext?.sessionManager);
+    if (current === undefined || active?.sessionId !== current.sessionId || active.leaf !== current.leaf
+      || active.branches.size !== current.branches.size || [...current.branches].some((branch) => !active.branches.has(branch))) return undefined;
+    return JSON.stringify([scopeEpoch, current.sessionId, current.leaf, ...current.branches]);
+  }
+  function controlScope(ctx: ExtensionContext): string | undefined {
+    const stamp = ctx.hasUI ? scopeStamp(ctx) : undefined;
+    if (stamp === undefined) return undefined;
+    const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+    try {
+      const owner = owners.read(scope.sessionId);
+      return owner?.state === 'active' ? undefined : JSON.stringify([stamp, owner?.generation, owner?.state]);
+    } catch {
+      return undefined;
+    }
+  }
+  async function submitLocalControl(ctx: ExtensionContext, intent: DashboardControlIntent, command: Parameters<LocalControl>[1]) {
+    const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+    if (intent.scopeToken !== controlScope(ctx)) throw new SubagentRuntimeError('session branch or controller changed', 'FORBIDDEN');
+    resolveControlTarget(scope, intent.ref, (id) => service.get(id));
+    return dispatchAttemptControl({ service, controls, ownerRef: scope.sessionId }, { ...command, ref: intent.ref, commandId: intent.commandId });
+  }
   const worktrees = new WorktreeManager(path.join(agentDirectory(), 'worktrees'));
   const capacity = new GlobalCapacity(agentDirectory(), 2);
   // 只有状态转移才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
@@ -634,13 +714,25 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     if (!force && persistedState.get(key) === run.state) return;
     persistedState.set(key, run.state);
     store.save(run);
+    const scope = currentAttemptScope(hudContext?.sessionManager);
+    if (scope !== undefined && isVisibleAttempt(run, scope)) {
+      const existing = cachedLatest.get(run.runId);
+      if (existing === undefined || run.queuedAt >= existing.queuedAt) cachedLatest.set(run.runId, run);
+      rememberLineage(run, scope);
+    }
   }
   let managedWorkspaces: ManagedWorkspaces | undefined;
   try { managedWorkspaces = new ManagedWorkspaces({ agentDir: agentDirectory(), repoRoot: process.cwd() }); } catch { managedWorkspaces = undefined; }
   const service: SubagentService = new SubagentService({
     agentDir: agentDirectory(),
     capacity,
-    admissions: new AdmissionStore(agentDirectory(), 'v2'),
+    admissions,
+    onAdmission: (record) => {
+      if (record.owner.sessionId === hudContext?.sessionManager?.getSessionId()) {
+        cachedAdmissions?.set(record.admissionId, record);
+        cacheOrigin(record);
+      }
+    },
     operations: new OperationStore(agentDirectory()),
     queuedCount: () => store.countByState('queued'),
     onBeforeStart: (run) => store.save(run),
@@ -664,26 +756,20 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   function renderHud(): void {
     if (hudContext?.hasUI !== true) return;
     const ctx = hudContext;
-    const sessionId = ctx.sessionManager?.getSessionId();
-    const runs = () => selectHudRuns(service.listFor(sessionId, branchIds(ctx)));
-    const hasActive = runs().length > 0;
-    // 宽度来自宿主 render(width)；foreground 已有实时卡片，HUD 只显示后台任务。
-    ctx.ui.setWidget('subagents', hasActive ? () => createHudComponent(runs) : undefined, { placement: 'aboveEditor' });
-  }
-  function branchIds(ctx: ExtensionContext): string[] | undefined {
-    if (ctx.sessionManager === undefined) return undefined;
-    const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
-    const leaf = ctx.sessionManager.getLeafId();
-    return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
+    const runs = () => projectedRuns(currentAttemptScope(ctx.sessionManager));
+    const hasActive = selectHudRuns(runs()).length > 0;
+    ctx.ui.setWidget('subagents', hasActive ? () => createHudComponent(runs,
+      () => groupsFor(currentAttemptScope(ctx.sessionManager), runs())) : undefined, { placement: 'aboveEditor' });
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
-  async function restoreStoredRuns(ctx: ExtensionContext): Promise<void> {
+  async function restoreStoredRuns(ctx: ExtensionContext, records: readonly AdmissionRecord[] = []): Promise<void> {
   const sessionId = ctx.sessionManager?.getSessionId();
-  const stored = sessionId === undefined ? [] : store.list().filter((run) => run.sessionId === sessionId);
-  // admission 已提交但缺少 run 记录的成员：重建 available 快照并可查询，不重派。
-  if (sessionId !== undefined) {
-    const admissions = new AdmissionStore(agentDirectory(), 'v2').listBySession(sessionId);
-    for (const rebuilt of service.restoreAdmissionMembers(admissions, (runId, attemptId) => store.get(runId, attemptId))) {
+  const latest = sessionId === undefined ? [] : store.list();
+  const stored = latest.filter((run) => run.sessionId === sessionId).map(observedOwner);
+  // 缺失旧 attempt 不能抢占已有较新 attempt 的 runId。
+  if (records.length > 0) {
+    const storedRunIds = new Set(latest.map((run) => run.runId));
+    for (const rebuilt of service.restoreAdmissionMembers(records, (runId, attemptId) => store.get(runId, attemptId), storedRunIds)) {
       store.save(rebuilt);
     }
   }
@@ -739,22 +825,36 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
 
   createSubagentFacadeV2(pi, {
-    admissions: new AdmissionStore(agentDirectory(), 'v2'),
+    admissions,
     operations: new OperationStore(agentDirectory()),
-    controls: new ControlStore(agentDirectory()),
-    owners: new OwnerStore(agentDirectory()),
-    readAttempt: (ref) => store.get(ref.runId, ref.attemptId),
+    controls,
+    owners,
+    readAttempt,
     service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees, ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }) });
-  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({ service, sdk, admissions: new AdmissionStore(agentDirectory(), 'v2'), controls: new ControlStore(agentDirectory()) }));
+  if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({
+    service, sdk, admissions, controls, owners, readAttempt, getActiveSessionManager: () => hudContext?.sessionManager,
+  }));
   if (typeof pi.on === 'function') {
     pi.on('session_start', (_event, ctx) => {
       hudContext = ctx;
-      void restoreStoredRuns(ctx);
+      scopeEpoch += 1;
+      void restoreStoredRuns(ctx, refreshProjection(ctx));
+      renderHud();
+    });
+    pi.on('session_tree', (_event, ctx) => {
+      scopeEpoch += 1;
+      hudContext = ctx;
+      refreshProjection(ctx);
       renderHud();
     });
     pi.on('session_shutdown', () => {
       if (hudContext?.hasUI === true) hudContext.ui.setWidget('subagents', undefined);
       hudContext = undefined;
+      scopeEpoch += 1;
+      cachedLatest.clear();
+      cachedLineage.clear();
+      cachedOrigins.clear();
+      cachedAdmissions = undefined;
       void service.dispose();
     });
   }
@@ -779,19 +879,35 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         return;
       }
       if (trimmed === 'status' || trimmed.startsWith('status ')) {
-        await status(trimmed.slice('status'.length), ctx);
+        await status(trimmed.slice('status'.length), ctx, service);
         return;
       }
       if (trimmed === 'inspect' || trimmed.startsWith('inspect ')) {
-        await inspect(trimmed.slice('inspect'.length), ctx, service);
+        await inspect(trimmed.slice('inspect'.length), ctx, service, readAttempt, () => scopeStamp(ctx));
         return;
       }
       if (trimmed === 'dashboard') {
-        await dashboard(service, ctx);
+        if (!ctx.hasUI) {
+          ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
+          return;
+        }
+        const stamp = scopeStamp(ctx);
+        if (stamp === undefined) {
+          ctx.ui.notify('no authorized interactive session branch', 'error');
+          return;
+        }
+        refreshProjection(ctx);
+        const scoped = () => scopeStamp(ctx) === stamp ? currentAttemptScope(ctx.sessionManager) : undefined;
+        await showDashboard(ctx.ui as never, 'Subagents dashboard', () => projectedRuns(scoped()), {
+          scopeToken: () => scoped() === undefined ? undefined : controlScope(ctx),
+          onCancel: (intent) => submitLocalControl(ctx, intent, { kind: 'cancel' }),
+          onSteer: (intent, message) => submitLocalControl(ctx, intent, { kind: 'steer', message }),
+        }, { ...loadUiSettings().dashboard, groups: (runs) => groupsFor(scoped(), runs) });
         return;
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {
-        await history(service, trimmed.slice('history'.length), ctx);
+        const stamp = scopeStamp(ctx);
+        await history(service, trimmed.slice('history'.length), ctx, () => stamp !== undefined && scopeStamp(ctx) === stamp);
         return;
       }
       if (trimmed === 'sdd' || trimmed.startsWith('sdd ')) {
@@ -799,19 +915,19 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         return;
       }
       if (trimmed === 'resume' || trimmed.startsWith('resume ')) {
-        await resumeRun(service, sdk, trimmed.slice('resume'.length), ctx);
+        await resumeRun(service, sdk, trimmed.slice('resume'.length), ctx, owners);
         return;
       }
       if (trimmed === 'confirm' || trimmed.startsWith('confirm ')) {
-        await confirmRun(service, trimmed.slice('confirm'.length), ctx);
+        await confirmRun(service, trimmed.slice('confirm'.length), ctx, owners);
         return;
       }
       if (trimmed === 'cancel' || trimmed.startsWith('cancel ')) {
-        await cancelRun(service, trimmed.slice('cancel'.length), ctx);
+        await cancelRun(service, trimmed.slice('cancel'.length), ctx, () => controlScope(ctx), (intent, command) => submitLocalControl(ctx, intent, command));
         return;
       }
       if (trimmed === 'steer' || trimmed.startsWith('steer ')) {
-        await steerRun(service, trimmed.slice('steer'.length), ctx);
+        await steerRun(service, trimmed.slice('steer'.length), ctx, () => controlScope(ctx), (intent, command) => submitLocalControl(ctx, intent, command));
         return;
       }
       await reconcile(args, ctx);

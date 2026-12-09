@@ -102,3 +102,44 @@ test('[T49] an empty receipt without isError is rendered as an error, never succ
   assert.match(rendered, /✗/);
   assert.doesNotMatch(rendered, /✓/);
 });
+
+test('[U05] a receipt keeps its original refs and orders saved members by index', () => {
+  const renderers = createTaskCardRenderers();
+  const result = { details: { goal: 'batch', mode: 'foreground', items: [
+    { index: 1, name: 'Second reviewer', agentId: 'reviewer', ref: { runId: 'two', attemptId: 'original-two' }, outcome: { kind: 'terminal', result: { state: 'succeeded' } } },
+    { index: 0, name: 'First reviewer', agentId: 'reviewer', ref: { runId: 'one', attemptId: 'original-one' }, outcome: { kind: 'terminal', result: { runId: 'one', attemptId: 'new-one', state: 'succeeded' } } },
+  ] } };
+  const text = renderers.renderResult(result, { expanded: true, isPartial: false }, plainTheme(), context(0)).render(120).join('\n');
+  assert.deepEqual(text.match(/(?:First|Second) reviewer/gu), ['First reviewer', 'Second reviewer']);
+  assert.match(text, /original-one/u);
+  assert.doesNotMatch(text, /new-one/u);
+  assert.match(text, /1\/2 finished.*1 unknown/u, 'a result from another attempt is not counted as an invocation result');
+});
+
+test('[U06] a partial result is not a successful invocation and only shows observed usage', () => {
+  const renderers = createTaskCardRenderers();
+  const result = { details: { goal: 'review', mode: 'foreground', items: [
+    { index: 0, agentId: 'reviewer', ref: { runId: 'r', attemptId: 'admitted-attempt' }, outcome: {
+      kind: 'terminal', result: { state: 'succeeded', verdict: 'fail', usage: { completeness: 'partial', input: 37 } },
+    } },
+  ] } };
+  const lines = renderers.renderResult(result, { expanded: false, isPartial: true }, plainTheme(), context(0)).render(120);
+  assert.doesNotMatch(lines[0] ?? '', /✓/u);
+  const text = lines.join('\n');
+  assert.match(text, /succeeded · Review FAIL/u);
+  assert.match(text, /partial.*37 input/u);
+  assert.doesNotMatch(text, /output|total|responses/u);
+});
+
+test('[U06] a saved single-attempt result has the same availability and usage semantics', () => {
+  const renderers = createTaskCardRenderers();
+  const result = { details: {
+    runId: 'run', attemptId: 'fixed', mode: 'background', agentId: 'worker', task: 'task',
+    state: 'running', availability: 'unknown', usage: { completeness: 'partial', input: 15 },
+  } };
+  const text = renderers.renderResult(result, { expanded: true, isPartial: false }, plainTheme(), context(0)).render(120).join('\n');
+  assert.match(text, /worker · disconnected/u);
+  assert.match(text, /partial.*15 input/u);
+  assert.match(text, /attempt fixed/u);
+  assert.doesNotMatch(text, /✓/u);
+});

@@ -2,21 +2,27 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { defineTool, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
-import type { AgentRun, SubagentService } from '../runtime/subagent-service.ts';
+import { SubagentRuntimeError, type AgentRun, type SubagentService } from '../runtime/subagent-service.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from '../runtime/sdk-backend.ts';
 import type { AdmissionStore, AdmissionRecord } from '../storage/admission-store.ts';
 import { resolveTaskOrigin } from './delegation.ts';
-import { deriveControlId, deriveDelegationId, deriveRequestId, digestOf, type TaskOrigin } from '../runtime/identity.ts';
+import { canonicalJson, deriveControlId, deriveDelegationId, deriveRequestId, digestOf, TASK_NAMESPACE, uuidV5, type TaskOrigin } from '../runtime/identity.ts';
 import { schema, validateTaskParams, TaskValidationError, type Params, type TaskItem } from './tool-schema.ts';
+import type { ControlTarget, ControlStore } from '../storage/control-store.ts';
 import { createTaskCardRenderers } from '../ui/tool-card.ts';
-import type { ControlStore } from '../storage/control-store.ts';
+import type { OwnerStore } from '../storage/owner-store.ts';
+import { assertAttemptController, assertVisibleAttempt, currentAttemptScope, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt } from './attempt-access.ts';
+import { dispatchAttemptControl } from './attempt-control.ts';
 
 export interface SubagentToolDeps {
   service: SubagentService;
   sdk: ReturnType<typeof import('../runtime/sdk-backend.ts').createSdkRunBackend>;
   admissions?: AdmissionStore;
   controls?: ControlStore;
+  owners?: OwnerStore;
+  readAttempt?: (ref: ControlTarget) => AgentRun | undefined;
+  getActiveSessionManager?: () => ExtensionToolContext['sessionManager'] | undefined;
 }
 
 interface TaskReceiptItem {
@@ -111,20 +117,6 @@ async function waitFor(service: SubagentService, ref: { runId: string; attemptId
   if (outcome.result.attemptId !== ref.attemptId) return { kind: 'unavailable', reason: 'ATTEMPT_MISMATCH' };
   return outcome;
 }
-
-/** 控制/查询入口统一校验 owner 与精确 attempt（审查 #1）。 */
-function requireAttemptMatch(service: SubagentService, sessionId: string | undefined, ref: { runId: string; attemptId: string }, branches?: readonly string[]): { run: AgentRun } | { error: string } {
-  try {
-    service.assertOwner(ref.runId, sessionId, branches);
-  } catch (error) {
-    return { error: `FORBIDDEN: ${error instanceof Error ? error.message : String(error)}` };
-  }
-  const run = service.get(ref.runId);
-  if (run === undefined) return { error: `run not found: ${ref.runId}` };
-  if (run.attemptId !== ref.attemptId) return { error: `attempt mismatch for ${ref.runId}: current ${run.attemptId}` };
-  return { run };
-}
-
 export function createTaskTool(deps: SubagentToolDeps) {
   return defineTool({
     name: 'task',
@@ -148,76 +140,63 @@ export function createTaskTool(deps: SubagentToolDeps) {
           return text(JSON.stringify({ agents }, null, 2), { agents });
         }
         if (validated.kind === 'status') {
+          const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
           if (validated.ref !== undefined) {
-            const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
-            if ('error' in matched) return errorText(matched.error);
-            return text(formatRun(matched.run), matched.run);
+            const run = resolveVisibleAttempt(scope, validated.ref, (id) => deps.service.get(id), deps.readAttempt);
+            return text(formatRun(run), run);
           }
-          const runs = deps.service.listFor(ctx.sessionManager?.getSessionId(), branchIds(ctx));
+          const runs = listVisibleAttempts(deps.service, scope);
           return text(JSON.stringify(runs.map((run) => summarize(run)), null, 2), { runs });
         }
         if (validated.kind === 'wait') {
-          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
-          if ('error' in matched) return errorText(matched.error);
+          resolveControlTarget(currentAttemptScope(ctx.sessionManager), validated.ref, (id) => deps.service.get(id));
           const outcome = await waitFor(deps.service, validated.ref, signal);
           if (outcome.kind === 'wait_cancelled') return errorText('WAIT_CANCELLED: observation aborted; execution state unchanged');
           if (outcome.kind !== 'terminal') return errorText(`UNAVAILABLE: ${outcome.reason}`);
-          return terminalText(outcome.result);
+          return visibleTerminalText(deps, ctx, outcome.result);
         }
         if (validated.kind === 'cancel' || validated.kind === 'steer') {
-          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
-          if ('error' in matched) return errorText(matched.error);
+          const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+          assertAttemptController(deps.owners, scope.sessionId);
+          resolveControlTarget(scope, validated.ref, (id) => deps.service.get(id));
           const origin = originOf(ctx, toolCallId);
-          const commandId = originCtx(origin) === undefined
-            ? `legacy-${validated.kind}-${validated.ref.runId}-${validated.ref.attemptId}`
-            : deriveControlId(originCtx(origin) as TaskOrigin, validated.kind, validated.ref);
-          const ownerRef = originCtx(origin)?.ownerSessionId ?? 'legacy';
-          const controls = deps.controls;
-          const replay = controls?.get(ownerRef, commandId);
-          if (replay !== undefined) {
-            return text(JSON.stringify({ version: 1, commandId, ref: replay.target, action: validated.kind, state: replay.state, ...(replay.reason === undefined ? {} : { reason: replay.reason }) }, null, 2), replay, replay.state === 'rejected');
-          }
-          if (controls !== undefined) {
-            controls.begin({ ownerRef, commandId, kind: validated.kind, target: validated.ref, payloadDigest: digestOf({ kind: validated.kind, ref: validated.ref, message: validated.kind === 'steer' ? validated.message : null }) });
-          }
-          try {
-            if (validated.kind === 'steer') {
-              await deps.service.steer(validated.ref.runId, validated.message);
-              controls?.settle({ ownerRef, commandId, state: 'delivered' });
-              return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'steer', state: 'delivered' }, null, 2));
-            }
-            const run = await deps.service.cancel(validated.ref.runId);
-            const state = run.state === 'succeeded' || run.state === 'failed' ? 'rejected' : 'delivered';
-            if (state === 'rejected') controls?.settle({ ownerRef, commandId, state: 'rejected', reason: 'ALREADY_TERMINAL' });
-            else controls?.settle({ ownerRef, commandId, state: 'delivered' });
-            return text(JSON.stringify({ version: 1, commandId, ref: validated.ref, action: 'cancel', state, ...(state === 'rejected' ? { reason: 'ALREADY_TERMINAL' } : {}) }, null, 2), run, state === 'rejected');
-          } catch (error) {
-            try { controls?.settle({ ownerRef, commandId, state: 'unknown', reason: error instanceof Error ? error.message : String(error) }); } catch { /* keep original failure */ }
-            throw error;
-          }
+          const commandId = 'origin' in origin
+            ? deriveControlId(origin.origin, validated.kind, validated.ref)
+            : uuidV5(TASK_NAMESPACE, canonicalJson(['control', scope.sessionId, toolCallId, validated.kind, validated.ref]));
+          const command = validated.kind === 'cancel' ? { kind: 'cancel' as const } : { kind: 'steer' as const, message: validated.message };
+          const { state, reason, ref } = await dispatchAttemptControl(
+            { service: deps.service, controls: deps.controls, ownerRef: scope.sessionId },
+            { commandId, ref: validated.ref, ...command },
+          );
+          const receipt = { version: 1, commandId, ref, action: validated.kind, state, ...(reason === undefined ? {} : { reason }) };
+          return text(JSON.stringify(receipt, null, 2), receipt, state === 'rejected');
         }
         if (validated.kind === 'resume' || validated.kind === 'follow_up') {
+          const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
+          assertAttemptController(deps.owners, scope.sessionId);
           const resolvedOrigin = originOf(ctx, toolCallId);
           if (!('origin' in resolvedOrigin)) return errorText(`IDENTITY_UNAVAILABLE: ${resolvedOrigin.reason}`);
           const origin = resolvedOrigin.origin;
+          const owner = { sessionId: origin.ownerSessionId, branchId: origin.parentAssistantEntryId };
+          assertVisibleAttempt(owner, scope);
           // 重放先于 attempt 匹配：resume 成功后 run 的当前 attempt 已经变化。
           const replayRequestId = deriveRequestId(origin, validated.kind, -1);
           const replayExisting = deps.admissions?.findByRequest(replayRequestId)[0];
           if (replayExisting !== undefined) {
+            assertVisibleAttempt(replayExisting.owner, scope);
             const member = replayExisting.members[0];
             const live = member === undefined ? undefined : deps.service.get(member.runId);
             if (member === undefined || live === undefined || live.attemptId !== member.initialAttemptId) {
               return errorText(`REPLAY_UNAVAILABLE: committed resume attempt ${member?.initialAttemptId ?? '?'} is not loaded; use status with the exact ref`);
             }
+            assertVisibleAttempt(live, scope);
             if (replayExisting.mode === 'foreground' && (live.state === 'queued' || live.state === 'starting' || live.state === 'running')) {
               const outcome = await waitFor(deps.service, refOf(live), signal);
-              return outcome.kind === 'terminal' ? terminalText(outcome.result) : errorText('UNAVAILABLE: replay attempt did not reach a terminal state');
+              return outcome.kind === 'terminal' ? visibleTerminalText(deps, ctx, outcome.result) : errorText('UNAVAILABLE: replay attempt did not reach a terminal state');
             }
             return text(formatRun(live), live);
           }
-          const matched = requireAttemptMatch(deps.service, ctx.sessionManager?.getSessionId(), validated.ref, branchIds(ctx));
-          if ('error' in matched) return errorText(matched.error);
-          const previous = matched.run;
+          const previous = resolveControlTarget(scope, validated.ref, (id) => deps.service.get(id));
           if (previous.cleanup !== 'confirmed') return errorText('RESUME_UNSAFE: cleanup is not confirmed for the source attempt');
           const allowed = validated.kind === 'follow_up' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
           if (!allowed.includes(previous.state)) return errorText(`run is not ${validated.kind === 'follow_up' ? 'follow-up-able' : 'resumable'} in state ${previous.state}`);
@@ -235,8 +214,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
             goal: `${validated.kind} ${previous.runId}`.slice(0, 1024),
             mode,
             owner: {
-              ...(origin.ownerSessionId === undefined ? {} : { sessionId: origin.ownerSessionId }),
-              ...(origin.originBranchId === undefined ? {} : { branchId: origin.originBranchId }),
+              ...owner,
               parentEntryId: origin.parentAssistantEntryId,
               toolCallId,
             },
@@ -246,8 +224,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
               mode,
               cwd: previous.cwd,
               runId: previous.runId,
-              ...(previous.sessionId === undefined ? {} : { sessionId: previous.sessionId }),
-              ...(previous.branchId === undefined ? {} : { branchId: previous.branchId }),
+              ...owner,
               ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
               ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
               ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
@@ -260,27 +237,16 @@ export function createTaskTool(deps: SubagentToolDeps) {
           onUpdate?.(text(`task ${validated.kind} ${created.runId} ${created.state}`, created));
           if (mode === 'foreground') {
             const outcome = await waitFor(deps.service, refOf(created), signal);
-            return outcome.kind === 'terminal' ? terminalText(outcome.result) : errorText(outcome.kind === 'unavailable' ? `UNAVAILABLE: ${outcome.reason}` : 'WAIT_CANCELLED: observation aborted');
+            return outcome.kind === 'terminal' ? visibleTerminalText(deps, ctx, outcome.result) : errorText(outcome.kind === 'unavailable' ? `UNAVAILABLE: ${outcome.reason}` : 'WAIT_CANCELLED: observation aborted');
           }
           return text(formatRun(created), created);
         }
         return await runBatch(deps, validated, toolCallId, ctx, signal, onUpdate);
       } catch (error) {
-        return errorText(error instanceof Error ? error.message : String(error));
+        return errorText(error instanceof SubagentRuntimeError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : String(error));
       }
     },
   });
-}
-
-function branchIds(ctx: { sessionManager?: { getLeafId(): string | null; getBranch(): Array<{ id: string }> } }): string[] | undefined {
-  if (ctx.sessionManager === undefined) return undefined;
-  const ids = ctx.sessionManager.getBranch().map((entry) => entry.id);
-  const leaf = ctx.sessionManager.getLeafId();
-  return leaf === null || ids.includes(leaf) ? ids : [...ids, leaf];
-}
-
-function originCtx(resolved: { origin: TaskOrigin } | { reason: string }): TaskOrigin | undefined {
-  return 'origin' in resolved ? resolved.origin : undefined;
 }
 
 function summarize(run: AgentRun): Record<string, unknown> {
@@ -299,12 +265,19 @@ function formatRun(run: AgentRun): string {
     error: run.error,
     sessionPath: run.sessionPath,
     usage: run.usage,
+    availability: run.availability,
     cleanup: run.cleanup,
   }, null, 2);
 }
 
 function terminalText(run: AgentRun): ReturnType<typeof text> {
   return text(formatRun(run), run, run.state !== 'succeeded');
+}
+
+function visibleTerminalText(deps: SubagentToolDeps, ctx: ExtensionToolContext, run: AgentRun): ReturnType<typeof text> {
+  const manager = deps.getActiveSessionManager === undefined ? ctx.sessionManager : deps.getActiveSessionManager();
+  assertVisibleAttempt(run, currentAttemptScope(manager));
+  return terminalText(run);
 }
 
 async function runBatch(

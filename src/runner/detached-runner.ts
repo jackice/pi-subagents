@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { createUdsServer, type UdsRequestContext } from '../transport/uds.ts';
+import { createUdsServer, ProtocolError, type UdsRequestContext } from '../transport/uds.ts';
 import { assertLease, type LeaseRecord } from '../runtime/lease.ts';
 import { LaunchStore } from '../runtime/launch.ts';
 import { CommandJournal } from '../runtime/command-journal.ts';
@@ -226,24 +226,45 @@ async function main(): Promise<void> {
       pid: process.pid,
       start,
     };
-    if (request.method === 'steer') {
-      const params = request.params as { message?: unknown; commandId?: unknown } | undefined;
-      if (typeof params?.message !== 'string' || typeof params.commandId !== 'string') throw new Error('message and commandId are required');
-      return once(params.commandId, 'steer', params.message, async () => {
-        await prepared.steer(params.message as string);
-        return 'queued';
-      });
-    }
-    if (request.method === 'cancel') {
-      const params = request.params as { commandId?: unknown } | undefined;
+    if (request.method === 'steer' || request.method === 'cancel') {
+      const params = request.params as { message?: unknown; commandId?: unknown; runId?: unknown; attemptId?: unknown; nonce?: unknown; sequence?: unknown } | undefined;
+      const sequenced = params?.sequence !== undefined;
+      if (sequenced && (typeof params.sequence !== 'number' || !Number.isSafeInteger(params.sequence) || params.sequence < 1
+        || params.runId !== manifest.runId || params.attemptId !== manifest.attemptId || params.nonce !== manifest.nonce)) {
+        throw new ProtocolError('control attempt identity mismatch', 'CONTROL_IDENTITY_MISMATCH');
+      }
+      if ((request.method === 'steer' || sequenced) && (typeof params?.commandId !== 'string' || params.commandId.length === 0)) {
+        throw new ProtocolError('control commandId is required');
+      }
       const commandId = typeof params?.commandId === 'string' ? params.commandId : randomUUID();
-      return once(commandId, 'cancel', '', async () => {
-        cancelRequested = true;
-        state = 'cancelling';
-        publish({ type: 'state', state });
-        await prepared.abort();
-        return 'cancelled';
-      });
+      const ack = sequenced ? {
+        runId: manifest.runId, attemptId: manifest.attemptId, nonce: manifest.nonce, sequence: params.sequence, commandId,
+      } : undefined;
+      if (ack !== undefined) {
+        if (state === 'cancelling') return { ...ack, state: 'rejected', reason: 'ALREADY_CANCELLING' };
+        if (state === 'succeeded' || state === 'failed' || state === 'cancelled' || state === 'interrupted') {
+          return { ...ack, state: 'rejected', reason: 'ALREADY_TERMINAL' };
+        }
+      }
+      let result: string;
+      if (request.method === 'steer') {
+        const message = params?.message;
+        if (typeof message !== 'string') throw new ProtocolError('steer message is required');
+        result = await once(commandId, 'steer', message, async () => {
+          await prepared.steer(message);
+          return 'queued';
+        });
+      } else {
+        result = await once(commandId, 'cancel', '', async () => {
+          cancelRequested = true;
+          state = 'cancelling';
+          publish({ type: 'state', state });
+          await prepared.abort();
+          return 'cancelled';
+        });
+      }
+      // 旧执行端继续读原响应；精确 ACK 使用 runner 自身身份和本次请求的序号。
+      return ack === undefined ? result : { ...ack, state: 'delivered' };
     }
     throw new Error(`unknown method: ${request.method}`);
   });

@@ -5,9 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { EventJournal } from '../../src/runtime/event-journal.ts';
 import { LaunchStore } from '../../src/runtime/launch.ts';
+import extension from '../../index.ts';
+import { RunStore } from '../../src/storage/run-store.ts';
+import type { AgentRun } from '../../src/runtime/subagent-service.ts';
+import type { InspectorUi } from '../../src/ui/inspector.ts';
 import {
   InspectCommandError,
-  findLaunchByRunId,
   inspectLaunch,
   parseInspectArgs,
 } from '../../src/integration/inspect-command.ts';
@@ -26,6 +29,16 @@ test('parses inspect defaults, run id, launch, events, and usage errors', () => 
   assert.throws(() => parseInspectArgs('run-a --launch /tmp/launch'), /either runId/);
   assert.throws(() => parseInspectArgs('--bogus'), /unknown argument/);
   assert.ok(new InspectCommandError('x', 'TEST') instanceof Error);
+});
+
+test('[U03] inspect accepts an exact attempt only for a named run', () => {
+  assert.deepEqual(parseInspectArgs('run-a --attempt attempt-a'), {
+    kind: 'inspect', runId: 'run-a', attemptId: 'attempt-a', events: 10,
+  });
+  assert.throws(() => parseInspectArgs('--attempt attempt-a'), /requires.*runId/);
+  assert.throws(() => parseInspectArgs('run-a --attempt'), /--attempt requires/);
+  assert.throws(() => parseInspectArgs('--launch /tmp/launch --attempt attempt-a'), /--attempt.*--launch/);
+  assert.throws(() => parseInspectArgs('run-a --attempt one --attempt two'), /--attempt.*once/);
 });
 
 test('inspects result and last events without leaking result text', async () => {
@@ -51,24 +64,11 @@ test('inspects result and last events without leaking result text', async () => 
   }
 });
 
-test('finds a run by id inside agentDir/subagents', async () => {
-  const dir = await root();
-  try {
-    const launchDir = path.join(dir, 'subagents', 'runs', 'a', 'launch');
-    new LaunchStore(launchDir).createIntent({ runId: 'run-a', attemptId: 'a', nonce: 'n', manifestPath: '/m' });
-    assert.equal(findLaunchByRunId('run-a', { agentDir: dir }), launchDir);
-    assert.throws(() => findLaunchByRunId('missing', { agentDir: dir }), /run not found/);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
 test('product command opens an inspect report', async () => {
   const dir = await root();
   try {
     const launchDir = path.join(dir, 'launch');
     new LaunchStore(launchDir).createIntent({ runId: 'run-a', attemptId: 'attempt-a', nonce: 'n', manifestPath: '/m' });
-    const { default: extension } = await import('../../index.ts');
     const commands = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
     extension({ registerCommand: (name: string, options: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, options) } as never);
     const handler = commands.get('subagents')?.handler;
@@ -92,5 +92,67 @@ test('product command opens an inspect report', async () => {
     assert.match(shown, /events \(last 0\):/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[U03] product Inspector pins the selected historical ref and fences a changed branch', async (t) => {
+  const dir = await root();
+  const previousDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = dir;
+  t.after(async () => {
+    if (previousDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousDir;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const old: AgentRun = {
+    runId: 'run-a', attemptId: 'attempt-old', agentId: 'visible-worker', task: 'old task', mode: 'background',
+    cwd: dir, tools: [], queuedAt: 1, endedAt: 2, state: 'failed', output: 'old result',
+    usage: { completeness: 'partial', input: 3 }, cleanup: 'confirmed', revision: 2, sessionId: 'session-a', branchId: 'branch-a',
+  };
+  const store = new RunStore(dir);
+  store.save(old);
+  store.save({ ...old, attemptId: 'attempt-new', queuedAt: 3, endedAt: 4, output: 'new result', state: 'succeeded', branchId: 'branch-b' });
+  store.save({ ...old, attemptId: 'attempt-foreign', queuedAt: 5, endedAt: 6, output: 'foreign result', sessionId: 'session-b' });
+  const launchDir = path.join(dir, 'subagents', 'launch-only', 'launch');
+  new LaunchStore(launchDir).createIntent({ runId: 'launch-only', attemptId: 'a1', nonce: 'n', manifestPath: '/m' });
+
+  type EventHandler = (event: unknown, ctx: unknown) => void;
+  const hooks = new Map<string, EventHandler>();
+  let command: ((args: string, ctx: unknown) => Promise<void>) | undefined;
+  await extension({
+    on: (event: string, callback: EventHandler) => hooks.set(event, callback),
+    registerCommand: (_name: string, entry: { handler: typeof command }) => { command = entry.handler; },
+  } as never);
+  let branch = 'branch-a';
+  const notices: string[] = [];
+  const frames: string[] = [];
+  const custom: InspectorUi['custom'] = async (factory) => {
+    const component = factory({ requestRender: () => undefined, terminal: { rows: 40 } }, undefined, undefined, () => undefined);
+    frames.push(component.render(120).join('\n'));
+    branch = 'branch-b';
+    frames.push(component.render(120).join('\n'));
+    component.dispose?.();
+  };
+  const ctx = {
+    hasUI: true,
+    sessionManager: { getSessionId: () => 'session-a', getLeafId: () => branch, getBranch: () => [{ id: branch }] },
+    ui: { custom, notify: (notice: string) => notices.push(notice), setWidget: () => undefined },
+  };
+  hooks.get('session_start')?.({}, ctx);
+  assert.ok(command);
+  try {
+    await command('inspect run-a --attempt attempt-old', ctx);
+    assert.match(frames[0] ?? '', /attempt-old[\s\S]+old result/);
+    assert.doesNotMatch(frames.join('\n'), /new result|foreign result/);
+    assert.match(frames[1] ?? '', /session branch changed/);
+    assert.doesNotMatch(frames[1] ?? '', /attempt-old|old result|visible-worker/);
+    await command('inspect run-a --attempt attempt-old', ctx);
+    await command('inspect run-a --attempt attempt-foreign', ctx);
+    await command('inspect launch-only', ctx);
+    assert.equal(frames.length, 2);
+    assert.equal(notices.filter((line) => line.includes('outside the current session branch')).length, 2);
+    assert.match(notices.at(-1) ?? '', /run not found: launch-only/);
+  } finally {
+    hooks.get('session_shutdown')?.({}, ctx);
   }
 });

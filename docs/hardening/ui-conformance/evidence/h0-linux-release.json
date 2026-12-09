@@ -1,0 +1,54 @@
+{
+  "commit": "0612282a7f5bca919af2f96ac4ba226ef1490f87",
+  "platform": "linux/arm64 node v22.23.5",
+  "versions": {
+    "node": "v22.23.5",
+    "packageVersion": "0.2.2",
+    "pi": "1.6.1"
+  },
+  "steps": [
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "durationMs": 2983,
+      "stdout": "",
+      "stderr": "$ tsc -p tsconfig.json --noEmit\n"
+    },
+    {
+      "name": "build",
+      "command": "bun run build",
+      "exitCode": 0,
+      "durationMs": 12,
+      "stdout": "Bundled 56 modules in 9ms\n\n  index.js            0.42 MB   (entry point)\n  protocol-v2.js      13.0 KB   (entry point)\n  detached-runner.js  99.57 KB  (entry point)\n  repair-cli.js       30.45 KB  (entry point)\n\n",
+      "stderr": "$ bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
+    },
+    {
+      "name": "test",
+      "command": "/usr/local/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
+      "exitCode": 0,
+      "durationMs": 19664
+    },
+    {
+      "name": "pack",
+      "command": "npm pack --json --pack-destination /tmp/verify-release-pack-d5eOVs",
+      "exitCode": 0,
+      "durationMs": 159
+    }
+  ],
+  "pass": true,
+  "tests": {
+    "total": 399,
+    "pass": 394,
+    "fail": 0,
+    "skipped": 5,
+    "mandatory": 165,
+    "violations": []
+  },
+  "tarball": {
+    "file": "jackice-pi-subagents-0.2.2.tgz",
+    "sha256": "c0c7f19a0e991b7f1f99ab471ce8f78db8c44621ef1102a1d80e9dfd2412586c",
+    "files": 8,
+    "size": 132210
+  }
+}

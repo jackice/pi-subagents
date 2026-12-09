@@ -1,5 +1,8 @@
-import type { AgentRun } from '../runtime/subagent-service.ts';
+import { Inset, ToolCard, fromPiTheme, plainTheme, type ToolStatus, type ThemeLike } from '@jackice/pi-ui';
+import type { AttemptRef } from '../api/protocol-v2.ts';
+import type { AgentRun, RunUsage } from '../runtime/subagent-service.ts';
 import { singleLine, wrapLines } from './format.ts';
+import { countAttemptStates, formatUsage, isMissingExecution, statePresentation, type Availability } from './projection.ts';
 
 export interface TextComponent {
   render(width: number): readonly string[];
@@ -13,20 +16,12 @@ export function createTextComponent(lines: readonly string[]): TextComponent {
   };
 }
 
-function statusIcon(state: string): string {
-  if (state === 'succeeded') return '✓';
-  if (state === 'failed') return '✗';
-  if (state === 'cancelled') return '–';
-  if (state === 'running') return '●';
-  if (state === 'queued' || state === 'starting') return '○';
-  return '!';
-}
-
 export function toolCardLines(result: { content?: Array<{ type: string; text?: string }>; details?: unknown; isError?: boolean }, expanded: boolean): string[] {
   const details = result.details;
   if (details !== null && typeof details === 'object' && 'runId' in details && 'state' in details) {
     const run = details as AgentRun;
-    const lines = [`subagent ${run.agentId} · ${statusIcon(run.state)} ${run.state} · ${run.runId.slice(0, 8)}`];
+    const state = statePresentation(run.state, run.availability);
+    const lines = [`subagent ${run.agentId} · ${state.icon} ${state.label} · ${run.runId.slice(0, 8)}`];
     if (run.lastTool !== undefined) lines.push(`tool: ${singleLine(run.lastTool)}`);
     if (run.output !== undefined) {
       lines.push('output:');
@@ -41,7 +36,10 @@ export function toolCardLines(result: { content?: Array<{ type: string; text?: s
   }
   if (details !== null && typeof details === 'object' && 'runs' in details && Array.isArray((details as { runs: unknown }).runs)) {
     const runs = (details as { runs: AgentRun[] }).runs;
-    return [`subagent batch · ${runs.length} runs`, ...runs.map((run) => `${statusIcon(run.state)} ${run.agentId} · ${run.state} · ${run.runId.slice(0, 8)}`)];
+    return [`subagent batch · ${runs.length} runs`, ...runs.map((run) => {
+      const state = statePresentation(run.state, run.availability);
+      return `${state.icon} ${run.agentId} · ${state.label} · ${run.runId.slice(0, 8)}`;
+    })];
   }
   const text = result.content?.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('\n') ?? '';
   return text.split('\n').slice(0, expanded ? 20 : 2);
@@ -51,16 +49,19 @@ export function toolCardLines(result: { content?: Array<{ type: string; text?: s
 // Task 单卡片（renderShell:"self"）：call 与 result 共享 state，调用方只产生一组边框。
 // H0 实测：宿主不替 self 渲染加 padding，且传入的是 outer width → 这里自行应用 outputPad。
 // ---------------------------------------------------------------------------
-import { Inset, ToolCard, fromPiTheme, plainTheme, type ToolStatus, type ThemeLike } from '@jackice/pi-ui';
 
 export interface TaskCardMember {
+  itemIndex: number;
   name?: string;
   agentId: string;
   state: string;
+  availability: Availability;
+  usage?: Readonly<RunUsage>;
+  cleanup?: string;
   verdict?: 'pass' | 'fail' | 'blocked';
   lastTool?: string;
   error?: string;
-  ref?: { runId: string; attemptId: string };
+  ref?: AttemptRef;
 }
 
 export interface TaskCardView {
@@ -81,38 +82,37 @@ interface RenderContextLike {
   expanded?: boolean;
 }
 
-function statusOf(state: string): ToolStatus {
-  if (state === 'succeeded' || state === 'done') return 'success';
-  if (state === 'failed' || state === 'error' || state === 'interrupted') return 'error';
-  if (state === 'running' || state === 'starting' || state === 'cancelling') return 'running';
-  if (state === 'queued') return 'pending';
-  return 'unknown';
-}
-
 function memberLine(member: TaskCardMember, expanded: boolean): string {
   const label = member.name === undefined ? member.agentId : `${member.name} / ${member.agentId}`;
   const verdict = member.verdict === undefined ? '' : ` · Review ${member.verdict.toUpperCase()}`;
   const tool = member.lastTool === undefined ? '' : ` · ${singleLine(member.lastTool)}`;
   const error = member.error === undefined || !expanded ? '' : ` · ${singleLine(member.error)}`;
-  return `${label} · ${member.state}${verdict}${tool}${error}`;
+  return `${label} · ${statePresentation(member.state, member.availability).label}${verdict}${tool}${error}`;
 }
 
 function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, width: number): string[] {
   const members = view.members;
-  const finished = members.filter((member) => ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(member.state)).length;
-  const failed = members.filter((member) => ['failed', 'interrupted'].includes(member.state)).length;
-  const unknown = members.some((member) => member.state === 'unknown' || member.state === 'cancelling');
+  const { terminalCount, successCount, failedCount, cancelledCount, unknownCount } = countAttemptStates(members);
   const rows = [
     view.expanded ? view.goal : singleLine(view.goal).slice(0, 200),
     ...members.flatMap((member) => {
       const lines = [memberLine(member, view.expanded === true)];
+      if (member.usage !== undefined && member.usage.completeness !== 'unknown') lines.push(`  Usage: ${formatUsage(member.usage)}`);
+      if (view.expanded === true && member.cleanup !== undefined) lines.push(`  Cleanup: ${member.cleanup}`);
       if (view.expanded === true && member.ref !== undefined) {
         lines.push(`  run ${member.ref.runId}`, `  attempt ${member.ref.attemptId}`);
       }
       return lines;
     }),
   ];
-  if (members.length > 1) rows.push(`${finished}/${members.length} finished${failed > 0 ? ` · ${failed} failed` : ''}${unknown ? ' · state unknown' : ''}`);
+  if (members.length > 1) {
+    const summary = [`${terminalCount}/${members.length} finished`];
+    if (successCount > 0) summary.push(`${successCount} succeeded`);
+    if (failedCount > 0) summary.push(`${failedCount} failed`);
+    if (cancelledCount > 0) summary.push(`${cancelledCount} cancelled`);
+    if (unknownCount > 0) summary.push(`${unknownCount} unknown`);
+    rows.push(summary.join(' · '));
+  }
   if (!view.expanded) rows.push('… Expand for details');
   const card = new ToolCard(fromPiTheme(theme), {
     title: 'Task',
@@ -136,32 +136,92 @@ function viewFromArgs(args: Record<string, unknown>): TaskCardView {
   return {
     goal,
     mode,
-    members: tasks.map((task) => ({ agentId: typeof task.agent === 'string' ? task.agent : 'agent', state: 'pending', ...(typeof task.name === 'string' ? { name: task.name } : {}) })),
+    members: tasks.map((task, itemIndex) => ({
+      itemIndex, agentId: typeof task.agent === 'string' ? task.agent : 'agent', state: 'pending', availability: 'known',
+      ...(typeof task.name === 'string' ? { name: task.name } : {}),
+    })),
   };
 }
 
-function viewFromDetails(details: unknown, fallback: TaskCardView): TaskCardView {
-  if (details === null || typeof details !== 'object') return fallback;
-  const record = details as { items?: unknown; goal?: unknown; mode?: unknown };
-  if (!Array.isArray(record.items)) return fallback;
-  const members: TaskCardMember[] = record.items.map((item) => {
-    const entry = item as { name?: unknown; agentId?: unknown; ref?: { runId?: unknown; attemptId?: unknown }; outcome?: { kind?: unknown; result?: { state?: unknown; verdict?: unknown; lastTool?: unknown; error?: unknown } } };
-    const result = entry.outcome?.kind === 'terminal' ? entry.outcome.result : undefined;
+function objectOf(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
+}
+
+function refOf(value: Record<string, unknown> | undefined): AttemptRef | undefined {
+  return typeof value?.runId === 'string' && typeof value.attemptId === 'string'
+    ? { runId: value.runId, attemptId: value.attemptId }
+    : undefined;
+}
+
+function usageOf(value: unknown): Readonly<RunUsage> | undefined {
+  const usage = objectOf(value);
+  const completeness = usage?.completeness;
+  if (usage === undefined || (completeness !== 'complete' && completeness !== 'partial' && completeness !== 'unknown')) return undefined;
+  return {
+    completeness,
+    ...(typeof usage.input === 'number' ? { input: usage.input } : {}),
+    ...(typeof usage.output === 'number' ? { output: usage.output } : {}),
+    ...(typeof usage.modelRequests === 'number' ? { modelRequests: usage.modelRequests } : {}),
+  };
+}
+
+function resultFields(result: Record<string, unknown>): Pick<TaskCardMember, 'state' | 'availability' | 'verdict' | 'cleanup' | 'lastTool' | 'error' | 'usage'> {
+  const verdict = result.verdict;
+  const usage = usageOf(result.usage);
+  return {
+    state: isMissingExecution(result.availability, result.error, result.startedAt) ? 'unavailable' : typeof result.state === 'string' ? result.state : 'unknown',
+    availability: result.availability === 'unknown' || typeof result.state !== 'string' ? 'unknown' : 'known',
+    ...(result.genericSchema !== true && (verdict === 'pass' || verdict === 'fail' || verdict === 'blocked') ? { verdict } : {}),
+    ...(typeof result.cleanup === 'string' ? { cleanup: result.cleanup } : {}),
+    ...(typeof result.lastTool === 'string' ? { lastTool: result.lastTool } : {}),
+    ...(typeof result.error === 'string' ? { error: result.error } : {}),
+    ...(usage === undefined ? {} : { usage }),
+  };
+}
+
+function viewFromDetails(details: unknown): TaskCardView | undefined {
+  const record = objectOf(details);
+  if (record === undefined) return undefined;
+  const mode = typeof record.mode === 'string' ? record.mode : 'foreground';
+  if (!Array.isArray(record.items)) {
+    const ref = refOf(record);
+    if (ref === undefined || typeof record.agentId !== 'string' || typeof record.state !== 'string') return undefined;
     return {
-      ...(typeof entry.name === 'string' ? { name: entry.name } : {}),
-      agentId: typeof entry.agentId === 'string' ? entry.agentId : 'agent',
-      state: typeof result?.state === 'string' ? result.state : (typeof entry.outcome?.kind === 'string' ? entry.outcome.kind : 'unknown'),
-      ...(result?.verdict === 'pass' || result?.verdict === 'fail' || result?.verdict === 'blocked' ? { verdict: result.verdict } : {}),
-      ...(typeof result?.lastTool === 'string' ? { lastTool: result.lastTool } : {}),
-      ...(typeof result?.error === 'string' ? { error: result.error } : {}),
-      ...(typeof entry.ref?.runId === 'string' && typeof entry.ref?.attemptId === 'string' ? { ref: { runId: entry.ref.runId, attemptId: entry.ref.attemptId } } : {}),
+      goal: typeof record.task === 'string' ? record.task : 'task',
+      mode,
+      members: [{ itemIndex: 0, agentId: record.agentId, ref, ...resultFields(record) }],
+    };
+  }
+  const members = record.items.map((item, position): TaskCardMember => {
+    const entry = objectOf(item);
+    const outcome = objectOf(entry?.outcome);
+    const ref = refOf(objectOf(entry?.ref));
+    const terminal = outcome?.kind === 'terminal' ? objectOf(outcome.result) : undefined;
+    // 兼容旧卡内没有重复保存 ref 的结果；有 ref 时只接受本次 invocation 的精确结果。
+    const sameAttempt = terminal !== undefined
+      && ((terminal.runId === undefined && terminal.attemptId === undefined)
+        || (ref !== undefined && ref.runId === terminal.runId && ref.attemptId === terminal.attemptId));
+    const state = outcome?.kind === 'admitted' || outcome?.kind === 'wait_cancelled' ? outcome.kind : 'unavailable';
+    return {
+      itemIndex: typeof entry?.index === 'number' ? entry.index : position,
+      ...(typeof entry?.name === 'string' ? { name: entry.name } : {}),
+      agentId: typeof entry?.agentId === 'string' ? entry.agentId : 'agent',
+      ...(ref === undefined ? {} : { ref }),
+      ...(sameAttempt ? resultFields(terminal) : { state, availability: state === 'admitted' ? 'known' : 'unknown' }),
     };
   });
-  return {
-    goal: typeof record.goal === 'string' ? record.goal : fallback.goal,
-    mode: typeof record.mode === 'string' ? record.mode : fallback.mode,
-    members,
-  };
+  members.sort((left, right) => left.itemIndex - right.itemIndex);
+  return { goal: typeof record.goal === 'string' ? record.goal : 'task', mode, members };
+}
+
+function resultStatus(view: TaskCardView | undefined, isError: boolean, partial: boolean): ToolStatus {
+  const members = view?.members;
+  if (members === undefined) return isError ? 'error' : partial ? 'running' : 'unknown';
+  if (members.length === 0) return 'error';
+  const counts = countAttemptStates(members);
+  if (counts.failedCount > 0) return 'error';
+  if (partial || members.some(({ state, availability }) => statePresentation(state, availability).active)) return 'running';
+  return !isError && counts.successCount === members.length ? 'success' : 'unknown';
 }
 
 /** 创建 Task 单卡渲染器；返回结构直接用于 defineTool({renderShell:'self',...})。 */
@@ -186,16 +246,12 @@ export function createTaskCardRenderers(): TaskRenderers {
     },
     renderResult: (result, options, theme, context) => {
       context.state.hasResult = true;
-      const view = viewFromDetails(result.details, viewFromArgs({}));
+      const view = viewFromDetails(result.details);
       const pad = context.outputPad ?? 1;
-      const states = view.members.map((member) => member.state);
-      const failed = states.some((state) => ['failed', 'interrupted', 'error'].includes(state));
-      const unknown = states.some((state) => ['unknown', 'admitted', 'unavailable', 'wait_cancelled', 'cancelling'].includes(state));
-      // 空 receipt 或错误结果且没有成员（例如身份/准入被拒）不能显示成功。
-      const emptyReceipt = result.details !== null && typeof result.details === 'object' && Array.isArray((result.details as { items?: unknown }).items) && (result.details as { items: unknown[] }).items.length === 0;
-      const status: ToolStatus = (states.length === 0 && (result.isError === true || emptyReceipt)) ? 'error' : failed ? 'error' : unknown ? 'unknown' : 'success';
+      const status = resultStatus(view, result.isError === true, options.isPartial);
+      const expandedView = { ...(view ?? viewFromArgs({})), expanded: options.expanded };
       const card = {
-        render: (width: number) => cardLines({ ...view, expanded: options.expanded }, status, theme ?? plainTheme(), width),
+        render: (width: number) => cardLines(expandedView, status, theme ?? plainTheme(), width),
         invalidate: () => {},
       };
       const inset = new Inset(card, pad);

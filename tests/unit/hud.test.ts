@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatHudLines, selectHudRuns } from '../../src/ui/hud.ts';
+import { createHudComponent, formatHudLines, selectHudRuns } from '../../src/ui/hud.ts';
+import { projectDelegations } from '../../src/ui/projection.ts';
 import type { AgentRun } from '../../src/runtime/subagent-service.ts';
 
 const base: AgentRun = {
@@ -50,4 +51,26 @@ test('hud never exceeds extreme narrow widths', () => {
       assert.ok(line.length <= width, `width ${width} line ${JSON.stringify(line)}`);
     }
   }
+});
+
+test('[U06] disconnected background work is visible but is not counted as running', () => {
+  const detached = { ...base, runId: 'lost', agentId: 'observer', availability: 'unknown' as const };
+  const wide = formatHudLines([base, detached], 100);
+  assert.match(wide[0] ?? '', /\b1 running\b/u);
+  assert.match(wide[0] ?? '', /\b1 disconnected\b/u);
+  assert.ok(wide.some((line) => /observer\s+disconnected/u.test(line)));
+  assert.deepEqual(formatHudLines([detached], 38), ['Subagents: 0 active · 1 disconnected']);
+});
+
+test('[U04] the HUD follows admission member order rather than snapshot order', () => {
+  const runs = [{ ...base, runId: 'r2', agentId: 'second' }, { ...base, agentId: 'first' }];
+  const component = createHudComponent(() => runs, () => projectDelegations(runs, [{
+    version: 1, admissionId: 'admission', requestId: 'request', requestDigest: 'digest', delegationId: 'group',
+    goal: 'Check build', mode: 'background', owner: {}, createdAt: 1,
+    members: [...runs].reverse().map(({ runId, attemptId, agentId, task, cwd, tools }, index) =>
+      ({ index, runId, initialAttemptId: attemptId, agentId, task, cwd, tools })),
+  }], 100_000));
+  const lines = component.render(100);
+  assert.match(lines[1] ?? '', /first\b.*Check build/u);
+  assert.match(lines[2] ?? '', /second\b/u);
 });
