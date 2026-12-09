@@ -771,6 +771,18 @@ export class SubagentService {
       if (state === 'cancelling' || (job.cancelTimer === undefined && (state === 'starting' || state === 'running'))) job.run.state = state;
       const lastTool = (event as { lastTool?: unknown }).lastTool;
       if (typeof lastTool === 'string') job.run.lastTool = lastTool;
+    } else if (type === 'observation') {
+      const record = event as { sessionPath?: unknown; nativeSessionId?: unknown; startAnchor?: unknown; endAnchor?: unknown; coverage?: unknown };
+      if (typeof record.sessionPath === 'string') {
+        job.run.observation = {
+          sessionPath: record.sessionPath,
+          ...(typeof record.nativeSessionId === 'string' ? { nativeSessionId: record.nativeSessionId } : {}),
+          ...(typeof record.startAnchor === 'string' || record.startAnchor === null ? { startAnchor: record.startAnchor } : {}),
+          ...(typeof record.endAnchor === 'string' || record.endAnchor === null ? { endAnchor: record.endAnchor } : {}),
+          coverage: record.coverage === 'session-only' ? 'session-only' : 'exact',
+        };
+        job.run.revision += 1;
+      }
     } else if (type === 'usage') {
       const usage = (event as { usage?: unknown }).usage;
       if (usage !== null && typeof usage === 'object') {
@@ -1341,6 +1353,7 @@ export class SubagentService {
         },
       });
       job.handle = handle;
+      handle.subscribe?.((event) => this.applyRemoteEvent(job, event));
       if (this.isTerminal(job)) {
         if (job.startingCancel !== undefined) await this.deliverControl(job, handle, job.startingCancel);
         else try { await handle.abort(); } catch { /* 迟到的 handle 不能恢复执行 */ }

@@ -121,6 +121,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let transcriptPage: TranscriptPage | undefined;
     let transcriptObserver: TranscriptObserver | undefined;
+    let transcriptReader: AttemptTranscriptReader | undefined;
     let transcriptError = '';
     let transcriptFollow = true;
     let transcriptExpand = false;
@@ -285,7 +286,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       if (searching) return `Filter: ${filter}_  Enter apply · Esc clear`;
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
-      if (page === 'transcript') return '↑↓ scroll · Ctrl+O expand · F follow · r refresh · Esc back';
+      if (page === 'transcript') return '↑↓ scroll · [ older · Ctrl+O expand · F follow · r refresh · Esc back';
       if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
       if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · i overview · r refresh · Esc close';
       if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
@@ -364,6 +365,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       transcriptObserver?.stop();
       transcriptObserver = undefined;
+      transcriptReader = binding.reader;
       transcriptPage = undefined;
       transcriptError = '';
       transcriptFollow = true;
@@ -496,6 +498,20 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
             return;
           }
           if (data === 'r' || data === 'R') { void transcriptObserver?.flush(); return; }
+          if (data === '[') {
+            const reader = transcriptReader;
+            if (reader !== undefined && transcriptPage !== undefined) {
+              const before = transcriptPage.entries.length;
+              void reader.loadOlder().then((next) => {
+                if (closed || transcriptReader !== reader) return;
+                transcriptPage = next;
+                transcriptScroll = Math.max(0, transcriptScroll + (next.entries.length - before));
+                transcriptFollow = false;
+                tui.requestRender();
+              });
+            }
+            return;
+          }
           if (data === '\x0f') { transcriptExpand = !transcriptExpand; return; }
           if (data === 'F' || data === '\x1b[F' || data === '\x1b[4~') { transcriptFollow = true; transcriptScroll = Number.MAX_SAFE_INTEGER; return; }
           if (data === '\x1b[H' || data === '\x1b[1~') { transcriptFollow = false; transcriptScroll = 0; return; }
