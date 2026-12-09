@@ -1,21 +1,22 @@
 {
-  "date": "2026-12-09T03:27:18Z",
+  "date": "2026-12-09T04:14:34Z",
   "host": "Pi 1.8.0",
   "agentDir": "/Users/jackice/.pi/agent",
   "versions": {
-    "pi-subagents": "0.2.2",
+    "pi-subagents": "0.3.0",
     "pi-ui": "0.11.1",
     "pi-ui-declared": "^0.11.1"
   },
   "resolver": {
+    "source": "npm registry @jackice/pi-subagents@^0.3.0",
     "pi-subagents": "/Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-subagents/bundle/index.js",
     "bundleSha256": "841fe87e3e3f51669fdf9f7944de4fc8258a1d74b5f4a8ac00b193a91a0fd7ef",
-    "candidateTarball": "/Users/jackice/.pi/agent/vendor/jackice-pi-subagents-0.2.2-h4.tgz",
-    "candidateSha256": "9da4319ed64a6ec2cc51bca7bea95f6d3e537a600206f69ffd2d0ea22ac5bff9"
+    "registryIntegrity": "sha512-RCUNoKldnPaon5s4+asda85S847sN8l/O5eD6sdGAEXWDFSQuNCML+XK/IQMbfcxGOROyhu2RyoXs0pfwT7xFg==",
+    "registryShasum": "63602fde9419683b0fdfa1a177aef35a064e634c"
   },
   "piList": {
     "exitCode": 0,
-    "note": "Inspector/command panels framed; query cards separate; full-width overlays"
+    "note": "0.3.0 installed from registry; Inspector/command panels framed; query cards separate; full-width overlays"
   },
   "smoke": {
     "command": "tmux new-session ... pi --tui-mode regular",
