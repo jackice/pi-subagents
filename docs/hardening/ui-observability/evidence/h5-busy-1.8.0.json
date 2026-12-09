@@ -1,0 +1,75 @@
+{
+  "host": "1.8.0",
+  "bundle": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
+  "probe": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/tests/pty/h5-busy-probe.ts",
+  "openedAt": 1796796738774,
+  "closedAt": 1796796739757,
+  "taskEndedAt": 1796796748742,
+  "agentEnds": 1,
+  "draftPreserved": true,
+  "transcriptVisible": [
+    " ▀▀█  v1.8.0",
+    " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more",
+    " Press ctrl+o to show full startup help and loaded resources.",
+    " Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
+    "[Extensions]",
+    "  bundle, h5-busy-probe.ts",
+    " Run H5",
+    "            H5_TRANSCRIPT_PROBE",
+    "            FILE=2026-12-09T06-12-18-603Z_01a2596e-6c2b-72f4-ad0c-39e266b379d6.jsonl",
+    " ╭─ Task ───LINES=5                                                                                         oreground ╮",
+    " │ H5 busy pHAS_READ=true                                                                                             │",
+    " │ ● SlowChiHAS_TOOL=false                                                                                            │",
+    " │   —      r: refresh · Esc: back                                                                                    │",
+    " │ … Expand for details                                                                                               │",
+    " ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯",
+    "── ⠸ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "DRAFT_KEEP",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-qq9kb6kf",
+    "↓35 W748 CH0.0% 0.6%/128k (auto)                                                                                   local"
+  ],
+  "log": [
+    {
+      "at": 1796796731543,
+      "event": "agent_start"
+    },
+    {
+      "at": 1796796738359,
+      "event": "tool_start",
+      "tool": "task"
+    },
+    {
+      "at": 1796796738602,
+      "event": "child_provider_registered"
+    },
+    {
+      "at": 1796796738774,
+      "event": "shortcut_open",
+      "leaf": "75f981c7"
+    },
+    {
+      "at": 1796796739016,
+      "event": "probe_transcript",
+      "session": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-busy-qq9kb6kf/agent/subagents/sessions/2026-12-09T06-12-18-603Z_01a2596e-6c2b-72f4-ad0c-39e266b379d6.jsonl"
+    },
+    {
+      "at": 1796796739258,
+      "event": "probe_refresh"
+    },
+    {
+      "at": 1796796739757,
+      "event": "shortcut_close"
+    },
+    {
+      "at": 1796796748742,
+      "event": "tool_end",
+      "tool": "task",
+      "error": false
+    },
+    {
+      "at": 1796796749547,
+      "event": "agent_end"
+    }
+  ]
+}

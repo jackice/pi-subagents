@@ -1,0 +1,100 @@
+import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
+
+const logFile = process.env.H5_LOG;
+function log(event: string, detail: Record<string, unknown> = {}): void {
+  if (logFile === undefined) return;
+  appendFileSync(logFile, `${JSON.stringify({ at: Date.now(), event, ...detail })}\n`);
+}
+
+function newestSession(): string | undefined {
+  const root = process.env.H5_SESSIONS;
+  if (root === undefined) return undefined;
+  let newest: { file: string; mtimeMs: number } | undefined;
+  const walk = (dir: string): void => {
+    let names: string[];
+    try { names = readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const info = statSync(file);
+        if (info.isDirectory()) { walk(file); continue; }
+        if (!name.endsWith('.jsonl')) continue;
+        if (newest === undefined || info.mtimeMs > newest.mtimeMs) newest = { file, mtimeMs: info.mtimeMs };
+      } catch { /* ignore */ }
+    }
+  };
+  walk(root);
+  return newest?.file;
+}
+
+function transcriptLines(): string[] {
+  const file = newestSession();
+  if (file === undefined) return ['H5_TRANSCRIPT_PROBE', 'FILE=none'];
+  let raw = '';
+  try { raw = readFileSync(file, 'utf8'); } catch { return ['H5_TRANSCRIPT_PROBE', 'FILE=unreadable']; }
+  const lines = raw.split('\n').filter((line) => line.trim().length > 0);
+  const read = raw.includes('"read"') || raw.includes('h5-child-read');
+  const tool = raw.includes('toolCall') || raw.includes('tool_call');
+  return [
+    'H5_TRANSCRIPT_PROBE',
+    `FILE=${path.basename(file)}`,
+    `LINES=${lines.length}`,
+    `HAS_READ=${read ? 'true' : 'false'}`,
+    `HAS_TOOL=${tool ? 'true' : 'false'}`,
+  ];
+}
+
+interface ProbeComponent {
+  render(width: number): readonly string[];
+  handleInput?(data: string): void;
+  invalidate(): void;
+  dispose?(): void;
+}
+
+export default function h5BusyProbe(pi: ExtensionAPI): void {
+  const faux = fauxProvider({ provider: 'h5', api: 'faux', models: [{ id: 'local', reasoning: false }], tokensPerSecond: 5 });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('task', {
+      action: 'run', goal: 'H5 busy probe', mode: 'foreground',
+      tasks: [{ agent: 'h5-worker', task: 'child slow task', name: 'SlowChild' }],
+    }, { id: 'h5-task-call' }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage('H5_PARENT_DONE'),
+  ]);
+  pi.registerProvider(faux.provider);
+
+  pi.on('tool_execution_start', (event) => log('tool_start', { tool: event.toolName }));
+  pi.on('tool_execution_end', (event) => log('tool_end', { tool: event.toolName, error: event.isError === true }));
+  pi.on('agent_start', () => log('agent_start'));
+  pi.on('agent_end', () => log('agent_end'));
+
+  pi.registerShortcut('alt+g' as never, {
+    description: 'H5 busy overlay probe',
+    handler: async (ctx) => {
+      if (!ctx.hasUI) return;
+      log('shortcut_open', { leaf: ctx.sessionManager?.getLeafId?.() ?? null });
+      let page: 'hub' | 'transcript' = 'hub';
+      await ctx.ui.custom((tui, _theme, _kb, done): ProbeComponent => {
+        let closed = false;
+        const close = () => { if (!closed) { closed = true; log('shortcut_close'); done('closed'); } };
+        return {
+          render: () => (page === 'hub'
+            ? ['H5_BUSY_OVERLAY', 't: open transcript probe · Esc: close']
+            : [...transcriptLines(), 'r: refresh · Esc: back']),
+          invalidate: () => {},
+          handleInput: (data) => {
+            if (data === 't' || data === 'T') { page = 'transcript'; log('probe_transcript', { session: newestSession() ?? null }); tui.requestRender(); return; }
+            if (data === 'r' || data === 'R') { log('probe_refresh'); tui.requestRender(); return; }
+            if (data === '\x1b' || data === 'escape') {
+              if (page === 'transcript') { page = 'hub'; tui.requestRender(); return; }
+              close();
+            }
+          },
+          dispose: () => { closed = true; },
+        };
+      }, { overlay: true, overlayOptions: { width: '80%', maxHeight: '80%' } });
+    },
+  });
+}
