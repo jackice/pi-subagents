@@ -1,7 +1,7 @@
 {
   "source": "pi-ui",
   "version": "0.11.2",
-  "commit": "8dd8759fd6a058a5839e263b2d5aa86e25171e1f",
+  "commit": "b579385fbfaeeba980c035217b53d9c35db83cbf",
   "tarballSha256": "85423386a4c947bef06c6577b77ce02e0b7829331cfce53a1bbcbc9434c2b004",
   "tests": [
     {
@@ -911,6 +911,31 @@
     },
     {
       "name": "marks non-fresh diagnostics",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders headings, lists, quotes and inline markers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "fences safe code and closes an unterminated fence",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps HTML and unknown syntax as sanitized text",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "strips ANSI, OSC and bidi controls and never exceeds width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "invalidates on markdown and width changes",
       "ok": true,
       "skip": false
     },
