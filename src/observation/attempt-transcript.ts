@@ -101,10 +101,10 @@ export class AttemptTranscriptReader {
   }
 
   /** 读取当前尾部；mtime/size 未变时复用上一页，避免重复 IO。 */
-  async load(): Promise<TranscriptPage> {
-    const page = await readAttemptTranscript({ ...this.options, maxBytes: this.maxBytes });
+  async load(live?: TranscriptLive): Promise<TranscriptPage> {
+    const page = await readAttemptTranscript({ ...this.options, maxBytes: this.maxBytes, ...(live === undefined ? {} : { live }) });
     if (this.cached !== undefined && page.revision === this.cached.revision && page.sourceBytes === this.cached.sourceBytes
-      && page.coverage === this.cached.coverage) {
+      && page.coverage === this.cached.coverage && page.live === this.cached.live) {
       return this.cached;
     }
     this.cached = page;

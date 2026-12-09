@@ -112,3 +112,20 @@ test('[H6] reader caches unchanged files and loads older bounded pages', async (
   assert.equal(olderLast?.kind === 'user' || olderLast?.kind === 'assistant' ? olderLast.text : '', 'text 5');
   reader.dispose();
 });
+
+test('[H6] 50k record fixture stays bounded and fast', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'large.jsonl');
+  const lines: string[] = [];
+  for (let index = 0; index < 50_000; index += 1) lines.push(JSON.stringify(message(`m${index}`, 'user', `record ${index}`)));
+  await writeFile(file, lines.join('\n') + '\n');
+  const started = performance.now();
+  const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 240 });
+  const elapsed = performance.now() - started;
+  assert.equal(page.entries.length, 240);
+  assert.equal(page.truncated, true);
+  assert.ok(elapsed < 2_000, `reader took ${elapsed.toFixed(0)}ms`);
+});
