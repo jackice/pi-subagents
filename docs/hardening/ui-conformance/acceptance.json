@@ -207,7 +207,7 @@
             "darwin",
             "linux"
           ],
-          "sha256": "2063acf618d502c74285f270062c73575472e8cc7286dbf2330638c1359184ba"
+          "sha256": "bfe116e9a763881a22696bf84e6ee1985fbd116263fe75cc7a1b48e5b5d5a2d8"
         }
       ]
     },
@@ -274,9 +274,9 @@
       "sha256": "d8d6b54d54aca0a8c84bc4c144a329dbc651f771f96758cd7cf935920555bb65"
     },
     "pi-subagents": {
-      "file": "candidates/jackice-pi-subagents-0.2.2.tgz",
-      "version": "0.2.2",
-      "sha256": "9da4319ed64a6ec2cc51bca7bea95f6d3e537a600206f69ffd2d0ea22ac5bff9",
+      "file": "candidates/jackice-pi-subagents-0.3.0.tgz",
+      "version": "0.3.0",
+      "sha256": "3f8a44584e6338e12b630d09d4957fc08765a262efd4ff5454d9b404c805f2df",
       "bundleProvenance": true
     }
   }

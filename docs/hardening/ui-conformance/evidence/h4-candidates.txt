@@ -1,9 +1,9 @@
 # H4 candidate identity
 
-date: 2026-12-09T03:26:08Z
-source commit: a482c3e2eac05cd5d0f87cd74d73d73b35027ba5 (+ UI frame fixes committed next)
+date: 2026-12-09T03:40:41Z
+source commit: 080b896ee840377feb9d95e6615a1754a972dc38 (+ release 0.3.0 committed next)
 
-jackice-pi-subagents-0.2.2.tgz 9da4319ed64a6ec2cc51bca7bea95f6d3e537a600206f69ffd2d0ea22ac5bff9
+jackice-pi-subagents-0.3.0.tgz 3f8a44584e6338e12b630d09d4957fc08765a262efd4ff5454d9b404c805f2df
 jackice-pi-ui-0.11.1.tgz d8d6b54d54aca0a8c84bc4c144a329dbc651f771f96758cd7cf935920555bb65
 
 installed pi-ui: 0.11.1
