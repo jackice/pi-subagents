@@ -1,4 +1,4 @@
-{"root":"/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T//h5-ui-controls-qx12Sk"}
+{"root":"/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T//h5-ui-controls-XLQmUh"}
 --- base markers ---
 15: ╭─ Task ────────────────────────────────────────────────────────────────────────────────── ✓ · 2 agents · foreground ╮
 17: │ ✓ SpecReview / oracle · succeeded                                                                                  │
@@ -11,24 +11,24 @@
 5:┌─ Tasks ────────────────────────────────────┬─ oracle · ✓ succeeded ──────────────────────────────────────────────────┐
 6:│  Review the fixture 2 · foreground         │oracle · ✓ succeeded                                                     │
 7:│> 1. SpecReview ✓ succeeded                 │Task                                                                     │
-18:│                                            │runId: d7daf30e-8740-582a-b7dd-8f432925daf3                              │
-19:│                                            │attemptId: e4357751-d1ba-5c07-9b7e-fe7c49413700                          │
+18:│                                            │runId: 728cd8ce-a988-5a2a-a016-7539560a2280                              │
+19:│                                            │attemptId: 3bb5a8ea-cd25-51d6-9bbb-8e2489262f43                          │
 31:↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close · live
 --- dashboard-search markers ---
 4:Subagents dashboard  2 runs  focus=details  filter=oracle
 5:┌─ Tasks ────────────────────────────────────┬─ oracle · ✓ succeeded ──────────────────────────────────────────────────┐
 6:│  Review the fixture 2/2 · foreground       │oracle · ✓ succeeded                                                     │
 7:│  1. SpecReview ✓ succeeded                 │Task                                                                     │
-18:│                                            │runId: a13e4052-b389-56b8-9c7a-83cddf0b00ef                              │
-19:│                                            │attemptId: c6aeab22-a789-58bc-b22c-6133dad2f85b                          │
+18:│                                            │runId: b8c03a33-1242-5464-818d-8f69de007d5c                              │
+19:│                                            │attemptId: 9d2a7708-d4cb-5fe0-bc75-75477cc016ea                          │
 31:↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close · live
 --- inspector markers ---
-15:Run history  (2 lines)
-17:d7daf30e  oracle           succeeded      0s  CHILD_DONE
-18:a13e4052  oracle           succeeded      0s  CHILD_DONE
-20:↑↓ scroll · PgUp/PgDn · / search · Esc close
+15:┌─ Run history  (2 lines) ─────────────────────────────────────────────────────────────────────────────────────────────┐
+16:│728cd8ce  oracle           succeeded      0s  CHILD_DONE                                                              │
+17:│b8c03a33  oracle           succeeded      0s  CHILD_DONE                                                              │
+18:│↑↓ scroll · PgUp/PgDn · / search · Esc close                                                                          │
 --- inspector-search markers ---
-15:Run history  [filter: oracle]  (2 lines)
-17:d7daf30e  oracle           succeeded      0s  CHILD_DONE
-18:a13e4052  oracle           succeeded      0s  CHILD_DONE
-20:↑↓ scroll · PgUp/PgDn · / search · Esc close
+15:┌─ Run history  [filter: oracle]  (2 lines) ───────────────────────────────────────────────────────────────────────────┐
+16:│728cd8ce  oracle           succeeded      0s  CHILD_DONE                                                              │
+17:│b8c03a33  oracle           succeeded      0s  CHILD_DONE                                                              │
+18:│↑↓ scroll · PgUp/PgDn · / search · Esc close                                                                          │

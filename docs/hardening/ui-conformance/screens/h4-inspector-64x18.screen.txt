@@ -1,18 +1,18 @@
  Run the task tool now.
-dfc5658b · 56dd24b8-47c6-545a-9825-e7465a71dee1 · oracle · queu…
-
-oracle · ○ queued
-Task
-Read fixture.txt and reply CHILD_DONE
-
-Execution
-foreground · elapsed — · last tool: —
-Usage: —
-Cleanup: pending · Review: unverified
-
-─────────────────────────── Result ───────────────────────────
-—
-────────────────────────── Details ───────────────────────────
-
-↑↓ scroll · PgUp/PgDn · / search · Esc close · live
+┌─ b357432b · c90bb701-a0b8-5520-a748-14b32b259077 · oracle · q…
+│oracle · ○ queued                                             │
+│Task                                                          │
+│Read fixture.txt and reply CHILD_DONE                         │
+│                                                              │
+│Execution                                                     │
+│foreground · elapsed — · last tool: —                         │
+│Usage: —                                                      │
+│Cleanup: pending · Review: unverified                         │
+│                                                              │
+│─────────────────────────── Result ───────────────────────────│
+│—                                                             │
+│────────────────────────── Details ───────────────────────────│
+│runId: b357432b-9e7e-5206-a2cf-bbde58079ad6                   │
+│↑↓ scroll · PgUp/PgDn · / search · Esc close · live           │
+└──────────────────────────────────────────────────────────────┘
 ↓64 W1.7k CH0.0% 0.9%/200k (auto)               (faux-h5) faux-1

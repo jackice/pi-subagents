@@ -39,21 +39,17 @@ exit=0
 screen: screens/h4-task-240x60.screen.txt
 
 
-## Dashboard / Inspector（最终候选，全宽 overlay）
+## Dashboard / Inspector / 命令面板（最终候选，全宽 overlay）
 
-| 尺寸 | Dashboard | Inspector |
-|---|---|---|
-| 64x18 | `screens/h4-dashboard-64x18.screen.txt` | `screens/h4-inspector-64x18.screen.txt` |
-| 80x24 | `screens/h4-dashboard-80x24.screen.txt` | （120x32 控件日志） |
-| 120x32 | `screens/h4-dashboard-controls.screen.txt` | 同文件 inspector markers |
-| 240x60 | `screens/h4-dashboard-240x60.screen.txt` | `screens/h4-inspector-240x60.screen.txt` |
+| 视图 | 证据 |
+|---|---|
+| Dashboard 64/120/240 | `screens/h4-dashboard-{64x18,controls,240x60}.screen.txt` |
+| Inspector 64/120/240 | `screens/h4-inspector-{64x18,240x60}.screen.txt`、`screens/h4-inspect-120x36.screen.txt` |
+| `/subagents help` / `list` / `status` / `history` | `screens/h4-{help,list,status,history}.screen.txt` |
+| HUD 100×34 | `screens/h4-hud-background.screen.txt` |
 
-overlay 改为 100% 宽：左右不再露出底层文字，边框从首列开始。
-
-## background HUD（100×34）
-
-`screens/h4-hud-background.screen.txt`：`Subagents: 2 queued` + 两行成员；无前台卡重复。
+`help/list/status/history/inspect` 统一为带标题、正文与底部提示的边框面板；overlay 100% 宽，从首列绘制。
 
 ## 查询卡
 
-`/subagents list`、`status`、`control` 使用独立 `Agents`/`Runs`/`Control` 卡，不再渲染成 0 成员的 `Task` 执行卡。
+`task` 的 list/status/control 结果使用独立 `Agents`/`Runs`/`Control` 卡，不再渲染成 0 成员 `Task`。

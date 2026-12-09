@@ -321,6 +321,14 @@ function agentDirectory(): string {
   return process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), '.pi', 'agent');
 }
 
+async function showReport(ctx: ExtensionCommandContext, title: string, lines: readonly string[]): Promise<void> {
+  if (!ctx.hasUI) {
+    ctx.ui.notify(`${title}\n${lines.join('\n')}`, 'info');
+    return;
+  }
+  await showInspector(ctx.ui as never, title, lines, inspectorOptions());
+}
+
 async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<void> {
   try {
     const definitions = loadAgentDefinitions({
@@ -335,7 +343,7 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promi
     }
     const lines = definitions.map((agent) => `${agent.id}  model=${agent.model ?? 'inherit'} thinking=${agent.thinking ?? 'default'} tools=${agent.tools.join(',')}`);
     const toolState = pi.getActiveTools().includes('task') ? 'active' : 'inactive';
-    await ctx.ui.select(`Agents (${definitions.length})  task tool: ${toolState}\n\n${lines.join('\n')}`, ['Close']);
+    await showReport(ctx, `Agents (${definitions.length}) · task tool: ${toolState}`, lines);
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -365,7 +373,7 @@ async function status(args: string, ctx: ExtensionCommandContext, service: Subag
       return;
     }
     const lines = statuses.map((run) => `${run.runId}/${run.attemptId} state=${run.state}${run.availability === 'unknown' ? ' availability=unknown' : ''}`);
-    await ctx.ui.select(`Subagent runs (${statuses.length})\n\n${lines.join('\n')}`, ['Close']);
+    await showReport(ctx, `Subagent runs (${statuses.length})`, lines);
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -886,7 +894,12 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        ctx.ui.notify(`${RECONCILE_USAGE}\n${DOCTOR_USAGE}\n${CLEANUP_USAGE}\n${STATUS_USAGE}\n${INSPECT_USAGE}\nUsage: /subagents list\nUsage: /subagents dashboard\n${HISTORY_USAGE}\n${CONFIRM_USAGE}\n${RESUME_USAGE}\n${CANCEL_USAGE}\n${STEER_USAGE}`, 'info');
+        const lines = [
+          RECONCILE_USAGE, DOCTOR_USAGE, CLEANUP_USAGE, STATUS_USAGE, INSPECT_USAGE,
+          'Usage: /subagents list', 'Usage: /subagents dashboard',
+          HISTORY_USAGE, CONFIRM_USAGE, RESUME_USAGE, CANCEL_USAGE, STEER_USAGE,
+        ];
+        await showReport(ctx, 'Subagents command reference', lines);
         return;
       }
       if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {

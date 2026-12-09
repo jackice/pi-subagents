@@ -1,0 +1,36 @@
+
+ Run the task tool now.
+
+
+ ╭─ Task ────────────────────────────────────────────────────────────────────────────────── ● · 2 agents · foreground ╮
+ │ Review the fixture                                                                                                 │
+ │ ○ SpecReview / oracle · queued                                                                                     │
+ │   —                                                                                                                │
+ │ ○ QualityReview / oracle · queued                                                                                  │
+ │   —                                                                                                                │
+┌─ Subagents command reference  (12 lines) ────────────────────────────────────────────────────────────────────────────┐
+│Usage: /subagents reconcile [<commandId> | --list] [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason│
+│<text>]                                                                                                               │
+│Usage: /subagents doctor [--launch <launchDir>]                                                                       │
+│Usage: /subagents cleanup [--launch <launchDir>] [--reason <text>]                                                    │
+│Usage: /subagents status                                                                                              │
+│Usage: /subagents inspect [<runId> [--attempt <attemptId>] | --launch <launchDir>] [--events <1-50>]                  │
+│Usage: /subagents list                                                                                                │
+│Usage: /subagents dashboard                                                                                           │
+│Usage: /subagents history [limit] [offset]                                                                            │
+│Usage: /subagents confirm <runId>                                                                                     │
+│Usage: /subagents resume <runId> [task]                                                                               │
+│Usage: /subagents cancel <runId>                                                                                      │
+│Usage: /subagents steer <runId> <message>                                                                             │
+│↑↓ scroll · PgUp/PgDn · / search · Esc close                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+

@@ -80,13 +80,19 @@ export async function showInspector(
         ensureElapsedTimer();
         const budget = Math.max(0, Math.floor((tui.terminal?.rows ?? 30) * 0.9));
         if (budget === 0) return [];
-        const bodyRows = Math.max(0, budget - 4);
-        const all = typeof lines === 'function' ? (lines as (value: number) => readonly string[])(Math.max(1, width - 2)) : lines;
+        // 统一面板：标题在顶边，正文可滚动，操作提示在底边内，与外层 overlay 一致。
+        const inner = Math.max(0, width - 2);
+        const bodyRows = Math.max(0, budget - 3);
+        const all = typeof lines === 'function' ? (lines as (value: number) => readonly string[])(Math.max(1, inner)) : lines;
         const source = query.length === 0 ? all : all.filter((line) => line.toLowerCase().includes(query.toLowerCase()));
-        const header = truncate(`${bold(theme ?? {}, title)}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`, width);
+        const label = truncate(`${title}${query.length === 0 ? '' : `  [filter: ${query}]`}  (${source.length} lines)`, Math.max(1, inner - 1));
         const footer = searching ? `Search: ${query}_  Enter apply · Esc clear` : `↑↓ scroll · PgUp/PgDn · / search · Esc close${options.live === true ? ' · live' : ''}`;
-        if (bodyRows === 0) return [header, truncate(muted(theme ?? {}, footer), width)].slice(0, budget).map((line) => pad(line, width));
-        const layoutWidth = Math.max(1, width - 2);
+        const rule = (text: string): string => `─ ${truncate(text, Math.max(1, inner - 1))} `;
+        const topText = rule(label);
+        const top = truncate(`┌${topText}${'─'.repeat(Math.max(0, inner - displayWidth(topText)))}┐`, width);
+        const bottom = `└${'─'.repeat(inner)}┘`;
+        if (bodyRows === 0) return [top, bottom].slice(0, budget);
+        const layoutWidth = Math.max(1, inner);
         if (layout === undefined || layout.source !== source || layout.width !== layoutWidth || layout.query !== query) {
           layout = { source, width: layoutWidth, query, wrapped: wrapLines(source, layoutWidth) as string[] };
         }
@@ -103,8 +109,13 @@ export async function showInspector(
               : line.replace(match[1], statusColor(theme ?? {}, match[1], match[1]));
             return highlightQuery(styled, query, theme as UiTheme | undefined, options.highlight ?? 'inverse');
           });
-        // 每行补齐到宿主宽度：overlay 的空白单元格也必须覆盖底层内容，避免透明处穿透。
-        return [header, '', ...body, '', truncate(muted(theme ?? {}, footer), width)].map((line) => pad(line, width));
+        const footerLine = `│${pad(muted(theme ?? {}, footer), inner)}│`;
+        return [
+          top,
+          ...body.map((line) => `│${pad(line, inner)}│`),
+          footerLine,
+          bottom,
+        ].slice(0, budget);
       },
       invalidate: () => {},
       handleInput: (data) => {

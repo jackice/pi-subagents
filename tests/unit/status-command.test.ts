@@ -39,12 +39,16 @@ test('[U03] product status lists only runs visible in the current branch', async
     type Handler = (event: unknown, ctx: unknown) => void;
     const hooks = new Map<string, Handler>();
     let handler: ((args: string, ctx: unknown) => Promise<void>) | undefined;
-    let shown = '';
+    let rendered = '';
     const ctx = {
       hasUI: true,
       sessionManager: { getSessionId: () => 'session-a', getLeafId: () => 'branch-a', getBranch: () => [{ id: 'branch-a' }] },
       ui: {
-        select: async (title: string) => { shown = title; return 'Close'; },
+        custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => { render(width: number): readonly string[]; dispose?(): void }) => {
+          const component = factory({ requestRender: () => {}, terminal: { rows: 40 } }, {}, undefined, () => {});
+          try { rendered = component.render(120).join('\n'); } finally { component.dispose?.(); }
+          return 'closed';
+        },
         notify: () => {},
         setWidget: () => {},
       },
@@ -64,9 +68,9 @@ test('[U03] product status lists only runs visible in the current branch', async
       if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = old;
     }
-    assert.match(shown, /Subagent runs \(1\)/);
-    assert.match(shown, /visible\/a1 state=succeeded/);
-    assert.doesNotMatch(shown, /sibling|foreign|run-a/);
+    assert.match(rendered, /Subagent runs \(1\)/);
+    assert.match(rendered, /visible\/a1 state=succeeded/);
+    assert.doesNotMatch(rendered, /sibling|foreign|run-a/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

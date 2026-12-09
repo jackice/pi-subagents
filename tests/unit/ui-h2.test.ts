@@ -90,7 +90,7 @@ test('[U10] inspector honors the 90% height budget and returns [] at zero', asyn
       },
     }, 'Height', ['一', '二', '三']);
   }
-  assert.deepEqual(sizes, [0, 0, 1, 7, 7]);
+  assert.deepEqual(sizes, [0, 0, 1, 6, 6]);
 });
 
 test('[U10] dashboard fits real height budgets and extreme widths', async () => {

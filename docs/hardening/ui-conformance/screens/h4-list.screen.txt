@@ -1,0 +1,36 @@
+
+ Run the task tool now.
+
+
+ ╭─ Task ────────────────────────────────────────────────────────────────────────────────── ● · 2 agents · foreground ╮
+ │ Review the fixture                                                                                                 │
+ │ ○ SpecReview / oracle · queued                                                                                     │
+ │   —                                                                                                                │
+ │ ○ QualityReview / oracle · queued                                                                                  │
+ │   —                                                                                                                │
+ │ 0/2 finished                                                                                                       │
+ │ … Expand for details                                                                                               │
+┌─ Agents (9) · task tool: active  (9 lines) ──────────────────────────────────────────────────────────────────────────┐
+│architect  model=openai-codex/gpt-6.1-sol thinking=high tools=read,grep,find,ls,bash                                  │
+│evidence-auditor  model=openai-codex/gpt-6-luna thinking=high tools=read,grep,find,ls                                 │
+│implementer  model=openai-codex/gpt-6-luna thinking=medium tools=read,grep,find,ls,edit,write,bash                    │
+│integrator  model=openai-codex/gpt-6-luna thinking=low tools=read,grep,find,ls,bash                                   │
+│oracle  model=openai-codex/gpt-6.1-sol thinking=high tools=read,grep,find,ls                                          │
+│planner  model=openai-codex/gpt-6.1-sol thinking=high tools=read,grep,find,ls,bash                                    │
+│reviewer  model=openai-codex/gpt-6-luna thinking=high tools=read,grep,find,ls                                         │
+│tester  model=openai-codex/gpt-6-luna thinking=low tools=read,grep,find,ls,bash,edit,write                            │
+│worker  model=openai-codex/gpt-6-luna thinking=low tools=read,grep,find,ls,bash,edit,write                            │
+│↑↓ scroll · PgUp/PgDn · / search · Esc close                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
