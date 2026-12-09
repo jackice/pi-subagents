@@ -22,6 +22,7 @@ import { OwnerStore } from './src/storage/owner-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { createHudWidgetController } from './src/ui/hud-widget.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
+import { SUBAGENT_COMMANDS, routeSubagentsCommand, subagentsHelpLines } from './src/integration/command-router.ts';
 import { formatAttemptDetail, showInspector } from './src/ui/inspector.ts';
 import { showDashboard, type DashboardControlIntent } from './src/ui/dashboard.ts';
 import { projectDelegations, statePresentation } from './src/ui/projection.ts';
@@ -893,36 +894,28 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     description: 'Reconcile commands, inspect runs and launches, report status, and confirm cleanup',
     handler: async (args, ctx) => {
       const trimmed = args.trim();
-      if (trimmed.length === 0 || trimmed === 'help' || trimmed === '--help') {
-        const lines = [
-          RECONCILE_USAGE, DOCTOR_USAGE, CLEANUP_USAGE, STATUS_USAGE, INSPECT_USAGE,
-          'Usage: /subagents list', 'Usage: /subagents dashboard',
-          HISTORY_USAGE, CONFIRM_USAGE, RESUME_USAGE, CANCEL_USAGE, STEER_USAGE,
-        ];
+      const route = routeSubagentsCommand(trimmed);
+      if (route.kind === 'help') {
+        const descriptor = route.command === undefined ? undefined : SUBAGENT_COMMANDS.find((entry) => entry.name === route.command);
+        const lines = descriptor === undefined
+          ? subagentsHelpLines()
+          : [descriptor.usage, descriptor.description, '', ...subagentsHelpLines()];
         await showReport(ctx, 'Subagents command reference', lines);
         return;
       }
-      if (trimmed === 'doctor' || trimmed.startsWith('doctor ')) {
-        await doctor(trimmed.slice('doctor'.length), ctx);
+      if (route.kind === 'usage') {
+        ctx.ui.notify(route.message, 'info');
         return;
       }
-      if (trimmed === 'cleanup' || trimmed.startsWith('cleanup ')) {
-        await cleanup(trimmed.slice('cleanup'.length), ctx);
+      if (route.kind === 'unknown') {
+        ctx.ui.notify(route.message, 'error');
         return;
       }
-      if (trimmed === 'list' || trimmed.startsWith('list ')) {
+      if (route.kind === 'agents') {
         await listAgents(pi, ctx);
         return;
       }
-      if (trimmed === 'status' || trimmed.startsWith('status ')) {
-        await status(trimmed.slice('status'.length), ctx, service);
-        return;
-      }
-      if (trimmed === 'inspect' || trimmed.startsWith('inspect ')) {
-        await inspect(trimmed.slice('inspect'.length), ctx, service, readAttempt, () => scopeStamp(ctx));
-        return;
-      }
-      if (trimmed === 'dashboard') {
+      if (route.kind === 'runs') {
         if (!ctx.hasUI) {
           ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
           return;
@@ -945,32 +938,46 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         });
         return;
       }
-      if (trimmed === 'history' || trimmed.startsWith('history ')) {
-        const stamp = scopeStamp(ctx);
-        await history(service, trimmed.slice('history'.length), ctx, () => stamp !== undefined && scopeStamp(ctx) === stamp);
-        return;
+      if (route.kind !== 'command') return;
+      switch (route.name) {
+        case 'doctor':
+          await doctor(route.args, ctx);
+          return;
+        case 'cleanup':
+          await cleanup(route.args, ctx);
+          return;
+        case 'list':
+          await listAgents(pi, ctx);
+          return;
+        case 'history': {
+          const stamp = scopeStamp(ctx);
+          await history(service, route.args, ctx, () => stamp !== undefined && scopeStamp(ctx) === stamp);
+          return;
+        }
+        case 'inspect':
+          await inspect(route.args, ctx, service, readAttempt, () => scopeStamp(ctx));
+          return;
+        case 'sdd':
+          await sddCommand(service, route.args, ctx);
+          return;
+        case 'resume':
+          await resumeRun(service, sdk, route.args, ctx, owners);
+          return;
+        case 'confirm':
+          await confirmRun(service, route.args, ctx, owners);
+          return;
+        case 'cancel':
+          await cancelRun(service, route.args, ctx, () => controlScope(ctx), (intent, command) => submitLocalControl(ctx, intent, command));
+          return;
+        case 'steer':
+          await steerRun(service, route.args, ctx, () => controlScope(ctx), (intent, command) => submitLocalControl(ctx, intent, command));
+          return;
+        case 'reconcile':
+          await reconcile(trimmed, ctx);
+          return;
+        default:
+          ctx.ui.notify(`Unknown subagents command: ${route.name} · /subagents help`, 'error');
       }
-      if (trimmed === 'sdd' || trimmed.startsWith('sdd ')) {
-        await sddCommand(service, trimmed.slice('sdd'.length), ctx);
-        return;
-      }
-      if (trimmed === 'resume' || trimmed.startsWith('resume ')) {
-        await resumeRun(service, sdk, trimmed.slice('resume'.length), ctx, owners);
-        return;
-      }
-      if (trimmed === 'confirm' || trimmed.startsWith('confirm ')) {
-        await confirmRun(service, trimmed.slice('confirm'.length), ctx, owners);
-        return;
-      }
-      if (trimmed === 'cancel' || trimmed.startsWith('cancel ')) {
-        await cancelRun(service, trimmed.slice('cancel'.length), ctx, () => controlScope(ctx), (intent, command) => submitLocalControl(ctx, intent, command));
-        return;
-      }
-      if (trimmed === 'steer' || trimmed.startsWith('steer ')) {
-        await steerRun(service, trimmed.slice('steer'.length), ctx, () => controlScope(ctx), (intent, command) => submitLocalControl(ctx, intent, command));
-        return;
-      }
-      await reconcile(args, ctx);
     },
   });
 }

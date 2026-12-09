@@ -10,7 +10,8 @@ test('[T74] the release registers only the task tool and keeps the /subagents co
   assert.doesNotMatch(index, /createSubagentTool/, 'the legacy subagent tool must not be registered');
   const tool = readFileSync(path.join(root, 'src', 'integration', 'subagent-tool.ts'), 'utf8');
   assert.match(tool, /name: 'task'/, 'the tool name stays task');
-  assert.match(index, /trimmed === 'sdd'|trimmed\.startsWith\('sdd '\)/, 'the /subagents sdd command stays available');
+  const router = readFileSync(path.join(root, 'src', 'integration', 'command-router.ts'), 'utf8');
+  assert.match(router, /name: 'sdd'/, 'the /subagents sdd command stays available');
   assert.match(index, /\/subagents/, 'the /subagents command surface stays available');
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { pi?: { extensions?: string[]; skills?: unknown }; bin?: Record<string, string> };
   assert.deepEqual(pkg.pi?.extensions, ['./bundle/index.js']);

@@ -8,6 +8,7 @@ import { parseResultEnvelope } from '../runtime/result-envelope.ts';
 import { withRuntimeLockRetry } from '../runtime/lock.ts';
 
 const TERMINAL_STATES: readonly AgentRun['state'][] = ['succeeded', 'failed', 'cancelled', 'interrupted'];
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 export function isTerminalState(state: AgentRun['state']): boolean {
   return TERMINAL_STATES.includes(state);
@@ -19,6 +20,13 @@ export interface CorruptionReport {
   reason: string;
   /** 被移动到隔离区后的路径（无法移动时不填） */
   quarantinedTo?: string;
+}
+
+export interface ReadonlyAttemptSnapshot {
+  /** 所有通过 schema/身份校验的权威 attempt 记录；按 run/attempt 目录名稳定排序。 */
+  readonly attempts: readonly AgentRun[];
+  /** 无法读取或校验的记录；只读观察不移动这些文件。 */
+  readonly corrupt: readonly CorruptionReport[];
 }
 
 /**
@@ -70,6 +78,76 @@ export class RunStore {
     assertSafeId(runId, 'runId');
     this.ensureLoaded();
     return [...this.attemptsOf(runId)].sort((left, right) => compareAttempts(left, right));
+  }
+
+  /**
+   * 只读观察快照：直接解析权威 attempt 记录，绝不触发隔离、结果采纳、索引写入或缓存修改。
+   * 观察页面使用该接缝读取已授权历史；未授权记录由调用方按 scope 过滤。
+   */
+  readonlySnapshot(visible?: (attempt: AgentRun) => boolean): ReadonlyAttemptSnapshot {
+    const attempts: AgentRun[] = [];
+    const corrupt: CorruptionReport[] = [];
+    if (!existsSync(this.runsRoot)) return { attempts, corrupt };
+    let runDirs: string[];
+    try {
+      runDirs = readdirSync(this.runsRoot).sort();
+    } catch (error) {
+      corrupt.push({ path: this.runsRoot, reason: `unreadable runs root: ${describe(error)}` });
+      return { attempts, corrupt };
+    }
+    for (const runDirName of runDirs) {
+      const runDir = path.join(this.runsRoot, runDirName);
+      if (!SAFE_ID.test(runDirName) || runDirName.includes('..')) {
+        corrupt.push({ path: runDir, reason: 'unsafe run directory name' });
+        continue;
+      }
+      if (!this.readableDirectory(runDir, 'run directory', corrupt)) continue;
+      const attemptsRoot = path.join(runDir, 'attempts');
+      if (!this.readableDirectory(attemptsRoot, 'attempts directory', corrupt)) continue;
+      let attemptDirs: string[];
+      try {
+        attemptDirs = readdirSync(attemptsRoot).sort();
+      } catch (error) {
+        corrupt.push({ path: attemptsRoot, reason: `unreadable attempts: ${describe(error)}` });
+        continue;
+      }
+      for (const attemptDirName of attemptDirs) {
+        const attemptDir = path.join(attemptsRoot, attemptDirName);
+        if (!SAFE_ID.test(attemptDirName) || attemptDirName.includes('..')) {
+          corrupt.push({ path: attemptDir, reason: 'unsafe attempt directory name' });
+          continue;
+        }
+        if (!this.readableDirectory(attemptDir, 'attempt directory', corrupt)) continue;
+        const file = path.join(attemptDir, 'run.json');
+        try {
+          if (!existsSync(file)) throw new StorageError('attempt record is missing', 'CORRUPT_STATE');
+          const info = lstatSync(file);
+          if (info.isSymbolicLink() || !info.isFile()) throw new StorageError('attempt record must be a regular file', 'UNSAFE_PATH');
+          const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+          if (!isRun(parsed)) throw new StorageError('attempt record does not match the run schema', 'CORRUPT_STATE');
+          if (parsed.runId !== runDirName || parsed.attemptId !== attemptDirName) {
+            throw new StorageError(`attempt record identity mismatch (${parsed.runId}/${parsed.attemptId})`, 'CORRUPT_STATE');
+          }
+          if (visible !== undefined && !visible(parsed)) continue;
+          attempts.push({ ...parsed, usage: { ...parsed.usage } });
+        } catch (error) {
+          corrupt.push({ path: file, reason: describe(error) });
+        }
+      }
+    }
+    return { attempts, corrupt };
+  }
+
+  private readableDirectory(dir: string, label: string, corrupt: CorruptionReport[]): boolean {
+    try {
+      const info = lstatSync(dir);
+      if (info.isSymbolicLink()) throw new StorageError(`${label} must not be a symlink`, 'UNSAFE_PATH');
+      if (!info.isDirectory()) throw new StorageError(`${label} is not a directory`, 'CORRUPT_STATE');
+      return true;
+    } catch (error) {
+      corrupt.push({ path: dir, reason: describe(error) });
+      return false;
+    }
   }
 
   /** 每个 run 的最新 attempt，按 queuedAt 倒序（同值以 runId 稳定排序）。 */
