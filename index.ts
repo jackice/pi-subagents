@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -870,7 +870,15 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         }
       },
       definitionError: () => definitionError,
-      history: (limit, offset) => buildHistorySnapshot(store, scoped(), { limit, offset }),
+      history: (limit, offset) => {
+        const scope = scoped();
+        const snapshot = store.readonlySnapshot();
+        if (scope === undefined) return buildHistorySnapshot(store, undefined, { limit, offset });
+        const authorized = snapshot.attempts.map(observedOwner).filter((run) => isVisibleAttempt(run, scope));
+        return buildHistorySnapshot({
+          readonlySnapshot: () => ({ attempts: authorized, corrupt: snapshot.corrupt }),
+        }, scope, { limit, offset });
+      },
       getRun: (ref) => {
         const scope = scoped();
         if (scope === undefined) return undefined;
@@ -895,13 +903,22 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           ? (isVisibleAttempt(current, scope) ? current : undefined)
           : (() => { const stored = readAttempt(ref); return stored !== undefined && isVisibleAttempt(stored, scope) ? stored : undefined; })();
         if (run === undefined) return undefined;
-        const sessionPath = run.observation?.sessionPath ?? run.sessionPath;
+        let observation = run.observation;
+        if (observation === undefined) {
+          try {
+            const file = path.join(agentDirectory(), 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId, 'observation.json');
+            if (existsSync(file)) observation = JSON.parse(readFileSync(file, 'utf8')) as typeof observation;
+          } catch { observation = undefined; }
+        }
+        const sessionPath = observation?.sessionPath ?? run.sessionPath;
         if (sessionPath === undefined) return undefined;
         return {
           reader: new AttemptTranscriptReader({
             sessionPath,
             agentDir: agentDirectory(),
             live: statePresentation(run.state, run.availability).active ? 'live' : 'not-live',
+            ...(observation?.startAnchor === undefined ? {} : { startAnchor: observation.startAnchor }),
+            ...(observation?.endAnchor === undefined ? {} : { endAnchor: observation.endAnchor }),
           }),
           subscribe: (listener: () => void) => service.subscribeAllAttempts(() => { if (isCurrent()) listener(); }),
         };

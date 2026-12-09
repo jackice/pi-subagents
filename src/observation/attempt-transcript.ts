@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open, realpath, stat } from 'node:fs/promises';
+import { lstat, open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export type TranscriptCoverage = 'exact' | 'session-only' | 'unavailable';
@@ -26,6 +26,10 @@ export interface TranscriptReadOptions {
   readonly limitRecords?: number;
   readonly maxBytes?: number;
   readonly live?: TranscriptLive;
+  /** 本 attempt prompt 前的 leaf；缺失时只能 session-only。 */
+  readonly startAnchor?: string | null;
+  /** 本 attempt 终态 leaf；用于截断后续 resume 内容。 */
+  readonly endAnchor?: string | null;
 }
 
 export const DEFAULT_TRANSCRIPT_RECORDS = 240;
@@ -35,6 +39,7 @@ export const MAX_TOOL_BYTES = 32 * 1024;
 
 export async function assertTranscriptPath(sessionPath: string, agentDir: string): Promise<string> {
   const root = path.join(agentDir, 'subagents', 'sessions');
+  if ((await lstat(sessionPath)).isSymbolicLink()) throw new Error('transcript must not be a symlink');
   const [canonicalRoot, canonicalFile] = await Promise.all([realpath(root), realpath(sessionPath)]);
   const relative = path.relative(canonicalRoot, canonicalFile);
   if (relative.startsWith('..') || path.isAbsolute(relative) || relative.length === 0) {
@@ -75,9 +80,9 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
       try { parsed.push(JSON.parse(line)); } catch { corrupt += 1; }
     }
     if (corrupt > 0) warnings.push(`${corrupt} malformed transcript line(s) skipped`);
-    const projected = projectTranscript(parsed, limitRecords);
+    const projected = projectTranscript(parsed, limitRecords, options.startAnchor, options.endAnchor);
     return {
-      coverage: 'exact',
+      coverage: options.startAnchor === undefined || options.startAnchor === null ? 'session-only' : 'exact',
       live: options.live ?? 'live',
       entries: projected.entries,
       warnings: [...warnings, ...projected.warnings],
@@ -88,6 +93,44 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
   } finally {
     await handle.close();
   }
+}
+
+function boundRecords(records: readonly unknown[], startAnchor?: string | null, endAnchor?: string | null): readonly unknown[] {
+  if (startAnchor === undefined || startAnchor === null) return records;
+  const parents = new Map<string, string | null>();
+  for (const record of records) {
+    const entry = record as Record<string, unknown> | null;
+    if (entry === null || typeof entry !== 'object' || typeof entry.id !== 'string') continue;
+    parents.set(entry.id, typeof entry.parentId === 'string' ? entry.parentId : null);
+  }
+  const allowed = new Set<string>();
+  if (endAnchor !== undefined && endAnchor !== null) {
+    let current: string | null | undefined = endAnchor;
+    const seen = new Set<string>();
+    while (current !== null && current !== undefined && current !== startAnchor && !seen.has(current)) {
+      seen.add(current);
+      allowed.add(current);
+      current = parents.get(current) ?? null;
+    }
+    if (endAnchor === startAnchor) return [];
+  }
+  const onPath = (id: string): boolean => {
+    let current: string | null | undefined = id;
+    const seen = new Set<string>();
+    while (current !== null && current !== undefined && !seen.has(current)) {
+      if (current === startAnchor) return true;
+      seen.add(current);
+      current = parents.get(current) ?? null;
+    }
+    return false;
+  };
+  return records.filter((record) => {
+    const entry = record as Record<string, unknown> | null;
+    if (entry === null || typeof entry !== 'object' || typeof entry.id !== 'string') return false;
+    if (entry.id === startAnchor) return false;
+    if (allowed.size > 0) return allowed.has(entry.id);
+    return onPath(entry.id);
+  });
 }
 
 export class AttemptTranscriptReader {
@@ -125,20 +168,21 @@ export class AttemptTranscriptReader {
   }
 }
 
-export function projectTranscript(records: readonly unknown[], limitRecords = DEFAULT_TRANSCRIPT_RECORDS): {
+export function projectTranscript(records: readonly unknown[], limitRecords = DEFAULT_TRANSCRIPT_RECORDS, startAnchor?: string | null, endAnchor?: string | null): {
   entries: readonly TranscriptEntry[];
   warnings: readonly string[];
   truncated: boolean;
 } {
+  const scoped = boundRecords(records, startAnchor, endAnchor);
   const entries: TranscriptEntry[] = [];
   const tools = new Map<string, number>();
   const warnings: string[] = [];
   let truncated = false;
-  for (const record of records) {
+  for (const record of scoped) {
     const entry = record as Record<string, unknown> | null;
     if (entry === null || typeof entry !== 'object' || entry.type !== 'message') continue;
     const message = entry.message as Record<string, unknown> | undefined;
-    if (message === undefined || typeof message !== 'object') continue;
+    if (message === undefined || message === null || typeof message !== 'object') continue;
     const key = typeof entry.id === 'string' ? entry.id : `message-${entries.length}`;
     const role = message.role;
     if (role === 'user') {
@@ -159,6 +203,7 @@ export function projectTranscript(records: readonly unknown[], limitRecords = DE
         text = '';
       };
       for (const [index, block] of content.entries()) {
+        if (block === null || typeof block !== 'object') continue;
         const value = block as Record<string, unknown>;
         if (value.type === 'text' && typeof value.text === 'string') { text += value.text; continue; }
         if (value.type === 'toolCall' && typeof value.name === 'string') {
@@ -212,6 +257,7 @@ function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   return content.map((block) => {
+    if (block === null || typeof block !== 'object') return '';
     const value = block as Record<string, unknown>;
     return value.type === 'text' && typeof value.text === 'string' ? value.text : '';
   }).join('');

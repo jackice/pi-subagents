@@ -52,6 +52,8 @@ export interface ObservationBinding {
   readonly nativeSessionId?: string;
   /** prompt 前的 branch leaf；首次为 genesis/root。 */
   readonly startAnchor?: string | null;
+  /** 终态前最后确认的 branch leaf。 */
+  readonly endAnchor?: string | null;
   readonly coverage: 'exact' | 'session-only';
 }
 

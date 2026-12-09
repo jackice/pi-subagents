@@ -445,7 +445,7 @@
     },
     "pi-subagents": {
       "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
-      "sha256": "d0722a2df0aeb1f474dd75b5c12bf029199e8a31fb44489f1d57b5bd6aec9c7d",
+      "sha256": "a8a14f95b349651ebec8c45a0ec8cde9acba2927e1c0408eac9074a23825b89e",
       "version": "0.3.1",
       "bundleProvenance": true
     }

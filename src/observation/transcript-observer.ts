@@ -32,6 +32,7 @@ export class TranscriptObserver {
 
   async start(): Promise<TranscriptPage> {
     const page = await this.options.reader.load();
+    if (this.stopped) return page;
     this.page = page;
     this.unsubscribe = this.options.subscribe?.(() => this.schedule());
     return page;
@@ -47,7 +48,13 @@ export class TranscriptObserver {
   flush(): Promise<void> {
     this.flushChain = this.flushChain.then(async () => {
       if (this.stopped) return;
-      let page = await this.options.reader.load(this.gap ? 'catching-up' : undefined);
+      let page: TranscriptPage;
+      try {
+        page = await this.options.reader.load(this.gap ? 'catching-up' : undefined);
+      } catch {
+        return;
+      }
+      if (this.stopped) return;
       if (this.gap) {
         this.gap = false;
         page = { ...page, live: 'catching-up' as TranscriptLive };
@@ -57,7 +64,7 @@ export class TranscriptObserver {
       }
       this.page = page;
       this.options.onPage?.(page);
-    });
+    }).catch(() => undefined);
     return this.flushChain;
   }
 

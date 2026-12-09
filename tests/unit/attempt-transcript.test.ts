@@ -68,7 +68,7 @@ test('[H6] reads a bounded tail and reports malformed lines', async (t) => {
   const file = path.join(sessions, 'child.jsonl');
   await writeFile(file, [...records.map((row) => JSON.stringify(row)), '{bad'].join('\n') + '\n');
   const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 2 });
-  assert.equal(page.coverage, 'exact');
+  assert.equal(page.coverage, 'session-only');
   assert.equal(page.entries.length, 2);
   assert.equal(page.truncated, true);
   assert.ok(page.warnings.some((warning) => warning.includes('malformed')));
@@ -128,4 +128,42 @@ test('[H6] 50k record fixture stays bounded and fast', async (t) => {
   assert.equal(page.entries.length, 240);
   assert.equal(page.truncated, true);
   assert.ok(elapsed < 2_000, `reader took ${elapsed.toFixed(0)}ms`);
+});
+
+test('[H6] attempt anchors exclude earlier and later resume messages', () => {
+  const entry = (id: string, parentId: string | null, role: string, text: string) => ({
+    type: 'message', id, parentId, timestamp: 'x', message: { role, content: text },
+  });
+  const records = [
+    entry('u1', null, 'user', 'A question'),
+    entry('a1', 'u1', 'assistant', 'A answer'),
+    entry('u2', 'a1', 'user', 'B question'),
+    entry('a2', 'u2', 'assistant', 'B answer'),
+  ];
+  const page = projectTranscript(records, 20, 'a1', 'a2');
+  assert.deepEqual(page.entries.map((value) => value.kind === 'user' || value.kind === 'assistant' ? value.text : ''), ['B question', 'B answer']);
+  const first = projectTranscript(records, 20, undefined, 'a1');
+  assert.ok(first.entries.some((value) => value.kind === 'user' && value.text === 'A question'));
+});
+
+test('[H6] rejects symlinks inside the session root and malformed null content', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const target = path.join(sessions, 'target.jsonl');
+  await writeFile(target, JSON.stringify(message('u1', 'user', 'ok')) + '\n');
+  const link = path.join(sessions, 'inside-link.jsonl');
+  await symlink(target, link);
+  const linked = await readAttemptTranscript({ sessionPath: link, agentDir: dir });
+  assert.equal(linked.coverage, 'unavailable');
+
+  const malformed = path.join(sessions, 'malformed.jsonl');
+  await writeFile(malformed, [
+    JSON.stringify({ type: 'message', id: 'n1', parentId: null, timestamp: 'x', message: null }),
+    JSON.stringify({ type: 'message', id: 'n2', parentId: null, timestamp: 'x', message: { role: 'assistant', content: [null, { type: 'text', text: 'safe' }] } }),
+  ].join('\n'));
+  const page = await readAttemptTranscript({ sessionPath: malformed, agentDir: dir });
+  assert.equal(page.coverage, 'session-only');
+  assert.ok(page.entries.some((entry) => entry.kind === 'assistant' && entry.text === 'safe'));
 });

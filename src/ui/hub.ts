@@ -130,7 +130,11 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (closed || refreshTimer !== undefined) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
-        if (!closed) { definitions = host.definitions(); historySnapshot = host.history(historyLimit, historyOffset); tui.requestRender(); }
+        if (!closed) {
+          if (page === 'agents') definitions = host.definitions();
+          else if (page === 'history') historySnapshot = host.history(historyLimit, historyOffset);
+          tui.requestRender();
+        }
       }, 100);
       refreshTimer.unref?.();
     });
@@ -264,7 +268,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (page === 'history') {
         if (historySnapshot.kind === 'forbidden') return 'Session unavailable';
         if (historySnapshot.kind === 'usage') return 'invalid page';
-        return historySnapshot.total === 0 ? 'no terminal attempts' : `${historyOffset + 1}–${historyOffset + historySnapshot.rows.length} of ${historySnapshot.total}`;
+        const base = historySnapshot.total === 0 ? 'no terminal attempts' : `${historyOffset + 1}–${historyOffset + historySnapshot.rows.length} of ${historySnapshot.total}`;
+        return historySnapshot.corrupt === 0 ? base : `${base} · ${historySnapshot.corrupt} unavailable`;
       }
       if (page === 'agents') return `${definitions.length} agents${host.taskToolActive === true ? ' · task active' : ''}`;
       if (page === 'help') return 'commands';
@@ -293,12 +298,17 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         return viewport.render(width);
       }
       if (page === 'report') {
-        return new ScrollViewport({ rows: options.report?.lines ?? [], offset: scroll, height }).render(width);
+        return new ScrollViewport({ rows: (options.report?.lines ?? []).map((line) => singleLine(sanitizeText(line))), offset: scroll, height }).render(width);
       }
       if (page === 'transcript') {
         if (transcriptError.length > 0) return [transcriptError];
         if (transcriptPage === undefined) return ['Loading transcript…'];
-        const rows = renderTranscript(transcriptPage.entries, width, theme, transcriptExpand);
+        const notices: string[] = [];
+        if (transcriptPage.coverage !== 'exact') notices.push(`coverage: ${transcriptPage.coverage} (no exact attempt boundary)`);
+        if (transcriptPage.live !== 'live') notices.push(`live: ${transcriptPage.live}`);
+        if (transcriptPage.truncated) notices.push('earlier content omitted');
+        notices.push(...transcriptPage.warnings);
+        const rows = [...notices.map((notice) => `! ${notice}`), ...renderTranscript(transcriptPage.entries, width, theme, transcriptExpand)];
         const viewport = new ScrollViewport({ rows, offset: transcriptScroll, height, followEnd: transcriptFollow });
         transcriptScroll = viewport.layout().offset;
         return viewport.render(width);
@@ -319,15 +329,18 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const first = visible[0];
       if (first !== undefined && !visible.includes(selectedId())) setSelected(first);
       const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId() });
-      const listRows = list.render(Math.max(1, width));
+      const listRender = list.renderRows(Math.max(1, width));
+      const listRows = listRender.lines;
+      const selectedRow = listRender.rows.indexOf(selectedId());
+      const listStart = selectedRow < 0 ? 0 : Math.max(0, selectedRow - height + 1);
       const detail = detailLines(Math.max(1, width));
       const wide = width >= 64;
       if (!wide) {
         const content = focus === 'detail' ? detail : listRows;
-        return new ScrollViewport({ rows: content, offset: focus === 'detail' ? scroll : 0, height }).render(width);
+        return new ScrollViewport({ rows: content, offset: focus === 'detail' ? scroll : listStart, height }).render(width);
       }
       const pane = new SplitPane({
-        left: lineBlock(listRows),
+        left: lineBlock(listRows, listStart, height),
         right: lineBlock(detail, scroll, height),
         ratio: 0.62,
         minLeftWidth: 20,
@@ -606,8 +619,8 @@ function renderTranscript(entries: readonly TranscriptEntry[], width: number, th
     }
     if (entry.kind !== 'tool') continue;
     const mark = entry.status === 'complete' ? '✓' : entry.status === 'error' ? '✗' : entry.status === 'running' ? '●' : '?';
-    lines.push(truncate(`╭─ ${entry.name} ${mark}`, width));
-    if (entry.args !== undefined) lines.push(truncate(`│ ${singleLine(entry.args)}`, width));
+    lines.push(truncate(`╭─ ${singleLine(sanitizeText(entry.name))} ${mark}`, width));
+    if (entry.args !== undefined) lines.push(truncate(`│ ${singleLine(sanitizeText(entry.args))}`, width));
     if (entry.result !== undefined) {
       const result = sanitizeText(entry.result).split('\n');
       const shown = expanded ? result : result.slice(0, 8);
@@ -637,25 +650,25 @@ function cap(value: string): string {
 function runLabel(run: AgentRun): string {
   const presentation = statePresentation(run.state, run.availability);
   const elapsed = run.startedAt === undefined ? '' : ` ${Math.max(0, Math.floor(((run.endedAt ?? Date.now()) - run.startedAt) / 1000))}s`;
-  return `${run.agentId} ${presentation.icon} ${presentation.label}${elapsed}`;
+  return `${singleLine(sanitizeText(run.agentId))} ${presentation.icon} ${presentation.label}${elapsed}`;
 }
 
 function memberLabel(member: AgentProgressView): string {
   const presentation = statePresentation(member.state, member.availability);
-  const name = member.name ?? member.agentId;
+  const name = singleLine(sanitizeText(member.name ?? member.agentId));
   return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
 }
 
 function groupLabel(group: DelegationViewModel): string {
   const terminal = group.terminalCount;
-  return `${singleLine(group.goal)} · ${terminal}/${group.members.length}`;
+  return `${singleLine(sanitizeText(group.goal))} · ${terminal}/${group.members.length}`;
 }
 
 function historyLabel(row: HistoryRow): string {
   const presentation = statePresentation(row.state);
   const at = new Date(row.timestamp);
   const stamp = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  return `${presentation.icon} ${row.agentId} ${presentation.label} ${stamp}`;
+  return `${presentation.icon} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}`;
 }
 
 function compareRuns(left: AgentRun, right: AgentRun, sort: DashboardSort): number {
@@ -669,13 +682,13 @@ function compareRuns(left: AgentRun, right: AgentRun, sort: DashboardSort): numb
 
 export function formatDefinition(definition: AgentDefinition): string[] {
   const lines: string[] = [];
-  lines.push(definition.id);
-  lines.push(definition.description);
+  lines.push(singleLine(sanitizeText(definition.id)));
+  lines.push(singleLine(sanitizeText(definition.description)));
   lines.push('');
   lines.push(`Model: ${definition.model ?? 'inherit'}`);
   lines.push(`Thinking: ${definition.thinking ?? 'default'}`);
   lines.push(`Tools: ${definition.tools.length === 0 ? '—' : definition.tools.join(', ')}`);
-  lines.push(`Source: ${definition.sourcePath}`);
+  lines.push(`Source: ${singleLine(sanitizeText(definition.sourcePath))}`);
   if (definition.skills.length > 0) lines.push(`Skills: ${definition.skills.join(', ')}`);
   if (definition.optionalSkills.length > 0) lines.push(`Optional skills: ${definition.optionalSkills.join(', ')}`);
   return lines;

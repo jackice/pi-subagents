@@ -156,15 +156,17 @@ export class SdkRunBackend implements RunBackend {
       settingsManager: SettingsManager.inMemory(this.settings as never),
     });
     const { session, extensionsResult } = created;
+    let observationBinding: import('./subagent-service.ts').ObservationBinding | undefined;
     try {
       const sessionPath = sessionManager.getSessionFile();
       if (sessionPath !== undefined && input.onObservation !== undefined) {
-        input.onObservation({
+        observationBinding = {
           sessionPath,
           ...(sessionManager.getSessionId === undefined ? {} : { nativeSessionId: sessionManager.getSessionId() }),
           startAnchor: sessionManager.getLeafId?.() ?? null,
           coverage: 'exact',
-        });
+        };
+        input.onObservation(observationBinding);
       }
     } catch { /* 可选观测绑定失败不改变执行 */ }
     const extensionErrors = extensionsResult.errors ?? [];
@@ -217,6 +219,11 @@ export class SdkRunBackend implements RunBackend {
           const fresh = messagesSince(session.state.messages as never, baseline);
           const usage = usageSince(fresh as never);
           const sessionPath = sessionManager.getSessionFile();
+          if (observationBinding !== undefined && input.onObservation !== undefined) {
+            try {
+              input.onObservation({ ...observationBinding, endAnchor: sessionManager.getLeafId?.() ?? null });
+            } catch { /* 可选观测失败不影响结果 */ }
+          }
           const freshOutput = finalAssistantSince(session.state.messages as never, baseline);
           const output = freshOutput === undefined ? '' : capOutput(freshOutput);
           const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
