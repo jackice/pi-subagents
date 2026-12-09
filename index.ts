@@ -21,7 +21,7 @@ import { ControlStore, type ControlTarget } from './src/storage/control-store.ts
 import { OwnerStore } from './src/storage/owner-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
-import { formatRuntimeInspection, showInspector } from './src/ui/inspector.ts';
+import { formatAttemptDetail, showInspector } from './src/ui/inspector.ts';
 import { showDashboard, type DashboardControlIntent } from './src/ui/dashboard.ts';
 import { projectDelegations } from './src/ui/projection.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
@@ -424,7 +424,7 @@ async function inspect(
       runtime = resolveVisibleAttempt(scope, picked, current, readAttempt);
     }
     await showInspector(ctx.ui as never, `${runtime.runId.slice(0, 8)} · ${runtime.attemptId} · ${runtime.agentId} · ${runtime.state}`,
-      formatRuntimeInspection(runtime), { ...inspectorOptions(), isCurrent });
+      (width) => formatAttemptDetail(runtime, width), { ...inspectorOptions(), isCurrent });
   } catch (error) {
     notifyError(ctx, error);
   }

@@ -13,7 +13,7 @@ const run: AgentRun = {
 test('formats runtime inspection fields', () => {
   const lines = formatRuntimeInspection(run);
   assert.ok(lines.includes('runId: run-1'));
-  assert.ok(lines.includes('mode: background'));
+  assert.ok(lines.some((line) => line.includes('background')));
   assert.ok(lines.includes('sessionPath: /tmp/session.jsonl'));
 });
 
@@ -110,11 +110,10 @@ test('[T53] inspection shows review, cleanup and availability as separate facts'
     revision: 2, verdict: 'fail', availability: 'unknown',
   } as never;
   const lines = formatRuntimeInspection(run).join('\n');
-  assert.match(lines, /cleanup: unknown/);
-  assert.match(lines, /review: FAIL/);
+  assert.match(lines, /Cleanup: unknown · Review: FAIL/);
   assert.match(lines, /availability: unknown/);
   const unverified = formatRuntimeInspection({ ...(run as object), verdict: undefined, structured: { note: 'x' } } as never).join('\n');
-  assert.match(unverified, /review: unverified/);
+  assert.match(unverified, /Review: unverified/);
 });
 
 test('[T53] inspector keeps CJK lines within the width budget', async () => {

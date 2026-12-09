@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { DASHBOARD_COLORS, type DashboardSort, type ThemeColor } from '../definitions/ui-settings.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { ControlKind, ControlState, ControlTarget } from '../storage/control-store.ts';
-import { bold, displayWidth, muted, pad, truncate, wrapLines, type UiTheme } from './format.ts';
-import { formatRuntimeInspection } from './inspector.ts';
+import { formatAttemptDetail, type AttemptDetailContext } from './detail.ts';
+import { bold, displayWidth, muted, pad, truncate, type UiTheme } from './format.ts';
 import { statePresentation, type DelegationViewModel } from './projection.ts';
 
 export interface DashboardTui {
@@ -68,6 +68,7 @@ interface MemberRow {
   state: string;
   availability: 'known' | 'unknown';
   itemIndex?: number;
+  context?: AttemptDetailContext;
 }
 
 type DashboardRow = MemberRow | { kind: 'group'; goal: string; context: string };
@@ -92,6 +93,21 @@ function runMatches(run: AgentRun, needle: string): boolean {
   return `${run.runId} ${run.attemptId} ${run.agentId} ${run.state} ${run.availability ?? ''} ${run.task} ${run.output ?? ''}`.toLowerCase().includes(needle);
 }
 
+const SEARCH_TEXT_LIMIT = 200;
+
+/** 有界搜索摘要：只取单行前缀；快照是只读对象，按对象身份缓存，避免每个按键扫描整份输出。 */
+function runMatcher(): (run: AgentRun, needle: string) => boolean {
+  const cache = new WeakMap<AgentRun, string>();
+  return (run, needle) => {
+    let text = cache.get(run);
+    if (text === undefined) {
+      text = `${run.runId} ${run.attemptId} ${run.agentId} ${run.state} ${run.availability ?? ''} ${run.task.slice(0, SEARCH_TEXT_LIMIT)} ${(run.output ?? '').slice(0, SEARCH_TEXT_LIMIT)}`.toLowerCase();
+      cache.set(run, text);
+    }
+    return text.includes(needle);
+  };
+}
+
 function controlBlocker(kind: ControlKind, row: DashboardRow | undefined): string | undefined {
   if (row?.kind !== 'member' || row.run === undefined) return 'attempt is no longer visible';
   if (row.availability !== 'known' || row.run.availability === 'unknown') return 'attempt is unavailable';
@@ -106,9 +122,10 @@ function dashboardRows(
   groups: DashboardOptions['groups'],
   sort: DashboardSort,
   needle: string,
+  matches: (run: AgentRun, needle: string) => boolean = runMatches,
 ): DashboardRow[] {
   if (groups === undefined) {
-    const rows = needle === '' ? [...runs] : runs.filter((run) => runMatches(run, needle));
+    const rows = needle === '' ? [...runs] : runs.filter((run) => matches(run, needle));
     if (sort === 'agent') rows.sort((a, b) => a.agentId.localeCompare(b.agentId) || b.queuedAt - a.queuedAt);
     else if (sort === 'state') rows.sort((a, b) => (STATE_ORDER[a.state] ?? 99) - (STATE_ORDER[b.state] ?? 99) || b.queuedAt - a.queuedAt);
     return rows.map((run) => ({ kind: 'member', run, label: run.agentId, state: run.state, availability: run.availability ?? 'known' }));
@@ -126,9 +143,14 @@ function dashboardRows(
       const availability = run === undefined || run.availability === 'unknown' ? 'unknown' : member.availability;
       if (!matchesGroup
         && !`${member.name ?? ''} ${member.agentId} ${member.task} ${member.state} ${availability}`.toLowerCase().includes(needle)
-        && (run === undefined || !runMatches(run, needle))) continue;
+        && (run === undefined || !matches(run, needle))) continue;
       const label = member.name || member.agentId || run?.agentId || '—';
-      visible.push({ kind: 'member', run, label, state: member.state, availability, itemIndex: member.itemIndex });
+      const context: AttemptDetailContext = {
+        delegationId: group.key,
+        itemIndex: member.itemIndex,
+        ...(member.name === undefined ? {} : { name: member.name }),
+      };
+      visible.push({ kind: 'member', run, label, state: member.state, availability, itemIndex: member.itemIndex, context });
       if (availability === 'known') groupState = Math.min(groupState, STATE_ORDER[member.state] ?? 99);
     }
     if (matchesGroup || visible.length > 0) {
@@ -183,7 +205,8 @@ export async function showDashboard(
       if (!closed) tui.requestRender();
     }, 1000);
     timer.unref?.();
-    const view = () => dashboardRows(loadRuns(), options.groups, sort, query.toLowerCase());
+    const matches = runMatcher();
+    const view = () => dashboardRows(loadRuns(), options.groups, sort, query.toLowerCase(), matches);
     const attemptBlocker = (control: PendingControl, rows: readonly DashboardRow[]) =>
       controlBlocker(control.kind, rows[rowMatches(rows, attemptKey(control.intent.ref))]);
     const submit = async (control: PendingControl) => {
@@ -213,8 +236,12 @@ export async function showDashboard(
         if (!closed) tui.requestRender();
       }
     };
+    const ruleBody = (inner: number, label: string): string => {
+      const prefix = truncate(label === '' ? '─' : `─ ${label} `, Math.max(0, inner));
+      return `${prefix}${'─'.repeat(Math.max(0, inner - displayWidth(prefix)))}`;
+    };
     const renderPane = (width: number): string[] => {
-      if (closed) return [];
+      if (closed || width <= 0) return [];
       const entries = view();
       if (pending !== undefined && pending.rejection === undefined) {
         const reason = attemptBlocker(pending, entries);
@@ -229,16 +256,20 @@ export async function showDashboard(
         selectedKey = currentKey;
         detailScroll = 0;
       }
-      const rows = Math.max(4, (tui.terminal?.rows ?? 30) - 7);
+      const budget = Math.max(0, Math.floor((tui.terminal?.rows ?? 30) * 0.9));
+      if (budget === 0) return [];
       const narrow = width < 64;
-      const listWidth = narrow ? Math.max(1, Math.min(width, 42)) : Math.max(20, Math.min(42, Math.floor(width * 0.32)));
-      const detailWidth = narrow ? Math.max(1, width) : Math.max(10, width - listWidth - 3);
-      const listStart = Math.max(0, selected - rows + 1);
-      const runLines = entries.slice(listStart, listStart + rows).map((entry, offset) => {
+      const listInner = narrow ? Math.max(0, width - 2) : Math.max(20, Math.floor((width - 3) * 0.38));
+      const detailInner = narrow ? Math.max(0, width - 2) : Math.max(30, width - 3 - listInner);
+      const twoPane = width >= 64 && listInner >= 20 && detailInner >= 30;
+      const chrome = 4 + (actionMessage === '' ? 0 : 1);
+      const bodyRows = Math.max(0, budget - chrome);
+      const listStart = Math.max(0, selected - bodyRows + 1);
+      const leftLines = entries.slice(listStart, listStart + bodyRows).map((entry, offset) => {
         if (entry.kind === 'group') {
-          const goalWidth = listWidth - displayWidth(entry.context) - 3;
-          const title = goalWidth > 0 ? `  ${truncate(entry.goal, goalWidth)} ${entry.context}` : `  ${entry.context}`;
-          return pad(truncate(title, listWidth), listWidth);
+          const contextWidth = displayWidth(entry.context) + 3;
+          const goalWidth = listInner - contextWidth;
+          return goalWidth > 0 ? `  ${truncate(entry.goal, goalWidth)} ${entry.context}` : `  ${entry.context}`;
         }
         const marker = listStart + offset === selected ? '>' : ' ';
         const { icon, terminal, label: presented } = statePresentation(entry.state, entry.availability);
@@ -247,33 +278,17 @@ export async function showDashboard(
           ? `${entry.run?.runId.slice(0, 8) ?? '—'} ${pad(truncate(entry.label, 12), 12)}`
           : `${entry.itemIndex + 1}. ${entry.label}`;
         const text = `${marker} ${label} ${icon} ${state}`;
-        const row = pad(truncate(text, listWidth), listWidth);
         const color = (options.colors ?? DASHBOARD_COLORS)[state];
-        return color === undefined ? row : (theme as UiTheme | undefined)?.fg?.(color, row) ?? row;
+        return color === undefined ? text : (theme as UiTheme | undefined)?.fg?.(color, text) ?? text;
       });
-      while (runLines.length < rows) runLines.push(' '.repeat(listWidth));
       const detailLines = run === undefined
         ? ['No runs.']
-        : wrapLines(formatRuntimeInspection(run), detailWidth);
-      const maxDetail = Math.max(0, detailLines.length - rows);
+        : formatAttemptDetail(run, Math.max(1, detailInner), selectedRow?.kind === 'member' ? selectedRow.context : undefined);
+      const maxDetail = Math.max(0, detailLines.length - bodyRows);
       if (currentKey === selectedKey) detailScroll = Math.min(detailScroll, maxDetail);
       const scroll = currentKey === selectedKey ? detailScroll : 0;
-      const visibleDetails = detailLines.slice(scroll, scroll + rows);
-      const paneLines: string[] = [];
-      if (narrow) {
-        const visible = focus === 'details' ? visibleDetails : runLines;
-        for (let index = 0; index < rows; index += 1) paneLines.push(truncate(visible[index] ?? '', width));
-      } else {
-        for (let index = 0; index < rows; index += 1) {
-          const left = runLines[index] ?? ' '.repeat(listWidth);
-          const right = truncate(visibleDetails[index] ?? '', Math.max(0, detailWidth));
-          const combined = `${left} │ ${right}`;
-          paneLines.push(displayWidth(combined) > width ? truncate(combined, width) : combined);
-        }
-      }
-      let count = 0;
-      for (const row of entries) if (row.kind === 'member') count += 1;
-      const titleText = narrow ? `${title} ${count} ${focus}` : `${bold(theme as UiTheme ?? {}, title)}  ${count} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
+      const visibleDetails = detailLines.slice(scroll, scroll + bodyRows);
+      const titleText = narrow ? `${title} ${entries.filter((row) => row.kind === 'member').length} ${focus}` : `${bold(theme as UiTheme ?? {}, title)}  ${entries.filter((row) => row.kind === 'member').length} runs  focus=${focus}${query.length === 0 ? '' : `  filter=${query}`}`;
       const header = truncate(titleText, width);
       let hints = `↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (${sort}) · / filter · c cancel · s steer · q close · live`;
       if (searching) hints = `Filter: ${query}_  Enter apply · Esc clear`;
@@ -286,9 +301,30 @@ export async function showDashboard(
             ? `Cancel ${target}?  y confirm · n/Esc cancel`
             : `Steer ${target}: ${pending.input}_  Enter send · Esc cancel`;
       }
-      const status = actionMessage === '' ? '─'.repeat(Math.max(1, width)) : muted(theme as UiTheme ?? {}, actionMessage);
-      const lines = [header, status, ...paneLines, truncate(muted(theme as UiTheme ?? {}, hints), width)];
-      return lines.map((line) => (displayWidth(line) > width ? truncate(line, width) : line));
+      const lines = [header];
+      if (actionMessage !== '') lines.push(truncate(muted(theme as UiTheme ?? {}, actionMessage), width));
+      if (width < 8) {
+        const content = focus === 'details' ? visibleDetails : leftLines;
+        for (let index = 0; index < bodyRows + 2; index += 1) {
+          const line = content[index];
+          if (line !== undefined) lines.push(truncate(line, width));
+        }
+      } else if (twoPane) {
+        const detailLabel = run === undefined ? 'Details' : `${run.agentId} · ${statePresentation(run.state, run.availability).icon} ${statePresentation(run.state, run.availability).label}`;
+        lines.push(`┌${ruleBody(listInner, 'Tasks')}┬${ruleBody(detailInner, detailLabel)}┐`);
+        for (let index = 0; index < bodyRows; index += 1) {
+          lines.push(`│${pad(leftLines[index] ?? '', listInner)}│${pad(visibleDetails[index] ?? '', detailInner)}│`);
+        }
+        lines.push(`└${'─'.repeat(listInner)}┴${'─'.repeat(detailInner)}┘`);
+      } else {
+        const label = focus === 'details' ? (run === undefined ? 'Details' : `${run.agentId} · ${statePresentation(run.state, run.availability).label}`) : 'Tasks';
+        const content = focus === 'details' ? visibleDetails : leftLines;
+        lines.push(`┌${ruleBody(listInner, narrow ? label : 'Tasks')}┐`);
+        for (let index = 0; index < bodyRows; index += 1) lines.push(`│${pad(content[index] ?? '', listInner)}│`);
+        lines.push(`└${'─'.repeat(listInner)}┘`);
+      }
+      lines.push(truncate(muted(theme as UiTheme ?? {}, hints), width));
+      return lines.slice(0, budget).map((line) => (displayWidth(line) > width ? truncate(line, width) : line));
     };
     return {
       render: renderPane,

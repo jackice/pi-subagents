@@ -1,7 +1,7 @@
 import { Inset, ToolCard, fromPiTheme, plainTheme, type ToolStatus, type ThemeLike } from '@jackice/pi-ui';
 import type { AttemptRef } from '../api/protocol-v2.ts';
 import type { AgentRun, RunUsage } from '../runtime/subagent-service.ts';
-import { singleLine, wrapLines } from './format.ts';
+import { sanitizeText, singleLine, wrapLines, wrapText } from './format.ts';
 import { countAttemptStates, formatUsage, isMissingExecution, statePresentation, type Availability } from './projection.ts';
 
 export interface TextComponent {
@@ -82,31 +82,45 @@ interface RenderContextLike {
   expanded?: boolean;
 }
 
-function memberLine(member: TaskCardMember, expanded: boolean): string {
-  const label = member.name === undefined ? member.agentId : `${member.name} / ${member.agentId}`;
+function memberLines(member: TaskCardMember, inner: number, expanded: boolean): string[] {
+  const name = member.name === undefined || member.name === member.agentId ? member.agentId : `${member.name} / ${member.agentId}`;
+  const { icon, label } = statePresentation(member.state, member.availability);
   const verdict = member.verdict === undefined ? '' : ` · Review ${member.verdict.toUpperCase()}`;
-  const tool = member.lastTool === undefined ? '' : ` · ${singleLine(member.lastTool)}`;
-  const error = member.error === undefined || !expanded ? '' : ` · ${singleLine(member.error)}`;
-  return `${label} · ${statePresentation(member.state, member.availability).label}${verdict}${tool}${error}`;
+  if (inner < 40) return [`${icon} ${name} ${label}${verdict}`];
+  const usage = member.usage === undefined ? undefined : formatUsage(member.usage);
+  const activity = member.lastTool === undefined ? undefined : singleLine(member.lastTool);
+  const lines = [`${icon} ${name} · ${label}${verdict}`];
+  if (usage !== undefined) lines.push(`  ${usage}`);
+  if (inner >= 64 && activity !== undefined) lines.push(`  ${activity}`);
+  else if (usage === undefined && activity !== undefined) lines.push(`  ${activity}`);
+  if (member.cleanup !== undefined && (expanded || member.usage === undefined)) lines.push(`  Cleanup: ${member.cleanup}`);
+  if (member.error !== undefined) {
+    const error = wrapText(`error: ${member.error}`, Math.max(1, inner - 2)).slice(0, expanded ? errorLines(inner) : 2);
+    lines.push(...error.map((line) => `  ${line}`));
+  }
+  if (expanded && member.ref !== undefined) lines.push(`  run ${member.ref.runId}`, `  attempt ${member.ref.attemptId}`);
+  return lines;
+}
+
+function errorLines(inner: number): number {
+  return Math.max(2, Math.min(8, Math.floor(inner / 20)));
 }
 
 function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, width: number): string[] {
-  const members = view.members;
-  const { terminalCount, successCount, failedCount, cancelledCount, unknownCount } = countAttemptStates(members);
+  const inner = Math.max(1, width - 4);
+  const allMembers = view.members;
+  const goalText = wrapText(sanitizeText(view.goal), inner);
+  const goal = view.expanded ? goalText : goalText.slice(0, 2);
+  if (!view.expanded && goalText.length > 2) goal[goal.length - 1] = `${goal[goal.length - 1] ?? ''}…`;
+  const shown = allMembers.slice(0, 4);
   const rows = [
-    view.expanded ? view.goal : singleLine(view.goal).slice(0, 200),
-    ...members.flatMap((member) => {
-      const lines = [memberLine(member, view.expanded === true)];
-      if (member.usage !== undefined && member.usage.completeness !== 'unknown') lines.push(`  Usage: ${formatUsage(member.usage)}`);
-      if (view.expanded === true && member.cleanup !== undefined) lines.push(`  Cleanup: ${member.cleanup}`);
-      if (view.expanded === true && member.ref !== undefined) {
-        lines.push(`  run ${member.ref.runId}`, `  attempt ${member.ref.attemptId}`);
-      }
-      return lines;
-    }),
+    ...(goal.length === 0 ? ['—'] : goal),
+    ...shown.flatMap((member) => memberLines(member, inner, view.expanded === true)),
   ];
-  if (members.length > 1) {
-    const summary = [`${terminalCount}/${members.length} finished`];
+  if (allMembers.length > shown.length) rows.push(`  +${allMembers.length - shown.length} more`);
+  const { terminalCount, successCount, failedCount, cancelledCount, unknownCount } = countAttemptStates(allMembers);
+  if (allMembers.length > 1) {
+    const summary = [`${terminalCount}/${allMembers.length} finished`];
     if (successCount > 0) summary.push(`${successCount} succeeded`);
     if (failedCount > 0) summary.push(`${failedCount} failed`);
     if (cancelledCount > 0) summary.push(`${cancelledCount} cancelled`);
@@ -117,7 +131,7 @@ function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, wid
   const card = new ToolCard(fromPiTheme(theme), {
     title: 'Task',
     status,
-    meta: [`${members.length} agent${members.length === 1 ? '' : 's'}`, view.mode],
+    meta: [`${allMembers.length} agent${allMembers.length === 1 ? '' : 's'}`, view.mode],
     sections: [{ rows }],
   });
   return [...card.render(width)];

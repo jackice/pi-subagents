@@ -22,11 +22,16 @@ test('dashboard renders two panes and navigates runs/details', async () => {
   assert.match(first, /Dashboard/);
   assert.match(first, /focus=runs/);
   assert.match(first, /worker/);
-  assert.match(first, /runId: 12345678-abcd/);
+  assert.match(first, /Task/);
+  assert.match(first, /Usage: partial/);
+  component?.handleInput?.('\t');
+  component?.handleInput?.('\x1b[6~');
+  assert.match(component?.render(100).join('\n') ?? '', /runId: 12345678-abcd/);
+  component?.handleInput?.('\t');
   component?.handleInput?.('\x1b[B');
   const second = component?.render(100).join('\n') ?? '';
   assert.match(second, /planner/);
-  assert.match(second, /state: failed/);
+  assert.match(second, /✗ failed/);
   component?.handleInput?.('\t');
   component?.handleInput?.('/');
   for (const char of 'planner') component?.handleInput?.(char);
@@ -85,6 +90,11 @@ function text(component: DashboardComponent): string {
   return component.render(120).join('\n');
 }
 
+/** 双栏行是 `│左│右│`；只取左栏，避免详情中的 agent 名干扰列表断言。 */
+function listText(component: { render(width: number): readonly string[] }): string {
+  return component.render(120).map((line) => (line.startsWith('│') ? line.split('│')[1] ?? '' : '')).join('\n');
+}
+
 for (const kind of ['cancel', 'steer'] as const) {
   test(`[U01] ${kind} keeps the original attempt and command across a reordered refresh`, async () => {
     let runs = [alpha];
@@ -99,9 +109,9 @@ for (const kind of ['cancel', 'steer'] as const) {
       const prompt = new RegExp(`${kind} alpha-run/${alpha.attemptId}`, 'i');
       assert.match(text(component), prompt);
       runs = [alpha, bravo]; // 状态相同，较新的尝试移到列表首位。
-      const reordered = text(component);
+      const reordered = listText(component);
       assert.ok(reordered.indexOf(bravo.agentId) < reordered.indexOf(alpha.agentId));
-      assert.match(reordered, prompt);
+      assert.match(text(component), prompt);
       dashboardInput(component, ...(kind === 'cancel' ? ['y'] : [' hurry ', '\r']));
       await Promise.resolve();
       assert.equal(dispatches.length, 1);
@@ -304,13 +314,13 @@ test('dashboard applies configured colors and sort', async () => {
   }, 'Colors', () => runs, {}, { sort: 'state', colors: { succeeded: 'accent', running: 'accent' } });
   const first = component?.render(100).join('\n') ?? '';
   assert.match(first, /o sort \(state\)/);
-  assert.ok(first.indexOf('runner') < first.indexOf('worker'));
+  assert.ok(listText(component!).indexOf('runner') < listText(component!).indexOf('worker'));
   assert.match(first, /<accent>/);
   assert.match(first, /<accent>/);
   component?.handleInput?.('o');
   const second = component?.render(100).join('\n') ?? '';
   assert.match(second, /o sort \(time\)/);
-  assert.ok(second.indexOf('worker') < second.indexOf('runner'));
+  assert.ok(listText(component!).indexOf('worker') < listText(component!).indexOf('runner'));
   component?.dispose?.();
 });
 
@@ -327,7 +337,8 @@ test('dashboard falls back to a single pane on narrow terminals', async () => {
   assert.match(list.join('\n'), /worker/);
   component?.handleInput?.('\t');
   const details = component?.render(20).join('\n') ?? '';
-  assert.match(details, /state: succeeded/);
+  assert.match(details, /worker.*✓/);
+  assert.match(details, /Task/);
   assert.ok(!details.includes(' │ '));
   component?.dispose?.();
 });
