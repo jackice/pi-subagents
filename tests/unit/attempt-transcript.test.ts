@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { readAttemptTranscript, projectTranscript } from '../../src/observation/attempt-transcript.ts';
+
+function message(id: string, role: string, content: unknown, extra: Record<string, unknown> = {}) {
+  return { type: 'message', id, parentId: null, timestamp: '2026-01-01T00:00:00Z', message: { role, content, ...extra } };
+}
+
+const records = [
+  { type: 'session', id: 's', timestamp: '2026-01-01T00:00:00Z', cwd: '/tmp' },
+  message('u1', 'user', 'hello'),
+  message('a1', 'assistant', [
+    { type: 'text', text: 'checking' },
+    { type: 'toolCall', id: 't1', name: 'read', arguments: { path: 'a.ts' } },
+  ]),
+  message('r1', 'toolResult', [{ type: 'text', text: 'file body' }], { toolCallId: 't1', toolName: 'read' }),
+  message('a2', 'assistant', 'done'),
+];
+
+test('[H6] projects user/assistant/tool with ordered tool association', () => {
+  const page = projectTranscript(records);
+  assert.deepEqual(page.entries.map((entry) => entry.kind), ['user', 'assistant', 'tool', 'assistant']);
+  const tool = page.entries[2]!;
+  assert.equal(tool.kind, 'tool');
+  if (tool.kind === 'tool') {
+    assert.equal(tool.name, 'read');
+    assert.equal(tool.status, 'complete');
+    assert.match(tool.result ?? '', /file body/);
+  }
+  assert.equal(page.warnings.length, 0);
+});
+
+test('[H6] duplicate or missing tool ids never merge unrelated tools', () => {
+  const page = projectTranscript([
+    message('a1', 'assistant', [
+      { type: 'toolCall', id: 'dup', name: 'read', arguments: {} },
+      { type: 'toolCall', id: 'dup', name: 'bash', arguments: {} },
+      { type: 'toolCall', name: 'grep', arguments: {} },
+    ]),
+    message('r1', 'toolResult', 'first', { toolCallId: 'dup', toolName: 'read' }),
+    message('r2', 'toolResult', 'orphan', { toolCallId: 'missing', toolName: 'write' }),
+  ]);
+  const tools = page.entries.filter((entry) => entry.kind === 'tool');
+  assert.equal(tools.length, 4);
+  assert.equal(tools[0]?.kind === 'tool' ? tools[0].status : '', 'complete');
+  assert.equal(tools[1]?.kind === 'tool' ? tools[1].status : '', 'running');
+  assert.equal(tools[2]?.kind === 'tool' ? tools[2].toolCallId : '', undefined);
+  assert.equal(tools[3]?.kind === 'tool' ? tools[3].status : '', 'unknown');
+});
+
+test('[H6] bounds records and keeps the newest entries', () => {
+  const many = Array.from({ length: 10 }, (_, index) => message(`m${index}`, 'user', `text ${index}`));
+  const page = projectTranscript(many, 3);
+  assert.equal(page.entries.length, 3);
+  assert.equal(page.truncated, true);
+  assert.match(page.warnings[0] ?? '', /last 3/);
+  assert.equal(page.entries[2]?.kind === 'user' ? page.entries[2].text : '', 'text 9');
+});
+
+test('[H6] reads a bounded tail and reports malformed lines', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'child.jsonl');
+  await writeFile(file, [...records.map((row) => JSON.stringify(row)), '{bad'].join('\n') + '\n');
+  const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 2 });
+  assert.equal(page.coverage, 'exact');
+  assert.equal(page.entries.length, 2);
+  assert.equal(page.truncated, true);
+  assert.ok(page.warnings.some((warning) => warning.includes('malformed')));
+});
+
+test('[H6] rejects transcripts outside the child session root and symlinks', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-'));
+  const outside = await mkdtemp(path.join(tmpdir(), 'outside-'));
+  t.after(() => Promise.all([rm(dir, { recursive: true, force: true }), rm(outside, { recursive: true, force: true })]));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const outsideFile = path.join(outside, 'x.jsonl');
+  await writeFile(outsideFile, JSON.stringify(records[1]) + '\n');
+  const link = path.join(sessions, 'link.jsonl');
+  await symlink(outsideFile, link);
+
+  const escaped = await readAttemptTranscript({ sessionPath: outsideFile, agentDir: dir });
+  assert.equal(escaped.coverage, 'unavailable');
+  const linked = await readAttemptTranscript({ sessionPath: link, agentDir: dir });
+  assert.equal(linked.coverage, 'unavailable');
+});
