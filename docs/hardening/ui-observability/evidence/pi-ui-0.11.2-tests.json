@@ -2,7 +2,7 @@
   "source": "pi-ui",
   "version": "0.11.2",
   "commit": "8dd8759fd6a058a5839e263b2d5aa86e25171e1f",
-  "tarballSha256": "a70284c0ec7b7bd986446a1ea404169da03ee5447c150a88f3cdb980b72231f8",
+  "tarballSha256": "85423386a4c947bef06c6577b77ce02e0b7829331cfce53a1bbcbc9434c2b004",
   "tests": [
     {
       "name": "A17/ui-result snapshots compact and expanded results with semantic order and hanging indents",
