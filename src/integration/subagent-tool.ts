@@ -155,9 +155,9 @@ export function createTaskTool(deps: SubagentToolDeps) {
   return defineTool({
     name: 'task',
     label: 'Task',
-    description: 'Delegate one task or a bounded batch (1..4) to configured agents, and inspect or control exact attempts.',
+    description: 'Delegate work or inspect attempts. Run shape: {action:"run", goal, mode:"foreground"|"background", tasks:[{agent, task, name?}]}. Other actions: list, status, cancel, steer, resume, follow_up. Do not send flat {agent,task} fields.',
     parameters: schema,
-    promptSnippet: 'task: delegate work to a configured agent',
+    promptSnippet: 'task: delegate with {action:"run", goal, mode, tasks:[{agent, task, name?}]}',
     executionMode: 'sequential',
     ...createTaskCardRenderers(),
     execute: async (toolCallId, raw: Params, signal, onUpdate, ctx) => {

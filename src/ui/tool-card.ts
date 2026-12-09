@@ -140,7 +140,7 @@ function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, wid
 export interface TaskRenderers {
   renderShell: 'self';
   renderCall: (args: Record<string, unknown>, theme: ThemeLike, context: RenderContextLike) => { render(width: number): readonly string[]; invalidate(): void };
-  renderResult: (result: { details?: unknown; isError?: boolean }, options: { expanded: boolean; isPartial: boolean }, theme: ThemeLike, context: RenderContextLike) => { render(width: number): readonly string[]; invalidate(): void };
+  renderResult: (result: { details?: unknown; isError?: boolean; content?: Array<{ type: string; text?: string }> }, options: { expanded: boolean; isPartial: boolean }, theme: ThemeLike, context: RenderContextLike) => { render(width: number): readonly string[]; invalidate(): void };
 }
 
 function viewFromArgs(args: Record<string, unknown>): TaskCardView {
@@ -329,6 +329,21 @@ export function createTaskCardRenderers(): TaskRenderers {
         return { render: (width: number) => [...inset.render(width)], invalidate: () => inset.invalidate() };
       }
       const view = viewFromDetails(result.details);
+      if (view === undefined && result.isError === true && Array.isArray(result.content)) {
+        const message = result.content
+          .map((item) => typeof item.text === 'string' ? item.text : '')
+          .filter((text) => text.length > 0)
+          .join(' ')
+          .replace(/\s+/gu, ' ')
+          .trim();
+        const card = new ToolCard(fromPiTheme(theme ?? plainTheme()), {
+          title: 'Task rejected',
+          status: 'error',
+          sections: [{ rows: [message.length === 0 ? 'invalid request' : message.slice(0, 240)] }],
+        });
+        const inset = new Inset(card, pad);
+        return { render: (width: number) => [...inset.render(width)], invalidate: () => inset.invalidate() };
+      }
       const status = resultStatus(view, result.isError === true, options.isPartial);
       const expandedView = { ...(view ?? viewFromArgs({})), expanded: options.expanded };
       const card = {
