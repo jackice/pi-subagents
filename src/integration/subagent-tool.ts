@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { defineTool, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
-import { SubagentRuntimeError, type AgentRun, type SubagentService } from '../runtime/subagent-service.ts';
+import { SubagentRuntimeError, type AgentRun, type RunUsage, type SubagentService } from '../runtime/subagent-service.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from '../runtime/sdk-backend.ts';
 import type { AdmissionStore, AdmissionRecord } from '../storage/admission-store.ts';
@@ -25,12 +25,21 @@ export interface SubagentToolDeps {
   getActiveSessionManager?: () => ExtensionToolContext['sessionManager'] | undefined;
 }
 
+interface TaskReceiptProgress {
+  state: string;
+  availability: 'known' | 'unknown';
+  usage?: Readonly<RunUsage>;
+  lastTool?: string;
+}
+
 interface TaskReceiptItem {
   index: number;
   name?: string;
   agentId: string;
   ref: { runId: string; attemptId: string };
   outcome: { kind: 'admitted' } | { kind: 'terminal'; result: AgentRun } | { kind: 'unavailable'; reason: string } | { kind: 'wait_cancelled' };
+  /** 仅实时 onUpdate 携带；历史 receipt 不写这份快照。 */
+  progress?: TaskReceiptProgress;
 }
 
 interface TaskReceipt {
@@ -88,6 +97,31 @@ function needsWorktree(items: ReadonlyArray<{ agent: AgentDefinition }>, mode: s
 
 function receiptText(receipt: TaskReceipt): string {
   return JSON.stringify(receipt, null, 2);
+}
+
+/** 每次 onUpdate 都给新对象，历史 payload 不被后续事件原地改写。 */
+function receiptCopy(receipt: TaskReceipt): TaskReceipt {
+  return {
+    ...receipt,
+    items: receipt.items.map((item) => ({
+      ...item,
+      ...(item.progress === undefined ? {} : { progress: { ...item.progress, ...(item.progress.usage === undefined ? {} : { usage: { ...item.progress.usage } }) } }),
+    })),
+  };
+}
+
+function progressOf(run: AgentRun): TaskReceiptProgress {
+  return {
+    state: run.state,
+    availability: run.availability ?? 'known',
+    usage: { ...run.usage },
+    ...(run.lastTool === undefined ? {} : { lastTool: run.lastTool }),
+  };
+}
+
+/** 只是否变化做去重，避免同 revision 的重复事件触发重绘。 */
+function progressKey(progress: TaskReceiptProgress): string {
+  return JSON.stringify([progress.state, progress.availability, progress.lastTool, progress.usage]);
 }
 
 function refOf(run: AgentRun): { runId: string; attemptId: string } {
@@ -236,8 +270,20 @@ export function createTaskTool(deps: SubagentToolDeps) {
           const created = admitted.runs[0] as AgentRun;
           onUpdate?.(text(`task ${validated.kind} ${created.runId} ${created.state}`, created));
           if (mode === 'foreground') {
-            const outcome = await waitFor(deps.service, refOf(created), signal);
-            return outcome.kind === 'terminal' ? visibleTerminalText(deps, ctx, outcome.result) : errorText(outcome.kind === 'unavailable' ? `UNAVAILABLE: ${outcome.reason}` : 'WAIT_CANCELLED: observation aborted');
+            let last = '';
+            const unsubscribe = deps.service.subscribeAttempts([refOf(created)], (run) => {
+              const progress = progressOf(run);
+              const key = progressKey(progress);
+              if (key === last) return;
+              last = key;
+              onUpdate?.(text(`task ${validated.kind} ${run.runId} ${run.state}`, { ...run, progress }));
+            });
+            try {
+              const outcome = await waitFor(deps.service, refOf(created), signal);
+              return outcome.kind === 'terminal' ? visibleTerminalText(deps, ctx, outcome.result) : errorText(outcome.kind === 'unavailable' ? `UNAVAILABLE: ${outcome.reason}` : 'WAIT_CANCELLED: observation aborted');
+            } finally {
+              unsubscribe();
+            }
           }
           return text(formatRun(created), created);
         }
@@ -379,24 +425,43 @@ async function runBatch(
     return text(receiptText(receipt), receipt);
   }
   // 前台等待前先发一次 admitted partial，避免卡片在首个成员终结前一直显示 pending。
-  onUpdate?.(text(receiptText(receipt), receipt));
+  onUpdate?.(text(receiptText(receiptCopy(receipt)), receiptCopy(receipt)));
+  // 已准入成员立即可观察：任一成员终结立即刷新，不等待前序成员。
+  const lastProgress = new Map<string, string>();
+  const unsubscribe = deps.service.subscribeAttempts(receipt.items.map((item) => item.ref), (run) => {
+    const item = receipt.items.find((entry) => entry.ref.runId === run.runId && entry.ref.attemptId === run.attemptId);
+    if (item === undefined) return;
+    const progress = progressOf(run);
+    const key = progressKey(progress);
+    if ((lastProgress.get(item.ref.runId) ?? '') === key) return;
+    lastProgress.set(item.ref.runId, key);
+    item.progress = progress;
+    if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) item.outcome = { kind: 'terminal', result: run };
+    const snapshot = receiptCopy(receipt);
+    onUpdate?.(text(receiptText(snapshot), snapshot));
+  });
+  let outcomes: WaitOutcome[];
+  try {
+    outcomes = await Promise.all(receipt.items.map((entry) => (
+      signal?.aborted === true ? Promise.resolve<WaitOutcome>({ kind: 'wait_cancelled' }) : waitFor(deps.service, entry.ref, signal)
+    )));
+  } finally {
+    unsubscribe();
+  }
   let failed = false;
-  for (const entry of receipt.items) {
-    if (signal?.aborted === true) {
-      entry.outcome = { kind: 'wait_cancelled' };
-      failed = true;
-      break;
-    }
-    const outcome = await waitFor(deps.service, entry.ref, signal);
+  for (const [index, outcome] of outcomes.entries()) {
+    const entry = receipt.items[index];
+    if (entry === undefined) continue;
+    delete entry.progress;
     entry.outcome = outcome;
     if (outcome.kind === 'terminal') {
       if (outcome.result.state !== 'succeeded') failed = true;
     } else {
       failed = true;
     }
-    onUpdate?.(text(receiptText(receipt), receipt));
   }
-  return text(receiptText(receipt), receipt, failed);
+  const final = receiptCopy(receipt);
+  return text(receiptText(final), final, failed);
 }
 
 export { runBatch as runTaskBatch };

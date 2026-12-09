@@ -137,6 +137,60 @@ test('[T65] run commits an admission and returns ordered member receipts', async
   }
 });
 
+test('[U14] foreground batch refreshes a finished member without waiting for the first', async () => {
+  const env = await setup();
+  try {
+    const updates: Array<{ items: Array<{ outcome: { kind: string }; progress?: { state: string } }> }> = [];
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground',
+      tasks: [{ agent: 'worker', task: 'a', name: 'A' }, { agent: 'worker', task: 'b', name: 'B' }],
+    }, undefined, (result: { details?: unknown }) => { if (result.details !== null && typeof result.details === 'object') updates.push(result.details as never); }, env.ctx);
+    for (let round = 0; round < 5 && env.fake.handles.length < 2; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    // 第二个成员先完成；此时第一个仍在运行。
+    env.fake.handles[1]?.finish({ output: 'B_DONE' });
+    for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    const observed = updates.at(-1);
+    assert.equal(observed?.items[1]?.progress?.state, 'succeeded');
+    assert.notEqual(observed?.items[0]?.outcome.kind, 'terminal');
+    env.fake.handles[0]?.finish({ output: 'A_DONE' });
+    const result = await pending;
+    const receipt = JSON.parse(body(result)) as { items: Array<{ outcome: { kind: string }; progress?: unknown }> };
+    assert.deepEqual(receipt.items.map((item) => item.outcome.kind), ['terminal', 'terminal']);
+    assert.ok(receipt.items.every((item) => item.progress === undefined));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[U16] live usage events reach subscribers and cannot rewrite the terminal receipt', async () => {
+  const env = await setup();
+  try {
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'worker', task: 'a' }],
+    }, undefined, undefined, env.ctx);
+    for (let round = 0; round < 5 && env.fake.handles.length < 1; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    const handle = env.fake.handles[0]!;
+    const ref = { runId: handle.input.runId, attemptId: handle.input.attemptId };
+    const seen: string[] = [];
+    const unsubscribe = env.service.subscribeAttempts([ref], (run) => seen.push(`${run.state}:${run.usage.completeness}:${run.usage.input ?? 0}`));
+    handle.input.onUsage?.({ input: 5, output: 7, modelRequests: 1 });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(seen.some((entry) => entry.includes('partial:5')), seen.join(','));
+    handle.finish({ output: 'DONE', usage: { completeness: 'complete', input: 9, output: 11, modelRequests: 1 } });
+    await pending;
+    const terminal = env.service.get(ref.runId);
+    assert.equal(terminal?.usage.completeness, 'complete');
+    assert.equal(terminal?.usage.input, 9);
+    unsubscribe();
+    const before = seen.length;
+    handle.input.onUsage?.({ input: 99 });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(seen.length, before);
+  } finally {
+    await env.cleanup();
+  }
+});
+
 test('[T65] background run returns admitted receipts without waiting', async () => {
   const env = await setup();
   try {

@@ -190,6 +190,12 @@ export class SdkRunBackend implements RunBackend {
     session.subscribe((event) => {
       if (event.type === 'tool_execution_start') input.onTool?.(event.toolName, 'start');
       else if (event.type === 'tool_execution_end') input.onTool?.(event.toolName, 'end', event.isError);
+      else if (event.type === 'message_end') {
+        try {
+          const usage = usageSince(messagesSince(session.state.messages as never, baseline));
+          if (usage.completeness !== 'unknown') input.onUsage?.(usage);
+        } catch { /* 实时指标是可选观测，不能影响执行 */ }
+      }
     });
     const run = (): Promise<BackendResult> => {
       const { promise, resolve } = Promise.withResolvers<BackendResult>();

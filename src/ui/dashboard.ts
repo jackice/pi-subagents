@@ -46,6 +46,8 @@ export interface DashboardOptions {
   sort?: DashboardSort;
   colors?: Readonly<Record<string, ThemeColor>>;
   groups?: (runs: readonly AgentRun[]) => readonly DelegationViewModel[];
+  /** 已授权的当前 scope 观察入口；返回取消函数。 */
+  subscribe?: (listener: () => void) => () => void;
 }
 
 const STATE_ORDER: Readonly<Record<string, number>> = {
@@ -190,21 +192,47 @@ export async function showDashboard(
     let actionMessage = '';
     let actionBusy = false;
     let closed = false;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let elapsedTimer: ReturnType<typeof setInterval> | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribe: (() => void) | undefined;
+    const clearRefresh = () => {
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+    };
     const dispose = () => {
       closed = true;
-      if (timer !== undefined) clearInterval(timer);
-      timer = undefined;
+      if (elapsedTimer !== undefined) clearInterval(elapsedTimer);
+      elapsedTimer = undefined;
+      clearRefresh();
+      unsubscribe?.();
+      unsubscribe = undefined;
     };
     const close = (value: unknown) => {
       if (closed) return;
       dispose();
       done(value);
     };
-    timer = setInterval(() => {
-      if (!closed) tui.requestRender();
-    }, 1000);
-    timer.unref?.();
+    // 高频事件合并到 ≤10Hz；终态立即刷新（300ms 内事件已合并，宿主下一帧即显示）。
+    const scheduleRefresh = () => {
+      if (closed || refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (!closed) tui.requestRender();
+      }, 100);
+      refreshTimer.unref?.();
+    };
+    unsubscribe = options.subscribe?.(scheduleRefresh);
+    const ensureElapsedTimer = (active: boolean) => {
+      if (active && elapsedTimer === undefined) {
+        elapsedTimer = setInterval(() => {
+          if (!closed) tui.requestRender();
+        }, 1000);
+        elapsedTimer.unref?.();
+      } else if (!active && elapsedTimer !== undefined) {
+        clearInterval(elapsedTimer);
+        elapsedTimer = undefined;
+      }
+    };
     const matches = runMatcher();
     const view = () => dashboardRows(loadRuns(), options.groups, sort, query.toLowerCase(), matches);
     const attemptBlocker = (control: PendingControl, rows: readonly DashboardRow[]) =>
@@ -243,6 +271,7 @@ export async function showDashboard(
     const renderPane = (width: number): string[] => {
       if (closed || width <= 0) return [];
       const entries = view();
+      ensureElapsedTimer(entries.some((row) => row.kind === 'member' && row.run !== undefined && row.availability === 'known' && statePresentation(row.state, row.availability).active));
       if (pending !== undefined && pending.rejection === undefined) {
         const reason = attemptBlocker(pending, entries);
         if (reason !== undefined) pending.rejection = reason;

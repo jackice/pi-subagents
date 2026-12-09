@@ -21,6 +21,10 @@ export interface InspectorOptions {
   isCurrent?: () => boolean;
   /** 仅在明确需要实时刷新时开启；静态页面不轮询。 */
   live?: boolean;
+  /** 已授权的精确 attempt 观察入口；返回取消函数。 */
+  subscribe?: (listener: () => void) => () => void;
+  /** 当前 attempt 是否仍在执行；false 时 elapsed 计时器立即停止。 */
+  isActive?: () => boolean;
 }
 
 export async function showInspector(
@@ -31,26 +35,48 @@ export async function showInspector(
 ): Promise<void> {
   await ui.custom((tui, theme, _keybindings, done) => {
     let timer: ReturnType<typeof setInterval> | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribe: (() => void) | undefined;
     let closed = false;
     let scroll = 0;
     let query = '';
     let searching = false;
+    const stopTimer = () => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+    };
     const close = (value: unknown) => {
       if (closed) return;
       closed = true;
-      if (timer !== undefined) clearInterval(timer);
-      timer = undefined;
+      stopTimer();
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+      unsubscribe?.();
+      unsubscribe = undefined;
       done(value);
     };
-    if (options.live === true) {
-      timer = setInterval(() => {
+    const scheduleRefresh = () => {
+      if (closed || refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
         if (!closed) tui.requestRender();
-      }, 1000);
-      timer.unref?.();
-    }
+      }, 100);
+      refreshTimer.unref?.();
+    };
+    unsubscribe = options.subscribe?.(scheduleRefresh);
+    const ensureElapsedTimer = () => {
+      const active = options.live === true && options.isActive?.() !== false;
+      if (active && timer === undefined) {
+        timer = setInterval(() => {
+          if (!closed) tui.requestRender();
+        }, 1000);
+        timer.unref?.();
+      } else if (!active) stopTimer();
+    };
     return {
       render: (width) => {
         if (options.isCurrent?.() === false) return [truncate('Run unavailable: session branch changed.', width)];
+        ensureElapsedTimer();
         const budget = Math.max(0, Math.floor((tui.terminal?.rows ?? 30) * 0.9));
         if (budget === 0) return [];
         const bodyRows = Math.max(0, budget - 4);
@@ -98,8 +124,10 @@ export async function showInspector(
         if (data === '\x1b[F' || data === '\x1b[4~') { scroll = Number.MAX_SAFE_INTEGER; }
       },
       dispose: () => {
-        if (timer !== undefined) clearInterval(timer);
-        timer = undefined;
+        stopTimer();
+        if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+        refreshTimer = undefined;
+        unsubscribe?.();
         closed = true;
       },
     };

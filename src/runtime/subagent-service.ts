@@ -142,6 +142,8 @@ export interface BackendInput {
   /** 父进程已占用的容量 token；runner 必须用同一 token claim 才能执行。 */
   reservation?: { token: string } | undefined;
   onTool?: (toolName: string, phase: 'start' | 'end', isError?: boolean) => void;
+  /** 真实 assistant usage 边界上的增量观测；终态仍以 BackendResult.usage 为准。 */
+  onUsage?: (usage: { input?: number; output?: number; modelRequests?: number }) => void;
 }
 
 export interface RunBackend {
@@ -345,6 +347,7 @@ export class SubagentService {
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
+  private readonly attemptListeners = new Set<{ refs: ReadonlySet<string>; listener: (run: AgentRun) => void }>();
   private readonly jobs = new Map<string, Job>();
   private readonly queue: Job[] = [];
   private active = 0;
@@ -744,6 +747,16 @@ export class SubagentService {
       if (state === 'cancelling' || (job.cancelTimer === undefined && (state === 'starting' || state === 'running'))) job.run.state = state;
       const lastTool = (event as { lastTool?: unknown }).lastTool;
       if (typeof lastTool === 'string') job.run.lastTool = lastTool;
+    } else if (type === 'usage') {
+      const usage = (event as { usage?: unknown }).usage;
+      if (usage !== null && typeof usage === 'object') {
+        const record = usage as { input?: unknown; output?: unknown; modelRequests?: unknown };
+        const next: { input?: number; output?: number; modelRequests?: number } = {};
+        for (const key of ['input', 'output', 'modelRequests'] as const) {
+          if (typeof record[key] === 'number') next[key] = record[key] as number;
+        }
+        if (Object.keys(next).length > 0) job.run.usage = { completeness: 'partial', ...next };
+      }
     }
     this.emit(job);
   }
@@ -1290,6 +1303,11 @@ export class SubagentService {
           if (phase === 'start') job.run.lastTool = toolName;
           this.emit(job);
         },
+        onUsage: (usage) => {
+          if (this.isTerminal(job)) return;
+          job.run.usage = { completeness: 'partial', ...usage };
+          this.emit(job);
+        },
       });
       job.handle = handle;
       if (this.isTerminal(job)) {
@@ -1363,6 +1381,39 @@ export class SubagentService {
 
   private emit(job: Job): void {
     job.run.revision += 1;
-    try { this.onUpdate?.(copyRun(job.run)); } catch { /* UI callbacks must not change run state */ }
+    const snapshot = copyRun(job.run);
+    try { this.onUpdate?.(snapshot); } catch { /* UI callbacks must not change run state */ }
+    if (this.attemptListeners.size === 0) return;
+    const key = `${job.run.runId}\u0000${job.run.attemptId}`;
+    for (const entry of this.attemptListeners) {
+      if (entry.refs.size > 0 && !entry.refs.has(key)) continue;
+      try { entry.listener(snapshot); } catch { /* observation errors must not affect execution */ }
+    }
+  }
+
+  /**
+   * 精确 attempt 观察：先取初始快照，再按 revision 收事件。
+   * listener 始终收到只读副本；返回的函数可重复调用。
+   */
+  subscribeAttempts(
+    refs: readonly { runId: string; attemptId: string }[],
+    listener: (run: AgentRun) => void,
+  ): () => void {
+    const keys = new Set(refs.map((ref) => `${ref.runId}\u0000${ref.attemptId}`));
+    const entry = { refs: keys, listener };
+    this.attemptListeners.add(entry);
+    const initial = keys.size === 0 ? [...this.jobs.values()] : refs.map((ref) => {
+      const job = this.jobs.get(ref.runId);
+      return job !== undefined && job.run.attemptId === ref.attemptId ? job : undefined;
+    }).filter((job): job is Job => job !== undefined && keys.has(`${job.run.runId}\u0000${job.run.attemptId}`));
+    for (const job of initial) {
+      try { listener(copyRun(job.run)); } catch { /* observation errors must not affect execution */ }
+    }
+    return () => { this.attemptListeners.delete(entry); };
+  }
+
+  /** 观察任意当前 attempt（Dashboard/HUD 需要跟随新出现的成员）。 */
+  subscribeAllAttempts(listener: (run: AgentRun) => void): () => void {
+    return this.subscribeAttempts([], listener);
   }
 }

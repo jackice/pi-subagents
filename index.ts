@@ -20,10 +20,11 @@ import { OperationStore } from './src/storage/operation-store.ts';
 import { ControlStore, type ControlTarget } from './src/storage/control-store.ts';
 import { OwnerStore } from './src/storage/owner-store.ts';
 import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
+import { createHudWidgetController } from './src/ui/hud-widget.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { formatAttemptDetail, showInspector } from './src/ui/inspector.ts';
 import { showDashboard, type DashboardControlIntent } from './src/ui/dashboard.ts';
-import { projectDelegations } from './src/ui/projection.ts';
+import { projectDelegations, statePresentation } from './src/ui/projection.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
@@ -423,8 +424,24 @@ async function inspect(
       if (picked === undefined) throw new SubagentRuntimeError('selected attempt unavailable', 'NOT_FOUND');
       runtime = resolveVisibleAttempt(scope, picked, current, readAttempt);
     }
+    const ref = { runId: runtime.runId, attemptId: runtime.attemptId };
+    const active = () => {
+      const now = current(runtime.runId);
+      return now !== undefined && now.attemptId === runtime.attemptId && statePresentation(now.state, now.availability).active;
+    };
     await showInspector(ctx.ui as never, `${runtime.runId.slice(0, 8)} · ${runtime.attemptId} · ${runtime.agentId} · ${runtime.state}`,
-      (width) => formatAttemptDetail(runtime, width), { ...inspectorOptions(), isCurrent });
+      (width) => {
+        // 只在当前 attempt 仍是精确目标时读取新快照；否则保留打开时的已存视图。
+        const now = current(runtime.runId);
+        return formatAttemptDetail(now !== undefined && now.attemptId === runtime.attemptId ? now : runtime, width);
+      },
+      {
+        ...inspectorOptions(),
+        isCurrent,
+        live: true,
+        isActive: active,
+        subscribe: (listener) => service.subscribeAttempts([ref], listener),
+      });
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -753,13 +770,18 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       renderHud();
     },
   });
+  let hudWidget: ReturnType<typeof createHudWidgetController> | undefined;
   function renderHud(): void {
     if (hudContext?.hasUI !== true) return;
     const ctx = hudContext;
     const runs = () => projectedRuns(currentAttemptScope(ctx.sessionManager));
     const hasActive = selectHudRuns(runs()).length > 0;
-    ctx.ui.setWidget('subagents', hasActive ? () => createHudComponent(runs,
-      () => groupsFor(currentAttemptScope(ctx.sessionManager), runs())) : undefined, { placement: 'aboveEditor' });
+    hudWidget ??= createHudWidgetController(ctx.ui as never);
+    hudWidget.update(
+      ctx.sessionManager?.getSessionId() ?? 'none',
+      hasActive,
+      () => createHudComponent(runs, () => groupsFor(currentAttemptScope(ctx.sessionManager), runs())),
+    );
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
   async function restoreStoredRuns(ctx: ExtensionContext, records: readonly AdmissionRecord[] = []): Promise<void> {
@@ -848,7 +870,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       renderHud();
     });
     pi.on('session_shutdown', () => {
-      if (hudContext?.hasUI === true) hudContext.ui.setWidget('subagents', undefined);
+      hudWidget?.dispose();
+      hudWidget = undefined;
       hudContext = undefined;
       scopeEpoch += 1;
       cachedLatest.clear();
@@ -902,7 +925,11 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           scopeToken: () => scoped() === undefined ? undefined : controlScope(ctx),
           onCancel: (intent) => submitLocalControl(ctx, intent, { kind: 'cancel' }),
           onSteer: (intent, message) => submitLocalControl(ctx, intent, { kind: 'steer', message }),
-        }, { ...loadUiSettings().dashboard, groups: (runs) => groupsFor(scoped(), runs) });
+        }, {
+          ...loadUiSettings().dashboard,
+          groups: (runs) => groupsFor(scoped(), runs),
+          subscribe: (listener) => service.subscribeAllAttempts(() => { if (scoped() !== undefined) listener(); }),
+        });
         return;
       }
       if (trimmed === 'history' || trimmed.startsWith('history ')) {

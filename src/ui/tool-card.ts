@@ -216,12 +216,24 @@ function viewFromDetails(details: unknown): TaskCardView | undefined {
       && ((terminal.runId === undefined && terminal.attemptId === undefined)
         || (ref !== undefined && ref.runId === terminal.runId && ref.attemptId === terminal.attemptId));
     const state = outcome?.kind === 'admitted' || outcome?.kind === 'wait_cancelled' ? outcome.kind : 'unavailable';
+    const progress = objectOf(entry?.progress);
+    const liveState = progress !== undefined && typeof progress.state === 'string' ? progress.state : undefined;
+    const liveUsage = usageOf(progress?.usage);
     return {
       itemIndex: typeof entry?.index === 'number' ? entry.index : position,
       ...(typeof entry?.name === 'string' ? { name: entry.name } : {}),
       agentId: typeof entry?.agentId === 'string' ? entry.agentId : 'agent',
       ...(ref === undefined ? {} : { ref }),
-      ...(sameAttempt ? resultFields(terminal) : { state, availability: state === 'admitted' ? 'known' : 'unknown' }),
+      ...(sameAttempt
+        ? resultFields(terminal)
+        : liveState === undefined
+          ? { state, availability: state === 'admitted' ? 'known' as const : 'unknown' as const }
+          : {
+              state: liveState,
+              availability: progress?.availability === 'unknown' ? 'unknown' as const : 'known' as const,
+              ...(liveUsage === undefined ? {} : { usage: liveUsage }),
+              ...(typeof progress?.lastTool === 'string' ? { lastTool: progress.lastTool } : {}),
+            }),
     };
   });
   members.sort((left, right) => left.itemIndex - right.itemIndex);

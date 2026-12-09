@@ -28,7 +28,8 @@ test('extension initializes HUD without a ReferenceError and survives a failed r
     sessionStart?.({}, { hasUI: true, ui: { setWidget: (_key: string, value: readonly string[] | undefined) => widgets.push(value) } });
     const result = await tool.execute('id', { action: 'run', agent: 'worker', task: 'x', mode: 'foreground' }, undefined, undefined, { cwd: dir, isProjectTrusted: () => false });
     assert.equal(result.isError, true);
-    assert.ok(widgets.length > 0);
+    // epoch 开始时只挂载一次空视图；失败运行不会额外注册或残留渲染错误。
+    assert.equal(widgets.filter((value) => typeof value === 'function').length, 1);
   } finally {
     if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = old;
