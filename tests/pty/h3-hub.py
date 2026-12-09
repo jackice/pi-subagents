@@ -64,9 +64,19 @@ with tempfile.TemporaryDirectory(prefix='h3-hub-') as directory:
     (agent / 'subagents/runtime').mkdir(parents=True)
     (agent / 'subagents/runtime-v2/admissions').mkdir(parents=True)
     (agent / 'subagents/runs').mkdir(parents=True)
+    (agent / 'subagents/sessions').mkdir(parents=True)
     (agent / 'settings.json').write_text(json.dumps({'theme': 'dark'}))
-    write(agent, attempt('run-alpha', 'attempt-a', 'alpha', 'H3_DASHBOARD_TASK', 'succeeded', 1_700_000_001_000))
-    write(agent, attempt('run-beta', 'attempt-b', 'beta', 'H3_SECOND_TASK', 'failed', 1_700_000_002_000))
+    session_file = agent / 'subagents/sessions/h3-child.jsonl'
+    session_file.write_text('\n'.join([
+        json.dumps({'type': 'message', 'id': 'u1', 'parentId': None, 'timestamp': 'x', 'message': {'role': 'user', 'content': 'H3 TRANSCRIPT TEXT'}}),
+        json.dumps({'type': 'message', 'id': 'a1', 'parentId': 'u1', 'timestamp': 'x', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': 'H3 ASSISTANT TEXT'}]}}),
+    ]) + '\n')
+    alpha = attempt('run-alpha', 'attempt-a', 'alpha', 'H3_DASHBOARD_TASK', 'succeeded', 1_700_000_001_000)
+    alpha['sessionPath'] = str(session_file)
+    write(agent, alpha)
+    beta = attempt('run-beta', 'attempt-b', 'beta', 'H3_SECOND_TASK', 'failed', 1_700_000_002_000)
+    beta['sessionPath'] = str(session_file)
+    write(agent, beta)
     before = digest(agent / 'subagents')
     env = dict(PATH=os.environ['PATH'], HOME=str(home), TERM='xterm-256color', PI_CODING_AGENT_DIR=str(agent), PI_TELEMETRY='0')
     master, slave = pty.openpty()
@@ -104,6 +114,12 @@ with tempfile.TemporaryDirectory(prefix='h3-hub-') as directory:
         wait(b'alpha')
         runs = screen()
         assert sum('╭─ Subagents' in line for line in runs) == 1, runs
+        os.write(master, b't')
+        wait(b'Subagents / Transcript')
+        wait(b'H3 TRANSCRIPT TEXT')
+        transcript = screen()
+        os.write(master, b'\x1b')
+        read(0.5)
         os.write(master, b'\r')
         wait(b'Subagents / Overview')
         wait(b'H3_DASHBOARD_TASK')
@@ -131,6 +147,7 @@ with tempfile.TemporaryDirectory(prefix='h3-hub-') as directory:
         'runsVisible': [line for line in runs if line.strip()],
         'overviewVisible': [line for line in overview if line.strip()],
         'backVisible': [line for line in back if line.strip()],
+        'transcriptVisible': [line for line in transcript if line.strip()],
         'zeroWrite': True,
     })
 print('H3_HUB_PASS')
