@@ -1,3 +1,4 @@
+import { StatusLine, plainTheme } from '@jackice/pi-ui';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import { normalizeWidth, pad, singleLine, truncate } from './format.ts';
 import { formatElapsed, projectAttempt, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
@@ -39,6 +40,12 @@ export function formatHudLines(runs: readonly AgentRun[], width: number): string
   return renderHud(hudRuns(runs, Date.now()), width);
 }
 
+const HUD_THEME = plainTheme();
+
+function hudLine(text: string, width: number): string {
+  return (new StatusLine(HUD_THEME, { title: text }).render(width)[0] ?? '').trimEnd();
+}
+
 function renderHud(entries: Iterable<HudEntry>, width: number): string[] {
   const limit = normalizeWidth(width);
   if (limit === 0) return [];
@@ -57,17 +64,17 @@ function renderHud(entries: Iterable<HudEntry>, width: number): string[] {
     const label = goal === undefined ? '' : ` · ${singleLine(goal)}`;
     const elapsed = member.availability === 'known' ? member.elapsedMs ?? member.queueMs : undefined;
     const row = `${pad(member.name ?? member.agentId, 14)} ${pad(state.label, 12)} ${formatElapsed(elapsed)}${tool}${label}`;
-    rows.push(truncate(row, limit));
+    rows.push(hudLine(row, limit));
   }
   const total = active + disconnected;
   if (total === 0) return [];
   if (limit < 48) {
     const unknown = disconnected === 0 ? '' : ` · ${disconnected} disconnected`;
-    return [truncate(`Subagents: ${active} active${unknown}`, limit)];
+    return [hudLine(`Subagents: ${active} active${unknown}`, limit)];
   }
   const summary = [...counts.entries()].map(([state, count]) => `${count} ${state}`).join(' · ');
   const extra = total > rows.length ? ` · +${total - rows.length}` : '';
-  return [truncate(`Subagents: ${summary}${extra}`, limit), ...rows];
+  return [hudLine(`Subagents: ${summary}${extra}`, limit), ...rows];
 }
 
 /** 宿主 widget 组件：每次 render 用真实列宽重算，不依赖 stdout 快照。 */
