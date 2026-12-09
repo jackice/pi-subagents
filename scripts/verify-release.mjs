@@ -55,12 +55,14 @@ export function mandatoryViolations(entries) {
 export function validateManifest(manifest) {
   const errors = [];
   const requirements = Array.isArray(manifest?.requirements) ? manifest.requirements : [];
+  const requiredIds = Array.isArray(manifest?.requiredIds) && manifest.requiredIds.length > 0 ? manifest.requiredIds : REQUIREMENT_IDS;
   const ids = requirements.map((entry) => entry?.id);
-  for (const id of REQUIREMENT_IDS) if (!ids.includes(id)) errors.push(`missing requirement ${id}`);
-  for (const id of ids) if (!REQUIREMENT_IDS.includes(id)) errors.push(`unknown requirement ${String(id)}`);
+  for (const id of requiredIds) if (!ids.includes(id)) errors.push(`missing requirement ${id}`);
+  for (const id of ids) if (!requiredIds.includes(id)) errors.push(`unknown requirement ${String(id)}`);
   if (new Set(ids).size !== ids.length) errors.push('duplicate requirement id');
   const seenManual = new Set();
   for (const requirement of requirements) {
+    if (requirement?.source !== undefined && requirement.source !== 'pi-subagents' && requirement.source !== 'pi-ui') errors.push(`${requirement?.id} has an invalid source`);
     const automated = requirement?.automated;
     if (!Array.isArray(automated)) { errors.push(`${requirement?.id} automated must be an array`); continue; }
     const own = new Set();
@@ -84,21 +86,31 @@ export function validateManifest(manifest) {
 }
 
 /** 精确测试名必须实际执行且通过；同名执行出现多次也算证据不可信。 */
-export function evaluateAutomated(manifest, entries) {
+export function evaluateAutomated(manifest, entries, external = []) {
   const failures = [];
   const passed = [];
-  const occurrences = new Map();
-  for (const entry of entries) occurrences.set(entry.name, (occurrences.get(entry.name) ?? 0) + 1);
+  const bySource = new Map();
+  const add = (source, entry) => {
+    let map = bySource.get(source);
+    if (map === undefined) { map = new Map(); bySource.set(source, map); }
+    const list = map.get(entry.name) ?? [];
+    list.push(entry);
+    map.set(entry.name, list);
+  };
+  for (const entry of entries) add('pi-subagents', entry);
+  for (const evidence of external) for (const entry of evidence.tests ?? []) add(evidence.source, entry);
   for (const requirement of manifest.requirements ?? []) {
+    const source = requirement.source ?? 'pi-subagents';
+    const sourceEntries = bySource.get(source) ?? new Map();
     for (const name of requirement.automated ?? []) {
-      const count = occurrences.get(name) ?? 0;
-      if (count === 0) { failures.push({ id: requirement.id, name, reason: 'missing' }); continue; }
-      if (count > 1) { failures.push({ id: requirement.id, name, reason: 'duplicate-execution' }); continue; }
-      const entry = entries.find((candidate) => candidate.name === name);
-      if (entry === undefined) { failures.push({ id: requirement.id, name, reason: 'missing' }); continue; }
-      if (entry.skip) { failures.push({ id: requirement.id, name, reason: 'skipped' }); continue; }
-      if (!entry.ok) { failures.push({ id: requirement.id, name, reason: 'failed' }); continue; }
-      passed.push({ id: requirement.id, name });
+      const occurrences = sourceEntries.get(name) ?? [];
+      const tag = source === 'pi-subagents' ? {} : { source };
+      if (occurrences.length === 0) { failures.push({ id: requirement.id, name, reason: 'missing', ...tag }); continue; }
+      if (occurrences.length > 1) { failures.push({ id: requirement.id, name, reason: 'duplicate-execution', ...tag }); continue; }
+      const entry = occurrences[0];
+      if (entry.skip) { failures.push({ id: requirement.id, name, reason: 'skipped', ...tag }); continue; }
+      if (!entry.ok) { failures.push({ id: requirement.id, name, reason: 'failed', ...tag }); continue; }
+      passed.push({ id: requirement.id, name, ...tag });
     }
   }
   return { passed, failures, pass: failures.length === 0 };
@@ -183,6 +195,19 @@ async function comparePackedBundle(tarball, repoRoot) {
   }
 }
 
+async function loadExternalEvidence(paths) {
+  const evidence = [];
+  for (const file of paths) {
+    try {
+      const parsed = JSON.parse(await readFile(file, 'utf8'));
+      evidence.push(parsed);
+    } catch (error) {
+      evidence.push({ source: 'unknown', tests: [], error: `${file}: ${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
+  return evidence;
+}
+
 export async function evaluateUiGate(options) {
   const manifestPath = options.manifestPath ?? DEFAULT_MANIFEST;
   if (!existsSync(manifestPath)) {
@@ -195,7 +220,7 @@ export async function evaluateUiGate(options) {
     return { pass: false, installEligible: false, errors: [`manifest invalid: ${error instanceof Error ? error.message : String(error)}`], automated: { passed: [], failures: [] }, manual: { passed: [], pending: [], failures: [] }, candidates: { pass: false, checks: [] } };
   }
   const errors = validateManifest(manifest);
-  const automated = evaluateAutomated(manifest, options.entries ?? []);
+  const automated = evaluateAutomated(manifest, options.entries ?? [], options.external ?? []);
   const manual = await evaluateManual(manifest, { platform: options.platform, evidenceRoot: options.evidenceRoot, stage: 'preinstall' });
   const postinstall = await evaluateManual(manifest, { platform: options.platform, evidenceRoot: options.evidenceRoot, stage: 'postinstall' });
   const candidates = await verifyCandidates(manifest, options.candidateDir ?? path.dirname(manifestPath), { repoRoot: ROOT });
@@ -308,6 +333,7 @@ export async function verifyRelease(options) {
         platform: options.platform,
         evidenceRoot: options.evidenceRoot ?? DEFAULT_EVIDENCE_ROOT,
         candidateDir: options.candidateDir,
+        external: await loadExternalEvidence(options.externalPaths ?? []),
         stage: options.stage ?? 'preinstall',
       });
       report.uiGate = gate;
@@ -359,7 +385,7 @@ async function writeReport(file, report) {
 }
 
 function parseArgs(argv) {
-  const options = { requireMandatory: false, skipTests: false, skipPack: false, full: false, stage: 'preinstall' };
+  const options = { requireMandatory: false, skipTests: false, skipPack: false, full: false, stage: 'preinstall', external: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     if (flag === '--require-mandatory') options.requireMandatory = true;
@@ -369,6 +395,7 @@ function parseArgs(argv) {
     else if (flag === '--stage') { options.stage = argv[index + 1] ?? 'preinstall'; index += 1; }
     else if (flag === '--platform') { options.platform = argv[index + 1]; index += 1; }
     else if (flag === '--candidate-dir') { options.candidateDir = argv[index + 1]; index += 1; }
+    else if (flag === '--external-evidence') { options.externalPaths = [...(options.externalPaths ?? []), argv[index + 1]]; index += 1; }
     else if (flag === '--manifest') { options.manifestPath = argv[index + 1]; index += 1; }
     else if (flag === '--evidence-root') { options.evidenceRoot = argv[index + 1]; index += 1; }
     else if (flag === '--report') {

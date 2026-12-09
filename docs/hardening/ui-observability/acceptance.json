@@ -265,6 +265,176 @@
           "sha256": "7034c5c2cfa4fbdcef7ace2e7d3e103ad5e809bb3fc33ef44756bcf44c66801d"
         }
       ]
+    },
+    {
+      "id": "G01",
+      "source": "pi-ui",
+      "automated": [
+        "[G01] returns no rows for zero width or height",
+        "[G01] splits 38/62 with one divider once the real widths fit",
+        "[G01] falls back to one active pane below the outer threshold",
+        "[G01] distinguishes 63 and 64 columns by actual minimum widths",
+        "[G01] clamps height, pads short children and never exceeds the width",
+        "[G01] caches by width, revision and height"
+      ],
+      "manual": []
+    },
+    {
+      "id": "G02",
+      "source": "pi-ui",
+      "automated": [
+        "[G02] returns an empty layout for zero height",
+        "[G02] clamps offsets and reports hidden content on both sides",
+        "[G02] follows the end only when followEnd is explicit",
+        "[G02] keeps the anchor stable when new rows are appended and follow is off",
+        "[G02] pages, clamps and handles one-row and empty inputs",
+        "[G02] renders exactly the height budget and requested width",
+        "[G02] invalidates when props change"
+      ],
+      "manual": []
+    },
+    {
+      "id": "G03",
+      "source": "pi-ui",
+      "automated": [
+        "[G03] keeps the original line layout when no selection is configured",
+        "[G03] marks the selected node by stable id even with duplicate labels",
+        "[G03] never maps group titles or overflow rows to a member",
+        "[G03] collapse hides children from lines and row mapping",
+        "[G03] keeps every line within the requested width"
+      ],
+      "manual": []
+    },
+    {
+      "id": "G04",
+      "source": "pi-ui",
+      "automated": [
+        "[G04] pads the body to minBodyRows without changing the frame",
+        "[G04] keeps the main identity when meta would consume the whole narrow line",
+        "[G04] truncates meta before dropping the title"
+      ],
+      "manual": []
+    },
+    {
+      "id": "G05",
+      "source": "pi-ui",
+      "automated": [
+        "[G05] exports the shared Hub components from the package root",
+        "[G05] has no Pi SDK, pi-tui or runtime extension dependency"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C01",
+      "source": "pi-subagents",
+      "automated": [
+        "[H2] bare/dashboard/status 进入同一 Runs 路由",
+        "[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返回"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C02",
+      "source": "pi-subagents",
+      "automated": [
+        "[H2] 未知命令不落入 reconcile，且零副作用",
+        "[H2] list/status/dashboard 的多余参数明确拒绝",
+        "[H2] 控制命令保留自由文本，不被 router 拆分"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C03",
+      "source": "pi-subagents",
+      "automated": [
+        "[C03] 无 UI 的 list/help 只使用 notify，不打开 custom"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C04",
+      "source": "pi-subagents",
+      "automated": [
+        "[C04] 定义详情只显示真实字段，inherit/缺省不伪装"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C05",
+      "source": "pi-subagents",
+      "automated": [
+        "[H2] History 快照包含同 run 的旧 attempt 并按 endedAt 稳定分页",
+        "[H2] 精确 attempt 历史不因 resume 折叠，缺失 endedAt 回退 queuedAt 并标记",
+        "[H0] 只读历史快照不采纳结果、不隔离损坏记录、不写索引"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C06",
+      "source": "pi-subagents",
+      "automated": [
+        "[H3] 1/2/3 切换 Runs/Agents/History，History 保留旧 attempt"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C07",
+      "source": "pi-subagents",
+      "automated": [
+        "[U03] product Inspector pins the selected historical ref and fences a changed branch"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C08",
+      "source": "pi-subagents",
+      "automated": [
+        "[C08] roster filter 按真实内容缩小选择，Esc 恢复"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C09",
+      "source": "pi-subagents",
+      "automated": [
+        "[U01] a branch epoch change invalidates an otherwise identical cancel target",
+        "[U03] repeat confirmations do not reissue a command with an unknown receipt"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C10",
+      "source": "pi-subagents",
+      "automated": [
+        "[T64] runtime report lists lock/slots, unknown cleanup and the repair command",
+        "[T57] status formatting is read-only and shows hints before init"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C11",
+      "source": "pi-subagents",
+      "automated": [
+        "[U06] disconnected background work is visible but is not counted as running",
+        "[U04] the HUD follows admission member order rather than snapshot order"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C12",
+      "source": "pi-subagents",
+      "automated": [
+        "[T34] the runtime depends on pi-ui and never on pi-tui directly"
+      ],
+      "manual": []
+    },
+    {
+      "id": "C13",
+      "source": "pi-subagents",
+      "automated": [
+        "[H3] 窄屏与过滤不产生越界行"
+      ],
+      "manual": []
     }
   ],
   "candidates": {
@@ -279,5 +449,47 @@
       "version": "0.3.1",
       "bundleProvenance": true
     }
-  }
+  },
+  "requiredIds": [
+    "U01",
+    "U02",
+    "U03",
+    "U04",
+    "U05",
+    "U06",
+    "U07",
+    "U08",
+    "U09",
+    "U10",
+    "U11",
+    "U12",
+    "U13",
+    "U14",
+    "U15",
+    "U16",
+    "U17",
+    "U18",
+    "U19",
+    "U20",
+    "U21",
+    "U22",
+    "G01",
+    "G02",
+    "G03",
+    "G04",
+    "G05",
+    "C01",
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "C09",
+    "C10",
+    "C11",
+    "C12",
+    "C13"
+  ]
 }

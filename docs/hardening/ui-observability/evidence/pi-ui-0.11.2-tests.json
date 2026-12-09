@@ -1,0 +1,1828 @@
+{
+  "source": "pi-ui",
+  "version": "0.11.2",
+  "commit": "8dd8759fd6a058a5839e263b2d5aa86e25171e1f",
+  "tarballSha256": "a70284c0ec7b7bd986446a1ea404169da03ee5447c150a88f3cdb980b72231f8",
+  "tests": [
+    {
+      "name": "A17/ui-result snapshots compact and expanded results with semantic order and hanging indents",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-result preserves all 1 questions under both local and card budgets",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-result preserves all 3 questions under both local and card budgets",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-result preserves all 8 questions under both local and card budgets",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-result marks omitted notes without displaying them under an unrelated answer",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-result retains a readable compact summary after leading blank lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-terminal snapshots terminal states without unreleased answers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A17/ui-terminal does not confirm an absent answer or substitute the ID for a question",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A21 keeps question text structurally distinct from a confirmation",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08/A15 cleans untrusted text before applying the theme and preserves graphemes",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-theme colors only the confirmation as success and invalidates theme/props across widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A20/B04/ui-cost skips repeated styling at two widths and releases older layouts",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout fits all visual lines without a double frame or an extreme-width frame",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 strips terminal sequences and forbidden Unicode without changing visible graphemes or line breaks",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 drops incomplete control sequences without leaking their payload (\"\\u001b]52;c;hidden\")",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 drops incomplete control sequences without leaking their payload (\"hidden\")",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 drops incomplete control sequences without leaking their payload (\"\\u001bPhidden\")",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 drops incomplete control sequences without leaking their payload (\"\\u001b[12;\")",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 drops incomplete control sequences without leaking their payload (\"\\u001b\")",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: initial single",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: selected single",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: multi",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: text",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: other",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: note",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: review",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: discuss editor",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: discuss ready",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-state: error",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout B09/ui-height: keeps operation, content and error slots fixed at 40 columns / 6 available rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout B09/ui-height: keeps operation, content and error slots fixed at 80 columns / 18 available rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout B09/ui-height: keeps operation, content and error slots fixed at 120 columns / 34 available rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout B09/ui-height: keeps operation, content and error slots fixed at 240 columns / 54 available rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "positions the host cursor for IME when the draft is edited",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout: degrades safely at 0/1/2 columns or 20×8 and restores the draft and focus",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A16/ui-input: pages through a wrapped description without moving focus and reports how to reveal it",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A16/ui-input: explicit paging can request the same raw offset after auto-reveal",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout A16/ui-input: compact help keeps secondary actions discoverable without increasing height",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-layout: long tabs and 8×8 review data stay bounded while the edited question remains identifiable",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A15 A16/ui-input: reveals grapheme caret across wraps and newlines, then allows Done to take focus",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-theme A20/B04/ui-cost: focus and selection reuse static text; size, content and theme changes do not",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A08 sanitizes every displayed user field before applying presentation",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "A14/ui-theme uses semantic tones and re-renders after setTheme",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "patches only the prepared footer even when body output contains the static status glyph",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders command and tail output inside one card",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "expanded shows all output rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows truncation and full output path notices",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "omits output section when empty and preserves error status",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps every line within width matrix with CJK and long command",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "hides command when native call owns it",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes full output path and shows byte-limit notice",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "normalizes CRLF output",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "honors presentation config",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps title and basename at narrow widths with long cwd/path",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps basename at 20 columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns no rows for zero width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "draws no default title, one command, an Output divider and a footer",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps empty-output success compact without an Output divider",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows the error glyph in the footer and keeps diagnostics",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "aligns continuation lines and never highlights the $ prefix",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "falls back to plain command text when highlighting fails",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "labels cwd as context unless execution is proven",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "stays within width with CJK, truncation and long paths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "defaults to legacy layout",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps truncation counts readable at narrow widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "falls back to safe error text at very narrow widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "reports the safety limit in collapsed mode",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "limits expanded command highlighting to the first 200 lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "bounds very large commands and reports the safety limit",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the output viewport monotonic and freezes at capacity",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps four-digit-free output rows and ANSI colour",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "switches to the existing compact tail on final success and leaves expand alone",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "moves the omission hint into the footer when capacity is one",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders head lines with aligned line numbers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps tail lines for streaming content",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "wraps long lines and leaves continuation gutter blank",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "supports missing numbers, no-gutter and sanitizes control characters",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "warns when visual rows are truncated without logical limit",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "warns when safety limits truncate input",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "caps a single oversized CJK line and keeps explicit offsets",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "limits a single SourceLine with over 20k logical lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "skips highlighting above the 10k line input limit",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns no rows for zero width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "grows without prefill and saturates with the summary inside the budget",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not shrink when short lines replace long ones in the same epoch",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps a fixed four-digit gutter across 9/10 and 99/100",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "hides the gutter instead of eating the only content cell at narrow widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "reports safety limits in the summary row",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the same height without line numbers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "expands the gutter at 9999/10000 without shrinking height",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "exports the api version",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders every variant within widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows session state independently from tool success",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not render unverified breakpoints as success",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "separates thread states and reports actual breakpoint lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "marks variable children without suggesting interaction",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps output lost and truncated markers visible",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes ANSI, OSC, DCS, bidi, control characters and CJK/emoji widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "caps collapsed and expanded rows with explicit omission counts",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "honors custom row limits",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows notice, truncation and unknown totals",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "supports setProps, setTheme and invalidate",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not repeat title or action in the body",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "maps version 1 details to the UI model",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "maps partial and not-written states",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects unknown versions and malformed payloads",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps source truncation and warnings",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "derives frame and inner width from host width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "clamps the inset so at least one inner column remains",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "normalizes width and inset inputs",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns zero geometry for invalid widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "exposes the terminal column cap",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "prepares and renders an upload exactly once",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns empty lines at width zero and keeps width bounded",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects invalid base64, MIME, CRC and dimensions",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "enforces the active budget and releases capacity",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "discards late prepares after reset and disposes idempotently",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps IDs stable per key and distinct across keys",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "updates placement on resize without re-uploading",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "isolates old IDs on attachment change and keeps them out of the active budget",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps default IDs within the 24-bit placeholder range",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not re-upload when options change and returns exactly rows of lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "enforces one active prepare under Promise.all",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "invalidates existing views on reset",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "drops a prepare released before it completes",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects base64 larger than the 8 MiB PNG budget without decoding it",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not let an unrendered or superseded view delete a live image",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not emit malformed geometry for non-finite cell size",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "frees capacity immediately when a pending prepare is released",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects invalid scanline filters",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "accepts exact 4096 boundary chunks with correct continuation flags",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects trailing bytes after IEND",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "throws instead of silently refusing an over-budget attachment switch",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "re-uploads from a fresh view after delete and keeps the deleted view inert",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "accepts PNG scanline filters 0 through 4",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "clamps maxWidthCells above 297 instead of throwing",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "deduplicates in-flight prepares for the same key",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not initialize image support from the root entry",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "declares the ./image export",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "wraps tmux DCS and escapes ESC",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "chunks at 4096 characters with continuation flags",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not mark a single chunk as continuation",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "encodes virtual placement and directed delete",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "builds placeholder grid with row/column diacritics and reset",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects grids beyond 297 cells",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "fits image dimensions to the cell box",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "uses the first row/column diacritics exactly",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "未知百分比显示 ? 且不绘制比例",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "已知百分比绘制填充且宽度精确",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "超过 100% 保留标签并 clamp 填充",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "标签冲突时优先保留 label 而不是 endLabel",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "ASCII 使用可读字符",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "标记来自配置且不重叠",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "非法标记值被忽略",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "宽度 0/1/2 不抛错也不越界",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "缓存命中不改变结果",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "skips the child for zero or over-cap widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders the child at the frame width and pads both sides",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps an empty row array empty and a single blank line visible",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "fits ANSI, wide characters and long lines to the display width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "caches by child lines identity and width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "invalidates its own cache and the child only on invalidate",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "handles the cap boundary without allocating rows for an empty child",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "floors and clamps negative input",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "right aligns the secondary text",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the right side when space is tight",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "can omit the gap at width boundaries",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "fills exactly the requested width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not leave dangling ZWJ or half a flag",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns real tail lines with real numbers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "handles empty content, trailing LF, CRLF and empty lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the newest logical lines when logical cap is small",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "degrades to a bounded byte suffix instead of showing the head",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "flags more than 20k lines but still numbers the real tail",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "cuts multi-byte and grapheme boundaries safely",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "bounds a huge single line without encoding the whole string",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders all variants within widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "handles width 0/1/2 without throwing",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes ANSI, OSC, bidi and CJK safely",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "collapses long results and expands with an omission marker",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows truncation and notice without fabricating data",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "marks non-fresh diagnostics",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps allowed SGR and strips OSC, cursor moves and bidi",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "removes all SGR when colors are disabled",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "rejects malformed and non-whitelisted SGR parameters",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders tail rows with a hidden summary",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "strips forbidden control sequences even in expanded mode",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "filters extended bidi/zero-width controls but keeps ZWJ",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows a safety notice for oversized input",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "caps a single oversized line and keeps explicit empty rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "limits a single row with over 20k logical lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns no rows for zero width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "grows without prefill and freezes at capacity with the newest row",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps padding above the tail and preserves committed height when output shrinks",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps safe SGR colour and reports safety limits inside the budget",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "leaves the legacy path untouched when no stable viewport is requested",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "uses structured header parts instead of the legacy title",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "treats an explicit empty header as no title",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "falls back to the legacy title when frame header is undefined",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "embeds footer labels in the bottom border without adding a row",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "supports left-aligned footers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders named section dividers and replaces children",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "skips empty sections and their dividers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps high-priority labels and drops low-priority ones under width pressure",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes labels and applies tone after sanitization",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "applies borderTone to the frame and footer glyphs",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "stays within cell width for tiny widths, CJK and combining labels",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders sections with configured padding without double padding",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "degrades to borderless when the inner width cannot hold content",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "computes the frame once per width and revision",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "invalidates on props, theme and explicit invalidate",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the top border within width with a right-only header",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the top border within width with frame plus a long legacy titleRight",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "right-aligns a borderless headerRight",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "draws a bordered shell at the exact width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "supports square and no-border variants",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes untrusted titles and never emits terminal control sequences",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "updates props and theme, and invalidate is idempotent",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "degrades without exceeding tiny widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not mutate cached lines when callers read them",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G04] pads the body to minBodyRows without changing the frame",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G05] exports the shared Hub components from the package root",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G05] has no Pi SDK, pi-tui or runtime extension dependency",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders head preview with real line numbers",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "expands to all lines and shows truncation notice",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders raw fallback without numbering",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps an all-null model within the preview budget",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "counts hidden rows from content only, not metadata",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not render a gutter for null-numbered metadata",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders an empty model without a fabricated row",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns no rows for zero width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "moves path and trusted range into the header exactly once",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "uses an adapter-proven actual range when provided",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the tool name and range visible with a long path at 40 columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps a truncation count readable at narrow widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "labels a non-contiguous range as requested instead of fabricating bounds",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows a footer glyph for errors and keeps diagnostics",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps Hashline raw fallback and path header",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "stays within the width matrix",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps a failure marker at 1–4 columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] returns an empty layout for zero height",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] clamps offsets and reports hidden content on both sides",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] follows the end only when followEnd is explicit",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] keeps the anchor stable when new rows are appended and follow is off",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] pages, clamps and handles one-row and empty inputs",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] renders exactly the height budget and requested width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G02] invalidates when props change",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "完整布局保留左右分段与弹性 gauge",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "宽度不足时优先隐藏低优先级分段",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "按 full→compact→min→hidden 降级且保留高优先级",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "gauge 优先缩减到 minWidth 再牺牲分段",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "width<=0 返回空结果",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "空分隔符不产生孤立分隔",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "净化外部文本中的控制序列",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "确定性：相同输入相同输出",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "SegmentBar 类缓存并支持失效",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "映射每种样式的稳定文本",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "none 不产生任何字符或空格",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "应用指定 tone 且不改变显示宽度",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "所有样式都可安全渲染",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G01] returns no rows for zero width or height",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G01] splits 38/62 with one divider once the real widths fit",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G01] falls back to one active pane below the outer threshold",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G01] distinguishes 63 and 64 columns by actual minimum widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G01] clamps height, pads short children and never exceeds the width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G01] caches by width, revision and height",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps meta right aligned and the path basename visible",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "preserves the status meta when the width is narrow",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "truncates the title only after the meta is safeguarded",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "maps title and meta to theme tones",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes untrusted fields",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "never exceeds the requested width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "updates props and theme",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G04] keeps the main identity when meta would consume the whole narrow line",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G04] truncates meta before dropping the title",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "maps semantic tones to real Pi tokens",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "degrades to unstyled text when the host theme rejects a token",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "is identity for deterministic tests and gallery",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "draws one rounded card with title, status and sections",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps every line within narrow widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "preserves whitelisted SGR in section rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "omits empty sections and sanitizes control characters",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "forwards frame header, footer and sections to Panel",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "can hide the legacy header without dropping the frame",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Bash shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Bash shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Bash stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Read shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Read shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Read stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Write shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Write shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Write stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Edit shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Edit shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Edit stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "LSP shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "LSP shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "LSP stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Debug shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Debug shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Debug stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "AskResult shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "AskResult shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "AskResult stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "ToolCard shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "ToolCard shares frame width and border columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "ToolCard stays safe at degenerate widths",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G03] keeps the original line layout when no selection is configured",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G03] marks the selected node by stable id even with duplicate labels",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G03] never maps group titles or overflow rows to a member",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G03] collapse hides children from lines and row mapping",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "[G03] keeps every line within the requested width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps empty content at zero height until a previous height exists",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "grows from the tail and never pre-fills the capacity",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "saturates at capacity while keeping the newest row visible",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "reserves exactly one row for the summary and fills before the body",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not add a summary row for exactly full content without omission",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "moves the summary inside the budget when omission appears at capacity",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns one latest row and the hidden flag when capacity is 1",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "uses the caller summary when provided and clamps out-of-range previous height",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps capacity, monotonic growth and tail visibility for random inputs",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "Panel never escapes the host width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "StatusLine never escapes the host width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "injects a bounded highlighter for the preview only",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "falls back to plain text when the highlighter throws",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "limits folded highlighting to the preview and caches repeated renders",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "re-highlights when content is appended, replaced, or the path changes",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "skips highlighting when the preview exceeds 256 KiB",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders head preview with path and line count",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "streams tail while args incomplete",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "expands to all lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "omits body for empty content and hides preview on error",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "shows requested content for expanded error",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not number a single trailing LF as an extra line",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "splits and truncates multiline diagnostics without breaking width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "returns no rows for zero width",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not fake hidden line counts beyond 20k",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "moves path and final line count into the header exactly once",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the tool name and line count visible with a long path at 40 columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not claim a final line count while streaming or running",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps error notices and the error glyph",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "stays within the width matrix",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps a failure marker at 1–4 columns",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "grows monotonically, saturates at 12 body rows and keeps the newest line",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the summary inside the budget and the card height fixed at 14",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the same height across a theme change and releases on final success",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "renders a real tail with four-digit gutter numbers for long files",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps a compact footer summary when capacity collapses to one row",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not retain streaming height without an explicit viewport source",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "sanitizes control sequences and stays inside the width matrix",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "falls back to plain text when the stable highlighter throws",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "leaves the fixed viewport on explicit expand",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps the committed height when the content snapshot becomes empty",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "uses the full prefix within the highlight budget",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps highlighting with a trailing newline",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps line numbering aligned across multi-line control sequences",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "falls back to the tail when the full prefix exceeds 10k lines",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "flags more than 20k lines while keeping the real tail",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps error diagnostics and never fakes an active viewport",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "keeps CJK and emoji inside narrow stable rows",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "re-highlights when only the highlighter function changes",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "does not report hidden content when line numbers are off and the line fits",
+      "ok": true,
+      "skip": false
+    },
+    {
+      "name": "reports truncation when the epoch gutter is wider than four digits",
+      "ok": true,
+      "skip": false
+    }
+  ]
+}

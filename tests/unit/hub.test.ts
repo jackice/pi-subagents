@@ -150,3 +150,71 @@ test('[H3] 窄屏与过滤不产生越界行', async () => {
     await rm(hub.dir, { recursive: true, force: true });
   }
 });
+
+test('[C03] 无 UI 的 list/help 只使用 notify，不打开 custom', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'subagents-no-ui-'));
+  try {
+    const notices: string[] = [];
+    let handler: ((args: string, ctx: unknown) => Promise<void>) | undefined;
+    const old = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = dir;
+    try {
+      await extension({
+        on: () => {},
+        getActiveTools: () => [],
+        registerCommand: (_name: string, entry: { handler: typeof handler }) => { handler = entry.handler; },
+      } as never);
+      const ctx = {
+        cwd: dir,
+        hasUI: false,
+        isProjectTrusted: () => false,
+        ui: {
+          custom: async () => { throw new Error('custom must not open without UI'); },
+          notify: (text: string) => notices.push(text),
+          setWidget: () => {},
+        },
+      };
+      assert.ok(handler);
+      await handler('list', ctx);
+      await handler('help', ctx);
+      assert.ok(notices.length >= 2);
+      assert.match(notices.join('\n'), /\/subagents history/);
+    } finally {
+      if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = old;
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[C08] roster filter 按真实内容缩小选择，Esc 恢复', async () => {
+  const hub = await open('dashboard');
+  try {
+    hub.component.handleInput?.('3');
+    hub.component.handleInput?.('/');
+    for (const char of 'old') hub.component.handleInput?.(char);
+    const filtered = hub.render();
+    assert.match(filtered, /old-agent/);
+    assert.doesNotMatch(filtered, /new-agent/);
+    hub.component.handleInput?.('\x1b');
+    assert.match(hub.render(), /new-agent/);
+  } finally {
+    hub.component.dispose?.();
+    hub.close();
+    await rm(hub.dir, { recursive: true, force: true });
+  }
+});
+
+test('[C04] 定义详情只显示真实字段，inherit/缺省不伪装', async () => {
+  const { formatDefinition } = await import('../../src/ui/hub.ts');
+  const lines = formatDefinition({
+    id: 'probe', description: 'Probe agent', instructions: 'Work.', tools: [], sourcePath: '/tmp/agents/probe.md',
+    skills: [], optionalSkills: [], context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
+  });
+  const text = lines.join('\n');
+  assert.match(text, /Model: inherit/);
+  assert.match(text, /Thinking: default/);
+  assert.match(text, /Tools: —/);
+  assert.match(text, /Source: \/tmp\/agents\/probe.md/);
+});
