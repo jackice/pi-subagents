@@ -17,6 +17,7 @@ export interface TranscriptPage {
   readonly warnings: readonly string[];
   readonly truncated: boolean;
   readonly revision: number;
+  readonly sourceBytes: number;
 }
 
 export interface TranscriptReadOptions {
@@ -51,7 +52,7 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
   try {
     file = await assertTranscriptPath(options.sessionPath, options.agentDir);
   } catch (error) {
-    return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0 };
+    return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0 };
   }
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
@@ -82,9 +83,45 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
       warnings: [...warnings, ...projected.warnings],
       truncated: start > 0 || projected.truncated,
       revision: info.mtimeMs,
+      sourceBytes: info.size,
     };
   } finally {
     await handle.close();
+  }
+}
+
+export class AttemptTranscriptReader {
+  private readonly options: TranscriptReadOptions;
+  private maxBytes: number;
+  private cached: TranscriptPage | undefined;
+
+  constructor(options: TranscriptReadOptions) {
+    this.options = options;
+    this.maxBytes = clamp(options.maxBytes, DEFAULT_TRANSCRIPT_BYTES, 1, 16 * 1024 * 1024);
+  }
+
+  /** 读取当前尾部；mtime/size 未变时复用上一页，避免重复 IO。 */
+  async load(): Promise<TranscriptPage> {
+    const page = await readAttemptTranscript({ ...this.options, maxBytes: this.maxBytes });
+    if (this.cached !== undefined && page.revision === this.cached.revision && page.sourceBytes === this.cached.sourceBytes
+      && page.coverage === this.cached.coverage) {
+      return this.cached;
+    }
+    this.cached = page;
+    return page;
+  }
+
+  /** 扩大尾部窗口以加载更早内容；到硬上限后保持当前页。 */
+  async loadOlder(): Promise<TranscriptPage> {
+    const next = Math.min(16 * 1024 * 1024, this.maxBytes * 2);
+    if (next === this.maxBytes) return this.cached ?? this.load();
+    this.maxBytes = next;
+    this.cached = undefined;
+    return this.load();
+  }
+
+  dispose(): void {
+    this.cached = undefined;
   }
 }
 

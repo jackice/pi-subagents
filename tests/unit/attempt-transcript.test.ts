@@ -90,3 +90,25 @@ test('[H6] rejects transcripts outside the child session root and symlinks', asy
   const linked = await readAttemptTranscript({ sessionPath: link, agentDir: dir });
   assert.equal(linked.coverage, 'unavailable');
 });
+
+test('[H6] reader caches unchanged files and loads older bounded pages', async (t) => {
+  const { AttemptTranscriptReader } = await import('../../src/observation/attempt-transcript.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'child.jsonl');
+  const lines = Array.from({ length: 6 }, (_, index) => JSON.stringify(message(`m${index}`, 'user', `text ${index}`)));
+  await writeFile(file, lines.join('\n') + '\n');
+  const reader = new AttemptTranscriptReader({ sessionPath: file, agentDir: dir, limitRecords: 2, maxBytes: 200 });
+  const first = await reader.load();
+  const again = await reader.load();
+  assert.equal(first, again, 'unchanged source reuses the page object');
+  const firstLast = first.entries.at(-1);
+  assert.equal(firstLast?.kind === 'user' || firstLast?.kind === 'assistant' ? firstLast.text : '', 'text 5');
+  const older = await reader.loadOlder();
+  assert.ok(older.entries.length > first.entries.length);
+  const olderLast = older.entries.at(-1);
+  assert.equal(olderLast?.kind === 'user' || olderLast?.kind === 'assistant' ? olderLast.text : '', 'text 5');
+  reader.dispose();
+});
