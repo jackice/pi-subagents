@@ -103,7 +103,7 @@
       "id": "U11",
       "automated": [
         "[U11] query-shaped results never invent an execution state",
-        "[U11] list, status, wait and error receipts never invent execution success"
+        "[U11] list, status, wait and error receipts never render as an execution Task"
       ],
       "manual": []
     },
