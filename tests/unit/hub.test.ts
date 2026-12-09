@@ -88,12 +88,16 @@ test('[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返�
   try {
     const runs = hub.render();
     assert.match(runs, /Subagents \/ Runs/);
+    assert.match(runs, /\[Runs\]\s+Agents\s+History/);
+    assert.match(runs, /t transcript/);
     assert.match(runs, /old-agent|new-agent/);
     assert.equal((runs.match(/╭─ Subagents/g) ?? []).length, 1, '只允许一层边框');
     hub.component.handleInput?.('\r');
+    hub.component.handleInput?.('d');
     const overview = hub.render();
     assert.match(overview, /Subagents \/ Overview/);
-    assert.match(overview, /Task/);
+    assert.match(overview, /RUNTIME DETAILS/);
+    assert.match(overview, /TASK|Task/);
     assert.match(overview, /OLD_RESULT|boom/);
     hub.component.handleInput?.('\x1b');
     assert.match(hub.render(), /Subagents \/ Runs/);

@@ -20,7 +20,7 @@ import { TranscriptObserver } from '../observation/transcript-observer.ts';
 import { subagentsHelpLines } from '../integration/command-router.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { DashboardControlIntent, DashboardControlReceipt } from './dashboard.ts';
-import { formatAttemptDetail } from './detail.ts';
+import { agentDetailLines } from './agent-detail-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
 import { statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 
@@ -127,6 +127,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptExpand = false;
     let transcriptScroll = 0;
     let transcriptBack: Page = 'runs';
+    let detailsExpanded = false;
     const unsubscribe = host.subscribe?.(() => {
       if (closed || refreshTimer !== undefined) return;
       refreshTimer = setTimeout(() => {
@@ -262,7 +263,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         return definition === undefined ? ['No agent selected.'] : formatDefinition(definition);
       }
       const run = selectedRun();
-      return run === undefined ? ['No runs.'] : formatAttemptDetail(run, Math.max(1, width));
+      return run === undefined ? ['No runs.'] : agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded });
     };
 
     const summary = (): string => {
@@ -288,9 +289,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
       if (page === 'transcript') return '↑↓ scroll · [ older · Ctrl+O expand · F follow · r refresh · Esc back';
       if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
-      if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · i overview · r refresh · Esc close';
+      if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · t transcript · d details · r refresh · Esc close';
       if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
-      return '↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close';
+      return '↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details · c/s control · ? help · Esc close';
     };
 
     const buildBody = (width: number, height: number): readonly string[] => {
@@ -317,7 +318,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (page === 'overview') {
         const run = overviewRun();
         if (run === undefined) return ['Attempt unavailable.'];
-        const lines = formatAttemptDetail(run, width);
+        const lines = agentDetailLines(theme, run, width, { expanded: detailsExpanded });
         if (filter.length > 0) {
           const needle = filter.toLowerCase();
           const match = lines.findIndex((line) => line.toLowerCase().includes(needle));
@@ -412,7 +413,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         meta: actionMessage.length > 0 ? actionMessage : summary(),
         metaTone: actionMessage.length > 0 ? 'warning' : 'muted',
       }).render(inner);
-      const body = buildBody(inner, Math.max(0, bodyHeight - 1));
+      const nav = navLine(theme, inner, page);
+      const body = buildBody(inner, Math.max(0, bodyHeight - 2));
       const panel = new Panel(theme, {
         frame: {
           header: [{ text: 'Subagents', priority: 1 }],
@@ -422,7 +424,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         },
         paddingX: 1,
         minBodyRows: bodyHeight,
-        children: [lineBlock([...status, ...body])],
+        children: [lineBlock([...status, nav, ...body])],
       });
       return panel.render(width);
     };
@@ -553,6 +555,10 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           focus = 'list';
           return;
         }
+        if (data === 'd' || data === 'D') {
+          if (page === 'runs' || page === 'history' || page === 'overview') detailsExpanded = !detailsExpanded;
+          return;
+        }
         if (data === '\t') { focus = focus === 'list' ? 'detail' : 'list'; return; }
         if (data === '/') { searching = true; scroll = 0; return; }
         if (data === 'r' || data === 'R') { refreshData(); return; }
@@ -647,6 +653,18 @@ function renderTranscript(entries: readonly TranscriptEntry[], width: number, th
     lines.push('');
   }
   return lines;
+}
+
+function navLine(theme: UiTheme, width: number, page: Page): string {
+  const active = page === 'overview' ? 'runs' : page === 'transcript' ? 'runs' : page;
+  const parts = [
+    { key: 'runs', label: 'Runs' },
+    { key: 'agents', label: 'Agents' },
+    { key: 'history', label: 'History' },
+  ].map((item) => item.key === active
+    ? theme.fg('accent', `[${item.label}]`)
+    : theme.fg('muted', item.label));
+  return truncate(` ${parts.join('  ')}`, width);
 }
 
 function lineBlock(lines: readonly string[], offset = 0, height = Number.POSITIVE_INFINITY): Renderable {

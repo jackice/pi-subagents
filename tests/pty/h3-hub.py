@@ -125,6 +125,12 @@ with tempfile.TemporaryDirectory(prefix='h3-hub-') as directory:
         wait(b'H3_DASHBOARD_TASK')
         overview = screen()
         assert any('╭─ Subagents' in line for line in overview), overview
+        assert any('Runtime details' in line for line in overview), overview
+        os.write(master, b'd')
+        wait(b'RUNTIME DETAILS')
+        expanded = screen()
+        os.write(master, b'd')
+        read(0.3)
         os.write(master, b'\x1b')
         read(0.6)
         back = screen()
@@ -146,6 +152,7 @@ with tempfile.TemporaryDirectory(prefix='h3-hub-') as directory:
         'host': version, 'bundle': str(bundle), 'rows': 30, 'columns': 120,
         'runsVisible': [line for line in runs if line.strip()],
         'overviewVisible': [line for line in overview if line.strip()],
+        'expandedVisible': [line for line in expanded if line.strip()],
         'backVisible': [line for line in back if line.strip()],
         'transcriptVisible': [line for line in transcript if line.strip()],
         'zeroWrite': True,
