@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-09T02:46:01Z",
+  "host": "Pi 1.8.0",
+  "agentDir": "/Users/jackice/.pi/agent",
+  "versions": { "pi-subagents": "0.2.2", "pi-ui": "0.11.1", "pi-ui-declared": "^0.11.1" },
+  "resolver": {
+    "pi-subagents": "/Users/jackice/.pi/agent/npm/node_modules/@jackice/pi-subagents/bundle/index.js",
+    "bundleSha256": "2b146a1ccbbc93319866f54150c3a720612477fd8d99c5e8de991f3112d85f5f",
+    "candidateTarball": "/Users/jackice/.pi/agent/vendor/jackice-pi-subagents-0.2.2-h4.tgz",
+    "candidateSha256": "538e040028eb24a1c1a76275d47266bded0ecc5dcd6efef582452368b5d90825"
+  },
+  "piList": { "exitCode": 0, "note": "npm:@jackice/pi-subagents resolves to the installed candidate; pi-workflow present" },
+  "smoke": { "command": "tmux new-session ... pi --tui-mode regular", "result": "startup without extension load errors; killed after idle", "uniqueTaskTool": "verified by repo T74 integration test against same bundle" },
+  "rollback": "/tmp/pi-subagents-h4-backup-20261209-103911",
+  "npmLs": ["pi-extensions@ /Users/jackice/.pi/agent/npm -> ./","└── @jackice/pi-subagents@0.2.2 invalid: \"file:../../../../../../../../../.pi/agent/vendor/jackice-pi-subagents-0.2.2-h4.tgz\" from the root project","npm error code ELSPROBLEMS","npm error invalid: @jackice/pi-subagents@0.2.2 /Users/jackice/dev/src/github.com/jackice/dotfiles/pi/.pi/agent/npm/node_modules/@jackice/pi-subagents","npm error A complete log of this run can be found in: /Users/jackice/.npm/_logs/2026-12-09T02_46_00_807Z-debug-0.log","ls_exit=1"]
+}

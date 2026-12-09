@@ -262,7 +262,7 @@
             "linux"
           ],
           "stage": "postinstall",
-          "allowMissingEvidence": true
+          "sha256": "c46eb35a92c1936faabe069778017c883ea080c58b6da277f5e284eac2f97374"
         }
       ]
     }
