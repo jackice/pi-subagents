@@ -111,6 +111,7 @@ export class SdkRunBackend implements RunBackend {
         input.agent.instructions,
         input.agent.skillInstructions,
         input.agent.optionalSkillInstructions,
+        input.stageSkill === undefined ? undefined : `## Stage skill: ${input.stageSkill.id}\n\n${input.stageSkill.text.trim()}`,
         input.agent.inheritedSkills,
         review?.prompt,
       ].filter((part) => part !== undefined && part.length > 0).join('\n\n'),

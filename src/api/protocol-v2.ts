@@ -88,6 +88,11 @@ export interface ArtifactRef {
   readonly digest: string;
 }
 
+export interface SkillBinding {
+  readonly id: string;
+  readonly contentDigest: string;
+}
+
 export interface DelegateTask {
   readonly agent: string;
   readonly task: string;
@@ -95,6 +100,8 @@ export interface DelegateTask {
   readonly access: Access;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
   readonly inputs?: readonly ArtifactRef[];
+  readonly expectedAgentDigest?: string;
+  readonly stageSkill?: SkillBinding;
 }
 
 export interface DelegateRequest {
@@ -152,12 +159,13 @@ export const H1_CAPABILITIES = Object.freeze({
 
 const ENVELOPE_KEYS: Readonly<Record<string, true>> = { v: true, callId: true, epoch: true, ownerRef: true, controllerToken: true, method: true, params: true };
 const REQUEST_KEYS: Readonly<Record<string, true>> = { operationId: true, goal: true, mode: true, workspace: true, tasks: true };
-const TASK_KEYS: Readonly<Record<string, true>> = { agent: true, task: true, name: true, access: true, outputSchema: true, inputs: true };
+const TASK_KEYS: Readonly<Record<string, true>> = { agent: true, task: true, name: true, access: true, outputSchema: true, inputs: true, expectedAgentDigest: true, stageSkill: true };
 const WORKSPACE_KEYS: Readonly<Record<string, true>> = { workspaceId: true, generation: true };
 const RECEIPT_KEYS: Readonly<Record<string, true>> = { operationId: true, delegationId: true, requestDigest: true, members: true };
 const MEMBER_KEYS: Readonly<Record<string, true>> = { index: true, ref: true };
 const REF_KEYS: Readonly<Record<string, true>> = { runId: true, attemptId: true };
 const ARTIFACT_KEYS: Readonly<Record<string, true>> = { id: true, digest: true };
+const SKILL_KEYS: Readonly<Record<string, true>> = { id: true, contentDigest: true };
 const VIEW_KEYS: Readonly<Record<string, true>> = { ref: true, state: true, availability: true, cleanup: true, structured: true, output: true, schemaDigest: true, agentDigest: true, workspace: true, usage: true };
 const ATTEMPT_STATES: Readonly<Record<string, true>> = { queued: true, starting: true, running: true, succeeded: true, failed: true, cancelled: true, interrupted: true };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -308,6 +316,14 @@ function parseWorkspace(value: unknown, what: string): WorkspaceRef {
   return deepFreeze({ workspaceId, generation: object.generation });
 }
 
+function parseSkill(value: unknown, what: string): SkillBinding {
+  const object = record(value, what);
+  strictKeys(object, SKILL_KEYS, what);
+  const id = text(object.id, `${what}.id`, 64);
+  if (!/^[a-z0-9-]{1,64}$/u.test(id)) invalid(`${what}.id must match [a-z0-9-]{1,64}`);
+  return deepFreeze({ id, contentDigest: sha(object.contentDigest, `${what}.contentDigest`) });
+}
+
 function parseArtifact(value: unknown, what: string): ArtifactRef {
   const object = record(value, what);
   strictKeys(object, ARTIFACT_KEYS, what);
@@ -337,6 +353,8 @@ export function parseDelegateRequest(input: unknown): DelegateRequest {
       if (!Array.isArray(object.inputs) || object.inputs.length > LIMITS.artifactInputMax) invalid(`${what}.inputs must be an array of at most ${LIMITS.artifactInputMax}`);
       inputs = object.inputs.map((artifact, artifactIndex) => parseArtifact(artifact, `${what}.inputs[${artifactIndex}]`));
     }
+    const expectedAgentDigest = object.expectedAgentDigest === undefined ? undefined : sha(object.expectedAgentDigest, `${what}.expectedAgentDigest`);
+    const stageSkill = object.stageSkill === undefined ? undefined : parseSkill(object.stageSkill, `${what}.stageSkill`);
     return {
       agent,
       task,
@@ -344,6 +362,8 @@ export function parseDelegateRequest(input: unknown): DelegateRequest {
       ...(name === undefined ? {} : { name }),
       ...(outputSchema === undefined ? {} : { outputSchema }),
       ...(inputs === undefined ? {} : { inputs }),
+      ...(expectedAgentDigest === undefined ? {} : { expectedAgentDigest }),
+      ...(stageSkill === undefined ? {} : { stageSkill }),
     };
   });
   const writers = tasks.filter((task) => task.access === 'write').length;

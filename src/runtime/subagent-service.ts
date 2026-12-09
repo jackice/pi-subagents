@@ -23,6 +23,15 @@ export type RunState =
   | 'interrupted';
 
 export type RunMode = 'foreground' | 'background';
+
+export interface StageSkillBinding {
+  readonly id: string;
+  readonly contentDigest: string;
+}
+
+export interface StageSkillInput extends StageSkillBinding {
+  readonly text: string;
+}
 export type RunCleanup = 'pending' | 'confirmed' | 'unknown';
 
 export interface RunUsage {
@@ -68,6 +77,8 @@ export interface AgentRun {
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   /** SDD 节点身份（仅受信 delivery 绑定使用）。 */
   nodeId?: string | undefined;
+  /** H1-06：阶段 Skill 冻结绑定（正文只传给执行层，不持久化）。 */
+  stageSkill?: StageSkillBinding | undefined;
   /** 本次占用的容量槽与 token（用于 confirmCleanup/离线对账精确释放）。 */
   reservation?: { slot: number; token: string } | undefined;
   /** 业务 verdict（与执行 state 独立）。 */
@@ -110,6 +121,8 @@ export interface BackendInput {
   outputSchema?: Record<string, unknown> | undefined;
   /** 通用 caller schema：不自动绑定 review schema、不解析 verdict。 */
   genericSchema?: boolean | undefined;
+  /** H1-06：冻结的阶段 Skill 正文。 */
+  stageSkill?: StageSkillInput | undefined;
   /** 受信输入暂存根（只读 path guard 允许的额外根）。 */
   inputPaths?: readonly string[] | undefined;
   /** H3 managed workspace：文件工具只允许写入这些 canonical roots。 */
@@ -140,6 +153,7 @@ export interface RunInput {
   parentRunId?: string | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   outputSchema?: Record<string, unknown> | undefined;
+  stageSkill?: StageSkillInput | undefined;
   genericSchema?: boolean | undefined;
   inputPaths?: readonly string[] | undefined;
   nodeId?: string | undefined;
@@ -259,6 +273,7 @@ export interface SubagentServiceOptions {
 interface Job {
   run: AgentRun;
   agent?: AgentDefinition;
+  stageSkill?: StageSkillInput;
   handle?: BackendHandle;
   settled: Promise<AgentRun>;
   resolve: (run: AgentRun) => void;
@@ -339,7 +354,7 @@ export class SubagentService {
     if (this.queuedTotal() + 1 > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const run = this.buildRun(input);
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
-    const job: Job = { run, agent: input.agent, settled: promise, resolve, reject };
+    const job: Job = { run, agent: input.agent, settled: promise, resolve, reject, ...(input.stageSkill === undefined ? {} : { stageSkill: input.stageSkill }) };
     this.jobs.set(run.runId, job);
     onCreate?.(copyRun(run));
     this.queue.push(job);
@@ -455,6 +470,7 @@ export class SubagentService {
           mode: run.mode,
           cwd: run.cwd,
           worktreePath: run.worktreePath ?? null,
+          stageSkill: item?.stageSkill === undefined ? null : { id: item.stageSkill.id, contentDigest: item.stageSkill.contentDigest },
         };
       }),
     });
@@ -480,6 +496,7 @@ export class SubagentService {
         ...(run.workspaceRef === undefined ? {} : { workspaceRef: run.workspaceRef }),
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
         ...(request.items[index]?.nodeId === undefined ? {} : { nodeId: request.items[index]?.nodeId as string }),
+        ...(request.items[index]?.stageSkill === undefined ? {} : { stageSkill: { id: request.items[index]?.stageSkill?.id as string, contentDigest: request.items[index]?.stageSkill?.contentDigest as string } }),
       })),
       createdAt: Date.now(),
     };
@@ -510,7 +527,7 @@ export class SubagentService {
     request.items.forEach((item, index) => {
       const run = runs[index] as AgentRun;
       const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
-      const job: Job = { run, agent: item.agent, settled: promise, resolve, reject };
+      const job: Job = { run, agent: item.agent, settled: promise, resolve, reject, ...(item.stageSkill === undefined ? {} : { stageSkill: item.stageSkill }) };
       this.jobs.set(run.runId, job);
       try {
         onCreate?.(copyRun(run));
@@ -581,6 +598,7 @@ export class SubagentService {
       cleanup: 'unknown',
       revision: 1,
       ...(member.nodeId === undefined ? {} : { nodeId: member.nodeId }),
+      ...(member.stageSkill === undefined ? {} : { stageSkill: member.stageSkill }),
       ...(admission.owner.sessionId === undefined ? {} : { sessionId: admission.owner.sessionId }),
       ...(admission.owner.branchId === undefined ? {} : { branchId: admission.owner.branchId }),
     };
@@ -621,6 +639,7 @@ export class SubagentService {
       ...(input.workspaceRef === undefined ? {} : { workspaceRef: input.workspaceRef }),
       ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
       ...(input.nodeId === undefined ? {} : { nodeId: input.nodeId }),
+      ...(input.stageSkill === undefined ? {} : { stageSkill: { id: input.stageSkill.id, contentDigest: input.stageSkill.contentDigest } }),
       ...((input.genericSchema === true ? input.outputSchema : input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? (input.genericSchema === true ? undefined : REVIEW_SCHEMA) }),
       ...(input.genericSchema === true ? { genericSchema: true } : {}),
       ...(input.inputPaths === undefined ? {} : { inputPaths: [...input.inputPaths] }),
@@ -1190,6 +1209,7 @@ export class SubagentService {
         ...(job.run.outputSchema === undefined ? {} : { outputSchema: job.run.outputSchema }),
         ...(job.run.genericSchema === true ? { genericSchema: true } : {}),
         ...(job.run.inputPaths === undefined ? {} : { inputPaths: job.run.inputPaths }),
+        ...(job.stageSkill === undefined ? {} : { stageSkill: job.stageSkill }),
         ...(job.run.workspaceRef === undefined || this.workspaces === undefined ? {} : { allowedRoots: [this.workspaces.inspect(job.run.workspaceRef).record.canonicalRoot] }),
         ...(job.reservation === undefined ? {} : { reservation: { token: job.reservation.token } }),
         onTool: (toolName, phase) => {

@@ -25,4 +25,13 @@ Analyze the requested design or code path. State assumptions, risks, and alterna
 Do not edit files or run mutating commands.
 `;
 
-export const BUILTIN_AGENT_MARKDOWN = Object.freeze([REVIEWER, EVIDENCE_AUDITOR, ORACLE]);
+const IMPLEMENTER = `---
+name: implementer
+description: General implementation role for scoped, approved engineering tasks.
+tools: read, grep, find, ls, edit, write, bash
+---
+Implement only the supplied task and scope. Read existing code first, make the smallest change,
+and report the actual files, commands and results. Do not invent validation or approvals.
+`;
+
+export const BUILTIN_AGENT_MARKDOWN = Object.freeze([REVIEWER, EVIDENCE_AUDITOR, ORACLE, IMPLEMENTER]);

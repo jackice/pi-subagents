@@ -13,7 +13,7 @@ import { killDescendants } from './process-tree.ts';
 import { ControllerLeaseStore, type LeaseRecord } from './lease.ts';
 import { RemoteControlExecutor, UdsClient } from '../transport/uds.ts';
 import { UdsEventStream } from '../transport/event-stream.ts';
-import type { AgentRun, BackendHandle, BackendInput, BackendResult } from './subagent-service.ts';
+import type { AgentRun, BackendHandle, BackendInput, BackendResult, StageSkillInput } from './subagent-service.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from './sdk-backend.ts';
 
 export interface DetachedManifest {
@@ -26,6 +26,7 @@ export interface DetachedManifest {
   sessionPath?: string;
   outputSchema?: Record<string, unknown>;
   genericSchema?: boolean;
+  stageSkill?: StageSkillInput;
   inputPaths?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;
@@ -102,6 +103,7 @@ export async function startDetachedRun(
     ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
     ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
     ...(input.genericSchema === true ? { genericSchema: true } : {}),
+    ...(input.stageSkill === undefined ? {} : { stageSkill: input.stageSkill }),
     ...(input.inputPaths === undefined ? {} : { inputPaths: input.inputPaths }),
     model: testModel ?? { provider: model.provider, id: model.id },
     thinkingLevel,

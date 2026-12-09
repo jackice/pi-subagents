@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { digestOf, sha256Hex } from '../runtime/identity.ts';
 import { BUILTIN_AGENT_MARKDOWN } from './builtin-agents.ts';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -503,4 +504,99 @@ export function loadAgentDefinitions(options: LoadAgentDefinitionsOptions): Agen
 
 export function findAgentDefinition(definitions: readonly AgentDefinition[], id: string): AgentDefinition | undefined {
   return definitions.find((definition) => definition.id === id);
+}
+
+
+
+export interface SkillManifestEntry {
+  readonly id: string;
+  readonly source: 'global' | 'project';
+  readonly digest: string;
+  readonly optional: boolean;
+}
+
+export interface SkillContent extends SkillManifestEntry {
+  readonly text: string;
+}
+
+function skillSource(file: string, cwd: string): 'global' | 'project' {
+  const projectRoot = path.resolve(cwd, '.pi', 'skills');
+  return path.resolve(file).startsWith(`${projectRoot}${path.sep}`) ? 'project' : 'global';
+}
+
+function resolveSkillEntry(
+  roots: readonly string[],
+  cwd: string,
+  id: string,
+  optional: boolean,
+  kind: 'required' | 'optional',
+): SkillManifestEntry | undefined {
+  const skill = resolveSkill(roots, id, kind);
+  if (skill === undefined) {
+    if (kind === 'required') throw new AgentDefinitionError(`required skill not found: ${id}`, 'SKILL_NOT_FOUND');
+    return undefined;
+  }
+  return { id, source: skillSource(skill.file, cwd), digest: sha256Hex(skill.text), optional };
+}
+
+/** 角色声明的 required/optional Skill 清单；只暴露 ID/来源/摘要，不返回正文。 */
+export function resolveSkillManifest(input: {
+  agentDir: string;
+  cwd: string;
+  projectTrusted: boolean;
+  agent: AgentDefinition;
+}): SkillManifestEntry[] {
+  const roots = skillRoots(input.agentDir, input.cwd, input.projectTrusted);
+  const entries: SkillManifestEntry[] = [];
+  const seen = new Set<string>();
+  for (const id of input.agent.skills) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const entry = resolveSkillEntry(roots, input.cwd, id, false, 'required');
+    if (entry !== undefined) entries.push(entry);
+  }
+  for (const id of input.agent.optionalSkills) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const entry = resolveSkillEntry(roots, input.cwd, id, true, 'optional');
+    if (entry !== undefined) entries.push(entry);
+  }
+  return entries;
+}
+
+/** 受信调用方在派发前解析一次阶段 Skill 正文；返回的来源/摘要用于冻结。 */
+export function resolveSkillContent(input: {
+  agentDir: string;
+  cwd: string;
+  projectTrusted: boolean;
+  id: string;
+}): SkillContent {
+  const roots = skillRoots(input.agentDir, input.cwd, input.projectTrusted);
+  const skill = resolveSkill(roots, input.id, 'required');
+  if (skill === undefined) throw new AgentDefinitionError(`required skill not found: ${input.id}`, 'SKILL_NOT_FOUND');
+  return { id: input.id, source: skillSource(skill.file, input.cwd), digest: sha256Hex(skill.text), optional: false, text: skill.text };
+}
+
+/** 角色有效配置摘要：绑定 prompt、工具、模型/思考、技能与可信扩展配置。 */
+export function agentDigest(agent: AgentDefinition): string {
+  return digestOf({
+    version: 1,
+    id: agent.id,
+    description: agent.description,
+    instructions: agent.instructions,
+    tools: [...agent.tools],
+    model: agent.model ?? null,
+    thinking: agent.thinking ?? null,
+    skills: [...agent.skills],
+    optionalSkills: [...agent.optionalSkills],
+    allowedModels: agent.allowedModels === undefined ? null : [...agent.allowedModels],
+    systemPromptMode: agent.systemPromptMode ?? null,
+    extensions: agent.extensions === undefined ? null : [...agent.extensions],
+    extensionPaths: agent.extensionPaths === undefined ? null : [...agent.extensionPaths],
+    context: agent.context,
+    skillInstructions: agent.skillInstructions ?? null,
+    optionalSkillInstructions: agent.optionalSkillInstructions ?? null,
+    contextInstructions: agent.contextInstructions ?? null,
+    inheritedSkills: agent.inheritedSkills ?? null,
+  });
 }

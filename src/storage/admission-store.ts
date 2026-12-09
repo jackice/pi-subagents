@@ -27,6 +27,8 @@ export interface AdmissionMember {
   workspaceRef?: { readonly workspaceId: string; readonly generation: number };
   /** SDD 节点关联（普通批次缺省）。 */
   nodeId?: string;
+  /** H1-06：阶段 Skill 冻结绑定。 */
+  stageSkill?: { readonly id: string; readonly contentDigest: string };
 }
 
 export interface AdmissionOwner {
@@ -208,6 +210,10 @@ export function validateAdmission(record: AdmissionRecord): void {
     safeId(member.initialAttemptId, 'initialAttemptId', invalid);
     if (member.name !== undefined && Buffer.byteLength(member.name, 'utf8') > 80) invalid('member name exceeds 80 bytes');
     if (member.nodeId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(member.nodeId)) invalid(`unsafe nodeId ${member.nodeId}`);
+    if (member.stageSkill !== undefined) {
+      if (!/^[a-z0-9-]{1,64}$/u.test(member.stageSkill.id)) invalid(`member ${member.index} stageSkill id is invalid`);
+      if (!/^[0-9a-f]{64}$/i.test(member.stageSkill.contentDigest)) invalid(`member ${member.index} stageSkill digest is invalid`);
+    }
     if (typeof member.task !== 'string' || member.task.trim().length === 0) invalid(`member ${member.index} task is required`);
     if (Buffer.byteLength(member.task, 'utf8') > 64 * 1024) invalid(`member ${member.index} task exceeds 64 KiB`);
     if (typeof member.cwd !== 'string' || !path.isAbsolute(member.cwd)) invalid(`member ${member.index} cwd must be absolute`);
@@ -241,7 +247,7 @@ function canonical(record: AdmissionRecord): unknown {
     goal: record.goal,
     mode: record.mode,
     owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
-    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], nodeId: member.nodeId })),
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], nodeId: member.nodeId, stageSkill: member.stageSkill === undefined ? undefined : { id: member.stageSkill.id, contentDigest: member.stageSkill.contentDigest } })),
     createdAt: record.createdAt,
   };
 }

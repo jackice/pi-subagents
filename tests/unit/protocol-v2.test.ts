@@ -73,6 +73,10 @@ test('[H1-01] delegate request accepts a read batch and enforces writer exclusiv
 
   const singleWriter = request({ tasks: [{ agent: 'worker', task: 'a', access: 'write' }] });
   assert.equal(parseDelegateRequest(singleWriter).tasks[0]?.access, 'write');
+
+  const pinned = request({ tasks: [{ agent: 'reader', task: 'a', access: 'read', expectedAgentDigest: 'a'.repeat(64) }] });
+  assert.equal(parseDelegateRequest(pinned).tasks[0]?.expectedAgentDigest, 'a'.repeat(64));
+  assert.throws(() => parseDelegateRequest(request({ tasks: [{ agent: 'reader', task: 'a', access: 'read', expectedAgentDigest: 'not-a-digest' }] })), ProtocolError);
 });
 
 test('[H1-01] delegate request enforces goal, name, task and batch bounds', () => {

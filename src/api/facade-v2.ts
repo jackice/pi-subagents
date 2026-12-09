@@ -2,17 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { TASK_NAMESPACE, canonicalJson, deriveApiDelegationId, digestOf, uuidV5 } from '../runtime/identity.ts';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
-import { loadAgentDefinitions } from '../definitions/agents.ts';
+import { agentDigest, loadAgentDefinitions, resolveSkillContent, resolveSkillManifest } from '../definitions/agents.ts';
 import { SubagentRuntimeError, type AgentRun, type RunMode, type SubagentService } from '../runtime/subagent-service.ts';
 import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 import type { WorktreeManager } from '../worktree/manager.ts';
 import type { AdmissionStore } from '../storage/admission-store.ts';
-import type { OperationStore } from '../storage/operation-store.ts';
+import type { OperationStore, OperationLookup } from '../storage/operation-store.ts';
 import type { ControlStore } from '../storage/control-store.ts';
 import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
 import type { ManagedWorkspaces } from '../worktree/managed.ts';
 
-import { PROTOCOL_VERSION } from './protocol-v2.ts';
+import { PROTOCOL_VERSION, ProtocolError, buildHello, parseDelegateRequest, type Receipt } from './protocol-v2.ts';
 
 export const API_PREFIX = 'jackice:subagents:v2:';
 export const API_VERSION = PROTOCOL_VERSION;
@@ -203,15 +203,156 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       if (record?.state !== 'active') return;
       if (!deps.owners?.authenticate(ownerRef, controllerToken ?? '')) throw new ApiError('FORBIDDEN', 'active owner requires a matching controllerToken for mutations');
     };
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.close'] };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'delegate', 'getByOperation', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.close'], ...buildHello() };
     if (method === 'listAgents') {
-      return definitions(ctx).map((agent) => ({ id: agent.id, description: agent.description, tools: agent.tools }));
+      if (params !== undefined && !record(params)) throw new ApiError('INVALID_REQUEST', 'listAgents params must be an object');
+      const query = params ?? {};
+      strictKeys(query, ['id'], 'listAgents params');
+      const agents = definitions(ctx);
+      const selected = query.id === undefined ? agents : [findAgent(agents, query.id)];
+      return selected.map((agent) => ({
+        id: agent.id,
+        description: agent.description,
+        tools: agent.tools,
+        agentDigest: agentDigest(agent),
+        toolCapabilities: {
+          tools: [...agent.tools],
+          write: agent.tools.some((tool) => ['edit', 'write', 'bash', 'apply_edit', 'hashline'].includes(tool)),
+        },
+        requiredSkillManifest: resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent }),
+        source: agent.sourcePath,
+      }));
     }
     if (method === 'list') {
       const listFor = (deps.service as { listFor?: (sessionId: string | undefined, branchId?: string | readonly string[]) => AgentRun[] }).listFor;
       return (listFor === undefined ? deps.service.list() : listFor.call(deps.service, ctx.sessionManager?.getSessionId(), branchIds(ctx))).map(serialize);
     }
     if (!record(params)) throw new ApiError('INVALID_REQUEST', 'params must be an object');
+    const receiptOf = (input: {
+      operationId: string;
+      delegationId: string;
+      requestDigest: string;
+      members: readonly { runId: string; attemptId: string }[];
+    }): Receipt => ({
+      operationId: input.operationId,
+      delegationId: input.delegationId,
+      requestDigest: input.requestDigest,
+      members: input.members.map((member, index) => ({ index, ref: { runId: member.runId, attemptId: member.attemptId } })),
+    });
+    if (method === 'delegate') {
+      assertMutationOwner(params);
+      let delegateRequest;
+      try {
+        delegateRequest = parseDelegateRequest(params);
+      } catch (error) {
+        if (error instanceof ProtocolError) throw new ApiError(error.code, error.message);
+        throw error;
+      }
+      if (delegateRequest.workspace !== undefined) throw new ApiError('UNAVAILABLE', 'managed workspace is not available in H1');
+      if (delegateRequest.tasks.some((task) => task.access === 'write')) throw new ApiError('UNAVAILABLE', 'managed write delegation requires H3 workspace support');
+      if (delegateRequest.tasks.some((task) => task.inputs !== undefined)) throw new ApiError('UNAVAILABLE', 'artifact inputs require H3');
+      const operations = deps.operations;
+      if (operations === undefined) throw new ApiError('UNAVAILABLE', 'operation receipts are not configured');
+      const sessionId = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      const agents = definitions(ctx);
+      const resolved = delegateRequest.tasks.map((task) => {
+        const agent = findAgent(agents, task.agent);
+        const digest = agentDigest(agent);
+        if (task.expectedAgentDigest !== undefined && task.expectedAgentDigest !== digest) {
+          throw new ApiError('CONFLICT', `agent digest mismatch for ${task.agent}`);
+        }
+        const stageSkill = task.stageSkill === undefined ? undefined : (() => {
+          let content;
+          try {
+            content = resolveSkillContent({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), id: task.stageSkill.id });
+          } catch (error) {
+            throw new ApiError('INVALID_REQUEST', error instanceof Error ? error.message : String(error));
+          }
+          if (content.digest !== task.stageSkill.contentDigest) throw new ApiError('CONFLICT', `stage skill digest mismatch for ${task.stageSkill.id}`);
+          return { id: content.id, contentDigest: content.digest, text: content.text };
+        })();
+        return { task, agent, stageSkill };
+      });
+      const requestDigest = digestOf({
+        method: 'delegate',
+        goal: delegateRequest.goal,
+        mode: delegateRequest.mode,
+        tasks: resolved.map(({ task }) => ({
+          agent: task.agent,
+          task: task.task,
+          access: task.access,
+          name: task.name ?? null,
+          schema: task.outputSchema ?? null,
+          expectedAgentDigest: task.expectedAgentDigest ?? null,
+          stageSkill: task.stageSkill ?? null,
+        })),
+      });
+      const replay = operationReplay(ctx, delegateRequest.operationId, requestDigest);
+      if (replay !== undefined) {
+        return { receipt: receiptOf({ operationId: delegateRequest.operationId, delegationId: replay.admission.delegationId, requestDigest, members: replay.members }) };
+      }
+      const items = resolved.map(({ task, agent, stageSkill }) => ({
+        agent,
+        task: task.task,
+        ...(task.name === undefined ? {} : { name: task.name }),
+        mode: delegateRequest.mode,
+        cwd: ctx.cwd,
+        ...ownerOf(ctx),
+        ...(task.outputSchema === undefined ? {} : { outputSchema: task.outputSchema }),
+        ...(stageSkill === undefined ? {} : { stageSkill }),
+      }));
+      const admitted = deps.service.admitBatch({
+        delegationId: deriveApiDelegationId(sessionId, delegateRequest.operationId),
+        requestId: delegateRequest.operationId,
+        operationId: delegateRequest.operationId,
+        ownerRef: sessionId,
+        requestDigest,
+        goal: delegateRequest.goal,
+        mode: delegateRequest.mode,
+        owner: ownerOf(ctx),
+        items,
+      }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
+      return {
+        receipt: receiptOf({
+          operationId: delegateRequest.operationId,
+          delegationId: admitted.admission.delegationId,
+          requestDigest,
+          members: admitted.admission.members.map((member) => ({ runId: member.runId, attemptId: member.initialAttemptId })),
+        }),
+      };
+    }
+    if (method === 'getByOperation') {
+      strictKeys(params, ['operationId', 'ownerRef'], 'getByOperation params');
+      const operationId = textParam(params.operationId, 'operationId', 128);
+      const actualOwner = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      if (params.ownerRef !== undefined) {
+        const requestedOwner = textParam(params.ownerRef, 'ownerRef', 128);
+        if (requestedOwner !== actualOwner) throw new ApiError('FORBIDDEN', 'operation belongs to another owner');
+      }
+      const operations = deps.operations;
+      if (operations === undefined) throw new ApiError('UNAVAILABLE', 'operation receipts are not configured');
+      let lookup: OperationLookup | undefined;
+      try {
+        lookup = operations.get(actualOwner, operationId);
+      } catch (error) {
+        throw new ApiError('UNKNOWN', error instanceof Error ? error.message : String(error));
+      }
+      if (lookup?.state === 'committed') {
+        const admission = deps.admissions?.read(lookup.receipt.admissionId);
+        if (admission === undefined) return { state: 'unknown', reason: 'ADMISSION_MISSING' };
+        return {
+          state: 'found',
+          receipt: receiptOf({
+            operationId,
+            delegationId: admission.delegationId,
+            requestDigest: lookup.receipt.requestDigest,
+            members: lookup.receipt.members,
+          }),
+        };
+      }
+      if (lookup?.state === 'prepared') return { state: 'unknown', reason: 'PREPARED' };
+      return { state: 'proven_absent' };
+    }
     if (method === 'spawn') {
       strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree'], 'spawn params');
       assertMutationOwner(params);
@@ -460,7 +601,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const inFlight = pending.get(id);
         if (inFlight !== undefined) { reply(await inFlight); return; }
         const method = textParam(raw.method, 'method', 64);
-        const mutating = ['spawn', 'spawnMany', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'].includes(method);
+        const mutating = ['spawn', 'spawnMany', 'delegate', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'].includes(method);
         if (mutating) {
           if (typeof raw.epoch !== 'string' || raw.epoch !== epoch) throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
