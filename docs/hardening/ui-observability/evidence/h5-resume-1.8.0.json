@@ -1,0 +1,115 @@
+{
+  "host": "1.8.0",
+  "bundle": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
+  "runId": "dce55516-db39-5816-b9ca-7eccd8bd7900",
+  "attemptA": "fdcc893e-f932-577c-8b01-2a6247f036e4",
+  "attemptB": "6ec07d34-164a-48ac-a4db-10d6d1661bfe",
+  "sharedSession": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-resume-5thu0j60/agent/subagents/sessions/2026-12-09T06-28-08-200Z_01a2597c-e988-7437-9285-6eda0ca297b7.jsonl",
+  "attemptsRetained": 2,
+  "resumedVisible": [
+    "            H5_TRANSCRIPT_PROBE",
+    " Run H5     FILE=2026-12-09T06-28-08-200Z_01a2597c-e988-7437-9285-6eda0ca297b7.jsonl",
+    "            BOUND=yes",
+    "            LINES=11",
+    " ╭─ Task ───HAS_READ=true                                                                                   oreground ╮",
+    " │ H5 busy pHAS_TOOL=true                                                                                             │",
+    " │ ✗ SlowChiRUN=dce55516-db39-5816-b9ca-7eccd8bd7900                                                                  │",
+    " │   partialATTEMPT=6ec07d34-164a-48ac-a4db-10d6d1661bfe                                                              │",
+    " │   read   STATE=running                                                                                             │",
+    " │   error: SESSIONPATH=yes                                                                                           │",
+    " │ … Expand OBSERVATION=yes                                                                                           │",
+    " ╰──────────ATTEMPTS=2                                                                                      ──────────╯",
+    "            r: refresh · Esc: back",
+    " resumed dce55516-db39-5816-b9ca-7eccd8bd7900 attempt 6ec07d34-164a-48ac-a4db-10d6d1661bfe"
+  ],
+  "phaseALog": [
+    {
+      "at": 1796797681169,
+      "event": "agent_start"
+    },
+    {
+      "at": 1796797687989,
+      "event": "tool_start",
+      "tool": "task"
+    },
+    {
+      "at": 1796797688198,
+      "event": "child_provider_registered"
+    },
+    {
+      "at": 1796797703782,
+      "event": "tool_end",
+      "tool": "task",
+      "error": true,
+      "run": {
+        "runId": "dce55516-db39-5816-b9ca-7eccd8bd7900",
+        "attemptId": "fdcc893e-f932-577c-8b01-2a6247f036e4",
+        "agentId": "h5-worker",
+        "task": "child slow task",
+        "mode": "foreground",
+        "state": "failed",
+        "cwd": "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-resume-5thu0j60",
+        "tools": [
+          "read"
+        ],
+        "queuedAt": 1796797687997,
+        "sessionId": "h5-resume-session",
+        "branchId": "feced0f9",
+        "usage": {
+          "completeness": "partial",
+          "modelRequests": 3,
+          "input": 0,
+          "output": 79,
+          "cacheRead": 466,
+          "cacheWrite": 316
+        },
+        "cleanup": "unknown",
+        "revision": 16,
+        "reservation": {
+          "slot": 0,
+          "token": "d3a43757-0af3-4160-a841-f8b50491270f"
+        },
+        "startedAt": 1796797688092,
+        "observation": {
+          "sessionPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-resume-5thu0j60/agent/subagents/sessions/2026-12-09T06-28-08-200Z_01a2597c-e988-7437-9285-6eda0ca297b7.jsonl",
+          "nativeSessionId": "01a2597c-e988-7437-9285-6eda0ca297b7",
+          "startAnchor": "98c3a39e",
+          "coverage": "exact"
+        },
+        "lastTool": "read",
+        "sessionPath": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-resume-5thu0j60/agent/subagents/sessions/2026-12-09T06-28-08-200Z_01a2597c-e988-7437-9285-6eda0ca297b7.jsonl",
+        "output": "FAIL",
+        "endedAt": 1796797703733,
+        "error": "H5_CHILD_FAIL"
+      }
+    },
+    {
+      "at": 1796797704585,
+      "event": "agent_end"
+    }
+  ],
+  "phaseBLog": [
+    {
+      "at": 1796797712793,
+      "event": "child_provider_registered"
+    },
+    {
+      "at": 1796797713039,
+      "event": "shortcut_open",
+      "leaf": "05d55183"
+    },
+    {
+      "at": 1796797713269,
+      "event": "probe_transcript",
+      "session": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-resume-5thu0j60/agent/subagents/sessions/2026-12-09T06-28-08-200Z_01a2597c-e988-7437-9285-6eda0ca297b7.jsonl"
+    },
+    {
+      "at": 1796797713479,
+      "event": "probe_refresh"
+    },
+    {
+      "at": 1796797713826,
+      "event": "shortcut_close"
+    }
+  ]
+}

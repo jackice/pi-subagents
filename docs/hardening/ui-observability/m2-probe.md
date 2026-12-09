@@ -3,7 +3,7 @@
 - 时间：2026-12-09
 - 目标宿主：Pi 1.8.0（隔离 agentDir）
 - 候选：pi-ui 0.11.2 + pi-subagents 0.3.1 bundle
-- 结论：**H5-A 通过；H5-B 完成“精确 Attempt 绑定 + 运行中已提交内容可见 + 关闭后不重复执行”切片，A→B、切支和 detached 重连尚未通过，H6 不得开工。**
+- 结论：**H5-A 通过；H5-B 已通过“精确 Attempt 绑定 + 运行中已提交内容 + A→B 同 Session + 重启后精确 ref”切片；切支和 detached 重连尚未通过，H6 不得开工。**
 
 ## 探针组成
 
@@ -12,6 +12,7 @@
 | `tests/pty/h5-busy-probe.ts` | `alt+g` 公开快捷键；Hub/Transcript 两页最小 overlay；读取 child session JSONL |
 | `tests/pty/h5-child-provider.ts` | 子会话 faux provider：先 `read` 工具调用，再慢速 assistant 文本 |
 | `tests/pty/h5-busy.py` | 真实 Pi PTY：启动前台 Task、打开 overlay、观察已提交内容、关闭后等待终态 |
+| `tests/pty/h5-resume.py` | 两进程 A→B：A 失败并确认 cleanup，B resume 同一 Session；运行中验证 ATTEMPTS=2/BOUND=yes |
 
 ## H5-A：前台 busy 入口
 
@@ -47,9 +48,10 @@
 
 未完成：
 
-- A→B resume/follow-up 同一原生 Session 的精确边界与 A 不串 B：busy 状态下 CLI 命令排队/cleanup 未确认，尚未完成；需改成两进程或 SDK 直接 resume 探针。
+- ~~A→B resume 同一原生 Session~~：已用两进程探针通过；A=failed 经 confirm cleanup 后 resume 为 B，两个 attempt 记录保留，共享同一 sessionPath，B 运行中 `ATTEMPTS=2`、`BOUND=yes`。
 - 同分支追加保持 ref/scroll，兄弟分支延迟事件清屏。
-- detached 首次/reattach、断线、父进程重启后按精确 ref 恢复。
+- 父进程重启后按精确 ref 恢复：已覆盖（Phase B 为新进程）。
+- detached 首次/reattach、断线尚未覆盖。
 - `message_end` 与持久化提交先后、未提交 delta 的 partial 标记。
 - 60s+ 长时间观察、240 records/2MiB 预算与性能。
 
