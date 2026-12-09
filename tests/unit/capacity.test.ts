@@ -251,3 +251,44 @@ test('[H6-03] alive PID with unknown start identity is never reclaimed', async (
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[T08] dead unknown slot with a terminal run and no launch evidence is reclaimed', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-unknown-'));
+  try {
+    const capacity = new GlobalCapacity(root, 1);
+    await mkdir(capacity.dir, { recursive: true });
+    const base = path.join(root, 'subagents', 'runs', 'dead-run', 'attempts', 'attempt-1');
+    await mkdir(base, { recursive: true });
+    await writeFile(path.join(base, 'run.json'), JSON.stringify({ state: 'failed' }), 'utf8');
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), JSON.stringify({
+      version: 1, ref: ref('dead-run'), token: 'dead-token', slot: 0, state: 'unknown',
+      pid: 999999, start: 'gone', createdAt: 1, updatedAt: 1, reason: 'cleanup unknown after failed',
+    }), 'utf8');
+    const next = capacity.reserve(ref('new-run'));
+    assert.equal(next?.slot, 0);
+    assert.equal(capacity.get(ref('dead-run')), undefined);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T08] live or non-terminal unknown slots are never reclaimed', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'capacity-unknown-'));
+  try {
+    const capacity = new GlobalCapacity(root, 2);
+    await mkdir(capacity.dir, { recursive: true });
+    const liveBase = path.join(root, 'subagents', 'runs', 'live-run', 'attempts', 'attempt-1');
+    await mkdir(liveBase, { recursive: true });
+    await writeFile(path.join(liveBase, 'run.json'), JSON.stringify({ state: 'running' }), 'utf8');
+    await writeFile(path.join(capacity.dir, 'slot-0.json'), JSON.stringify({
+      version: 1, ref: ref('live-run'), token: 'live-token', slot: 0, state: 'unknown',
+      pid: process.pid, start: null, createdAt: 1, updatedAt: 1,
+    }), 'utf8');
+    const first = capacity.reserve(ref('new-a'));
+    assert.equal(first?.slot, 1, 'non-terminal unknown stays occupied');
+    const second = capacity.reserve(ref('new-b'));
+    assert.equal(second, undefined, 'capacity is exhausted');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

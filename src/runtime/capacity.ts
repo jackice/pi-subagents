@@ -34,6 +34,8 @@ export interface Reservation extends ReservationRecord {
 export interface ReservationOptions {
   /** 由调用方注入的额外证据（launch intent / claim），用于判断 reserved 是否可安全回收。 */
   hasLaunchEvidence?: (ref: AttemptRef) => boolean;
+  /** unknown 槽在 owner 死亡、run 已终态且无 launch 证据时的回收集合宽限。 */
+  unknownGraceMs?: number;
 }
 
 /**
@@ -231,6 +233,13 @@ export class GlobalCapacity {
 
   /** 只回收"确证从未执行"的 reserved：owner 已死且没有 launch/claim 证据。 */
   private isReclaimableLocked(record: ReservationRecord, options: ReservationOptions): boolean {
+    if (record.state === 'unknown') {
+      const age = Date.now() - Math.max(record.updatedAt, record.createdAt);
+      if (age < (options.unknownGraceMs ?? 60_000)) return false;
+      if (isAlive(record.pid)) return false;
+      if (this.defaultHasLaunchEvidence(record.ref)) return false;
+      return this.defaultRunTerminal(record.ref);
+    }
     if (record.state !== 'reserved') return false;
     if (record.pid === process.pid) return false;
     const alive = isAlive(record.pid);
@@ -245,6 +254,18 @@ export class GlobalCapacity {
   private defaultHasLaunchEvidence(ref: AttemptRef): boolean {
     const base = path.join(this.agentDir, 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId);
     return existsSync(path.join(base, 'launch', 'launch.json')) || existsSync(path.join(base, 'launch', 'claim.json'));
+  }
+
+  private defaultRunTerminal(ref: AttemptRef): boolean {
+    const file = path.join(this.agentDir, 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId, 'run.json');
+    if (!existsSync(file)) return false;
+    try {
+      const record = JSON.parse(readFileSync(file, 'utf8')) as { state?: unknown };
+      return record.state === 'succeeded' || record.state === 'failed'
+        || record.state === 'cancelled' || record.state === 'interrupted';
+    } catch {
+      return false;
+    }
   }
 
   private writeReservation(slot: number, ref: AttemptRef, state: SlotState): Reservation {
