@@ -45,6 +45,8 @@ export interface HubOptions {
   page?: HubPage;
   /** Help 直接打开；Esc 回到主页面。 */
   help?: boolean;
+  /** 精确 attempt 深链接；Esc 回到 Runs。 */
+  overview?: { runId: string; attemptId: string };
   limit?: number;
   offset?: number;
 }
@@ -92,8 +94,8 @@ const HISTORY_PREFIX = 'h:';
 export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}): Promise<void> {
   await ui.custom((tui, rawTheme, _keybindings, done) => {
     const theme = typeof (rawTheme as UiTheme | undefined)?.fg === 'function' ? rawTheme as UiTheme : plainTheme();
-    let page: Page = options.help === true ? 'help' : options.page ?? 'runs';
-    let returnPage: Page = page === 'help' ? 'runs' : page;
+    let page: Page = options.overview !== undefined ? 'overview' : options.help === true ? 'help' : options.page ?? 'runs';
+    let returnPage: Page = page === 'overview' || page === 'help' ? 'runs' : page;
     let focus: Focus = 'list';
     let filter = '';
     let searching = false;
@@ -312,7 +314,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     };
 
     let helpLines: readonly string[] = [];
-    let overviewRef: { runId: string; attemptId: string } | undefined;
+    let overviewRef: { runId: string; attemptId: string } | undefined = options.overview;
     const overviewRun = (): AgentRun | undefined => overviewRef === undefined ? undefined : host.getRun(overviewRef);
 
     const render = (width: number): readonly string[] => {
@@ -324,7 +326,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (budget === 0) return [];
       const inner = Math.max(0, width - 4);
       if (helpLines.length === 0) helpLines = helpLinesFor();
-      const title = page === 'overview' ? 'Subagents / Overview' : page === 'help' ? 'Subagents / Help' : `Subagents / ${cap(page)}`;
+      const overview = page === 'overview' ? overviewRun() : undefined;
+      const title = page === 'overview' ? `Subagents / Overview · ${overview?.attemptId ?? 'unavailable'}` : page === 'help' ? 'Subagents / Help' : `Subagents / ${cap(page)}`;
       const bodyHeight = Math.max(0, budget - 2);
       const status = new StatusLine(theme, {
         title: title,

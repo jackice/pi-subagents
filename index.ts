@@ -389,6 +389,7 @@ async function inspect(
   service: SubagentService,
   readAttempt: (ref: ControlTarget) => AgentRun | undefined,
   scopeStamp: () => string | undefined,
+  openHub: (options: { overview?: { runId: string; attemptId: string } }) => Promise<void>,
 ): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('inspect requires an interactive Pi TUI', 'error');
@@ -415,45 +416,13 @@ async function inspect(
       return;
     }
     const scope = requireAttemptScope(currentAttemptScope(ctx.sessionManager));
-    const stamp = scopeStamp();
-    if (stamp === undefined) throw new SubagentRuntimeError('no authorized interactive session branch', 'FORBIDDEN');
-    const isCurrent = () => scopeStamp() === stamp;
     const current = (runId: string) => service.get(runId);
-    let runtime: AgentRun;
     if (parsed.runId !== undefined) {
-      runtime = resolveVisibleAttempt(scope, { runId: parsed.runId, ...(parsed.attemptId === undefined ? {} : { attemptId: parsed.attemptId }) }, current, readAttempt);
-    } else {
-      const runs = listVisibleAttempts(service, scope);
-      if (runs.length === 0) {
-        ctx.ui.notify('no runs found', 'info');
-        return;
-      }
-      const labels = runs.map((run) => `${run.runId}/${run.attemptId} [${run.agentId}/${run.state}]`);
-      const selected = await ctx.ui.select('Select run to inspect', labels);
-      if (selected === undefined) return;
-      if (!isCurrent()) throw new SubagentRuntimeError('session branch changed', 'FORBIDDEN');
-      const picked = runs[labels.indexOf(selected)];
-      if (picked === undefined) throw new SubagentRuntimeError('selected attempt unavailable', 'NOT_FOUND');
-      runtime = resolveVisibleAttempt(scope, picked, current, readAttempt);
+      const runtime = resolveVisibleAttempt(scope, { runId: parsed.runId, ...(parsed.attemptId === undefined ? {} : { attemptId: parsed.attemptId }) }, current, readAttempt);
+      await openHub({ overview: { runId: runtime.runId, attemptId: runtime.attemptId } });
+      return;
     }
-    const ref = { runId: runtime.runId, attemptId: runtime.attemptId };
-    const active = () => {
-      const now = current(runtime.runId);
-      return now !== undefined && now.attemptId === runtime.attemptId && statePresentation(now.state, now.availability).active;
-    };
-    await showInspector(ctx.ui as never, `${runtime.runId.slice(0, 8)} · ${runtime.attemptId} · ${runtime.agentId} · ${runtime.state}`,
-      (width) => {
-        // 只在当前 attempt 仍是精确目标时读取新快照；否则保留打开时的已存视图。
-        const now = current(runtime.runId);
-        return formatAttemptDetail(now !== undefined && now.attemptId === runtime.attemptId ? now : runtime, width);
-      },
-      {
-        ...inspectorOptions(),
-        isCurrent,
-        live: true,
-        isActive: active,
-        subscribe: (listener) => service.subscribeAttempts([ref], listener),
-      });
+    await openHub({});
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -1007,7 +976,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           return;
         }
         case 'inspect':
-          await inspect(route.args, ctx, service, readAttempt, () => scopeStamp(ctx));
+          await inspect(route.args, ctx, service, readAttempt, () => scopeStamp(ctx), (options) => showHub(ctx.ui as never, hubHost(ctx), options));
           return;
         case 'sdd':
           await sddCommand(service, route.args, ctx);
