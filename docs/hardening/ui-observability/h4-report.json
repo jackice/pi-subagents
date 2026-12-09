@@ -1,0 +1,427 @@
+{
+  "commit": "8ef3ffddd7beeacad8e2438541b1bd900aea5128",
+  "dirty": false,
+  "platform": "darwin/arm64 node v25.9.0",
+  "versions": {
+    "node": "v25.9.0",
+    "packageVersion": "0.3.1",
+    "pi": "1.6.1"
+  },
+  "steps": [
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "durationMs": 2073,
+      "stdout": "",
+      "stderr": "$ tsc -p tsconfig.json --noEmit\n"
+    },
+    {
+      "name": "build",
+      "command": "bun run build",
+      "exitCode": 0,
+      "durationMs": 20,
+      "stdout": "Bundled 63 modules in 9ms\n\n  index.js            0.49 MB   (entry point)\n  protocol-v2.js      13.86 KB  (entry point)\n  detached-runner.js  103.1 KB  (entry point)\n  repair-cli.js       30.45 KB  (entry point)\n\n",
+      "stderr": "$ bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
+    },
+    {
+      "name": "test",
+      "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
+      "exitCode": 0,
+      "durationMs": 18637
+    },
+    {
+      "name": "candidate",
+      "command": "verify candidate tarballs",
+      "exitCode": 0,
+      "durationMs": 0
+    }
+  ],
+  "pass": true,
+  "tests": {
+    "total": 492,
+    "pass": 492,
+    "fail": 0,
+    "skipped": 0,
+    "mandatory": 165,
+    "violations": []
+  },
+  "uiGate": {
+    "pass": true,
+    "installEligible": true,
+    "errors": [],
+    "automated": {
+      "passed": [
+        {
+          "id": "U01",
+          "name": "[U01] cancel keeps the original attempt and command across a reordered refresh"
+        },
+        {
+          "id": "U01",
+          "name": "[U01] steer keeps the original attempt and command across a reordered refresh"
+        },
+        {
+          "id": "U01",
+          "name": "[U01] steer rejects the disappeared attempt even without an intervening render"
+        },
+        {
+          "id": "U01",
+          "name": "[U01] a branch epoch change invalidates an otherwise identical cancel target"
+        },
+        {
+          "id": "U02",
+          "name": "[U02] stale exact ref cannot control its run’s replacement attempt"
+        },
+        {
+          "id": "U02",
+          "name": "[U02] a late cancel ACK cannot mark the replacement attempt as cancelling"
+        },
+        {
+          "id": "U02",
+          "name": "[U02] local foreground controls do not claim remote delivery or confirmed cleanup"
+        },
+        {
+          "id": "U02",
+          "name": "[T04] facade control enforces session and branch ownership when a session manager exists"
+        },
+        {
+          "id": "U03",
+          "name": "[U03] an unknown cancellation cannot supersede the runner’s result"
+        },
+        {
+          "id": "U03",
+          "name": "[U03] concurrent and restarted dispatch cannot resend a lost ACK or accept conflicting payloads"
+        },
+        {
+          "id": "U03",
+          "name": "[U03] Unix socket accepts only the ACK matching exact attempt, nonce, sequence and command ID"
+        },
+        {
+          "id": "U03",
+          "name": "[U03] repeat confirmations do not reissue a command with an unknown receipt"
+        },
+        {
+          "id": "U03",
+          "name": "[U03] close stops render requests from an outstanding control"
+        },
+        {
+          "id": "U03",
+          "name": "[U03] product Inspector pins the selected historical ref and fences a changed branch"
+        },
+        {
+          "id": "U04",
+          "name": "[U04] 2 reverse completions keep request slots even with repeated agent IDs"
+        },
+        {
+          "id": "U04",
+          "name": "[U04] 4 reverse completions keep request slots even with repeated agent IDs"
+        },
+        {
+          "id": "U04",
+          "name": "[U04] a missing member stays in its slot and has no control ref; legacy and unavailable are distinct"
+        },
+        {
+          "id": "U04",
+          "name": "[U04] conflicting exact admission claims or unrelated same-run snapshots never get attributed by time"
+        },
+        {
+          "id": "U05",
+          "name": "[U05] a receipt keeps its original refs and orders saved members by index"
+        },
+        {
+          "id": "U05",
+          "name": "[U05] an authorized resume lineage keeps the original group, and evidence of reuse never replaces it"
+        },
+        {
+          "id": "U05",
+          "name": "[U05] missing authorized lineage never promotes an old snapshot or attaches a new run by matching task"
+        },
+        {
+          "id": "U06",
+          "name": "[U06] a partial result is not a successful invocation and only shows observed usage"
+        },
+        {
+          "id": "U06",
+          "name": "[U06] a saved single-attempt result has the same availability and usage semantics"
+        },
+        {
+          "id": "U06",
+          "name": "[U06] disconnected background work is visible but is not counted as running"
+        },
+        {
+          "id": "U06",
+          "name": "[U06] disconnection preserves raw state and does not increment terminal success; verdict and cleanup stay independent"
+        },
+        {
+          "id": "U07",
+          "name": "[U07] detail sections keep order and Usage is formatted, not JSON"
+        },
+        {
+          "id": "U07",
+          "name": "[U07] error keeps logical lines and stays ahead of details"
+        },
+        {
+          "id": "U08",
+          "name": "[U08] result preview preserves paragraphs, lists and fences up to grapheme budget"
+        },
+        {
+          "id": "U08",
+          "name": "[U08] over-budget result is grapheme-truncated with an exact inspect command"
+        },
+        {
+          "id": "U08",
+          "name": "[U03] inspect accepts an exact attempt only for a named run"
+        },
+        {
+          "id": "U09",
+          "name": "[U09] ANSI/OSC/bidi payloads never reach the rendered detail"
+        },
+        {
+          "id": "U09",
+          "name": "[U09] case folding that changes length degrades without corrupting the line"
+        },
+        {
+          "id": "U09",
+          "name": "[U09] grapheme helpers do not split combining or ZWJ sequences"
+        },
+        {
+          "id": "U10",
+          "name": "[U10] dashboard fits real height budgets and extreme widths"
+        },
+        {
+          "id": "U10",
+          "name": "[U10] dashboard keeps the selected ref across resize"
+        },
+        {
+          "id": "U10",
+          "name": "[U10] inspector honors the 90% height budget and returns [] at zero"
+        },
+        {
+          "id": "U10",
+          "name": "dashboard never exceeds extreme narrow widths"
+        },
+        {
+          "id": "U11",
+          "name": "[U11] query-shaped results never invent an execution state"
+        },
+        {
+          "id": "U11",
+          "name": "[U11] list, status, wait and error receipts never render as an execution Task"
+        },
+        {
+          "id": "U12",
+          "name": "[T49] outputPad is applied exactly once and lines stay within the outer width"
+        },
+        {
+          "id": "U12",
+          "name": "[T49] extreme widths degrade without throwing"
+        },
+        {
+          "id": "U13",
+          "name": "[U13] HUD disconnects background work explicitly and stays within one line when narrow"
+        },
+        {
+          "id": "U13",
+          "name": "hud caps the visible rows"
+        },
+        {
+          "id": "U13",
+          "name": "hud only shows background tasks"
+        },
+        {
+          "id": "U13",
+          "name": "hud degrades to one line on narrow terminals"
+        },
+        {
+          "id": "U14",
+          "name": "[U14] foreground batch refreshes a finished member without waiting for the first"
+        },
+        {
+          "id": "U14",
+          "name": "[U14] four members and an initial snapshot keep request order while completing out of order"
+        },
+        {
+          "id": "U15",
+          "name": "[T15] event stream reconnects and replays missed events; history gap resyncs"
+        },
+        {
+          "id": "U15",
+          "name": "reattach applies snapshot and subscribed events"
+        },
+        {
+          "id": "U15",
+          "name": "[T13] a detached result with the wrong nonce is not adopted"
+        },
+        {
+          "id": "U15",
+          "name": "strict start rejects when the initial subscribe fails"
+        },
+        {
+          "id": "U16",
+          "name": "[U16] live usage events reach subscribers and cannot rewrite the terminal receipt"
+        },
+        {
+          "id": "U16",
+          "name": "[T25] usage counts only this execution and is complete when everything is observed"
+        },
+        {
+          "id": "U16",
+          "name": "[T25] resumed execution reports only its own usage, not the whole history"
+        },
+        {
+          "id": "U16",
+          "name": "[T25] failure and cancellation keep observed usage and mark partial"
+        },
+        {
+          "id": "U17",
+          "name": "[U17] background receipts freeze after the tool returns"
+        },
+        {
+          "id": "U17",
+          "name": "[U17] foreground abort cancels observation without dispatching again"
+        },
+        {
+          "id": "U17",
+          "name": "a throwing subscriber does not block later subscribers"
+        },
+        {
+          "id": "U18",
+          "name": "[U18] dashboard coalesces subscription events and keeps no idle timer"
+        },
+        {
+          "id": "U18",
+          "name": "[U18] dashboard runs exactly one elapsed timer while work is active"
+        },
+        {
+          "id": "U18",
+          "name": "[U18] inspector only ticks while the exact attempt is active"
+        },
+        {
+          "id": "U18",
+          "name": "[U18] inspector subscription refreshes through the same throttle"
+        },
+        {
+          "id": "U18",
+          "name": "[U17] HUD mounts once per session epoch and removes once on epoch change"
+        },
+        {
+          "id": "U19",
+          "name": "[T34] the runtime depends on pi-ui and never on pi-tui directly"
+        },
+        {
+          "id": "U19",
+          "name": "[T34] the built bundle keeps pi-ui external so the host resolves one copy"
+        },
+        {
+          "id": "U19",
+          "name": "[T34] pi-ui is importable from a clean install and exposes the contract we use"
+        },
+        {
+          "id": "U20",
+          "name": "[T74] the release registers only the task tool and keeps the /subagents commands"
+        },
+        {
+          "id": "U21",
+          "name": "[U21] gate rejects a missing required test name"
+        },
+        {
+          "id": "U21",
+          "name": "[U21] gate rejects skipped, duplicate and failed required tests"
+        },
+        {
+          "id": "U21",
+          "name": "[U21] gate rejects missing, duplicate or incomplete requirements"
+        },
+        {
+          "id": "U21",
+          "name": "[U21] gate rejects stale evidence and candidate hash mismatch"
+        },
+        {
+          "id": "U21",
+          "name": "[U21] full mode refuses skip-tests and skip-pack"
+        },
+        {
+          "id": "U22",
+          "name": "[T74] the release registers only the task tool and keeps the /subagents commands"
+        }
+      ],
+      "failures": [],
+      "pass": true
+    },
+    "manual": {
+      "passed": [
+        {
+          "id": "U12.pad-matrix",
+          "evidence": "evidence/h4-pad-matrix.txt"
+        },
+        {
+          "id": "U12.html-export",
+          "evidence": "evidence/h4-html-export.txt"
+        },
+        {
+          "id": "U19.candidate-dependency",
+          "evidence": "evidence/h4-candidates.txt"
+        },
+        {
+          "id": "U20.host-matrix",
+          "evidence": "evidence/h4-host-matrix.md"
+        },
+        {
+          "id": "U20.ghostty-visual",
+          "evidence": "evidence/h4-visual-signoff.md"
+        }
+      ],
+      "pending": [],
+      "failures": [],
+      "pass": true
+    },
+    "postinstall": {
+      "passed": [
+        {
+          "id": "U22.postinstall",
+          "evidence": "evidence/h4-postinstall.json"
+        }
+      ],
+      "pending": [],
+      "failures": [],
+      "pass": true
+    },
+    "candidates": {
+      "pass": true,
+      "checks": [
+        {
+          "name": "pi-ui",
+          "file": "candidates/jackice-pi-ui-0.11.2.tgz",
+          "sha256": "a70284c0ec7b7bd986446a1ea404169da03ee5447c150a88f3cdb980b72231f8",
+          "version": "0.11.2"
+        },
+        {
+          "name": "pi-subagents",
+          "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
+          "sha256": "75b1e92f3ae749130cf7b6349bfb47398d3a0220d19ea238dd71a904ca2c7908",
+          "version": "0.3.1"
+        }
+      ]
+    },
+    "releasePass": false
+  },
+  "installEligible": true,
+  "releasePass": false,
+  "candidates": {
+    "pass": true,
+    "checks": [
+      {
+        "name": "pi-ui",
+        "file": "candidates/jackice-pi-ui-0.11.2.tgz",
+        "sha256": "a70284c0ec7b7bd986446a1ea404169da03ee5447c150a88f3cdb980b72231f8",
+        "version": "0.11.2"
+      },
+      {
+        "name": "pi-subagents",
+        "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
+        "sha256": "75b1e92f3ae749130cf7b6349bfb47398d3a0220d19ea238dd71a904ca2c7908",
+        "version": "0.3.1"
+      }
+    ]
+  }
+}
