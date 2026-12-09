@@ -1,5 +1,5 @@
 {
-  "commit": "d39908945440b441c47b62caa538630d67abd6df",
+  "commit": "b06d923548630e45abf9c6e50e93fad91ed00aff",
   "dirty": false,
   "platform": "darwin/arm64 node v25.9.0",
   "versions": {
@@ -12,7 +12,7 @@
       "name": "typecheck",
       "command": "bun run typecheck",
       "exitCode": 0,
-      "durationMs": 2138,
+      "durationMs": 2069,
       "stdout": "",
       "stderr": "$ tsc -p tsconfig.json --noEmit\n"
     },
@@ -21,14 +21,14 @@
       "command": "bun run build",
       "exitCode": 0,
       "durationMs": 18,
-      "stdout": "Bundled 65 modules in 7ms\n\n  index.js            0.50 MB    (entry point)\n  protocol-v2.js      13.86 KB   (entry point)\n  detached-runner.js  103.86 KB  (entry point)\n  repair-cli.js       30.45 KB   (entry point)\n\n",
+      "stdout": "Bundled 65 modules in 7ms\n\n  index.js            0.51 MB    (entry point)\n  protocol-v2.js      13.86 KB   (entry point)\n  detached-runner.js  104.19 KB  (entry point)\n  repair-cli.js       30.45 KB   (entry point)\n\n",
       "stderr": "$ bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
     },
     {
       "name": "test",
       "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
       "exitCode": 0,
-      "durationMs": 19212
+      "durationMs": 17730
     },
     {
       "name": "candidate",
@@ -39,8 +39,8 @@
   ],
   "pass": true,
   "tests": {
-    "total": 508,
-    "pass": 508,
+    "total": 510,
+    "pass": 510,
     "fail": 0,
     "skipped": 0,
     "mandatory": 165,
@@ -597,7 +597,7 @@
         {
           "name": "pi-subagents",
           "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
-          "sha256": "d0722a2df0aeb1f474dd75b5c12bf029199e8a31fb44489f1d57b5bd6aec9c7d",
+          "sha256": "a8a14f95b349651ebec8c45a0ec8cde9acba2927e1c0408eac9074a23825b89e",
           "version": "0.3.1"
         }
       ]
@@ -618,7 +618,7 @@
       {
         "name": "pi-subagents",
         "file": "candidates/jackice-pi-subagents-0.3.1.tgz",
-        "sha256": "d0722a2df0aeb1f474dd75b5c12bf029199e8a31fb44489f1d57b5bd6aec9c7d",
+        "sha256": "a8a14f95b349651ebec8c45a0ec8cde9acba2927e1c0408eac9074a23825b89e",
         "version": "0.3.1"
       }
     ]
