@@ -218,3 +218,38 @@ test('[C04] 定义详情只显示真实字段，inherit/缺省不伪装', async 
   assert.match(text, /Tools: —/);
   assert.match(text, /Source: \/tmp\/agents\/probe.md/);
 });
+
+test('[H5] 兄弟分支失效后清空旧内容并忽略迟到事件', async () => {
+  const { showHub } = await import('../../src/ui/hub.ts');
+  let current = true;
+  let late: (() => void) | undefined;
+  let component: Component | undefined;
+  const run: AgentRun = {
+    runId: 'run-sibling', attemptId: 'attempt-left', agentId: 'left-agent', task: 'left task', mode: 'foreground',
+    state: 'running', cwd: '/tmp', tools: ['read'], queuedAt: 1, startedAt: 2, lastTool: 'read',
+    usage: { completeness: 'partial' }, cleanup: 'pending', revision: 2, sessionId: 's', branchId: 'left',
+  };
+  const ui = {
+    custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => Component) => {
+      component = factory({ requestRender: () => {}, terminal: { rows: 30 } }, {}, undefined, () => {});
+      return 'closed';
+    },
+  };
+  await showHub(ui as never, {
+    runs: () => (current ? [run] : []),
+    definitions: () => [],
+    history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
+    getRun: () => (current ? run : undefined),
+    isCurrent: () => current,
+    subscribe: (listener) => { late = listener; return () => {}; },
+    settings: { sort: 'time', colors: {} },
+  }, { page: 'runs' });
+  assert.ok(component);
+  assert.match(component.render(120).join('\n'), /left-agent/);
+  current = false;
+  late?.();
+  const cleared = component.render(120).join('\n');
+  assert.match(cleared, /session branch changed/);
+  assert.doesNotMatch(cleared, /left-agent|left task/);
+  component.dispose?.();
+});
