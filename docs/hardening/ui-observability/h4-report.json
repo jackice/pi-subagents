@@ -1,5 +1,5 @@
 {
-  "commit": "e3d7ae2848766f469177e9589efb8e3e62ac3e37",
+  "commit": "0bdaef682f81b79e76aee47a0f9e3874b85af867",
   "dirty": false,
   "platform": "darwin/arm64 node v25.9.0",
   "versions": {
@@ -12,7 +12,7 @@
       "name": "typecheck",
       "command": "bun run typecheck",
       "exitCode": 0,
-      "durationMs": 2042,
+      "durationMs": 2032,
       "stdout": "",
       "stderr": "$ tsc -p tsconfig.json --noEmit\n"
     },
@@ -21,14 +21,14 @@
       "command": "bun run build",
       "exitCode": 0,
       "durationMs": 17,
-      "stdout": "Bundled 63 modules in 6ms\n\n  index.js            0.49 MB    (entry point)\n  protocol-v2.js      13.86 KB   (entry point)\n  detached-runner.js  103.86 KB  (entry point)\n  repair-cli.js       30.45 KB   (entry point)\n\n",
+      "stdout": "Bundled 63 modules in 7ms\n\n  index.js            0.49 MB    (entry point)\n  protocol-v2.js      13.86 KB   (entry point)\n  detached-runner.js  103.86 KB  (entry point)\n  repair-cli.js       30.45 KB   (entry point)\n\n",
       "stderr": "$ bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui\n"
     },
     {
       "name": "test",
       "command": "/Users/jackice/.local/share/mise/installs/node/25.9.0/bin/node --test --test-reporter=tap tests/unit/*.test.ts tests/integration/*.test.ts",
       "exitCode": 0,
-      "durationMs": 21098
+      "durationMs": 19640
     },
     {
       "name": "candidate",
@@ -39,8 +39,8 @@
   ],
   "pass": true,
   "tests": {
-    "total": 503,
-    "pass": 503,
+    "total": 507,
+    "pass": 507,
     "fail": 0,
     "skipped": 0,
     "mandatory": 165,
@@ -591,7 +591,7 @@
         {
           "name": "pi-ui",
           "file": "candidates/jackice-pi-ui-0.11.2.tgz",
-          "sha256": "a70284c0ec7b7bd986446a1ea404169da03ee5447c150a88f3cdb980b72231f8",
+          "sha256": "85423386a4c947bef06c6577b77ce02e0b7829331cfce53a1bbcbc9434c2b004",
           "version": "0.11.2"
         },
         {
@@ -612,7 +612,7 @@
       {
         "name": "pi-ui",
         "file": "candidates/jackice-pi-ui-0.11.2.tgz",
-        "sha256": "a70284c0ec7b7bd986446a1ea404169da03ee5447c150a88f3cdb980b72231f8",
+        "sha256": "85423386a4c947bef06c6577b77ce02e0b7829331cfce53a1bbcbc9434c2b004",
         "version": "0.11.2"
       },
       {
