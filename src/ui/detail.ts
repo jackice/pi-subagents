@@ -89,8 +89,9 @@ export function formatAttemptDetail(run: AgentRun, width: number, context: Attem
   if (context.name !== undefined) lines.push(truncate(`name: ${context.name}`, limit));
   lines.push(truncate(`cwd: ${run.cwd}`, limit));
   lines.push(truncate(`tools: ${run.tools.length === 0 ? '—' : run.tools.join(', ')}`, limit));
-  if (run.sessionPath === undefined) lines.push(truncate('sessionPath: —', limit));
-  else lines.push(truncate(`sessionPath: ${run.sessionPath}`, limit));
+  const sessionPath = run.sessionPath ?? run.observation?.sessionPath;
+  if (sessionPath === undefined) lines.push(truncate('sessionPath: —', limit));
+  else lines.push(truncate(`sessionPath: ${sessionPath}${run.sessionPath === undefined ? ' (observing)' : ''}`, limit));
   if (run.reusedFrom !== undefined) lines.push(truncate(`reusedFrom: ${run.reusedFrom.runId ?? '—'}/${run.reusedFrom.attemptId}`, limit));
   if (run.availability !== undefined) lines.push(truncate(`availability: ${run.availability}`, limit));
   if (run.nodeId !== undefined) lines.push(truncate(`nodeId: ${run.nodeId}`, limit));

@@ -49,3 +49,16 @@ test('invalid task results render one compact rejection card', async () => {
   assert.match(text, /agent not found: pi/);
   assert.doesNotMatch(text, /0 agents/);
 });
+
+test('running attempt details expose the observation session path', async () => {
+  const { formatAttemptDetail } = await import('../../src/ui/detail.ts');
+  const lines = formatAttemptDetail({
+    ...run,
+    state: 'running',
+    endedAt: undefined,
+    output: undefined,
+    observation: { sessionPath: '/tmp/child.jsonl', coverage: 'exact', startAnchor: 'root' },
+  }, 80);
+  const text = lines.join('\n');
+  assert.match(text, /sessionPath: \/tmp\/child\.jsonl \(observing\)/);
+});
