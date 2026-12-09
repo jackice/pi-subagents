@@ -3,7 +3,7 @@
 - 时间：2026-12-09
 - 目标宿主：Pi 1.8.0（隔离 agentDir）
 - 候选：pi-ui 0.11.2 + pi-subagents 0.3.1 bundle
-- 结论：**H5-A 通过；H5-B 已通过精确绑定、运行中内容、A→B、重启、detached 首次与 reattach 切片；真实 `/tree` 切支与 detached 断线/lease 切换尚未通过，H6 不得开工。**
+- 结论：**H5-A 通过；H5-B 已通过精确绑定、运行中内容、A→B、重启、detached 首次/reattach/断线切片；真实 `/tree` 切支与 lease 切换尚未演练，H6 不得开工。**
 
 ## 探针组成
 
@@ -13,7 +13,8 @@
 | `tests/pty/h5-child-provider.ts` | 子会话 faux provider：先 `read` 工具调用，再慢速 assistant 文本 |
 | `tests/pty/h5-busy.py` | 真实 Pi PTY：启动前台 Task、打开 overlay、观察已提交内容、关闭后等待终态 |
 | `tests/pty/h5-resume.py` | 两进程 A→B：A 失败并确认 cleanup，B resume 同一 Session；运行中验证 ATTEMPTS=2/BOUND=yes |
-| `tests/pty/h5-detached.py` | detached 首次执行：observation.json 在 prompt 前写入，运行中 BOUND=yes |
+| `tests/pty/h5-detached.py` | detached 首次执行 + 父进程重启 reattach |
+| `tests/pty/h5-disconnect.py` | 杀掉 detached runner，验证 run 变 interrupted 且页面不保留 running 假状态 |
 
 ## H5-A：前台 busy 入口
 
@@ -55,7 +56,8 @@
 - 父进程重启后按精确 ref 恢复：已覆盖（Phase B 为新进程）。
 - detached 首次执行：已通过；runner 在 prompt 前写入 `attempts/<id>/observation.json`，父进程运行中可读并显示 `BOUND=yes`、`STATE=running`。
 - detached 父进程重启/reattach：已通过；Phase A 打开观察后杀掉父进程，Phase B 新进程仍看到同一 running attempt 的 `BOUND=yes`。
-- detached 断线/lease 切换尚未覆盖。
+- detached 断线：已通过；SIGKILL runner 后 run 变为 `interrupted`，观察页刷新不再显示 `STATE=running`，保留最后确认的 binding/内容。
+- detached lease 切换尚未覆盖。
 - `message_end` 与持久化提交先后、未提交 delta 的 partial 标记。
 - 60s+ 长时间观察、240 records/2MiB 预算与性能。
 
