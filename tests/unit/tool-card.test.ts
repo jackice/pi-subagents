@@ -32,3 +32,20 @@ test('text component wraps long lines instead of truncating', async () => {
   assert.ok(lines.length > 1);
   assert.ok(lines.every((line) => line.length <= 40));
 });
+
+test('invalid task results render one compact rejection card', async () => {
+  const { createTaskCardRenderers } = await import('../../src/ui/tool-card.ts');
+  const renderers = createTaskCardRenderers();
+  const component = renderers.renderResult({
+    content: [{ type: 'text', text: 'agent not found: pi' }],
+    details: undefined,
+    isError: true,
+  }, { expanded: false, isPartial: false }, {} as never, {
+    state: { hasResult: false, hasCall: true } as never,
+    outputPad: 1,
+  } as never);
+  const text = component.render(80).join('\n');
+  assert.match(text, /Task rejected/);
+  assert.match(text, /agent not found: pi/);
+  assert.doesNotMatch(text, /0 agents/);
+});
