@@ -1,18 +1,18 @@
-
- ╭─Subagents dashboard 2 runs                               d ╮
- │ ┌─ Tasks ───────────────────────────────────────────────┐  │
- │ │  Review the fixture 2 · foreground                    │  │
- │ │> 1. SpecReview ✓ succeeded                            │  │
- │ │  2. QualityReview ✓ succeeded                         │  │
- │ │                                                       │  │
- │ │                                                       │  │
- │ │                                                       │  │
- ╰─│                                                       │──╯
-   │                                                       │
- CH│                                                       │
-   │                                                       │
-───│                                                       │────
-   │                                                       │
-───└───────────────────────────────────────────────────────┘────
-/pr↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sor…
-↓67 R1.7k W2.6k CH65.7% 1.3%/200k (auto)                  faux-1
+ Run the task tool now.
+Subagents dashboard  2 runs  focus=runs
+┌─ Tasks ───────────────┬─ oracle · ○ queued ──────────────────┐
+│  Revie… 2 · foreground│oracle · ○ queued                     │
+│> 1. SpecReview ○ queue│Task                                  │
+│  2. QualityReview ○ qu│Read fixture.txt and reply CHILD_DONE │
+│                       │                                      │
+│                       │Execution                             │
+│                       │foreground · elapsed — · last tool: — │
+│                       │Usage: —                              │
+│                       │Cleanup: pending · Review: unverified │
+│                       │                                      │
+│                       │─────────────── Result ───────────────│
+│                       │—                                     │
+│                       │────────────── Details ───────────────│
+└───────────────────────┴──────────────────────────────────────┘
+↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time…
+↓64 W1.7k CH0.0% 0.9%/200k (auto)               (faux-h5) faux-1

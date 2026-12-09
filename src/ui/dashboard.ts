@@ -438,5 +438,5 @@ export async function showDashboard(
       },
       dispose,
     };
-  }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '90%' } });
+  }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '100%' } });
 }

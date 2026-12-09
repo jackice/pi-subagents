@@ -240,6 +240,51 @@ function viewFromDetails(details: unknown): TaskCardView | undefined {
   return { goal: typeof record.goal === 'string' ? record.goal : 'task', mode, members };
 }
 
+interface QueryCard {
+  readonly title: string;
+  readonly rows: readonly string[];
+}
+
+/** list/status/control 结果不是执行结果：用独立卡片，绝不冒充 Task 成员。 */
+function queryCardOf(details: unknown): QueryCard | undefined {
+  const record = objectOf(details);
+  if (record === undefined) return undefined;
+  if (Array.isArray(record.agents)) {
+    const agents = record.agents.flatMap((value) => {
+      const agent = objectOf(value);
+      if (agent === undefined || typeof agent.id !== 'string') return [];
+      const tools = Array.isArray(agent.tools) ? agent.tools.filter((tool): tool is string => typeof tool === 'string') : [];
+      const mutating = agent.mutating === true ? ' · mutating' : '';
+      return [`${agent.id}${mutating}${tools.length === 0 ? '' : ` · ${tools.join(', ')}`}`];
+    });
+    const rows = agents.slice(0, 12);
+    if (agents.length > rows.length) rows.push(`+${agents.length - rows.length} more`);
+    return { title: 'Agents', rows: [`${agents.length} agent${agents.length === 1 ? '' : 's'}`, ...rows] };
+  }
+  if (Array.isArray(record.runs)) {
+    const runs = record.runs.flatMap((value) => {
+      const run = objectOf(value);
+      if (run === undefined || typeof run.runId !== 'string') return [];
+      return [`${run.runId.slice(0, 8)} ${typeof run.agent === 'string' ? run.agent : 'agent'} · ${typeof run.state === 'string' ? run.state : 'unknown'}`];
+    });
+    const rows = runs.slice(0, 12);
+    if (runs.length > rows.length) rows.push(`+${runs.length - rows.length} more`);
+    return { title: 'Runs', rows: [`${runs.length} run${runs.length === 1 ? '' : 's'}`, ...rows] };
+  }
+  if (typeof record.state === 'string' && objectOf(record.receipt) !== undefined) {
+    const receipt = objectOf(record.receipt)!;
+    return {
+      title: 'Control',
+      rows: [
+        `state: ${record.state}`,
+        ...(typeof receipt.state === 'string' ? [`receipt: ${receipt.state}`] : []),
+        ...(typeof receipt.commandId === 'string' ? [`command: ${receipt.commandId.slice(0, 8)}`] : []),
+      ],
+    };
+  }
+  return undefined;
+}
+
 function resultStatus(view: TaskCardView | undefined, isError: boolean, partial: boolean): ToolStatus {
   const members = view?.members;
   if (members === undefined) return isError ? 'error' : partial ? 'running' : 'unknown';
@@ -272,8 +317,18 @@ export function createTaskCardRenderers(): TaskRenderers {
     },
     renderResult: (result, options, theme, context) => {
       context.state.hasResult = true;
-      const view = viewFromDetails(result.details);
+      const query = queryCardOf(result.details);
       const pad = context.outputPad ?? 1;
+      if (query !== undefined) {
+        const card = new ToolCard(fromPiTheme(theme ?? plainTheme()), {
+          title: query.title,
+          status: 'success',
+          sections: [{ rows: [...query.rows] }],
+        });
+        const inset = new Inset(card, pad);
+        return { render: (width: number) => [...inset.render(width)], invalidate: () => inset.invalidate() };
+      }
+      const view = viewFromDetails(result.details);
       const status = resultStatus(view, result.isError === true, options.isPartial);
       const expandedView = { ...(view ?? viewFromArgs({})), expanded: options.expanded };
       const card = {

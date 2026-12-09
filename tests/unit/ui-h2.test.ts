@@ -136,22 +136,29 @@ test('[U11] query-shaped results never invent an execution state', () => {
   const context = () => ({ state: {}, outputPad: 1 });
   const query = { details: { state: 'found', receipt: { state: 'delivered' } }, isError: false };
   const rendered = renderers.renderResult(query, { expanded: false, isPartial: false }, plainTheme(), context()).render(60).join('\n');
-  assert.doesNotMatch(rendered, /✓|succeeded|running|●/);
+  assert.match(rendered, /Control/);
+  assert.doesNotMatch(rendered, /0 agents|· queued|· running|succeeded/);
 });
 
-test('[U11] list, status, wait and error receipts never invent execution success', () => {
+test('[U11] list, status, wait and error receipts never render as an execution Task', () => {
   const renderers = createTaskCardRenderers();
   const context = () => ({ state: {}, outputPad: 1 });
-  const shapes = [
-    { details: { agents: [{ id: 'worker', description: 'w', tools: ['read'], mutating: false }] }, isError: false },
-    { details: { runs: [{ runId: 'r1', attemptId: 'a1', agent: 'worker', mode: 'background', state: 'queued', cleanup: 'pending' }] }, isError: false },
-    { details: { state: 'found', receipt: { state: 'delivered', commandId: 'c1' } }, isError: false },
+  const render = (shape: { details: unknown; isError: boolean }) => renderers.renderResult(shape, { expanded: false, isPartial: false }, plainTheme(), context()).render(80).join('\n');
+  const agents = render({ details: { agents: [{ id: 'worker', description: 'w', tools: ['read'], mutating: false }] }, isError: false });
+  assert.match(agents, /Agents/);
+  assert.doesNotMatch(agents, /Task|0 agents|queued|succeeded/);
+  const runs = render({ details: { runs: [{ runId: 'r1', attemptId: 'a1', agent: 'worker', mode: 'background', state: 'queued', cleanup: 'pending' }] }, isError: false });
+  assert.match(runs, /Runs/);
+  assert.doesNotMatch(runs, /Task|0 agents/);
+  const control = render({ details: { state: 'found', receipt: { state: 'delivered', commandId: 'c1' } }, isError: false });
+  assert.match(control, /Control/);
+  assert.doesNotMatch(control, /Task|agents/);
+  for (const shape of [
     { details: { items: [{ index: 0, agentId: 'worker', ref: { runId: 'r1', attemptId: 'a1' }, outcome: { kind: 'admitted' } }] }, isError: false },
     { details: { items: [{ index: 0, agentId: 'worker', outcome: { kind: 'unavailable', reason: 'missing' } }] }, isError: false },
     { details: null, isError: true },
-  ];
-  for (const shape of shapes) {
-    const rendered = renderers.renderResult(shape, { expanded: false, isPartial: false }, plainTheme(), context()).render(80).join('\n');
+  ]) {
+    const rendered = render(shape);
     assert.doesNotMatch(rendered, /✓|· succeeded|Review PASS/, rendered);
   }
 });

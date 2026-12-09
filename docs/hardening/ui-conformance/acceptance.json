@@ -207,7 +207,7 @@
             "darwin",
             "linux"
           ],
-          "sha256": "5e82b0ad40d5715f4f4f6f43b31b845edd132c43d2aff120828d05651afe7a10"
+          "sha256": "60a20fe10fa9f1fb131b4f9444d69cef1aa3da3edaf9ae5a7f8000bce0eb47af"
         }
       ]
     },
@@ -224,7 +224,7 @@
             "darwin",
             "linux"
           ],
-          "sha256": "1a9a4da64ffe76e3811f41c6ae24d3c8b8aa2b2d2a9fdb1a438fcfe9d258f0d4"
+          "sha256": "2968f883178e8ab38fe6dfdb637457a165c70e7b7c69cccd47e003a5dadaae7b"
         },
         {
           "id": "U20.ghostty-visual",
@@ -276,7 +276,7 @@
     "pi-subagents": {
       "file": "candidates/jackice-pi-subagents-0.2.2.tgz",
       "version": "0.2.2",
-      "sha256": "538e040028eb24a1c1a76275d47266bded0ecc5dcd6efef582452368b5d90825",
+      "sha256": "67fd9a9d936a427e2bab05b365a37d2522856e83f52dfa1984102390430b0d9d",
       "bundleProvenance": true
     }
   }
