@@ -3,7 +3,7 @@
 - 时间：2026-12-09
 - 目标宿主：Pi 1.8.0（隔离 agentDir）
 - 候选：pi-ui 0.11.2 + pi-subagents 0.3.1 bundle
-- 结论：**H5-A 通过；H5-B 已通过“精确 Attempt 绑定 + 运行中已提交内容 + A→B 同 Session + 重启后精确 ref”切片；切支和 detached 重连尚未通过，H6 不得开工。**
+- 结论：**H5-A 通过；H5-B 已通过“精确 Attempt 绑定 + 运行中已提交内容 + A→B 同 Session + 重启后精确 ref + detached 首次执行”切片；兄弟切支与 detached 重连尚未通过，H6 不得开工。**
 
 ## 探针组成
 
@@ -13,6 +13,7 @@
 | `tests/pty/h5-child-provider.ts` | 子会话 faux provider：先 `read` 工具调用，再慢速 assistant 文本 |
 | `tests/pty/h5-busy.py` | 真实 Pi PTY：启动前台 Task、打开 overlay、观察已提交内容、关闭后等待终态 |
 | `tests/pty/h5-resume.py` | 两进程 A→B：A 失败并确认 cleanup，B resume 同一 Session；运行中验证 ATTEMPTS=2/BOUND=yes |
+| `tests/pty/h5-detached.py` | detached 首次执行：observation.json 在 prompt 前写入，运行中 BOUND=yes |
 
 ## H5-A：前台 busy 入口
 
@@ -51,7 +52,8 @@
 - ~~A→B resume 同一原生 Session~~：已用两进程探针通过；A=failed 经 confirm cleanup 后 resume 为 B，两个 attempt 记录保留，共享同一 sessionPath，B 运行中 `ATTEMPTS=2`、`BOUND=yes`。
 - 同分支追加保持 ref/scroll，兄弟分支延迟事件清屏。
 - 父进程重启后按精确 ref 恢复：已覆盖（Phase B 为新进程）。
-- detached 首次/reattach、断线尚未覆盖。
+- detached 首次执行：已通过；runner 在 prompt 前写入 `attempts/<id>/observation.json`，父进程运行中可读并显示 `BOUND=yes`、`STATE=running`。
+- detached reattach/断线/lease 切换尚未覆盖。
 - `message_end` 与持久化提交先后、未提交 delta 的 partial 标记。
 - 60s+ 长时间观察、240 records/2MiB 预算与性能。
 

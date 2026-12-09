@@ -174,6 +174,13 @@ async function main(): Promise<void> {
     ...(manifest.genericSchema === true ? { genericSchema: true } : {}),
     ...(manifest.stageSkill === undefined ? {} : { stageSkill: manifest.stageSkill }),
     ...(manifest.inputPaths === undefined ? {} : { inputPaths: manifest.inputPaths }),
+    onObservation: (binding) => {
+      const dir = path.join(manifest.agentDir, 'subagents', 'runs', manifest.runId, 'attempts', manifest.attemptId);
+      void mkdir(dir, { recursive: true })
+        .then(() => writeFile(path.join(dir, 'observation.json'), JSON.stringify(binding)))
+        .catch(() => undefined);
+      publish({ type: 'observation', ...binding });
+    },
     onTool: (toolName, phase, isError) => {
       if (phase === 'start') lastTool = toolName;
       const event = { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) };

@@ -49,7 +49,16 @@ function newestRun(): { runId?: string; attemptId?: string; state?: string; sess
   };
   walk(root);
   if (newest === undefined) return undefined;
-  try { return JSON.parse(readFileSync(newest.file, 'utf8')); } catch { return undefined; }
+  try {
+    const run = JSON.parse(readFileSync(newest.file, 'utf8'));
+    if (run.observation === undefined) {
+      try {
+        const observation = JSON.parse(readFileSync(path.join(path.dirname(newest.file), 'observation.json'), 'utf8'));
+        run.observation = observation;
+      } catch { /* no observation file */ }
+    }
+    return run;
+  } catch { return undefined; }
 }
 
 function attemptCount(runId: string | undefined): number {
@@ -91,13 +100,14 @@ interface ProbeComponent {
 }
 
 export default function h5BusyProbe(pi: ExtensionAPI): void {
+  const background = process.env.H5_MODE === 'background';
   const faux = fauxProvider({ provider: 'h5', api: 'faux', models: [{ id: 'local', reasoning: false }], tokensPerSecond: 5 });
   faux.setResponses([
     fauxAssistantMessage(fauxToolCall('task', {
-      action: 'run', goal: 'H5 busy probe', mode: 'foreground',
-      tasks: [{ agent: 'h5-worker', task: 'child slow task', name: 'SlowChild' }],
+      action: 'run', goal: 'H5 busy probe', mode: background ? 'background' : 'foreground',
+      tasks: [{ agent: 'h5-worker', task: background ? 'detached slow task' : 'child slow task', name: 'SlowChild' }],
     }, { id: 'h5-task-call' }), { stopReason: 'toolUse' }),
-    fauxAssistantMessage('H5_PARENT_DONE'),
+    fauxAssistantMessage(background ? 'H5_BG_DONE' : 'H5_PARENT_DONE'),
   ]);
   pi.registerProvider(faux.provider);
 

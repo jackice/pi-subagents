@@ -331,3 +331,34 @@ test('reattach applies snapshot and subscribed events', async () => {
   listener?.({ type: 'tool_start', toolName: 'grep' });
   assert.equal(service.get('remote')?.lastTool, 'grep');
 });
+
+test('[H6] observation binding is exposed before the run settles', async () => {
+  const observed: string[] = [];
+  const fake = controlledBackend();
+  const service = new SubagentService({
+    backend: {
+      async start(input) {
+        input.onObservation?.({
+          sessionPath: '/tmp/subagents/sessions/child.jsonl',
+          nativeSessionId: 'native-1',
+          startAnchor: 'root',
+          coverage: 'exact',
+        });
+        return fake.backend.start(input);
+      },
+    },
+    onObservation: (run) => observed.push(`${run.attemptId}:${run.observation?.sessionPath ?? 'none'}:${run.revision}`),
+  });
+  const pending = service.run({ agent, task: 'observe', mode: 'foreground', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const live = fake.handles[0]!;
+  assert.equal(live.input.onObservation === undefined, false);
+  const during = service.get(live.input.runId);
+  assert.equal(during?.observation?.sessionPath, '/tmp/subagents/sessions/child.jsonl');
+  assert.equal(during?.observation?.startAnchor, 'root');
+  assert.ok((during?.revision ?? 0) > 1);
+  assert.equal(observed.length, 1);
+  live.finish({ output: 'ok', usage: { completeness: 'partial' } });
+  await pending;
+  assert.equal(service.get(live.input.runId)?.observation?.sessionPath, '/tmp/subagents/sessions/child.jsonl');
+});
