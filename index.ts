@@ -24,6 +24,7 @@ import { createHudWidgetController } from './src/ui/hud-widget.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { SUBAGENT_COMMANDS, routeSubagentsCommand, subagentsHelpLines } from './src/integration/command-router.ts';
 import { buildHistorySnapshot } from './src/integration/history-snapshot.ts';
+import { AttemptTranscriptReader } from './src/observation/attempt-transcript.ts';
 import { captureObservationIdentity, observationState } from './src/integration/observation-scope.ts';
 import { showHub, type HubHost } from './src/ui/hub.ts';
 import type { DashboardControlIntent } from './src/ui/dashboard.ts';
@@ -886,6 +887,25 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       onSteer: (intent, message) => submitLocalControl(ctx, intent, { kind: 'steer', message }),
       settings: loadUiSettings().dashboard,
       taskToolActive: typeof pi.getActiveTools === 'function' ? pi.getActiveTools().includes('task') : false,
+      transcript: (ref) => {
+        const scope = scoped();
+        if (scope === undefined) return undefined;
+        const current = service.get(ref.runId);
+        const run = current?.attemptId === ref.attemptId
+          ? (isVisibleAttempt(current, scope) ? current : undefined)
+          : (() => { const stored = readAttempt(ref); return stored !== undefined && isVisibleAttempt(stored, scope) ? stored : undefined; })();
+        if (run === undefined) return undefined;
+        const sessionPath = run.observation?.sessionPath ?? run.sessionPath;
+        if (sessionPath === undefined) return undefined;
+        return {
+          reader: new AttemptTranscriptReader({
+            sessionPath,
+            agentDir: agentDirectory(),
+            live: statePresentation(run.state, run.availability).active ? 'live' : 'not-live',
+          }),
+          subscribe: (listener: () => void) => service.subscribeAllAttempts(() => { if (isCurrent()) listener(); }),
+        };
+      },
     };
   }
 

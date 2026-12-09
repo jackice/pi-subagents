@@ -5,6 +5,7 @@ import {
   SplitPane,
   StatusLine,
   TreeList,
+  MarkdownView,
   plainTheme,
   truncate,
   type Renderable,
@@ -14,6 +15,8 @@ import {
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { DashboardSort, ThemeColor } from '../definitions/ui-settings.ts';
 import type { HistoryRow, HistorySnapshot } from '../integration/history-snapshot.ts';
+import { AttemptTranscriptReader, type TranscriptEntry, type TranscriptPage } from '../observation/attempt-transcript.ts';
+import { TranscriptObserver } from '../observation/transcript-observer.ts';
 import { subagentsHelpLines } from '../integration/command-router.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { DashboardControlIntent, DashboardControlReceipt } from './dashboard.ts';
@@ -22,7 +25,7 @@ import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
 import { statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 
 export type HubPage = 'runs' | 'agents' | 'history';
-type Page = HubPage | 'overview' | 'help' | 'report';
+type Page = HubPage | 'overview' | 'help' | 'report' | 'transcript';
 
 export interface HubHost {
   runs(): readonly AgentRun[];
@@ -39,6 +42,7 @@ export interface HubHost {
   onSteer?: (intent: DashboardControlIntent, message: string) => Promise<DashboardControlReceipt>;
   settings: { sort: DashboardSort; colors: Readonly<Record<string, ThemeColor>> };
   taskToolActive?: boolean;
+  transcript?(ref: { runId: string; attemptId: string }): { reader: AttemptTranscriptReader; subscribe?: (listener: () => void) => () => void } | undefined;
 }
 
 export interface HubOptions {
@@ -115,6 +119,13 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let actionMessage = '';
     let pending: PendingControl | undefined;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let transcriptPage: TranscriptPage | undefined;
+    let transcriptObserver: TranscriptObserver | undefined;
+    let transcriptError = '';
+    let transcriptFollow = true;
+    let transcriptExpand = false;
+    let transcriptScroll = 0;
+    let transcriptBack: Page = 'runs';
     const unsubscribe = host.subscribe?.(() => {
       if (closed || refreshTimer !== undefined) return;
       refreshTimer = setTimeout(() => {
@@ -269,6 +280,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       if (searching) return `Filter: ${filter}_  Enter apply · Esc clear`;
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
+      if (page === 'transcript') return '↑↓ scroll · Ctrl+O expand · F follow · r refresh · Esc back';
       if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
       if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · i overview · r refresh · Esc close';
       if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
@@ -282,6 +294,14 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       if (page === 'report') {
         return new ScrollViewport({ rows: options.report?.lines ?? [], offset: scroll, height }).render(width);
+      }
+      if (page === 'transcript') {
+        if (transcriptError.length > 0) return [transcriptError];
+        if (transcriptPage === undefined) return ['Loading transcript…'];
+        const rows = renderTranscript(transcriptPage.entries, width, theme, transcriptExpand);
+        const viewport = new ScrollViewport({ rows, offset: transcriptScroll, height, followEnd: transcriptFollow });
+        transcriptScroll = viewport.layout().offset;
+        return viewport.render(width);
       }
       if (page === 'overview') {
         const run = overviewRun();
@@ -322,6 +342,40 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let overviewRef: { runId: string; attemptId: string } | undefined = options.overview;
     const overviewRun = (): AgentRun | undefined => overviewRef === undefined ? undefined : host.getRun(overviewRef);
 
+    const openTranscript = async (run: AgentRun): Promise<void> => {
+      const binding = host.transcript?.({ runId: run.runId, attemptId: run.attemptId });
+      if (binding === undefined) {
+        actionMessage = 'transcript unavailable for this attempt';
+        tui.requestRender();
+        return;
+      }
+      transcriptObserver?.stop();
+      transcriptObserver = undefined;
+      transcriptPage = undefined;
+      transcriptError = '';
+      transcriptFollow = true;
+      transcriptScroll = Number.MAX_SAFE_INTEGER;
+      const observer = new TranscriptObserver({
+        reader: binding.reader,
+        ...(binding.subscribe === undefined ? {} : { subscribe: binding.subscribe }),
+        coalesceMs: 100,
+        onPage: (next) => {
+          transcriptPage = next;
+          if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
+          tui.requestRender();
+        },
+      });
+      transcriptObserver = observer;
+      try {
+        transcriptPage = await observer.start();
+      } catch (error) {
+        transcriptError = error instanceof Error ? error.message : String(error);
+      }
+      transcriptBack = page === 'transcript' ? transcriptBack : page;
+      page = 'transcript';
+      tui.requestRender();
+    };
+
     const render = (width: number): readonly string[] => {
       if (closed || width <= 0) return [];
       if (host.isCurrent?.() === false) {
@@ -335,7 +389,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const title = page === 'overview' ? `Subagents / Overview · ${overview?.attemptId ?? 'unavailable'}`
         : page === 'help' ? 'Subagents / Help'
           : page === 'report' ? `Subagents / ${truncate(options.report?.title ?? 'Report', Math.max(8, inner - 12))}`
-            : `Subagents / ${cap(page)}`;
+            : page === 'transcript' ? 'Subagents / Transcript'
+              : `Subagents / ${cap(page)}`;
       const bodyHeight = Math.max(0, budget - 2);
       const status = new StatusLine(theme, {
         title: title,
@@ -419,6 +474,23 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       handleInput: (data: string): void => {
         if (closed) return;
         const escape = data === '\x1b' || data === 'escape';
+        if (page === 'transcript') {
+          if (escape) {
+            transcriptObserver?.stop();
+            transcriptObserver = undefined;
+            page = transcriptBack;
+            scroll = 0;
+            return;
+          }
+          if (data === 'r' || data === 'R') { void transcriptObserver?.flush(); return; }
+          if (data === '\x0f') { transcriptExpand = !transcriptExpand; return; }
+          if (data === 'F' || data === '\x1b[F' || data === '\x1b[4~') { transcriptFollow = true; transcriptScroll = Number.MAX_SAFE_INTEGER; return; }
+          if (data === '\x1b[H' || data === '\x1b[1~') { transcriptFollow = false; transcriptScroll = 0; return; }
+          const step = data === '\x1b[A' || data === 'k' ? -1 : data === '\x1b[B' || data === 'j' ? 1
+            : data === '\x1b[5~' ? -10 : data === '\x1b[6~' ? 10 : 0;
+          if (step !== 0) { transcriptFollow = false; transcriptScroll = Math.max(0, transcriptScroll + step); }
+          return;
+        }
         const confirm = data === '\r' || data === '\n';
         if (searching) {
           if (escape) { searching = false; filter = ''; scroll = 0; return; }
@@ -466,6 +538,13 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           historySelected = undefined;
           return;
         }
+        if (data === 't' || data === 'T') {
+          if (page === 'runs' || page === 'history' || page === 'overview') {
+            const run = page === 'overview' ? overviewRun() : selectedRun();
+            if (run !== undefined) void openTranscript(run);
+          }
+          return;
+        }
         if (data === 'i' || data === 'I') {
           if (page === 'overview') { page = returnPage; scroll = 0; return; }
           enter();
@@ -503,9 +582,42 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (refreshTimer !== undefined) clearTimeout(refreshTimer);
         refreshTimer = undefined;
         unsubscribe?.();
+        transcriptObserver?.stop();
+        transcriptObserver = undefined;
       },
     };
   }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '100%' } });
+}
+
+function renderTranscript(entries: readonly TranscriptEntry[], width: number, theme: UiTheme, expanded: boolean): string[] {
+  const lines: string[] = [];
+  for (const entry of entries) {
+    if (entry.kind === 'user' || entry.kind === 'assistant') {
+      const markdown = new MarkdownView(theme, { markdown: entry.text });
+      const rendered = markdown.render(Math.max(1, width - 2));
+      lines.push(entry.kind === 'user' ? '› You' : 'Assistant');
+      for (const line of rendered) lines.push(`  ${line}`);
+      lines.push('');
+      continue;
+    }
+    if (entry.kind === 'notice') {
+      lines.push(truncate(`! ${entry.text}`, width));
+      continue;
+    }
+    if (entry.kind !== 'tool') continue;
+    const mark = entry.status === 'complete' ? '✓' : entry.status === 'error' ? '✗' : entry.status === 'running' ? '●' : '?';
+    lines.push(truncate(`╭─ ${entry.name} ${mark}`, width));
+    if (entry.args !== undefined) lines.push(truncate(`│ ${singleLine(entry.args)}`, width));
+    if (entry.result !== undefined) {
+      const result = sanitizeText(entry.result).split('\n');
+      const shown = expanded ? result : result.slice(0, 8);
+      for (const line of shown) lines.push(truncate(`│ ${line}`, width));
+      if (!expanded && result.length > shown.length) lines.push(truncate('│ … Ctrl+O expand', width));
+    }
+    lines.push('╰─');
+    lines.push('');
+  }
+  return lines;
 }
 
 function lineBlock(lines: readonly string[], offset = 0, height = Number.POSITIVE_INFINITY): Renderable {

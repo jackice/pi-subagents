@@ -253,3 +253,49 @@ test('[H5] 兄弟分支失效后清空旧内容并忽略迟到事件', async () 
   assert.doesNotMatch(cleared, /left-agent|left task/);
   component.dispose?.();
 });
+
+test('[H8] t 打开精确 Attempt 的 Transcript 页', async () => {
+  const { showHub } = await import('../../src/ui/hub.ts');
+  const { AttemptTranscriptReader } = await import('../../src/observation/attempt-transcript.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'hub-transcript-'));
+  try {
+    const sessions = path.join(dir, 'subagents', 'sessions');
+    await mkdir(sessions, { recursive: true });
+    const file = path.join(sessions, 'child.jsonl');
+    await writeFile(file, [
+      JSON.stringify({ type: 'message', id: 'u1', parentId: null, timestamp: 'x', message: { role: 'user', content: 'hello transcript' } }),
+      JSON.stringify({ type: 'message', id: 'a1', parentId: 'u1', timestamp: 'x', message: { role: 'assistant', content: [{ type: 'text', text: 'assistant answer' }] } }),
+    ].join('\n') + '\n');
+    const run: AgentRun = {
+      runId: 'run-t', attemptId: 'attempt-t', agentId: 'probe', task: 'task', mode: 'foreground',
+      state: 'running', cwd: dir, tools: [], queuedAt: 1, startedAt: 2,
+      usage: { completeness: 'partial' }, cleanup: 'pending', revision: 2, sessionId: 's', branchId: 'b',
+    };
+    let component: Component | undefined;
+    const ui = {
+      custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => Component) => {
+        component = factory({ requestRender: () => {}, terminal: { rows: 30 } }, {}, undefined, () => {});
+        return 'closed';
+      },
+    };
+    await showHub(ui as never, {
+      runs: () => [run],
+      definitions: () => [],
+      history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
+      getRun: () => run,
+      settings: { sort: 'time', colors: {} },
+      transcript: () => ({ reader: new AttemptTranscriptReader({ sessionPath: file, agentDir: dir }) }),
+    }, { page: 'runs' });
+    assert.ok(component);
+    component.render(100);
+    component.handleInput?.('t');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const text = component.render(100).join('\n');
+    assert.match(text, /Subagents \/ Transcript/);
+    assert.match(text, /hello transcript/);
+    assert.match(text, /assistant answer/);
+    component.dispose?.();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
