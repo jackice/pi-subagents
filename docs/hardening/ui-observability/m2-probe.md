@@ -43,6 +43,8 @@
 - 父任务仍在运行时，Transcript 页读取 child session JSONL，`HAS_READ=true`；证明已提交工具记录在终态前可见。
 - 关闭 overlay 后父任务继续到终态，不重复执行。
 
+关键实测（阻塞 H6 设计）：运行中 run.json 已有 `runId/attemptId` 和 `state=running`，但 `sessionPath=no`；原生 child session 文件已存在，却没有绑定到精确 Attempt。因此“最新 session 文件”无法安全替代 exact ref，H6 必须先建立 §7.4 的 observation binding，或证明 terminal 前有公开接缝。
+
 未完成：
 
 - A→B resume/follow-up 同一原生 Session 的精确边界与 A 不串 B。

@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='h5-busy-') as directory:
     (agent / 'settings.json').write_text(json.dumps({'theme': 'dark', 'subagents': {'allowedExtensions': {'h5-child-provider': {'entry': str(child_provider)}}}}))
     env = dict(PATH=os.environ['PATH'], HOME=str(home), TERM='xterm-256color', PI_CODING_AGENT_DIR=str(agent),
                PI_TELEMETRY='0', H5_LOG=str(log), H5_SESSIONS=str(agent / 'subagents/sessions'),
-               H5_CHILD_READ=str(root), H5_CHILD_LOG=str(log))
+               H5_CHILD_READ=str(root), H5_CHILD_LOG=str(log), H5_RUNS=str(agent / 'subagents/runs'))
     command = [pi, '--offline', '--no-approve', '--no-mcp', '-nc', '--session-id', 'h5-busy-session',
                '-ne', '-e', str(bundle), '-e', str(probe), '--model', 'h5/local', '--tools', 'task']
     master, slave = pty.openpty()

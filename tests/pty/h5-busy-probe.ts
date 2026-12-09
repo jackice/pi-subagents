@@ -30,6 +30,28 @@ function newestSession(): string | undefined {
   return newest?.file;
 }
 
+function newestRun(): { runId?: string; attemptId?: string; state?: string; sessionPath?: string } | undefined {
+  const root = process.env.H5_RUNS;
+  if (root === undefined) return undefined;
+  let newest: { file: string; mtimeMs: number } | undefined;
+  const walk = (dir: string): void => {
+    let names: string[];
+    try { names = readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const info = statSync(file);
+        if (info.isDirectory()) { walk(file); continue; }
+        if (name !== 'run.json') continue;
+        if (newest === undefined || info.mtimeMs > newest.mtimeMs) newest = { file, mtimeMs: info.mtimeMs };
+      } catch { /* ignore */ }
+    }
+  };
+  walk(root);
+  if (newest === undefined) return undefined;
+  try { return JSON.parse(readFileSync(newest.file, 'utf8')); } catch { return undefined; }
+}
+
 function transcriptLines(): string[] {
   const file = newestSession();
   if (file === undefined) return ['H5_TRANSCRIPT_PROBE', 'FILE=none'];
@@ -38,12 +60,17 @@ function transcriptLines(): string[] {
   const lines = raw.split('\n').filter((line) => line.trim().length > 0);
   const read = raw.includes('"read"') || raw.includes('h5-child-read');
   const tool = raw.includes('toolCall') || raw.includes('tool_call');
+  const run = newestRun();
   return [
     'H5_TRANSCRIPT_PROBE',
     `FILE=${path.basename(file)}`,
     `LINES=${lines.length}`,
     `HAS_READ=${read ? 'true' : 'false'}`,
     `HAS_TOOL=${tool ? 'true' : 'false'}`,
+    `RUN=${run?.runId ?? 'none'}`,
+    `ATTEMPT=${run?.attemptId ?? 'none'}`,
+    `STATE=${run?.state ?? 'none'}`,
+    `SESSIONPATH=${run?.sessionPath === undefined ? 'no' : 'yes'}`,
   ];
 }
 
