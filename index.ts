@@ -23,6 +23,9 @@ import { createHudComponent, selectHudRuns } from './src/ui/hud.ts';
 import { createHudWidgetController } from './src/ui/hud-widget.ts';
 import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, RunCommandError, formatHistory, parseHistoryArgs, parseResumeArgs, parseRunId, parseSteer } from './src/integration/run-commands.ts';
 import { SUBAGENT_COMMANDS, routeSubagentsCommand, subagentsHelpLines } from './src/integration/command-router.ts';
+import { buildHistorySnapshot } from './src/integration/history-snapshot.ts';
+import { captureObservationIdentity, observationState } from './src/integration/observation-scope.ts';
+import { showHub, type HubHost } from './src/ui/hub.ts';
 import { formatAttemptDetail, showInspector } from './src/ui/inspector.ts';
 import { showDashboard, type DashboardControlIntent } from './src/ui/dashboard.ts';
 import { projectDelegations, statePresentation } from './src/ui/projection.ts';
@@ -890,6 +893,47 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       void service.dispose();
     });
   }
+  function hubHost(ctx: ExtensionCommandContext): HubHost {
+    const observation = captureObservationIdentity(ctx.sessionManager, scopeEpoch);
+    const isCurrent = () => observation !== undefined
+      && observationState(observation, ctx.sessionManager, scopeEpoch) === 'continuing';
+    const scoped = () => isCurrent() ? currentAttemptScope(ctx.sessionManager) : undefined;
+    let definitionError: string | undefined;
+    return {
+      runs: () => projectedRuns(scoped()),
+      groups: (runs) => groupsFor(scoped(), runs),
+      definitions: () => {
+        try {
+          definitionError = undefined;
+          return loadAgentDefinitions({
+            agentDir: agentDirectory(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), includeBuiltins: true,
+          });
+        } catch (error) {
+          definitionError = error instanceof Error ? error.message : String(error);
+          return [];
+        }
+      },
+      definitionError: () => definitionError,
+      history: (limit, offset) => buildHistorySnapshot(store, scoped(), { limit, offset }),
+      getRun: (ref) => {
+        const scope = scoped();
+        if (scope === undefined) return undefined;
+        const current = service.get(ref.runId);
+        if (current?.attemptId === ref.attemptId) return isVisibleAttempt(current, scope) ? current : undefined;
+        const stored = readAttempt(ref);
+        return stored !== undefined && isVisibleAttempt(stored, scope) ? stored : undefined;
+      },
+      refresh: () => refreshProjection(ctx),
+      isCurrent,
+      subscribe: (listener) => service.subscribeAllAttempts(() => { if (isCurrent()) listener(); }),
+      scopeToken: () => isCurrent() && scoped() !== undefined ? controlScope(ctx) : undefined,
+      onCancel: (intent) => submitLocalControl(ctx, intent, { kind: 'cancel' }),
+      onSteer: (intent, message) => submitLocalControl(ctx, intent, { kind: 'steer', message }),
+      settings: loadUiSettings().dashboard,
+      taskToolActive: typeof pi.getActiveTools === 'function' ? pi.getActiveTools().includes('task') : false,
+    };
+  }
+
   pi.registerCommand('subagents', {
     description: 'Reconcile commands, inspect runs and launches, report status, and confirm cleanup',
     handler: async (args, ctx) => {
@@ -900,7 +944,11 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         const lines = descriptor === undefined
           ? subagentsHelpLines()
           : [descriptor.usage, descriptor.description, '', ...subagentsHelpLines()];
-        await showReport(ctx, 'Subagents command reference', lines);
+        if (!ctx.hasUI) {
+          await showReport(ctx, 'Subagents command reference', lines);
+          return;
+        }
+        await showHub(ctx.ui as never, hubHost(ctx), { help: true });
         return;
       }
       if (route.kind === 'usage') {
@@ -912,7 +960,11 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         return;
       }
       if (route.kind === 'agents') {
-        await listAgents(pi, ctx);
+        if (!ctx.hasUI) {
+          await listAgents(pi, ctx);
+          return;
+        }
+        await showHub(ctx.ui as never, hubHost(ctx), { page: 'agents' });
         return;
       }
       if (route.kind === 'runs') {
@@ -920,22 +972,12 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           ctx.ui.notify('dashboard requires an interactive Pi TUI', 'error');
           return;
         }
-        const stamp = scopeStamp(ctx);
-        if (stamp === undefined) {
+        if (scopeStamp(ctx) === undefined) {
           ctx.ui.notify('no authorized interactive session branch', 'error');
           return;
         }
         refreshProjection(ctx);
-        const scoped = () => scopeStamp(ctx) === stamp ? currentAttemptScope(ctx.sessionManager) : undefined;
-        await showDashboard(ctx.ui as never, 'Subagents dashboard', () => projectedRuns(scoped()), {
-          scopeToken: () => scoped() === undefined ? undefined : controlScope(ctx),
-          onCancel: (intent) => submitLocalControl(ctx, intent, { kind: 'cancel' }),
-          onSteer: (intent, message) => submitLocalControl(ctx, intent, { kind: 'steer', message }),
-        }, {
-          ...loadUiSettings().dashboard,
-          groups: (runs) => groupsFor(scoped(), runs),
-          subscribe: (listener) => service.subscribeAllAttempts(() => { if (scoped() !== undefined) listener(); }),
-        });
+        await showHub(ctx.ui as never, hubHost(ctx), { page: 'runs' });
         return;
       }
       if (route.kind !== 'command') return;
@@ -950,8 +992,18 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           await listAgents(pi, ctx);
           return;
         case 'history': {
-          const stamp = scopeStamp(ctx);
-          await history(service, route.args, ctx, () => stamp !== undefined && scopeStamp(ctx) === stamp);
+          if (!ctx.hasUI) {
+            ctx.ui.notify('history requires an interactive Pi TUI', 'error');
+            return;
+          }
+          let parsed: { limit: number; offset: number };
+          try {
+            parsed = parseHistoryArgs(route.args);
+          } catch (error) {
+            ctx.ui.notify(error instanceof Error ? error.message : HISTORY_USAGE, 'error');
+            return;
+          }
+          await showHub(ctx.ui as never, hubHost(ctx), { page: 'history', limit: parsed.limit, offset: parsed.offset });
           return;
         }
         case 'inspect':

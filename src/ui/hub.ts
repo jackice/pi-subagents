@@ -1,0 +1,566 @@
+import { randomUUID } from 'node:crypto';
+import {
+  Panel,
+  ScrollViewport,
+  SplitPane,
+  StatusLine,
+  TreeList,
+  plainTheme,
+  truncate,
+  type Renderable,
+  type TreeNode,
+  type UiTheme,
+} from '@jackice/pi-ui';
+import type { AgentDefinition } from '../definitions/agents.ts';
+import type { DashboardSort, ThemeColor } from '../definitions/ui-settings.ts';
+import type { HistoryRow, HistorySnapshot } from '../integration/history-snapshot.ts';
+import { subagentsHelpLines } from '../integration/command-router.ts';
+import type { AgentRun } from '../runtime/subagent-service.ts';
+import type { DashboardControlIntent, DashboardControlReceipt } from './dashboard.ts';
+import { formatAttemptDetail } from './detail.ts';
+import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
+import { statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
+
+export type HubPage = 'runs' | 'agents' | 'history';
+type Page = HubPage | 'overview' | 'help';
+
+export interface HubHost {
+  runs(): readonly AgentRun[];
+  groups?(runs: readonly AgentRun[]): readonly DelegationViewModel[];
+  definitions(): readonly AgentDefinition[];
+  definitionError?(): string | undefined;
+  history(limit: number, offset: number): HistorySnapshot;
+  getRun(ref: { runId: string; attemptId: string }): AgentRun | undefined;
+  refresh?(): void;
+  isCurrent?(): boolean;
+  subscribe?(listener: () => void): () => void;
+  scopeToken?: () => string | undefined;
+  onCancel?: (intent: DashboardControlIntent) => Promise<DashboardControlReceipt>;
+  onSteer?: (intent: DashboardControlIntent, message: string) => Promise<DashboardControlReceipt>;
+  settings: { sort: DashboardSort; colors: Readonly<Record<string, ThemeColor>> };
+  taskToolActive?: boolean;
+}
+
+export interface HubOptions {
+  page?: HubPage;
+  /** Help 直接打开；Esc 回到主页面。 */
+  help?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface HubTui {
+  requestRender(force?: boolean): void;
+  terminal?: { rows: number };
+}
+
+export interface HubUi {
+  custom(
+    factory: (tui: HubTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => HubComponent,
+    options?: { overlay?: boolean; overlayOptions?: { maxHeight?: string; width?: string } },
+  ): Promise<unknown>;
+}
+
+export interface HubComponent {
+  render(width: number): readonly string[];
+  invalidate(): void;
+  handleInput?(data: string): void;
+  dispose?(): void;
+}
+
+type Focus = 'list' | 'detail';
+
+interface PendingControl {
+  kind: 'cancel' | 'steer';
+  intent: DashboardControlIntent;
+  input: string;
+  rejection?: string;
+}
+
+interface SelectedMember {
+  key: string;
+  run: AgentRun | undefined;
+  view?: AgentProgressView;
+}
+
+const SORT_ORDER: readonly DashboardSort[] = ['time', 'agent', 'state'];
+const MEMBER_PREFIX = 'm:';
+const GROUP_PREFIX = 'g:';
+const AGENT_PREFIX = 'a:';
+const HISTORY_PREFIX = 'h:';
+
+export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}): Promise<void> {
+  await ui.custom((tui, rawTheme, _keybindings, done) => {
+    const theme = typeof (rawTheme as UiTheme | undefined)?.fg === 'function' ? rawTheme as UiTheme : plainTheme();
+    let page: Page = options.help === true ? 'help' : options.page ?? 'runs';
+    let returnPage: Page = page === 'help' ? 'runs' : page;
+    let focus: Focus = 'list';
+    let filter = '';
+    let searching = false;
+    let closed = false;
+    let scroll = 0;
+    let sort = host.settings.sort;
+    let runsSelected: string | undefined;
+    let agentSelected: string | undefined;
+    let historySelected: string | undefined;
+    let historyLimit = clampLimit(options.limit ?? 20);
+    let historyOffset = Math.max(0, options.offset ?? 0);
+    let historySnapshot: HistorySnapshot = host.history(historyLimit, historyOffset);
+    let definitions: readonly AgentDefinition[] = host.definitions();
+    let definitionError = host.definitionError?.();
+    let actionMessage = '';
+    let pending: PendingControl | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = host.subscribe?.(() => {
+      if (closed || refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (!closed) { definitions = host.definitions(); historySnapshot = host.history(historyLimit, historyOffset); tui.requestRender(); }
+      }, 100);
+      refreshTimer.unref?.();
+    });
+
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+      unsubscribe?.();
+      done('closed');
+    };
+    const invalidate = () => {
+      tui.requestRender();
+    };
+    const refreshData = () => {
+      host.refresh?.();
+      definitions = host.definitions();
+      definitionError = host.definitionError?.();
+      historySnapshot = host.history(historyLimit, historyOffset);
+      invalidate();
+    };
+    const selectedId = (): string => {
+      if (page === 'agents') return agentSelected ?? '';
+      if (page === 'history') return historySelected ?? '';
+      return runsSelected ?? '';
+    };
+    const setSelected = (id: string): void => {
+      if (page === 'agents') agentSelected = id;
+      else if (page === 'history') historySelected = id;
+      else runsSelected = id;
+      scroll = 0;
+    };
+
+    let runsCache: readonly AgentRun[] = [];
+    let groupCache: readonly DelegationViewModel[] | undefined;
+    const runs = (): readonly AgentRun[] => (runsCache = host.runs());
+    const groups = (): readonly DelegationViewModel[] | undefined => {
+      if (host.groups === undefined) return undefined;
+      return (groupCache = host.groups(runs()));
+    };
+
+    const matchesFilter = (text: string): boolean => filter.length === 0 || sanitizeText(text).toLowerCase().includes(filter.toLowerCase());
+
+    const runsTree = (): { nodes: TreeNode[]; ids: string[]; members: Map<string, SelectedMember> } => {
+      const data = runs();
+      const members = new Map<string, SelectedMember>();
+      const grouped = groups();
+      const nodes: TreeNode[] = [];
+      const ids: string[] = [];
+      if (grouped === undefined) {
+        const ordered = [...data].sort((left, right) => compareRuns(left, right, sort));
+        for (const run of ordered) {
+          if (!matchesFilter(`${run.agentId} ${run.state} ${run.task}`)) continue;
+          const id = `${MEMBER_PREFIX}${run.runId}/${run.attemptId}`;
+          members.set(id, { key: id, run });
+          ids.push(id);
+          nodes.push({ id, label: runLabel(run) });
+        }
+        return { nodes, ids, members };
+      }
+      for (const group of grouped) {
+        const groupMatches = matchesFilter(`${group.goal} ${group.mode}`);
+        const children: TreeNode[] = [];
+        for (const member of group.members) {
+          if (!groupMatches && !matchesFilter(`${member.agentId} ${member.name ?? ''} ${member.task}`)) continue;
+          const ref = member.ref;
+          const run = ref === undefined ? undefined : host.getRun(ref);
+          const id = ref === undefined ? `${MEMBER_PREFIX}missing:${group.key}:${member.itemIndex}` : `${MEMBER_PREFIX}${ref.runId}/${ref.attemptId}`;
+          members.set(id, { key: id, run, view: member });
+          ids.push(id);
+          children.push({ id, label: memberLabel(member), ...(run === undefined ? { selectable: false } : {}) });
+        }
+        if (children.length === 0) continue;
+        nodes.push({ id: `${GROUP_PREFIX}${group.key}`, label: groupLabel(group), selectable: false, children });
+      }
+      return { nodes, ids, members };
+    };
+
+    const agentsTree = (): { nodes: TreeNode[]; ids: string[] } => {
+      const nodes: TreeNode[] = [];
+      const ids: string[] = [];
+      for (const definition of definitions) {
+        if (!matchesFilter(`${definition.id} ${definition.description}`)) continue;
+        const id = `${AGENT_PREFIX}${definition.id}`;
+        ids.push(id);
+        nodes.push({ id, label: definition.id });
+      }
+      return { nodes, ids };
+    };
+
+    const historyTree = (): { nodes: TreeNode[]; ids: string[]; rows: Map<string, HistoryRow> } => {
+      const nodes: TreeNode[] = [];
+      const ids: string[] = [];
+      const rows = new Map<string, HistoryRow>();
+      if (historySnapshot.kind === 'ok') {
+        for (const row of historySnapshot.rows) {
+          if (!matchesFilter(`${row.runId} ${row.attemptId} ${row.agentId} ${row.state} ${row.task}`)) continue;
+          const id = `${HISTORY_PREFIX}${row.runId}/${row.attemptId}`;
+          ids.push(id);
+          rows.set(id, row);
+          nodes.push({ id, label: historyLabel(row) });
+        }
+      }
+      return { nodes, ids, rows };
+    };
+
+    const selectedRun = (): AgentRun | undefined => {
+      if (page === 'history') {
+        const id = historySelected;
+        if (id === undefined) return undefined;
+        const row = historySnapshot.kind === 'ok' ? historySnapshot.rows.find((entry) => `${HISTORY_PREFIX}${entry.runId}/${entry.attemptId}` === id) : undefined;
+        return row?.run;
+      }
+      if (page === 'agents') return undefined;
+      const member = runsTree().members.get(runsSelected ?? '');
+      return member?.run;
+    };
+
+    const detailLines = (width: number): string[] => {
+      if (page === 'agents') {
+        const id = agentSelected?.slice(AGENT_PREFIX.length);
+        const definition = definitions.find((entry) => entry.id === id);
+        return definition === undefined ? ['No agent selected.'] : formatDefinition(definition);
+      }
+      const run = selectedRun();
+      return run === undefined ? ['No runs.'] : formatAttemptDetail(run, Math.max(1, width));
+    };
+
+    const summary = (): string => {
+      if (page === 'history') {
+        if (historySnapshot.kind === 'forbidden') return 'Session unavailable';
+        if (historySnapshot.kind === 'usage') return 'invalid page';
+        return historySnapshot.total === 0 ? 'no terminal attempts' : `${historyOffset + 1}–${historyOffset + historySnapshot.rows.length} of ${historySnapshot.total}`;
+      }
+      if (page === 'agents') return `${definitions.length} agents${host.taskToolActive === true ? ' · task active' : ''}`;
+      if (page === 'help') return 'commands';
+      const data = runs();
+      return `${data.length} runs`;
+    };
+
+    const hint = (): string => {
+      if (pending !== undefined) {
+        return pending.kind === 'cancel'
+          ? `Cancel ${pending.intent.ref.runId.slice(0, 12)}/${pending.intent.ref.attemptId.slice(0, 12)}?  y confirm · n/Esc dismiss`
+          : `Steer ${pending.intent.ref.runId.slice(0, 12)}: ${pending.input}_  Enter send · Esc cancel`;
+      }
+      if (searching) return `Filter: ${filter}_  Enter apply · Esc clear`;
+      if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
+      if (page === 'help') return '↑↓ scroll · Esc back';
+      if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · i overview · r refresh · Esc close';
+      if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
+      return '↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · c/s control · ? help · Esc close';
+    };
+
+    const buildBody = (width: number, height: number): readonly string[] => {
+      if (page === 'help') {
+        const viewport = new ScrollViewport({ rows: helpLines, offset: scroll, height });
+        return viewport.render(width);
+      }
+      if (page === 'overview') {
+        const run = overviewRun();
+        if (run === undefined) return ['Attempt unavailable.'];
+        const lines = formatAttemptDetail(run, width);
+        if (filter.length > 0) {
+          const needle = filter.toLowerCase();
+          const match = lines.findIndex((line) => line.toLowerCase().includes(needle));
+          if (match >= 0) scroll = match;
+        }
+        return new ScrollViewport({ rows: lines, offset: scroll, height }).render(width);
+      }
+      const tree = page === 'agents' ? agentsTree() : page === 'history' ? historyTree() : runsTree();
+      const visible = tree.ids;
+      const first = visible[0];
+      if (first !== undefined && !visible.includes(selectedId())) setSelected(first);
+      const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId() });
+      const listRows = list.render(Math.max(1, width));
+      const detail = detailLines(Math.max(1, width));
+      const wide = width >= 64;
+      if (!wide) {
+        const content = focus === 'detail' ? detail : listRows;
+        return new ScrollViewport({ rows: content, offset: focus === 'detail' ? scroll : 0, height }).render(width);
+      }
+      const pane = new SplitPane({
+        left: lineBlock(listRows),
+        right: lineBlock(detail, scroll, height),
+        ratio: 0.62,
+        minLeftWidth: 20,
+        minRightWidth: 30,
+        activePane: focus === 'list' ? 'left' : 'right',
+        height,
+      });
+      return pane.render(width);
+    };
+
+    let helpLines: readonly string[] = [];
+    let overviewRef: { runId: string; attemptId: string } | undefined;
+    const overviewRun = (): AgentRun | undefined => overviewRef === undefined ? undefined : host.getRun(overviewRef);
+
+    const render = (width: number): readonly string[] => {
+      if (closed || width <= 0) return [];
+      if (host.isCurrent?.() === false) {
+        return ['Run unavailable: session branch changed.', 'Reopen /subagents to authorize the current branch.'];
+      }
+      const budget = Math.max(0, Math.floor((tui.terminal?.rows ?? 30) * 0.9));
+      if (budget === 0) return [];
+      const inner = Math.max(0, width - 4);
+      if (helpLines.length === 0) helpLines = helpLinesFor();
+      const title = page === 'overview' ? 'Subagents / Overview' : page === 'help' ? 'Subagents / Help' : `Subagents / ${cap(page)}`;
+      const bodyHeight = Math.max(0, budget - 2);
+      const status = new StatusLine(theme, {
+        title: title,
+        meta: actionMessage.length > 0 ? actionMessage : summary(),
+        metaTone: actionMessage.length > 0 ? 'warning' : 'muted',
+      }).render(inner);
+      const body = buildBody(inner, Math.max(0, bodyHeight - 1));
+      const panel = new Panel(theme, {
+        frame: {
+          header: [{ text: 'Subagents', priority: 1 }],
+          headerRight: [{ text: page === 'overview' ? 'Overview' : cap(page), priority: 0 }],
+          footer: [{ text: hint() }],
+          footerAlign: 'left',
+        },
+        paddingX: 1,
+        minBodyRows: bodyHeight,
+        children: [lineBlock([...status, ...body])],
+      });
+      return panel.render(width);
+    };
+
+    const move = (delta: number): void => {
+      if (focus === 'detail' || page === 'overview' || page === 'help') {
+        scroll = Math.max(0, scroll + delta);
+        return;
+      }
+      const ids = page === 'agents' ? agentsTree().ids : page === 'history' ? historyTree().ids : runsTree().ids;
+      if (ids.length === 0) return;
+      const current = ids.indexOf(selectedId());
+      const next = Math.max(0, Math.min(ids.length - 1, (current < 0 ? 0 : current) + delta));
+      const target = ids[next];
+      if (target !== undefined) setSelected(target);
+    };
+
+    const enter = (): void => {
+      if (page === 'agents') {
+        if (agentSelected !== undefined) {
+          returnPage = 'agents';
+          page = 'overview';
+          scroll = 0;
+        }
+        return;
+      }
+      const run = selectedRun();
+      if (run === undefined) return;
+      returnPage = page;
+      overviewRef = { runId: run.runId, attemptId: run.attemptId };
+      page = 'overview';
+      scroll = 0;
+    };
+
+    const submitControl = async (control: PendingControl): Promise<void> => {
+      const message = control.input.trim();
+      if (control.kind === 'steer' && message.length === 0 && control.rejection === undefined) return;
+      pending = undefined;
+      const reason = control.rejection
+        ?? (host.scopeToken?.() !== control.intent.scopeToken ? 'scope changed' : undefined);
+      if (reason !== undefined) {
+        actionMessage = `${control.kind}: rejected · ${reason}`;
+        return;
+      }
+      try {
+        const result = control.kind === 'cancel'
+          ? await host.onCancel?.(control.intent)
+          : await host.onSteer?.(control.intent, message);
+        if (result === undefined) {
+          actionMessage = `${control.kind}: rejected · read-only`;
+          return;
+        }
+        actionMessage = `${control.kind}: ${result.state}${result.reason === undefined ? '' : ` · ${result.reason}`}`;
+      } catch (error) {
+        actionMessage = `${control.kind}: unknown · ${error instanceof Error ? error.message : String(error)}`;
+      } finally {
+        invalidate();
+      }
+    };
+
+    return {
+      render,
+      invalidate: () => {},
+      handleInput: (data: string): void => {
+        if (closed) return;
+        const escape = data === '\x1b' || data === 'escape';
+        const confirm = data === '\r' || data === '\n';
+        if (searching) {
+          if (escape) { searching = false; filter = ''; scroll = 0; return; }
+          if (confirm) { searching = false; return; }
+          if (data === '\x7f') { filter = dropLastGrapheme(filter); return; }
+          if (!data.startsWith('\x1b') && data >= ' ') { filter += data; return; }
+          return;
+        }
+        if (pending !== undefined) {
+          if (escape) { pending = undefined; return; }
+          if (pending.kind === 'cancel') {
+            if (data === 'y' || data === 'Y') void submitControl(pending);
+            else if (data === 'n' || data === 'N') pending = undefined;
+            return;
+          }
+          if (confirm) { void submitControl(pending); return; }
+          if (data === '\x7f') { pending.input = dropLastGrapheme(pending.input); return; }
+          if (!data.startsWith('\x1b') && data >= ' ') { pending.input += data; return; }
+          return;
+        }
+        if (escape) {
+          if (filter.length > 0) { filter = ''; return; }
+          if (page === 'overview' || page === 'help') { page = returnPage; scroll = 0; return; }
+          close();
+          return;
+        }
+        if (data === 'q' || data === '\x03') { close(); return; }
+        if (data === '?') { returnPage = page; page = 'help'; scroll = 0; return; }
+        if (data === '1' || data === '2' || data === '3') {
+          page = data === '1' ? 'runs' : data === '2' ? 'agents' : 'history';
+          focus = 'list';
+          return;
+        }
+        if (data === '\t') { focus = focus === 'list' ? 'detail' : 'list'; return; }
+        if (data === '/') { searching = true; scroll = 0; return; }
+        if (data === 'r' || data === 'R') { refreshData(); return; }
+        if (data === 'o' || data === 'O') {
+          sort = SORT_ORDER[(SORT_ORDER.indexOf(sort) + 1) % SORT_ORDER.length]!;
+          return;
+        }
+        if (data === '[' || data === ']') {
+          if (page !== 'history') return;
+          historyOffset = Math.max(0, historyOffset + (data === ']' ? historyLimit : -historyLimit));
+          historySnapshot = host.history(historyLimit, historyOffset);
+          historySelected = undefined;
+          return;
+        }
+        if (data === 'i' || data === 'I') {
+          if (page === 'overview') { page = returnPage; scroll = 0; return; }
+          enter();
+          return;
+        }
+        if (confirm) { enter(); return; }
+        if (data === 'c' || data === 'C' || data === 's' || data === 'S') {
+          if (page !== 'runs' && page !== 'overview') return;
+          const run = page === 'overview' ? overviewRun() : selectedRun();
+          if (run === undefined) return;
+          const scopeToken = host.scopeToken?.();
+          const kind = data === 'c' || data === 'C' ? 'cancel' : 'steer';
+          const send = kind === 'cancel' ? host.onCancel : host.onSteer;
+          if (scopeToken === undefined || send === undefined) {
+            actionMessage = `${kind}: rejected · read-only: no control authorization`;
+            return;
+          }
+          const presentation = statePresentation(run.state, run.availability);
+          if (!presentation.active && !(kind === 'cancel' && run.state === 'queued')) {
+            actionMessage = `${kind}: rejected · attempt is ${run.state}`;
+            return;
+          }
+          pending = { kind, intent: { ref: { runId: run.runId, attemptId: run.attemptId }, scopeToken, commandId: randomUUID() }, input: '' };
+          actionMessage = '';
+          return;
+        }
+        const delta = data === '\x1b[A' || data === 'k' ? -1 : data === '\x1b[B' || data === 'j' ? 1
+          : data === '\x1b[5~' ? -Math.max(1, (tui.terminal?.rows ?? 30) - 4) : data === '\x1b[6~' ? Math.max(1, (tui.terminal?.rows ?? 30) - 4)
+            : data === '\x1b[H' || data === '\x1b[1~' ? 'home' : data === '\x1b[F' || data === '\x1b[4~' ? 'end' : 0;
+        if (delta === 'home') { scroll = 0; return; }
+        if (delta === 'end') { scroll = Number.MAX_SAFE_INTEGER; return; }
+        if (delta !== 0) move(delta);
+      },
+      dispose: () => {
+        closed = true;
+        if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+        refreshTimer = undefined;
+        unsubscribe?.();
+      },
+    };
+  }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '100%' } });
+}
+
+function lineBlock(lines: readonly string[], offset = 0, height = Number.POSITIVE_INFINITY): Renderable {
+  const start = Math.max(0, offset);
+  const visible = Number.isFinite(height) ? lines.slice(start, start + height) : lines.slice(start);
+  return { render: (width: number) => visible.map((line) => truncate(line, width)) };
+}
+
+function helpLinesFor(): string[] {
+  return subagentsHelpLines();
+}
+
+function cap(value: string): string {
+  return value.length === 0 ? value : value[0]!.toUpperCase() + value.slice(1);
+}
+
+function runLabel(run: AgentRun): string {
+  const presentation = statePresentation(run.state, run.availability);
+  const elapsed = run.startedAt === undefined ? '' : ` ${Math.max(0, Math.floor(((run.endedAt ?? Date.now()) - run.startedAt) / 1000))}s`;
+  return `${run.agentId} ${presentation.icon} ${presentation.label}${elapsed}`;
+}
+
+function memberLabel(member: AgentProgressView): string {
+  const presentation = statePresentation(member.state, member.availability);
+  const name = member.name ?? member.agentId;
+  return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
+}
+
+function groupLabel(group: DelegationViewModel): string {
+  const terminal = group.terminalCount;
+  return `${singleLine(group.goal)} · ${terminal}/${group.members.length}`;
+}
+
+function historyLabel(row: HistoryRow): string {
+  const presentation = statePresentation(row.state);
+  const at = new Date(row.timestamp);
+  const stamp = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return `${presentation.icon} ${row.agentId} ${presentation.label} ${stamp}`;
+}
+
+function compareRuns(left: AgentRun, right: AgentRun, sort: DashboardSort): number {
+  if (sort === 'agent') return left.agentId.localeCompare(right.agentId) || right.queuedAt - left.queuedAt;
+  if (sort === 'state') {
+    const order: Record<string, number> = { running: 0, starting: 1, queued: 2, cancelling: 3, succeeded: 4, failed: 5, cancelled: 6, interrupted: 7 };
+    return (order[left.state] ?? 99) - (order[right.state] ?? 99) || right.queuedAt - left.queuedAt;
+  }
+  return right.queuedAt - left.queuedAt;
+}
+
+export function formatDefinition(definition: AgentDefinition): string[] {
+  const lines: string[] = [];
+  lines.push(definition.id);
+  lines.push(definition.description);
+  lines.push('');
+  lines.push(`Model: ${definition.model ?? 'inherit'}`);
+  lines.push(`Thinking: ${definition.thinking ?? 'default'}`);
+  lines.push(`Tools: ${definition.tools.length === 0 ? '—' : definition.tools.join(', ')}`);
+  lines.push(`Source: ${definition.sourcePath}`);
+  if (definition.skills.length > 0) lines.push(`Skills: ${definition.skills.join(', ')}`);
+  if (definition.optionalSkills.length > 0) lines.push(`Optional skills: ${definition.optionalSkills.join(', ')}`);
+  return lines;
+}
+
+function clampLimit(value: number): number {
+  if (!Number.isSafeInteger(value)) return 20;
+  return Math.min(500, Math.max(1, value));
+}
+

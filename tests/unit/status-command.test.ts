@@ -68,7 +68,7 @@ test('[U03] product status lists only runs visible in the current branch', async
       if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = old;
     }
-    assert.match(rendered, /Subagents dashboard/);
+    assert.match(rendered, /Subagents \/ Runs/);
     assert.match(rendered, /visible/);
     assert.match(rendered, /succeeded/);
     assert.doesNotMatch(rendered, /sibling|foreign|run-a/);
