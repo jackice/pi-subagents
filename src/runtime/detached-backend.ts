@@ -97,7 +97,11 @@ function waitForReady(readyPath: string, child: ChildProcess, timeoutMs: number)
     else reject(error);
   };
   const timer = setTimeout(() => settle(new Error(`DETACHED_RUNNER_UNRESPONSIVE: timeout waiting for ${readyPath}`)), timeoutMs);
-  const onExit = (code: number | null, signal: NodeJS.Signals | null) => settle(earlyExitError(code, signal));
+  // ready 已落盘时子进程立即退出属于正常完成，不能误报成 pre-ready 早退。
+  const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+    if (existsSync(readyPath)) settle();
+    else settle(earlyExitError(code, signal));
+  };
   const onError = (error: Error) => settle(new Error(`DETACHED_RUNNER_SPAWN_FAILED: ${error.message}`));
   child.once('exit', onExit);
   child.once('error', onError);

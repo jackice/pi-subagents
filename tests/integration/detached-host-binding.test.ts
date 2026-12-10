@@ -93,3 +93,23 @@ test('records the verified host binding in the private manifest', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('treats a child that wrote ready and exited immediately as started', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'detached-host-'));
+  try {
+    const stub = path.join(root, 'ready-then-exit.mjs');
+    await writeFile(stub, [
+      "import { readFileSync, writeFileSync } from 'node:fs';",
+      "const m = JSON.parse(readFileSync(process.argv[2], 'utf8'));",
+      "writeFileSync(m.readyPath, JSON.stringify({ pid: process.pid }));",
+      'process.exit(0);',
+    ].join('\n'), 'utf8');
+    const cwd = path.join(root, 'work');
+    await mkdir(cwd, { recursive: true });
+    const handle = await startDetachedRun({ runId: 'run-ready-exit', attemptId: 'attempt-ready-exit', agent, task: 'do it', mode: 'background', cwd }, ctxFor(cwd), path.join(root, 'agent'), stub);
+    const result = await handle.result;
+    assert.equal(result.error, 'interrupted');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
