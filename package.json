@@ -22,7 +22,7 @@
     "src/api/protocol-v2.ts"
   ],
   "scripts": {
-    "build": "bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui --minify",
+    "build": "bun build index.ts src/api/protocol-v2.ts src/runner/detached-runner.ts src/runner/detached-bootstrap.ts src/repair-cli.ts --outdir bundle --target node --format esm --entry-naming \"[name].js\" --external @earendil-works/pi-coding-agent --external typebox --external @jackice/pi-ui --minify",
     "test": "PI_SUBAGENTS_TEST_HOOKS=1 node --test --test-concurrency=1 tests/unit/*.test.ts tests/integration/*.test.ts",
     "prepack": "bun run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",

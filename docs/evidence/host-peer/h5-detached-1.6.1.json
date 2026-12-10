@@ -1,0 +1,40 @@
+{
+  "host": "1.6.1",
+  "bundle": "/tmp/hostpeer.GfU5qo/ext/node_modules/@jackice/pi-subagents/bundle/index.js",
+  "runId": "05cebb10-89b2-5d3a-ac40-2ef4382e7f27",
+  "attemptId": "4942e27e-9b0f-56f1-9d07-5c164e59ac1d",
+  "sharedSession": "/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-detached-cnzoxmtb/agent/subagents/sessions/2026-12-10T14-04-11-505Z_01a26044-cd71-727c-a04a-a7eda9ba201a.jsonl",
+  "reattachedVisible": [
+    " ▀▀█  v1.6.1",
+    " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more",
+    " Press ctrl+o to show full startup help and loaded resources.",
+    " Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
+    "[Extensions]",
+    "  bundle, h5H5_TRANSCRIPT_PROBE",
+    "            FILE=2026-12-10T14-04-11-505Z_01a26044-cd71-727c-a04a-a7eda9ba201a.jsonl",
+    "            BOUND=yes",
+    " Run H5 detaLINES=7",
+    "            HAS_READ=true",
+    "            HAS_TOOL=true",
+    " ╭─ Task ───RUN=05cebb10-89b2-5d3a-ac40-2ef4382e7f27                                                        ackground ╮",
+    " │ H5 busy pATTEMPT=4942e27e-9b0f-56f1-9d07-5c164e59ac1d                                                              │",
+    " │ ○ SlowChiSTATE=running                                                                                             │",
+    " │ … Expand SESSIONPATH=no                                                                                            │",
+    " ╰──────────OBSERVATION=yes                                                                                 ──────────╯",
+    "            ATTEMPTS=1",
+    " H5_BG_DONE r: refresh · Esc: back",
+    "Subagents: 1 running",
+    "SlowChild      running      0:10 · read · H5 busy probe",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/h5-detached-cnzoxmtb",
+    "↓39 R794 W944 CH84.1% 0.7%/128k (auto)                                                                             local"
+  ],
+  "terminal": [
+    {
+      "attemptId": "4942e27e-9b0f-56f1-9d07-5c164e59ac1d",
+      "state": "succeeded"
+    }
+  ],
+  "note": "phase A parent killed; phase B new process reattached and observed the same detached attempt"
+}

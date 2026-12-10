@@ -1,5 +1,5 @@
 import { parseResultEnvelope } from './result-envelope.ts';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -15,6 +15,14 @@ import { RemoteControlExecutor, UdsClient } from '../transport/uds.ts';
 import { UdsEventStream } from '../transport/event-stream.ts';
 import type { AgentRun, BackendHandle, BackendInput, BackendResult, StageSkillInput } from './subagent-service.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from './sdk-backend.ts';
+import {
+  DETACHED_HOST_EXIT_MISMATCH,
+  DETACHED_HOST_EXIT_UNAVAILABLE,
+  HOST_PACKAGE_NAME,
+  probeCliHost,
+  probePackageRoot,
+  type HostBinding,
+} from './host-binding.ts';
 
 export interface DetachedManifest {
   runId: string;
@@ -42,18 +50,67 @@ export interface DetachedManifest {
   /** 父进程的容量占用 token；runner 必须用同一 token claim 后才能执行。 */
   reservationToken?: string;
   testProviderModule?: string;
+  /** 仅由当前父进程生成；旧 manifest 缺失时保持只读恢复兼容。 */
+  hostBinding?: HostBinding;
 }
 
-async function waitFor(file: string, timeoutMs: number, unref = false): Promise<void> {
-  const started = Date.now();
-  for (;;) {
-    if (existsSync(file)) return;
-    if (Date.now() - started > timeoutMs) throw new Error(`timeout waiting for ${file}`);
-    await new Promise((resolve) => {
-      const timer = setTimeout(resolve, 25);
-      if (unref) timer.unref();
-    });
+const PRODUCTION_RUNNER = /^detached-runner\.(?:js|ts)$/u;
+
+/**
+ * 生产 runner 必须经 bootstrap 进入；测试夹具的 stub runner 保持直启。
+ * 宿主绑定只来自当前 CLI 或测试钩子指定的宿主包，不接受 manifest/用户输入。
+ */
+function resolveDetachedLaunch(runnerPath: string, testHooks: boolean): { entry: string; hostBinding?: HostBinding } {
+  const resolved = path.resolve(runnerPath);
+  if (!PRODUCTION_RUNNER.test(path.basename(resolved))) return { entry: resolved };
+  const entry = path.join(path.dirname(resolved), path.basename(resolved).replace('detached-runner', 'detached-bootstrap'));
+  if (!existsSync(entry)) throw new Error(`DETACHED_RUNNER_UNAVAILABLE: detached bootstrap is missing next to the runner: ${entry}`);
+  const cli = probeCliHost(process.argv[1]);
+  if (cli.binding !== undefined) return { entry, hostBinding: cli.binding };
+  if (!testHooks) throw new Error(`DETACHED_HOST_UNAVAILABLE: ${cli.problem ?? 'no verified Pi host'}`);
+  // 测试进程的 argv[1] 不是 Pi CLI；只在测试钩子下允许指向开发依赖里的宿主包。
+  const testRoot = process.env.PI_SUBAGENTS_TEST_HOST_PACKAGE ?? path.join(process.cwd(), 'node_modules', HOST_PACKAGE_NAME);
+  const test = probePackageRoot(testRoot);
+  if (test.binding === undefined) {
+    throw new Error(`DETACHED_HOST_UNAVAILABLE: ${cli.problem ?? 'no verified Pi host'}; test host ${testRoot}: ${test.problem ?? 'unknown'}`);
   }
+  return { entry, hostBinding: test.binding };
+}
+
+function earlyExitError(code: number | null, signal: NodeJS.Signals | null): Error {
+  if (code === DETACHED_HOST_EXIT_UNAVAILABLE) return new Error('DETACHED_HOST_UNAVAILABLE: detached bootstrap rejected the Pi host');
+  if (code === DETACHED_HOST_EXIT_MISMATCH) return new Error('DETACHED_HOST_MISMATCH: detached bootstrap resolved a different Pi host');
+  return new Error(`DETACHED_RUNNER_EARLY_EXIT: child exited before ready (code ${code ?? 'none'}, signal ${signal ?? 'none'})`);
+}
+
+/** ready 等待必须同时观察子进程早退/启动失败，不能多等满超时才报告。 */
+function waitForReady(readyPath: string, child: ChildProcess, timeoutMs: number): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  let settled = false;
+  const settle = (error?: Error): void => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    child.removeListener('exit', onExit);
+    child.removeListener('error', onError);
+    if (error === undefined) resolve();
+    else reject(error);
+  };
+  const timer = setTimeout(() => settle(new Error(`DETACHED_RUNNER_UNRESPONSIVE: timeout waiting for ${readyPath}`)), timeoutMs);
+  const onExit = (code: number | null, signal: NodeJS.Signals | null) => settle(earlyExitError(code, signal));
+  const onError = (error: Error) => settle(new Error(`DETACHED_RUNNER_SPAWN_FAILED: ${error.message}`));
+  child.once('exit', onExit);
+  child.once('error', onError);
+  const poll = (): void => {
+    if (settled) return;
+    if (existsSync(readyPath)) {
+      settle();
+      return;
+    }
+    setTimeout(poll, 25).unref();
+  };
+  poll();
+  return promise;
 }
 
 export async function startDetachedRun(
@@ -62,9 +119,10 @@ export async function startDetachedRun(
   agentDir: string,
   runnerPath: string,
 ): Promise<BackendHandle> {
+  const testHooks = process.env.PI_SUBAGENTS_TEST_HOOKS === '1';
+  const launch = resolveDetachedLaunch(runnerPath, testHooks);
   const model = resolveModelForDetached(ctx, input.agent);
   const thinkingLevel = resolveThinkingForDetached(input.agent, ctx);
-  const testHooks = process.env.PI_SUBAGENTS_TEST_HOOKS === '1';
   const testModelRaw = testHooks ? process.env.PI_SUBAGENTS_TEST_MODEL : undefined;
   const slash = testModelRaw?.indexOf('/') ?? -1;
   const testModel = testModelRaw !== undefined && slash > 0 && slash < testModelRaw.length - 1
@@ -118,9 +176,10 @@ export async function startDetachedRun(
     nonce,
     ...(input.reservation === undefined ? {} : { reservationToken: input.reservation.token }),
     ...(!testHooks || process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
+    ...(launch.hostBinding === undefined ? {} : { hostBinding: launch.hostBinding }),
   };
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: 'utf8', mode: 0o600 });
-  const child = spawn(process.execPath, [runnerPath, manifestPath], {
+  const child = spawn(process.execPath, [launch.entry, manifestPath], {
     cwd: base,
     detached: true,
     stdio: 'ignore',
@@ -128,7 +187,7 @@ export async function startDetachedRun(
   });
   child.unref();
   const childStart = child.pid === undefined ? null : processStart(child.pid);
-  await waitFor(readyPath, 15_000).catch(async (error) => {
+  await waitForReady(readyPath, child, 15_000).catch(async (error) => {
     if (child.pid !== undefined && childStart !== null && processStart(child.pid) === childStart) {
       await killDescendants(child.pid, { expectedStart: childStart });
       if (processStart(child.pid) === childStart) child.kill('SIGKILL');
