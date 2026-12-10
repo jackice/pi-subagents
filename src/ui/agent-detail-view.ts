@@ -6,6 +6,11 @@ import { formatModelSummary, modelDetailLines } from '../runtime/model-info.ts';
 
 export interface AgentDetailOptions {
   expanded: boolean;
+  member?: {
+    readonly name?: string;
+    readonly itemIndex?: number;
+    readonly delegationId?: string;
+  };
 }
 
 /**
@@ -16,12 +21,19 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
   const limit = Math.max(1, Math.floor(width));
   const presentation = statePresentation(run.state, run.availability);
   const lines: string[] = [];
+  const memberName = options.member?.name;
   const status = new StatusLine(theme, {
-    title: `${singleLine(run.agentId)} · ${presentation.icon} ${presentation.label}`,
+    title: `${memberName === undefined ? singleLine(run.agentId) : `${singleLine(memberName)} / ${singleLine(run.agentId)}`} · ${presentation.icon} ${presentation.label}`,
     meta: run.mode,
     metaTone: 'muted',
   }).render(limit);
   lines.push(...status);
+  if (options.member?.itemIndex !== undefined || options.member?.delegationId !== undefined) {
+    lines.push(truncateLine([
+      options.member.itemIndex === undefined ? undefined : `member ${options.member.itemIndex + 1}`,
+      options.member.delegationId === undefined ? undefined : `delegation ${options.member.delegationId}`,
+    ].filter((part): part is string => part !== undefined).join(' · '), limit));
+  }
   const started = run.startedAt;
   const end = presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now();
   const elapsed = started === undefined || end === undefined ? undefined : Math.max(0, end - started);

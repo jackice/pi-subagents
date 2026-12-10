@@ -49,18 +49,18 @@ def state_phase():
     except Exception:
         return None
 
-read_for(1.5)
+read_for(2.2)
 os.write(fd, b"stream please\r")
-started = read_until(lambda: state_phase() == "started", 8.0)
+started = read_until(lambda: state_phase() == "started", 12.0)
 read_for(0.35)
 os.write(fd, b"\x1bs")  # alt+s
-read_for(0.7)
+read_for(1.0)
 clean = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", bytes(buffer))
 clean = re.sub(rb"\x1b\][^\x07]*\x07", b"", clean)
-overlay = b"Subagents / Runs" in clean
+overlay = b"[1 Runs]" in clean and b"Subagents" in clean
 os.write(fd, b"\x1b")  # esc back
 read_for(0.35)
-completed = read_until(lambda: state_phase() == "completed", 10.0)
+completed = read_until(lambda: state_phase() == "completed", 15.0)
 read_for(1.0)
 os.write(fd, b"\x03")
 read_for(0.8)

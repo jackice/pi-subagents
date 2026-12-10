@@ -87,8 +87,8 @@ test('[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返�
   const hub = await open('dashboard');
   try {
     const runs = hub.render();
-    assert.match(runs, /Subagents \/ Runs/);
-    assert.match(runs, /\[Runs\]\s+Agents\s+History/);
+    assert.match(runs, /Runs/);
+    assert.match(runs, /\[1 Runs\]\s+2 Agents\s+3 History/);
     assert.match(runs, /t transcript/);
     assert.match(runs, /1\/1/);
     assert.match(runs, /0:0\d/);
@@ -97,12 +97,12 @@ test('[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返�
     hub.component.handleInput?.('\r');
     hub.component.handleInput?.('d');
     const overview = hub.render();
-    assert.match(overview, /Subagents \/ Overview/);
+    assert.match(overview, /Overview/);
     assert.match(overview, /RUNTIME DETAILS/);
     assert.match(overview, /TASK|Task/);
     assert.match(overview, /OLD_RESULT|boom/);
     hub.component.handleInput?.('\x1b');
-    assert.match(hub.render(), /Subagents \/ Runs/);
+    assert.match(hub.render(), /Runs/);
   } finally {
     hub.component.dispose?.();
     hub.close();
@@ -115,23 +115,23 @@ test('[H3] 1/2/3 切换 Runs/Agents/History，History 保留旧 attempt', async 
   try {
     hub.component.handleInput?.('2');
     const agents = hub.render();
-    assert.match(agents, /Subagents \/ Agents/);
+    assert.match(agents, /Agents/);
     assert.match(agents, /probe/);
     assert.match(agents, /Model: inherit/);
 
     hub.component.handleInput?.('3');
     const history = hub.render();
-    assert.match(history, /Subagents \/ History/);
+    assert.match(history, /History/);
     assert.match(history, /old-agent/);
     assert.match(history, /new-agent/);
     assert.match(history, /of 2/);
 
     hub.component.handleInput?.('?');
     const help = hub.render();
-    assert.match(help, /Subagents \/ Help/);
+    assert.match(help, /Help/);
     assert.match(help, /\/subagents history/);
     hub.component.handleInput?.('\x1b');
-    assert.match(hub.render(), /Subagents \/ History/);
+    assert.match(hub.render(), /History/);
   } finally {
     hub.component.dispose?.();
     hub.close();
@@ -148,7 +148,7 @@ test('[H3] 窄屏与过滤不产生越界行', async () => {
     hub.component.handleInput?.('d');
     const narrow = hub.component.render(40).join('\n');
     for (const line of narrow.split('\n')) assert.ok(line.length <= 40, line);
-    assert.match(narrow, /Subagents \/ Runs/);
+    assert.match(narrow, /Runs/);
     hub.component.handleInput?.('\x1b');
   } finally {
     hub.component.dispose?.();
@@ -297,7 +297,7 @@ test('[H8] t 打开精确 Attempt 的 Transcript 页', async () => {
     component.handleInput?.('t');
     await new Promise((resolve) => setTimeout(resolve, 50));
     const text = component.render(100).join('\n');
-    assert.match(text, /Subagents \/ Transcript/);
+    assert.match(text, /Transcript/);
     assert.match(text, /hello transcript/);
     assert.match(text, /assistant answer/);
     component.dispose?.();

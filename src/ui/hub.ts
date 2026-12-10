@@ -130,6 +130,12 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptExpandedTools: ReadonlySet<string> = new Set();
     let transcriptFocusedTool: string | undefined;
     let transcriptScroll = 0;
+    let lastBodyHeight = 1;
+    let transcriptSearch = '';
+    let transcriptSearching = false;
+    let transcriptSearchJump = false;
+    let transcriptMatchIndex = 0;
+    const transcriptPositions = new Map<string, number>();
     let transcriptBack: Page = 'runs';
     let transcriptModelInfo: AgentRun['modelInfo'];
     let transcriptRef: { runId: string; attemptId: string } | undefined;
@@ -141,6 +147,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
         if (!closed) {
+          invalidateSnapshot();
           if (page === 'agents') definitions = host.definitions();
           else if (page === 'history') historySnapshot = host.history(historyLimit, historyOffset);
           else if (page === 'transcript') refreshTranscript();
@@ -163,6 +170,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     };
     const refreshData = () => {
       host.refresh?.();
+      invalidateSnapshot();
       definitions = host.definitions();
       definitionError = host.definitionError?.();
       historySnapshot = host.history(historyLimit, historyOffset);
@@ -180,15 +188,24 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       scroll = 0;
     };
 
-    let runsCache: readonly AgentRun[] = [];
+    let runsCache: readonly AgentRun[] | undefined;
     let groupCache: readonly DelegationViewModel[] | undefined;
-    const runs = (): readonly AgentRun[] => (runsCache = host.runs());
+    const invalidateSnapshot = (): void => {
+      runsCache = undefined;
+      groupCache = undefined;
+    };
+    const runs = (): readonly AgentRun[] => {
+      runsCache ??= host.runs();
+      return runsCache;
+    };
     const groups = (): readonly DelegationViewModel[] | undefined => {
       if (host.groups === undefined) return undefined;
-      return (groupCache = host.groups(runs()));
+      groupCache ??= host.groups(runs());
+      return groupCache;
     };
 
     const matchesFilter = (text: string): boolean => filter.length === 0 || sanitizeText(text).toLowerCase().includes(filter.toLowerCase());
+    const modelText = (info: AgentRun['modelInfo']): string => formatModelSummary(info) ?? '';
 
     const runsTree = (): { nodes: TreeNode[]; ids: string[]; members: Map<string, SelectedMember> } => {
       const data = runs();
@@ -199,7 +216,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (grouped === undefined) {
         const ordered = [...data].sort((left, right) => compareRuns(left, right, sort));
         for (const run of ordered) {
-          if (!matchesFilter(`${run.agentId} ${run.state} ${run.task}`)) continue;
+          if (!matchesFilter(`${run.agentId} ${run.state} ${run.task} ${modelText(run.modelInfo)}`)) continue;
           const id = `${MEMBER_PREFIX}${run.runId}/${run.attemptId}`;
           members.set(id, { key: id, run });
           ids.push(id);
@@ -208,16 +225,16 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         }
         return { nodes, ids, members };
       }
-      for (const group of grouped) {
+      for (const group of [...grouped].sort((left, right) => compareGroups(left, right, sort))) {
         const groupMatches = matchesFilter(`${group.goal} ${group.mode}`);
         const children: TreeNode[] = [];
         for (const member of group.members) {
-          if (!groupMatches && !matchesFilter(`${member.agentId} ${member.name ?? ''} ${member.task}`)) continue;
+          if (!groupMatches && !matchesFilter(`${member.agentId} ${member.name ?? ''} ${member.task} ${member.state} ${modelText(member.modelInfo)}`)) continue;
           const ref = member.ref;
           const run = ref === undefined ? undefined : host.getRun(ref);
           const id = ref === undefined ? `${MEMBER_PREFIX}missing:${group.key}:${member.itemIndex}` : `${MEMBER_PREFIX}${ref.runId}/${ref.attemptId}`;
           members.set(id, { key: id, run, view: member });
-          ids.push(id);
+          if (run !== undefined) ids.push(id);
           const meta = memberMeta(member);
           children.push({ id, label: memberLabel(member), ...(meta.length === 0 ? {} : { meta }), ...(run === undefined ? { selectable: false } : {}) });
         }
@@ -267,14 +284,31 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       return member?.run;
     };
 
+    const contextFromView = (view: AgentProgressView | undefined): { name?: string; itemIndex?: number; delegationId?: string } | undefined => {
+      if (view === undefined) return undefined;
+      const group = groups()?.find((entry) => entry.members.some((member) => member.ref?.runId === view.ref?.runId && member.ref?.attemptId === view.ref?.attemptId));
+      return {
+        ...(view.name === undefined ? {} : { name: view.name }),
+        itemIndex: view.itemIndex,
+        ...(group === undefined ? {} : { delegationId: group.key }),
+      };
+    };
+
     const detailLines = (width: number): string[] => {
       if (page === 'agents') {
         const id = agentSelected?.slice(AGENT_PREFIX.length);
         const definition = definitions.find((entry) => entry.id === id);
         return definition === undefined ? ['No agent selected.'] : formatDefinition(definition);
       }
-      const run = selectedRun();
-      return run === undefined ? ['No runs.'] : agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded });
+      if (page === 'history') {
+        const run = selectedRun();
+        return run === undefined ? ['No history selected.'] : agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded });
+      }
+      const member = runsTree().members.get(runsSelected ?? '');
+      const run = member?.run;
+      if (run === undefined) return ['No runs.'];
+      const context = contextFromView(member?.view);
+      return agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded, ...(context === undefined ? {} : { member: context }) });
     };
 
     const summary = (): string => {
@@ -290,22 +324,32 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       return `${data.length} runs`;
     };
 
-    const hint = (): string => {
+    const hint = (width: number): string => {
       if (pending !== undefined) {
         return pending.kind === 'cancel'
           ? `Cancel ${pending.intent.ref.runId.slice(0, 12)}/${pending.intent.ref.attemptId.slice(0, 12)}?  y confirm · n/Esc dismiss`
           : `Steer ${pending.intent.ref.runId.slice(0, 12)}: ${pending.input}_  Enter send · Esc cancel`;
       }
       if (searching) return `Filter: ${filter}_  Enter apply · Esc clear`;
+      if (width < 48) {
+        if (page === 'help' || page === 'report') return '↑↓ Scroll · Esc Back';
+        if (page === 'transcript') return '↑↓ · Enter · Esc';
+        return '↑↓ Select · Enter · ? · Esc';
+      }
+      if (width < 100) {
+        if (page === 'overview' || page === 'help' || page === 'report') return '↑↓ Scroll · / Search · Esc Back';
+        return '↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back';
+      }
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
       if (page === 'transcript') return '↑↓ scroll · Tab tool · Enter expand · [ older · Ctrl+O all · F follow · r refresh · Esc back';
       if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
       if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · t transcript · d details · r refresh · Esc close';
       if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
-      return '↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details · c/s control · ? help · Esc close';
+      return `↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details${host.scopeToken === undefined ? '' : ' · c/s control'} · ? help · Esc close`;
     };
 
     const buildBody = (width: number, height: number): readonly string[] => {
+      lastBodyHeight = Math.max(1, height);
       if (page === 'help') {
         const viewport = new ScrollViewport({ rows: helpLines, offset: scroll, height });
         return viewport.render(width);
@@ -325,15 +369,39 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         notices.push(...transcriptPage.warnings);
         const toolKeys = transcriptPage.entries.flatMap((entry) => entry.kind === 'tool' ? [entry.key] : []);
         if (transcriptFocusedTool !== undefined && !toolKeys.includes(transcriptFocusedTool)) transcriptFocusedTool = undefined;
-        const rows = [...notices.map((notice) => `! ${notice}`), ...renderTranscript(transcriptPage.entries, width, theme, transcriptExpand, transcriptExpandedTools, transcriptFocusedTool)];
+        const bodyRows = renderTranscript(transcriptPage.entries, width, theme, transcriptExpand, transcriptExpandedTools, transcriptFocusedTool);
+        const query = transcriptSearch.trim().toLowerCase();
+        const matches = query.length === 0 ? [] : bodyRows.flatMap((row, index) => sanitizeText(row).toLowerCase().includes(query) ? [index] : []);
+        if (query.length > 0) {
+          if (transcriptMatchIndex >= matches.length) transcriptMatchIndex = 0;
+          if (transcriptSearchJump && matches.length > 0) {
+            transcriptScroll = notices.length + 1 + (matches[transcriptMatchIndex] ?? 0);
+            transcriptFollow = false;
+            transcriptSearchJump = false;
+          }
+          notices.push(`search: ${transcriptSearch} · ${matches.length === 0 ? '0/0' : `${transcriptMatchIndex + 1}/${matches.length}`}`);
+        }
+        const rows = [...notices.map((notice) => `! ${notice}`), ...bodyRows];
         const viewport = new ScrollViewport({ rows, offset: transcriptScroll, height, followEnd: transcriptFollow });
         transcriptScroll = viewport.layout().offset;
         return viewport.render(width);
       }
       if (page === 'overview') {
+        if (overviewAgentId !== undefined) {
+          const definition = definitions.find((entry) => entry.id === overviewAgentId);
+          const lines = definition === undefined ? ['Agent definition unavailable.'] : formatDefinition(definition);
+          if (filter.length > 0) {
+            const needle = filter.toLowerCase();
+            const match = lines.findIndex((line) => line.toLowerCase().includes(needle));
+            if (match >= 0) scroll = match;
+          }
+          return new ScrollViewport({ rows: lines, offset: scroll, height }).render(width);
+        }
         const run = overviewRun();
         if (run === undefined) return ['Attempt unavailable.'];
-        const lines = agentDetailLines(theme, run, width, { expanded: detailsExpanded });
+        const member = runsTree().members.get(`${MEMBER_PREFIX}${run.runId}/${run.attemptId}`);
+        const context = contextFromView(member?.view);
+        const lines = agentDetailLines(theme, run, width, { expanded: detailsExpanded, ...(context === undefined ? {} : { member: context }) });
         if (filter.length > 0) {
           const needle = filter.toLowerCase();
           const match = lines.findIndex((line) => line.toLowerCase().includes(needle));
@@ -381,6 +449,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
 
     let helpLines: readonly string[] = [];
     let overviewRef: { runId: string; attemptId: string } | undefined = options.overview;
+    let overviewAgentId: string | undefined;
+    let transcriptOrigin: HubPage = 'runs';
     const overviewRun = (): AgentRun | undefined => overviewRef === undefined ? undefined : host.getRun(overviewRef);
 
     const transcriptObserverFor = (
@@ -415,6 +485,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       transcriptReader = binding.reader;
       transcriptRevision = binding.revision;
       transcriptRef = ref;
+      transcriptOrigin = page === 'overview'
+        ? (overviewAgentId === undefined ? (returnPage === 'history' ? 'history' : 'runs') : 'agents')
+        : page === 'history' ? 'history' : page === 'agents' ? 'agents' : 'runs';
       transcriptPage = undefined;
       transcriptModelInfo = run.modelInfo;
       transcriptError = '';
@@ -431,6 +504,11 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           return;
         }
         transcriptPage = page;
+        const saved = transcriptPositions.get(`${ref.runId}/${ref.attemptId}`);
+        if (saved !== undefined) {
+          transcriptScroll = saved;
+          transcriptFollow = false;
+        }
       } catch (error) {
         if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
         transcriptError = error instanceof Error ? error.message : String(error);
@@ -489,25 +567,29 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (budget === 0) return [];
       const inner = Math.max(0, width - 4);
       if (helpLines.length === 0) helpLines = helpLinesFor();
-      const overview = page === 'overview' ? overviewRun() : undefined;
-      const title = page === 'overview' ? `Subagents / Overview · ${overview?.attemptId ?? 'unavailable'}`
-        : page === 'help' ? 'Subagents / Help'
-          : page === 'report' ? `Subagents / ${truncate(options.report?.title ?? 'Report', Math.max(8, inner - 12))}`
-            : page === 'transcript' ? 'Subagents / Transcript'
-              : `Subagents / ${cap(page)}`;
+      const title = page === 'overview' ? `Overview · ${overviewAgentId ?? overviewRun()?.attemptId ?? 'unavailable'}`
+        : page === 'help' ? 'Help'
+          : page === 'report' ? `${truncate(options.report?.title ?? 'Report', Math.max(8, inner - 12))}`
+            : page === 'transcript' ? 'Transcript'
+              : cap(page);
       const bodyHeight = Math.max(0, budget - 2);
       const status = new StatusLine(theme, {
         title: title,
         meta: actionMessage.length > 0 ? actionMessage : summary(),
         metaTone: actionMessage.length > 0 ? 'warning' : 'muted',
       }).render(inner);
-      const nav = navLine(theme, inner, page);
+      const navActive: HubPage = page === 'overview'
+        ? (overviewAgentId !== undefined ? 'agents' : returnPage === 'history' ? 'history' : returnPage === 'agents' ? 'agents' : 'runs')
+        : page === 'transcript' ? transcriptOrigin
+          : page === 'help' || page === 'report' ? (returnPage === 'overview' ? 'runs' : returnPage === 'agents' ? 'agents' : returnPage === 'history' ? 'history' : 'runs')
+            : page;
+      const nav = navLine(theme, inner, navActive);
       const body = buildBody(inner, Math.max(0, bodyHeight - 2));
       const panel = new Panel(theme, {
         frame: {
           header: [{ text: 'Subagents', priority: 1 }],
-          headerRight: [{ text: page === 'overview' ? 'Overview' : cap(page), priority: 0 }],
-          footer: [{ text: hint() }],
+          headerRight: [{ text: page === 'overview' ? (overviewAgentId ?? overviewRef?.attemptId ?? '') : '', priority: 0 }],
+          footer: [{ text: hint(inner) }],
           footerAlign: 'left',
         },
         paddingX: 1,
@@ -534,6 +616,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (page === 'agents') {
         if (agentSelected !== undefined) {
           returnPage = 'agents';
+          overviewAgentId = agentSelected.slice(AGENT_PREFIX.length);
+          overviewRef = undefined;
           page = 'overview';
           scroll = 0;
         }
@@ -542,6 +626,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const run = selectedRun();
       if (run === undefined) return;
       returnPage = page;
+      overviewAgentId = undefined;
       overviewRef = { runId: run.runId, attemptId: run.attemptId };
       page = 'overview';
       scroll = 0;
@@ -580,7 +665,28 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (closed) return;
         const escape = data === '\x1b' || data === 'escape';
         if (page === 'transcript') {
+          if (transcriptSearching) {
+            if (escape) { transcriptSearching = false; transcriptSearch = ''; return; }
+            if (data === '\r' || data === '\n') { transcriptSearching = false; transcriptMatchIndex = 0; transcriptSearchJump = true; return; }
+            if (data === '\x7f') { transcriptSearch = transcriptSearch.slice(0, -1); transcriptMatchIndex = 0; transcriptSearchJump = true; return; }
+            if (!data.startsWith('\x1b') && data >= ' ') { transcriptSearch += data; transcriptMatchIndex = 0; transcriptSearchJump = true; return; }
+            return;
+          }
+          if (data === '/') { transcriptSearching = true; transcriptSearch = ''; transcriptMatchIndex = 0; return; }
+          if ((data === 'n' || data === 'N') && transcriptSearch.length > 0) {
+            transcriptMatchIndex += data === 'n' ? 1 : -1;
+            transcriptSearchJump = true;
+            return;
+          }
           if (escape) {
+            if (transcriptRef !== undefined) {
+              transcriptPositions.set(`${transcriptRef.runId}/${transcriptRef.attemptId}`, transcriptScroll);
+              while (transcriptPositions.size > 20) {
+                const oldest = transcriptPositions.keys().next().value;
+                if (oldest === undefined) break;
+                transcriptPositions.delete(oldest);
+              }
+            }
             transcriptObserver?.stop();
             transcriptObserver = undefined;
             page = transcriptBack;
@@ -625,7 +731,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           if (data === 'F' || data === '\x1b[F' || data === '\x1b[4~') { transcriptFollow = true; transcriptScroll = Number.MAX_SAFE_INTEGER; return; }
           if (data === '\x1b[H' || data === '\x1b[1~') { transcriptFollow = false; transcriptScroll = 0; return; }
           const step = data === '\x1b[A' || data === 'k' ? -1 : data === '\x1b[B' || data === 'j' ? 1
-            : data === '\x1b[5~' ? -10 : data === '\x1b[6~' ? 10 : 0;
+            : data === '\x1b[5~' ? -lastBodyHeight : data === '\x1b[6~' ? lastBodyHeight : 0;
           if (step !== 0) { transcriptFollow = false; transcriptScroll = Math.max(0, transcriptScroll + step); }
           return;
         }
@@ -714,7 +820,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           return;
         }
         const delta = data === '\x1b[A' || data === 'k' ? -1 : data === '\x1b[B' || data === 'j' ? 1
-          : data === '\x1b[5~' ? -Math.max(1, (tui.terminal?.rows ?? 30) - 4) : data === '\x1b[6~' ? Math.max(1, (tui.terminal?.rows ?? 30) - 4)
+          : data === '\x1b[5~' ? -lastBodyHeight : data === '\x1b[6~' ? lastBodyHeight
             : data === '\x1b[H' || data === '\x1b[1~' ? 'home' : data === '\x1b[F' || data === '\x1b[4~' ? 'end' : 0;
         if (delta === 'home') { scroll = 0; return; }
         if (delta === 'end') { scroll = Number.MAX_SAFE_INTEGER; return; }
@@ -766,12 +872,11 @@ function renderTranscript(
   return lines;
 }
 
-function navLine(theme: UiTheme, width: number, page: Page): string {
-  const active = page === 'overview' ? 'runs' : page === 'transcript' ? 'runs' : page;
+function navLine(theme: UiTheme, width: number, active: HubPage): string {
   const parts = [
-    { key: 'runs', label: 'Runs' },
-    { key: 'agents', label: 'Agents' },
-    { key: 'history', label: 'History' },
+    { key: 'runs' as const, label: '1 Runs' },
+    { key: 'agents' as const, label: '2 Agents' },
+    { key: 'history' as const, label: '3 History' },
   ].map((item) => item.key === active
     ? theme.fg('accent', `[${item.label}]`)
     : theme.fg('muted', item.label));
@@ -842,11 +947,39 @@ function historyLabel(row: HistoryRow): string {
   return `${presentation.icon} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}${model === undefined ? '' : ` · ${model}`}`;
 }
 
+const STATE_SORT_ORDER: Record<string, number> = {
+  running: 0, starting: 0, cancelling: 0,
+  queued: 1,
+  failed: 2, interrupted: 2,
+  succeeded: 3, cancelled: 3,
+  unknown: 4,
+};
+
+function groupSortRank(group: DelegationViewModel): number {
+  if (group.members.some((member) => statePresentation(member.state, member.availability).active && member.state !== 'queued')) return 0;
+  if (group.members.some((member) => member.state === 'queued')) return 1;
+  if (group.failedCount > 0) return 2;
+  if (group.successCount > 0) return 3;
+  if (group.cancelledCount > 0) return 4;
+  return 5;
+}
+
+function compareGroups(left: DelegationViewModel, right: DelegationViewModel, sort: DashboardSort): number {
+  if (sort === 'agent') {
+    const leftKey = `${left.members[0]?.name ?? left.members[0]?.agentId ?? ''}`;
+    const rightKey = `${right.members[0]?.name ?? right.members[0]?.agentId ?? ''}`;
+    return leftKey.localeCompare(rightKey) || right.createdAt - left.createdAt || left.key.localeCompare(right.key);
+  }
+  if (sort === 'state') {
+    return groupSortRank(left) - groupSortRank(right) || right.createdAt - left.createdAt || left.key.localeCompare(right.key);
+  }
+  return right.createdAt - left.createdAt || left.key.localeCompare(right.key);
+}
+
 function compareRuns(left: AgentRun, right: AgentRun, sort: DashboardSort): number {
   if (sort === 'agent') return left.agentId.localeCompare(right.agentId) || right.queuedAt - left.queuedAt;
   if (sort === 'state') {
-    const order: Record<string, number> = { running: 0, starting: 1, queued: 2, cancelling: 3, succeeded: 4, failed: 5, cancelled: 6, interrupted: 7 };
-    return (order[left.state] ?? 99) - (order[right.state] ?? 99) || right.queuedAt - left.queuedAt;
+    return (STATE_SORT_ORDER[left.state] ?? 9) - (STATE_SORT_ORDER[right.state] ?? 9) || right.queuedAt - left.queuedAt;
   }
   return right.queuedAt - left.queuedAt;
 }
