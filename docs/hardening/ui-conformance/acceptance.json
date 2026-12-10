@@ -28,7 +28,7 @@
         "[U03] an unknown cancellation cannot supersede the runner’s result",
         "[U03] concurrent and restarted dispatch cannot resend a lost ACK or accept conflicting payloads",
         "[U03] Unix socket accepts only the ACK matching exact attempt, nonce, sequence and command ID",
-                        "[U03] product Inspector pins the selected historical ref and fences a changed branch"
+        "[U03] product Inspector pins the selected historical ref and fences a changed branch"
       ],
       "manual": []
     },
@@ -530,7 +530,7 @@
         {
           "id": "Q28.packed-host",
           "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
-          "sha256": "5a85ef010d6ef72526da8bc5c3beebf9185783a818cba09ef492b8c12bd9239a",
+          "sha256": "a5060e1ab9b40f0d76bbb8e6b40106f6bdb57ac714f93daf3748b8c6d4b5ed46",
           "stage": "postinstall"
         }
       ]
@@ -542,7 +542,7 @@
         {
           "id": "Q29.visual",
           "evidence": "../../evidence/o6/2026-12-10-visual.md",
-          "sha256": "98049a905e84fa9b4480cd3a6f59ed97fa79f9c06be38f62a218af961b480341",
+          "sha256": "dd0fbf3ede2ae1eff58d25c811ab8ce87d0b19c17da76d9b429605b69c310983",
           "stage": "postinstall"
         }
       ]
@@ -554,7 +554,7 @@
         {
           "id": "Q30.review",
           "evidence": "../../evidence/o6/2026-12-10-review.md",
-          "sha256": "171bef7c988d27e8df0390490ba2ac49945ff85489ffefbf6215dea44963bee8",
+          "sha256": "15e0cb926f201cce7b5d88bf9199afd57e060b746fbe9d427466edac0c768718",
           "stage": "postinstall"
         }
       ]
@@ -567,9 +567,9 @@
       "sha256": "259ac675c3f2a4d70c0455bb7a67fde25f373a8ea3defe30df027fa034a26585"
     },
     "pi-subagents": {
-      "file": "candidates/jackice-pi-subagents-0.3.10.tgz",
-      "version": "0.3.10",
-      "sha256": "03f918fc8cfe17b9384d3fa6d1557d7a9388d519645ac97a77127f7154bc62ba",
+      "file": "candidates/jackice-pi-subagents-0.3.11.tgz",
+      "version": "0.3.11",
+      "sha256": "7758b0cb36ef9cdcbd711c1897bd1243d87a3ab8406cf6492b53217594b0ccbb",
       "bundleProvenance": true
     }
   },
