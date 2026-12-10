@@ -21,6 +21,7 @@ import { subagentsHelpLines } from '../integration/command-router.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { DashboardControlIntent, DashboardControlReceipt } from './dashboard.ts';
 import { agentDetailLines } from './agent-detail-view.ts';
+import { renderTranscriptTool } from './transcript-tool-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
 import { formatElapsed, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 import { formatModelSummary } from '../runtime/model-info.ts';
@@ -126,6 +127,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptError = '';
     let transcriptFollow = true;
     let transcriptExpand = false;
+    let transcriptExpandedTools: ReadonlySet<string> = new Set();
+    let transcriptFocusedTool: string | undefined;
     let transcriptScroll = 0;
     let transcriptBack: Page = 'runs';
     let transcriptModelInfo: AgentRun['modelInfo'];
@@ -291,7 +294,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       if (searching) return `Filter: ${filter}_  Enter apply · Esc clear`;
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
-      if (page === 'transcript') return '↑↓ scroll · [ older · Ctrl+O expand · F follow · r refresh · Esc back';
+      if (page === 'transcript') return '↑↓ scroll · Tab tool · Enter expand · [ older · Ctrl+O all · F follow · r refresh · Esc back';
       if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
       if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · t transcript · d details · r refresh · Esc close';
       if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
@@ -316,7 +319,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (transcriptPage.live !== 'live') notices.push(`live: ${transcriptPage.live}`);
         if (transcriptPage.truncated) notices.push('earlier content omitted');
         notices.push(...transcriptPage.warnings);
-        const rows = [...notices.map((notice) => `! ${notice}`), ...renderTranscript(transcriptPage.entries, width, theme, transcriptExpand)];
+        const toolKeys = transcriptPage.entries.flatMap((entry) => entry.kind === 'tool' ? [entry.key] : []);
+        if (transcriptFocusedTool !== undefined && !toolKeys.includes(transcriptFocusedTool)) transcriptFocusedTool = undefined;
+        const rows = [...notices.map((notice) => `! ${notice}`), ...renderTranscript(transcriptPage.entries, width, theme, transcriptExpand, transcriptExpandedTools, transcriptFocusedTool)];
         const viewport = new ScrollViewport({ rows, offset: transcriptScroll, height, followEnd: transcriptFollow });
         transcriptScroll = viewport.layout().offset;
         return viewport.render(width);
@@ -388,6 +393,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       transcriptModelInfo = run.modelInfo;
       transcriptError = '';
       transcriptFollow = true;
+      transcriptExpandedTools = new Set();
+      transcriptFocusedTool = undefined;
       transcriptScroll = Number.MAX_SAFE_INTEGER;
       const observer = new TranscriptObserver({
         reader: binding.reader,
@@ -532,7 +539,26 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
             }
             return;
           }
-          if (data === '\x0f') { transcriptExpand = !transcriptExpand; return; }
+          if (data === '\x0f') { transcriptExpand = !transcriptExpand; tui.requestRender(); return; }
+          if (data === '\t') {
+            const keys = transcriptPage?.entries.flatMap((entry) => entry.kind === 'tool' ? [entry.key] : []) ?? [];
+            if (keys.length > 0) {
+              const current = transcriptFocusedTool === undefined ? -1 : keys.indexOf(transcriptFocusedTool);
+              transcriptFocusedTool = keys[(current + 1) % keys.length];
+              tui.requestRender();
+            }
+            return;
+          }
+          if (data === '\r' || data === '\n') {
+            if (transcriptFocusedTool !== undefined) {
+              const next = new Set(transcriptExpandedTools);
+              if (next.has(transcriptFocusedTool)) next.delete(transcriptFocusedTool);
+              else next.add(transcriptFocusedTool);
+              transcriptExpandedTools = next;
+              tui.requestRender();
+            }
+            return;
+          }
           if (data === 'F' || data === '\x1b[F' || data === '\x1b[4~') { transcriptFollow = true; transcriptScroll = Number.MAX_SAFE_INTEGER; return; }
           if (data === '\x1b[H' || data === '\x1b[1~') { transcriptFollow = false; transcriptScroll = 0; return; }
           const step = data === '\x1b[A' || data === 'k' ? -1 : data === '\x1b[B' || data === 'j' ? 1
@@ -642,7 +668,14 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
   }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '100%' } });
 }
 
-function renderTranscript(entries: readonly TranscriptEntry[], width: number, theme: UiTheme, expanded: boolean): string[] {
+function renderTranscript(
+  entries: readonly TranscriptEntry[],
+  width: number,
+  theme: UiTheme,
+  expanded: boolean,
+  expandedTools: ReadonlySet<string> = new Set(),
+  focusedTool?: string,
+): string[] {
   const lines: string[] = [];
   for (const entry of entries) {
     if (entry.kind === 'user' || entry.kind === 'assistant') {
@@ -654,20 +687,17 @@ function renderTranscript(entries: readonly TranscriptEntry[], width: number, th
       continue;
     }
     if (entry.kind === 'notice') {
-      lines.push(truncate(`! ${entry.text}`, width));
+      lines.push(truncate(`! ${singleLine(sanitizeText(entry.text))}`, width));
       continue;
     }
     if (entry.kind !== 'tool') continue;
-    const mark = entry.status === 'complete' ? '✓' : entry.status === 'error' ? '✗' : entry.status === 'running' ? '●' : '?';
-    lines.push(truncate(`╭─ ${singleLine(sanitizeText(entry.name))} ${mark}`, width));
-    if (entry.args !== undefined) lines.push(truncate(`│ ${singleLine(sanitizeText(entry.args))}`, width));
-    if (entry.result !== undefined) {
-      const result = sanitizeText(entry.result).split('\n');
-      const shown = expanded ? result : result.slice(0, 8);
-      for (const line of shown) lines.push(truncate(`│ ${line}`, width));
-      if (!expanded && result.length > shown.length) lines.push(truncate('│ … Ctrl+O expand', width));
-    }
-    lines.push('╰─');
+    lines.push(...renderTranscriptTool({
+      entry,
+      expanded: expanded || expandedTools.has(entry.key),
+      ...(focusedTool === entry.key ? { focused: true } : {}),
+      theme,
+      width,
+    }));
     lines.push('');
   }
   return lines;

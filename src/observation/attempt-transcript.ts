@@ -268,7 +268,7 @@ function cap(text: string, maxBytes: number): string {
   if (buffer.length <= maxBytes) return text;
   let end = maxBytes;
   while (end > 0 && (buffer[end]! & 0xc0) === 0x80) end -= 1;
-  return buffer.subarray(0, end).toString('utf8');
+  return `${buffer.subarray(0, end).toString('utf8')}\n… (truncated at ${maxBytes} bytes)`;
 }
 
 function clamp(value: number | undefined, fallback: number, min: number, max: number): number {
