@@ -13,6 +13,7 @@ import { CommandJournal } from '../runtime/command-journal.ts';
 import { createCommandOnce } from '../runtime/command-once.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
+import { mergeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
 import { claimReservation } from '../runtime/claim.ts';
 import { killDescendants, killProcessGroups, processStart } from '../runtime/process-tree.ts';
 
@@ -146,6 +147,7 @@ async function main(): Promise<void> {
   sdk.register(manifest.runId, ctx, manifest.agentDir);
   let sequence = 0;
   let lastTool: string | undefined;
+  let modelInfo: AttemptModelInfo | undefined;
   const history: Array<{ sequence: number; event: unknown }> = [];
   const subscribers = new Map<(value: unknown) => void, number>();
   const publish = (event: unknown): void => {
@@ -184,6 +186,25 @@ async function main(): Promise<void> {
     onTool: (toolName, phase, isError) => {
       if (phase === 'start') lastTool = toolName;
       const event = { type: phase === 'start' ? 'tool_start' : 'tool_end', toolName, ...(isError === undefined ? {} : { isError }) };
+      try {
+        eventJournal.append({ runId: manifest.runId, attemptId: manifest.attemptId, sequence: sequence + 1, event });
+      } catch {
+        // Event evidence failure must not stop the child run.
+      }
+      publish(event);
+    },
+    onModelInfo: (info) => {
+      modelInfo = mergeModelInfo(modelInfo, info);
+      const event = { type: 'model', modelInfo: info };
+      try {
+        eventJournal.append({ runId: manifest.runId, attemptId: manifest.attemptId, sequence: sequence + 1, event });
+      } catch {
+        // Event evidence failure must not stop the child run.
+      }
+      publish(event);
+    },
+    onUsage: (usage) => {
+      const event = { type: 'usage', usage };
       try {
         eventJournal.append({ runId: manifest.runId, attemptId: manifest.attemptId, sequence: sequence + 1, event });
       } catch {
@@ -282,6 +303,7 @@ async function main(): Promise<void> {
   const result = cancelRequested
     ? { error: 'cancelled', ...(prepared.sessionPath() === undefined ? {} : { sessionPath: prepared.sessionPath() }) }
     : await prepared.run();
+  modelInfo = mergeModelInfo(modelInfo, result.modelInfo);
   state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
   await cleanupShellProcesses();
   await writeAtomic(manifest.resultPath, {
@@ -290,6 +312,7 @@ async function main(): Promise<void> {
     attemptId: manifest.attemptId,
     nonce: manifest.nonce,
     ...result,
+    ...(modelInfo === undefined ? {} : { modelInfo }),
     sessionPath: result.sessionPath ?? manifest.sessionPath,
     usage: result.usage ?? { completeness: 'unknown' },
   });

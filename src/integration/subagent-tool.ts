@@ -3,6 +3,7 @@ import path from 'node:path';
 import { defineTool, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
 import { SubagentRuntimeError, type AgentRun, type RunUsage, type SubagentService } from '../runtime/subagent-service.ts';
+import { mergeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from '../runtime/sdk-backend.ts';
 import type { AdmissionStore, AdmissionRecord } from '../storage/admission-store.ts';
@@ -29,6 +30,7 @@ interface TaskReceiptProgress {
   state: string;
   availability: 'known' | 'unknown';
   usage?: Readonly<RunUsage>;
+  modelInfo?: AttemptModelInfo;
   lastTool?: string;
 }
 
@@ -96,17 +98,55 @@ function needsWorktree(items: ReadonlyArray<{ agent: AgentDefinition }>, mode: s
 }
 
 function receiptText(receipt: TaskReceipt): string {
-  return JSON.stringify(receipt, null, 2);
+  return JSON.stringify(modelFacingReceipt(receipt), null, 2);
+}
+
+/** 模型可见文本保持旧字段集；UI details 仍持有完整 AgentRun（含 modelInfo）。 */
+export function modelFacingReceipt(receipt: TaskReceipt): TaskReceipt {
+  return {
+    ...receipt,
+    items: receipt.items.map((item) => {
+      const outcome = item.outcome.kind === 'terminal'
+        ? { kind: 'terminal' as const, result: withoutRunModel(item.outcome.result) }
+        : item.outcome;
+      return {
+        index: item.index,
+        agentId: item.agentId,
+        ref: item.ref,
+        outcome,
+        ...(item.name === undefined ? {} : { name: item.name }),
+        ...(item.progress === undefined ? {} : { progress: withoutProgressModel(item.progress) }),
+      };
+    }),
+  };
+}
+
+function withoutRunModel(run: AgentRun): AgentRun {
+  const { modelInfo: _modelInfo, ...result } = run;
+  return result;
+}
+
+function withoutProgressModel(progress: TaskReceiptProgress): TaskReceiptProgress {
+  const { modelInfo: _modelInfo, ...result } = progress;
+  return result;
 }
 
 /** 每次 onUpdate 都给新对象，历史 payload 不被后续事件原地改写。 */
 function receiptCopy(receipt: TaskReceipt): TaskReceipt {
   return {
     ...receipt,
-    items: receipt.items.map((item) => ({
-      ...item,
-      ...(item.progress === undefined ? {} : { progress: { ...item.progress, ...(item.progress.usage === undefined ? {} : { usage: { ...item.progress.usage } }) } }),
-    })),
+    items: receipt.items.map((item) => {
+      if (item.progress === undefined) return { ...item };
+      const modelInfo = item.progress.modelInfo === undefined ? undefined : mergeModelInfo(undefined, item.progress.modelInfo);
+      return {
+        ...item,
+        progress: {
+          ...item.progress,
+          ...(item.progress.usage === undefined ? {} : { usage: { ...item.progress.usage } }),
+          ...(modelInfo === undefined ? {} : { modelInfo }),
+        },
+      };
+    }),
   };
 }
 
@@ -115,6 +155,7 @@ function progressOf(run: AgentRun): TaskReceiptProgress {
     state: run.state,
     availability: run.availability ?? 'known',
     usage: { ...run.usage },
+    ...(run.modelInfo === undefined ? {} : { modelInfo: run.modelInfo }),
     ...(run.lastTool === undefined ? {} : { lastTool: run.lastTool }),
   };
 }

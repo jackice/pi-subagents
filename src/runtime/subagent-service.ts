@@ -12,6 +12,7 @@ import type { OperationMember, OperationStore } from '../storage/operation-store
 import type { AccessClaim, ManagedWorkspaces, WorkspaceRef } from '../worktree/managed.ts';
 import { InputStagingError, stageInputs, type InputSpec } from './input-staging.ts';
 import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
+import { mergeModelInfo, normalizeModelInfo, selectionModelInfo, type AttemptModelInfo } from './model-info.ts';
 
 export type RunState =
   | 'queued'
@@ -95,6 +96,8 @@ export interface AgentRun {
   nodeId?: string | undefined;
   /** H1-06：阶段 Skill 冻结绑定（正文只传给执行层，不持久化）。 */
   stageSkill?: StageSkillBinding | undefined;
+  /** 实际执行模型事实；旧记录缺省为 unknown。 */
+  modelInfo?: AttemptModelInfo | undefined;
   /** 本次占用的容量槽与 token（用于 confirmCleanup/离线对账精确释放）。 */
   reservation?: { slot: number; token: string } | undefined;
   /** 业务 verdict（与执行 state 独立）。 */
@@ -115,6 +118,7 @@ export interface BackendResult {
   error?: string | undefined;
   usage?: Partial<RunUsage>;
   sessionPath?: string | undefined;
+  modelInfo?: AttemptModelInfo | undefined;
   /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
   observation?: ObservationBinding | undefined;
 }
@@ -163,6 +167,8 @@ export interface BackendInput {
   onObservation?: (binding: ObservationBinding) => void;
   /** 真实 assistant usage 边界上的增量观测；终态仍以 BackendResult.usage 为准。 */
   onUsage?: (usage: { input?: number; output?: number; modelRequests?: number }) => void;
+  /** 真实 resolved/observed 模型增量；失败不得影响执行。 */
+  onModelInfo?: (info: AttemptModelInfo) => void;
 }
 
 export interface RunBackend {
@@ -346,7 +352,13 @@ function sameOperationRefs(receipt: readonly OperationMember[], admission: reado
 }
 
 function copyRun(run: AgentRun): AgentRun {
-  return { ...run, usage: { ...run.usage } };
+  const { modelInfo: rawModelInfo, ...rest } = run;
+  const modelInfo = normalizeModelInfo(rawModelInfo);
+  return {
+    ...rest,
+    usage: { ...run.usage },
+    ...(modelInfo === undefined ? {} : { modelInfo }),
+  };
 }
 
 export class SubagentService {
@@ -672,6 +684,7 @@ export class SubagentService {
 
   private buildRun(input: RunInput): AgentRun {
     const now = Date.now();
+    const modelInfo = selectionModelInfo(input.agent, input.resolvedModel, input.resolvedThinking);
     const run: AgentRun = {
       runId: input.runId ?? randomUUID(),
       attemptId: input.attemptId ?? randomUUID(),
@@ -696,6 +709,7 @@ export class SubagentService {
       ...((input.genericSchema === true ? input.outputSchema : input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? (input.genericSchema === true ? undefined : REVIEW_SCHEMA) }),
       ...(input.genericSchema === true ? { genericSchema: true } : {}),
       ...(input.inputPaths === undefined ? {} : { inputPaths: [...input.inputPaths] }),
+      ...(modelInfo === undefined ? {} : { modelInfo }),
       usage: { completeness: 'unknown' },
       cleanup: 'pending',
       revision: 1,
@@ -783,6 +797,15 @@ export class SubagentService {
         };
         job.run.revision += 1;
       }
+    } else if (type === 'model') {
+      const info = normalizeModelInfo((event as { modelInfo?: unknown }).modelInfo);
+      if (info !== undefined) {
+        const merged = mergeModelInfo(job.run.modelInfo, info);
+        if (merged === undefined || JSON.stringify(merged) === JSON.stringify(job.run.modelInfo)) return;
+        job.run.modelInfo = merged;
+      } else {
+        return;
+      }
     } else if (type === 'usage') {
       const usage = (event as { usage?: unknown }).usage;
       if (usage !== null && typeof usage === 'object') {
@@ -791,7 +814,11 @@ export class SubagentService {
         for (const key of ['input', 'output', 'modelRequests'] as const) {
           if (typeof record[key] === 'number') next[key] = record[key] as number;
         }
-        if (Object.keys(next).length > 0) job.run.usage = { completeness: 'partial', ...next };
+        if (Object.keys(next).length > 0) {
+          const merged = { completeness: 'partial' as const, ...next };
+          if (JSON.stringify(merged) === JSON.stringify(job.run.usage)) return;
+          job.run.usage = merged;
+        }
       }
     }
     this.emit(job);
@@ -1344,6 +1371,13 @@ export class SubagentService {
           job.run.usage = { completeness: 'partial', ...usage };
           this.emit(job);
         },
+        onModelInfo: (info) => {
+          if (this.isTerminal(job)) return;
+          const merged = mergeModelInfo(job.run.modelInfo, info);
+          if (merged === undefined) return;
+          job.run.modelInfo = merged;
+          this.emit(job);
+        },
         onObservation: (binding) => {
           if (this.isTerminal(job)) return;
           job.run.observation = binding;
@@ -1368,6 +1402,7 @@ export class SubagentService {
       }
       const result = await handle.result;
       if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
+      if (result.modelInfo !== undefined) job.run.modelInfo = mergeModelInfo(job.run.modelInfo, result.modelInfo);
       if (job.legacyCancel && result.error !== 'interrupted') {
         this.terminal(job, 'cancelled');
         return;

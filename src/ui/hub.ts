@@ -23,6 +23,7 @@ import type { DashboardControlIntent, DashboardControlReceipt } from './dashboar
 import { agentDetailLines } from './agent-detail-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
 import { formatElapsed, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
+import { formatModelSummary } from '../runtime/model-info.ts';
 
 export type HubPage = 'runs' | 'agents' | 'history';
 type Page = HubPage | 'overview' | 'help' | 'report' | 'transcript';
@@ -127,6 +128,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptExpand = false;
     let transcriptScroll = 0;
     let transcriptBack: Page = 'runs';
+    let transcriptModelInfo: AgentRun['modelInfo'];
     let detailsExpanded = false;
     const unsubscribe = host.subscribe?.(() => {
       if (closed || refreshTimer !== undefined) return;
@@ -308,6 +310,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (transcriptError.length > 0) return [transcriptError];
         if (transcriptPage === undefined) return ['Loading transcript…'];
         const notices: string[] = [];
+        const model = formatModelSummary(transcriptModelInfo);
+        if (model !== undefined) notices.push(`Model: ${model}`);
         if (transcriptPage.coverage !== 'exact') notices.push(`coverage: ${transcriptPage.coverage} (no exact attempt boundary)`);
         if (transcriptPage.live !== 'live') notices.push(`live: ${transcriptPage.live}`);
         if (transcriptPage.truncated) notices.push('earlier content omitted');
@@ -381,6 +385,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       transcriptObserver = undefined;
       transcriptReader = binding.reader;
       transcriptPage = undefined;
+      transcriptModelInfo = run.modelInfo;
       transcriptError = '';
       transcriptFollow = true;
       transcriptScroll = Number.MAX_SAFE_INTEGER;
@@ -712,6 +717,7 @@ function projectRun(run: AgentRun): AgentProgressView {
     mode: run.mode, state: run.state, availability: run.availability ?? 'known',
     ...(run.startedAt === undefined ? {} : { elapsedMs: Math.max(0, (run.endedAt ?? Date.now()) - run.startedAt) }),
     usage: run.usage,
+    ...(run.modelInfo === undefined ? {} : { modelInfo: run.modelInfo }),
   };
 }
 
@@ -725,6 +731,8 @@ function memberMeta(member: AgentProgressView): string {
     const total = (input ?? 0) + (output ?? 0);
     parts.push(`${member.usage?.completeness === 'partial' ? '~' : ''}${total >= 1000 ? `${(total / 1000).toFixed(1)}k` : String(total)}`);
   }
+  const model = formatModelSummary(member.modelInfo);
+  if (model !== undefined) parts.push(model);
   return parts.join(' · ');
 }
 
@@ -737,7 +745,8 @@ function historyLabel(row: HistoryRow): string {
   const presentation = statePresentation(row.state);
   const at = new Date(row.timestamp);
   const stamp = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  return `${presentation.icon} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}`;
+  const model = formatModelSummary(row.run.modelInfo);
+  return `${presentation.icon} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}${model === undefined ? '' : ` · ${model}`}`;
 }
 
 function compareRuns(left: AgentRun, right: AgentRun, sort: DashboardSort): number {

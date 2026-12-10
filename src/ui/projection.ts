@@ -2,6 +2,7 @@ import type { ToolStatus } from '@jackice/pi-ui';
 import type { AttemptRef } from '../api/protocol-v2.ts';
 import { MISSING_ADMISSION_EXECUTION, type AgentRun, type RunCleanup, type RunMode, type RunState, type RunUsage } from '../runtime/subagent-service.ts';
 import type { AdmissionMember, AdmissionRecord } from '../storage/admission-store.ts';
+import type { AttemptModelInfo } from '../runtime/model-info.ts';
 
 export type Availability = 'known' | 'unknown';
 
@@ -21,6 +22,7 @@ export interface AgentProgressView {
   readonly elapsedMs?: number;
   readonly queueMs?: number;
   readonly usage?: Readonly<RunUsage>;
+  readonly modelInfo?: AttemptModelInfo;
   readonly activity?: string;
   readonly error?: string;
   readonly revision?: number;
@@ -140,6 +142,7 @@ export function projectAttempt(run: AgentRun, now: number, member?: MemberIdenti
     ...(elapsedMs === undefined ? {} : { elapsedMs }),
     ...(queueEnd === undefined ? {} : { queueMs: Math.max(0, queueEnd - run.queuedAt) }),
     usage: { ...run.usage },
+    ...(run.modelInfo === undefined ? {} : { modelInfo: run.modelInfo }),
     ...(run.lastTool === undefined ? {} : { activity: run.lastTool }),
     ...(run.error === undefined ? {} : { error: run.error }),
     revision: run.revision,

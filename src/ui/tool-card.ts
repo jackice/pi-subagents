@@ -3,6 +3,7 @@ import type { AttemptRef } from '../api/protocol-v2.ts';
 import type { AgentRun, RunUsage } from '../runtime/subagent-service.ts';
 import { sanitizeText, singleLine, wrapLines, wrapText } from './format.ts';
 import { countAttemptStates, formatUsage, isMissingExecution, statePresentation, type Availability } from './projection.ts';
+import { formatModelSummary, normalizeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
 
 export interface TextComponent {
   render(width: number): readonly string[];
@@ -22,6 +23,8 @@ export function toolCardLines(result: { content?: Array<{ type: string; text?: s
     const run = details as AgentRun;
     const state = statePresentation(run.state, run.availability);
     const lines = [`subagent ${run.agentId} · ${state.icon} ${state.label} · ${run.runId.slice(0, 8)}`];
+    const model = formatModelSummary(run.modelInfo);
+    if (model !== undefined) lines.push(`model: ${model}`);
     if (run.lastTool !== undefined) lines.push(`tool: ${singleLine(run.lastTool)}`);
     if (run.output !== undefined) {
       lines.push('output:');
@@ -57,6 +60,7 @@ export interface TaskCardMember {
   state: string;
   availability: Availability;
   usage?: Readonly<RunUsage>;
+  modelInfo?: AttemptModelInfo;
   cleanup?: string;
   verdict?: 'pass' | 'fail' | 'blocked';
   lastTool?: string;
@@ -88,11 +92,13 @@ function memberLines(member: TaskCardMember, inner: number, expanded: boolean): 
   const verdict = member.verdict === undefined ? '' : ` · Review ${member.verdict.toUpperCase()}`;
   if (inner < 40) return [`${icon} ${name} ${label}${verdict}`];
   const usage = member.usage === undefined ? undefined : formatUsage(member.usage);
+  const model = formatModelSummary(member.modelInfo);
   const activity = member.lastTool === undefined ? undefined : singleLine(member.lastTool);
   const lines = [`${icon} ${name} · ${label}${verdict}`];
-  if (usage !== undefined) lines.push(`  ${usage}`);
+  const metrics = [usage, model].filter((part): part is string => part !== undefined && part !== '—');
+  if (metrics.length > 0) lines.push(`  ${metrics.join(' · ')}`);
   if (inner >= 64 && activity !== undefined) lines.push(`  ${activity}`);
-  else if (usage === undefined && activity !== undefined) lines.push(`  ${activity}`);
+  else if (metrics.length === 0 && activity !== undefined) lines.push(`  ${activity}`);
   if (member.cleanup !== undefined && (expanded || member.usage === undefined)) lines.push(`  Cleanup: ${member.cleanup}`);
   if (member.error !== undefined) {
     const error = wrapText(`error: ${member.error}`, Math.max(1, inner - 2)).slice(0, expanded ? errorLines(inner) : 2);
@@ -179,9 +185,10 @@ function usageOf(value: unknown): Readonly<RunUsage> | undefined {
   };
 }
 
-function resultFields(result: Record<string, unknown>): Pick<TaskCardMember, 'state' | 'availability' | 'verdict' | 'cleanup' | 'lastTool' | 'error' | 'usage'> {
+function resultFields(result: Record<string, unknown>): Pick<TaskCardMember, 'state' | 'availability' | 'verdict' | 'cleanup' | 'lastTool' | 'error' | 'usage' | 'modelInfo'> {
   const verdict = result.verdict;
   const usage = usageOf(result.usage);
+  const modelInfo = normalizeModelInfo(result.modelInfo);
   return {
     state: isMissingExecution(result.availability, result.error, result.startedAt) ? 'unavailable' : typeof result.state === 'string' ? result.state : 'unknown',
     availability: result.availability === 'unknown' || typeof result.state !== 'string' ? 'unknown' : 'known',
@@ -190,6 +197,7 @@ function resultFields(result: Record<string, unknown>): Pick<TaskCardMember, 'st
     ...(typeof result.lastTool === 'string' ? { lastTool: result.lastTool } : {}),
     ...(typeof result.error === 'string' ? { error: result.error } : {}),
     ...(usage === undefined ? {} : { usage }),
+    ...(modelInfo === undefined ? {} : { modelInfo }),
   };
 }
 
@@ -219,6 +227,7 @@ function viewFromDetails(details: unknown): TaskCardView | undefined {
     const progress = objectOf(entry?.progress);
     const liveState = progress !== undefined && typeof progress.state === 'string' ? progress.state : undefined;
     const liveUsage = usageOf(progress?.usage);
+    const liveModel = normalizeModelInfo(progress?.modelInfo);
     return {
       itemIndex: typeof entry?.index === 'number' ? entry.index : position,
       ...(typeof entry?.name === 'string' ? { name: entry.name } : {}),
@@ -232,6 +241,7 @@ function viewFromDetails(details: unknown): TaskCardView | undefined {
               state: liveState,
               availability: progress?.availability === 'unknown' ? 'unknown' as const : 'known' as const,
               ...(liveUsage === undefined ? {} : { usage: liveUsage }),
+              ...(liveModel === undefined ? {} : { modelInfo: liveModel }),
               ...(typeof progress?.lastTool === 'string' ? { lastTool: progress.lastTool } : {}),
             }),
     };

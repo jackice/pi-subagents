@@ -2,6 +2,7 @@ import { MarkdownView, OutputBlock, StatusLine, truncate, type UiTheme } from '@
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import { singleLine } from './format.ts';
 import { formatElapsed, formatUsage, statePresentation } from './projection.ts';
+import { formatModelSummary, modelDetailLines } from '../runtime/model-info.ts';
 
 export interface AgentDetailOptions {
   expanded: boolean;
@@ -25,6 +26,7 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
   const end = presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now();
   const elapsed = started === undefined || end === undefined ? undefined : Math.max(0, end - started);
   lines.push(truncateLine([formatElapsed(elapsed), formatUsage(run.usage), run.lastTool === undefined ? undefined : `tool ${singleLine(run.lastTool)}`].filter((part): part is string => part !== undefined && part !== '—').join(' · '), limit));
+  lines.push(truncateLine(`Model: ${formatModelSummary(run.modelInfo) ?? 'unknown'}`, limit));
   lines.push('');
 
   lines.push(section(theme, 'TASK', limit));
@@ -56,6 +58,7 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
 
   if (options.expanded) {
     lines.push(section(theme, 'RUNTIME DETAILS', limit));
+    lines.push(...modelDetailLines(run.modelInfo).map((line) => truncateLine(line, limit)));
     lines.push(kv('runId', run.runId, limit));
     lines.push(kv('attemptId', run.attemptId, limit));
     lines.push(kv('cwd', run.cwd, limit));

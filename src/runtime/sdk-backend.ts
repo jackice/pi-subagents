@@ -13,6 +13,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
+import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './model-info.ts';
 import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
 import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 import { READ_ONLY_TOOLS, isPathAllowed, pathFromToolInput, readScopeRoots } from './read-scope.ts';
@@ -156,6 +157,13 @@ export class SdkRunBackend implements RunBackend {
       settingsManager: SettingsManager.inMemory(this.settings as never),
     });
     const { session, extensionsResult } = created;
+    let collectedModelInfo: AttemptModelInfo | undefined;
+    let lastObservedKey = '';
+    const reportModel = (patch: AttemptModelInfo): void => {
+      collectedModelInfo = mergeModelInfo(collectedModelInfo, patch);
+      try { input.onModelInfo?.(patch); } catch { /* 可选模型元数据失败不影响执行 */ }
+    };
+    reportModel({ resolved: { provider: model.provider, modelId: model.id, ...(thinkingLevel === undefined ? {} : { thinkingLevel }) } });
     let observationBinding: import('./subagent-service.ts').ObservationBinding | undefined;
     try {
       const sessionPath = sessionManager.getSessionFile();
@@ -207,6 +215,14 @@ export class SdkRunBackend implements RunBackend {
         try {
           const usage = usageSince(messagesSince(session.state.messages as never, baseline));
           if (usage.completeness !== 'unknown') input.onUsage?.(usage);
+          const observed = observedModelSince(session.state.messages as unknown[], baseline);
+          if (observed !== undefined) {
+            const key = `${observed.provider ?? ''}/${observed.modelId}`;
+            if (key !== lastObservedKey) {
+              lastObservedKey = key;
+              reportModel({ observed });
+            }
+          }
         } catch { /* 实时指标是可选观测，不能影响执行 */ }
       }
     });
@@ -217,6 +233,16 @@ export class SdkRunBackend implements RunBackend {
           await session.prompt(input.task, { expandPromptTemplates: false });
           await session.waitForIdle();
           const fresh = messagesSince(session.state.messages as never, baseline);
+          try {
+            const observed = observedModelSince(fresh as unknown[], baseline);
+            if (observed !== undefined) {
+              const key = `${observed.provider ?? ''}/${observed.modelId}`;
+              if (key !== lastObservedKey) {
+                lastObservedKey = key;
+                reportModel({ observed });
+              }
+            }
+          } catch { /* 可选模型观测失败不影响结果 */ }
           const usage = usageSince(fresh as never);
           const sessionPath = sessionManager.getSessionFile();
           if (observationBinding !== undefined && input.onObservation !== undefined) {
@@ -226,7 +252,7 @@ export class SdkRunBackend implements RunBackend {
           }
           const freshOutput = finalAssistantSince(session.state.messages as never, baseline);
           const output = freshOutput === undefined ? '' : capOutput(freshOutput);
-          const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }) };
+          const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }), ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }) };
           if (abortRequested) {
             resolve({ ...base, error: 'cancelled' });
             return;
@@ -271,6 +297,7 @@ export class SdkRunBackend implements RunBackend {
           resolve({
             error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
             ...(sessionPath === undefined ? {} : { sessionPath }),
+            ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }),
           });
         } finally {
           session.dispose();
@@ -491,6 +518,26 @@ function lastAssistantError(messages: readonly Record<string, unknown>[]): strin
       return 'provider error';
     }
     return undefined;
+  }
+  return undefined;
+}
+
+/** 本轮新增消息中最后一条可验证 provider/model 的 assistant 观察值。 */
+export function observedModelSince(messages: readonly unknown[], baseline: MessageBaseline): AttemptModelInfo['observed'] | undefined {
+  const fresh = messagesSince(messages, baseline);
+  for (let index = fresh.length - 1; index >= 0; index -= 1) {
+    const message = fresh[index];
+    if (message === null || typeof message !== 'object') continue;
+    if (!('role' in message) || message.role !== 'assistant') continue;
+    const provider = 'provider' in message ? message.provider : undefined;
+    const model = 'model' in message ? message.model : undefined;
+    const observed = normalizeModelInfo({
+      observed: {
+        ...(typeof provider === 'string' ? { provider } : {}),
+        ...(typeof model === 'string' ? { modelId: model } : {}),
+      },
+    })?.observed;
+    if (observed !== undefined) return observed;
   }
   return undefined;
 }

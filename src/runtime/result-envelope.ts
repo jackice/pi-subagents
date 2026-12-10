@@ -1,4 +1,5 @@
 import type { BackendResult } from './subagent-service.ts';
+import { normalizeModelInfo } from './model-info.ts';
 
 /** 执行结果证据的严格 envelope 版本（H2-01 / 审查 #11）。 */
 export const RESULT_VERSION = 1;
@@ -32,12 +33,35 @@ export function parseResultEnvelope(value: unknown, expected: { runId: string; a
   if (record.usage !== undefined && (record.usage === null || typeof record.usage !== 'object' || Array.isArray(record.usage))) {
     return { ok: false, reason: 'result usage must be an object' };
   }
+  const modelInfo = normalizeModelInfo(record.modelInfo);
+  const observation = observationOf(record.observation);
   const result: BackendResult = {
     ...(record.output === undefined ? {} : { output: record.output as string }),
     ...(record.structured === undefined ? {} : { structured: record.structured }),
     ...(record.error === undefined ? {} : { error: record.error as string }),
     ...(record.sessionPath === undefined ? {} : { sessionPath: record.sessionPath as string }),
     ...(record.usage === undefined ? {} : { usage: record.usage as NonNullable<BackendResult['usage']> }),
+    ...(modelInfo === undefined ? {} : { modelInfo }),
+    ...(observation === undefined ? {} : { observation }),
   };
   return { ok: true, result };
+}
+
+/** optional 观测绑定：畸形只丢弃，不把执行结果判失败。 */
+function observationOf(value: unknown): BackendResult['observation'] | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.sessionPath !== 'string' || record.sessionPath.length === 0) return undefined;
+  const coverage = record.coverage === 'session-only' ? 'session-only' : record.coverage === 'exact' ? 'exact' : undefined;
+  if (coverage === undefined) return undefined;
+  const anchor = (input: unknown): string | null | undefined => typeof input === 'string' || input === null ? input : undefined;
+  const startAnchor = anchor(record.startAnchor);
+  const endAnchor = anchor(record.endAnchor);
+  return {
+    sessionPath: record.sessionPath,
+    coverage,
+    ...(typeof record.nativeSessionId === 'string' ? { nativeSessionId: record.nativeSessionId } : {}),
+    ...(startAnchor === undefined ? {} : { startAnchor }),
+    ...(endAnchor === undefined ? {} : { endAnchor }),
+  };
 }

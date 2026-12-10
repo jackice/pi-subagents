@@ -5,6 +5,7 @@ import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { BackendResult } from '../runtime/subagent-service.ts';
 import { StorageError, assertNotSymlink, assertSafeId, atomicWriteFile, ensurePrivateDir, fsyncDir } from './atomic.ts';
 import { parseResultEnvelope } from '../runtime/result-envelope.ts';
+import { mergeModelInfo, normalizeModelInfo } from '../runtime/model-info.ts';
 import { withRuntimeLockRetry } from '../runtime/lock.ts';
 
 const TERMINAL_STATES: readonly AgentRun['state'][] = ['succeeded', 'failed', 'cancelled', 'interrupted'];
@@ -129,7 +130,7 @@ export class RunStore {
             throw new StorageError(`attempt record identity mismatch (${parsed.runId}/${parsed.attemptId})`, 'CORRUPT_STATE');
           }
           if (visible !== undefined && !visible(parsed)) continue;
-          attempts.push({ ...parsed, usage: { ...parsed.usage } });
+          attempts.push(copyRun(parsed));
         } catch (error) {
           corrupt.push({ path: file, reason: describe(error) });
         }
@@ -322,7 +323,7 @@ export class RunStore {
       if (parsed.runId !== runId || parsed.attemptId !== attemptId) {
         throw new StorageError(`attempt record identity mismatch (${parsed.runId}/${parsed.attemptId})`, 'CORRUPT_STATE');
       }
-      this.cache.set(keyOf(runId, attemptId), { ...parsed, usage: { ...parsed.usage } });
+      this.cache.set(keyOf(runId, attemptId), copyRun(parsed));
     } catch (error) {
       this.quarantine(file, runId, attemptId, describe(error));
     }
@@ -373,13 +374,16 @@ export class RunStore {
     run.structured = result.structured;
     run.error = result.error;
     run.sessionPath = result.sessionPath;
+    if (result.modelInfo !== undefined) run.modelInfo = mergeModelInfo(run.modelInfo, result.modelInfo);
+    if (result.observation !== undefined) run.observation = result.observation;
     run.usage = { completeness: 'partial', ...result.usage };
     run.cleanup = result.error === undefined ? 'confirmed' : 'unknown';
     run.endedAt = Date.now();
     run.revision += 1;
     const key = keyOf(run.runId, run.attemptId);
-    this.cache.set(key, copyRun(run));
-    atomicWriteFile(this.attemptFile(run.runId, run.attemptId), JSON.stringify(run, null, 2));
+    const snapshot = copyRun(run);
+    this.cache.set(key, snapshot);
+    atomicWriteFile(this.attemptFile(run.runId, run.attemptId), JSON.stringify(snapshot, null, 2));
   }
 
   private attemptsOf(runId: string): AgentRun[] {
@@ -424,7 +428,14 @@ function keyOf(runId: string, attemptId: string): string {
 }
 
 function copyRun(run: AgentRun): AgentRun {
-  return { ...run, usage: { ...run.usage }, ...(run.tools === undefined ? {} : { tools: [...run.tools] }) };
+  const { modelInfo: rawModelInfo, ...rest } = run;
+  const modelInfo = normalizeModelInfo(rawModelInfo);
+  return {
+    ...rest,
+    usage: { ...run.usage },
+    ...(run.tools === undefined ? {} : { tools: [...run.tools] }),
+    ...(modelInfo === undefined ? {} : { modelInfo }),
+  };
 }
 
 function shouldKeepExisting(existing: AgentRun, incoming: AgentRun): boolean {
