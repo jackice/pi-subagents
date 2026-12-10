@@ -123,3 +123,40 @@ test('[O3-Q18] 旧 runner 没有 observation 文件时不伪造 exact', async ()
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[F04-Q17] real SDK committed text is readable through the live binding before result settles', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'o3-live-'));
+  const cwd = path.join(root, 'work');
+  const agentDir = path.join(root, 'agent');
+  await mkdir(cwd, { recursive: true });
+  await mkdir(agentDir, { recursive: true });
+  const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+  const faux = fauxProvider({ provider: 'faux-o3-live', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+  runtime.registerNativeProvider(faux.provider);
+  faux.setResponses([fauxAssistantMessage('LIVE_COMMITTED_TEXT')]);
+  const model = runtime.getModel('faux-o3-live', 'faux-1');
+  assert.ok(model);
+  const ctx = { model, modelRegistry: new ModelRegistry(runtime), thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+  const backend = createSdkRunBackend({ modelRuntime: runtime });
+  backend.register('run-live', ctx, agentDir);
+  let binding: ObservationBinding | undefined;
+  let live: Promise<void> | undefined;
+  try {
+    const handle = await backend.backend.start({
+      runId: 'run-live', attemptId: 'attempt-live', agent, task: 'live text', mode: 'foreground', cwd,
+      onObservation: (next) => { binding = next; },
+      onUsage: () => {
+        if (live !== undefined || binding === undefined) return;
+        live = new Promise((resolve) => setTimeout(resolve, 50)).then(() => readAttemptTranscript(readOptions(binding!, agentDir))).then((page) => {
+          assert.ok(page.entries.some((entry) => entry.kind === 'assistant' && entry.text === 'LIVE_COMMITTED_TEXT'), JSON.stringify(page.entries));
+        });
+      },
+    });
+    const result = await handle.result;
+    assert.equal(result.error, undefined);
+    await live;
+  } finally {
+    backend.release('run-live');
+    await rm(root, { recursive: true, force: true });
+  }
+});

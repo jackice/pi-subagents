@@ -428,7 +428,8 @@
         "[O3-Q17/Q18] detached 纯文本消息落盘 observation.json 后可精确读取",
         "[O3-Q17] gap 后强制 catching-up，并在下一次读取后清除",
         "[O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢",
-        "[F04-Q17] 无工具已提交消息通过订阅进入 Transcript"
+        "[F04-Q17] 无工具已提交消息通过订阅进入 Transcript",
+        "[F04-Q17] real SDK committed text is readable through the live binding before result settles"
       ],
       "manual": []
     },
