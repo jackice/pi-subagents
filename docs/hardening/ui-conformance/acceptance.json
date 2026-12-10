@@ -567,9 +567,9 @@
       "sha256": "42649a4ceb34c653a9a7745181f3ac130e542f38bf4dd5f5feba1db0ee3c6573"
     },
     "pi-subagents": {
-      "file": "candidates/jackice-pi-subagents-0.3.12.tgz",
-      "version": "0.3.12",
-      "sha256": "5c086d03d6193a2d3a37d68aa8259456c77db068bd72bfaa36fcbe5a6c58607c",
+      "file": "candidates/jackice-pi-subagents-0.3.13.tgz",
+      "version": "0.3.13",
+      "sha256": "9ee65522b2cfc797731a07aebff0d14040ef1f008acb70d21922a050f0a20416",
       "bundleProvenance": true
     }
   },
