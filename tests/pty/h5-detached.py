@@ -31,9 +31,11 @@ class Pi:
         self.output = bytearray()
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 120, 0, 0))
+        managed = os.environ.get('H5_MANAGED_INSTALL') == '1'
+        discovery = ['-e', str(probe)] if managed else ['-ne', '-e', str(bundle), '-e', str(probe)]
         self.process = subprocess.Popen(
             [pi, '--offline', '--no-approve', '--no-mcp', '-nc', '--session-id', session_id,
-             '-ne', '-e', str(bundle), '-e', str(probe), '--model', 'h5/local', '--tools', 'task'],
+             *discovery, '--model', 'h5/local', '--tools', 'task'],
             stdin=slave, stdout=slave, stderr=slave, cwd=root, env=env)
         os.close(slave)
 
@@ -69,7 +71,13 @@ with tempfile.TemporaryDirectory(prefix='h5-detached-') as directory:
     root = Path(directory); agent = root / 'agent'; home = root / 'home'; log = root / 'log.jsonl'
     home.mkdir(); (agent / 'agents').mkdir(parents=True)
     (agent / 'agents/h5-worker.md').write_text('---\nname: h5-worker\ndescription: H5 worker\ntools: read\n---\nWork slowly.\n')
-    (agent / 'settings.json').write_text(json.dumps({'theme': 'dark'}))
+    settings = {'theme': 'dark'}
+    if os.environ.get('H5_MANAGED_INSTALL') == '1':
+        managed_npm = os.environ.get('H5_MANAGED_NPM')
+        assert managed_npm, 'H5_MANAGED_NPM is required for managed install'
+        os.symlink(managed_npm, agent / 'npm', target_is_directory=True)
+        settings['packages'] = ['npm:@jackice/pi-subagents']
+    (agent / 'settings.json').write_text(json.dumps(settings))
     (root / 'h5-child-fixture.txt').write_text('H5_CHILD_FIXTURE\n')
     (root / 'h5-child-fixture-2.txt').write_text('H5_CHILD_FIXTURE_2\n')
     env = dict(PATH=os.environ['PATH'], HOME=str(home), TERM='xterm-256color', PI_CODING_AGENT_DIR=str(agent),
