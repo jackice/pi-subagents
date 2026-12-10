@@ -24,7 +24,7 @@ import type { DashboardControlIntent, DashboardControlReceipt } from './control-
 import { agentDetailLines } from './agent-detail-view.ts';
 import { renderTranscriptTool } from './transcript-tool-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
-import { formatElapsed, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
+import { formatElapsed, projectAttempt, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 import { formatModelSummary } from '../runtime/model-info.ts';
 
 export type HubPage = 'runs' | 'agents' | 'history';
@@ -240,10 +240,16 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const ref = member.ref;
           const run = ref === undefined ? undefined : host.getRun(ref);
           const id = ref === undefined ? `${MEMBER_PREFIX}missing:${group.key}:${member.itemIndex}` : `${MEMBER_PREFIX}${ref.runId}/${ref.attemptId}`;
-          members.set(id, { key: id, run, view: member });
+          const view = run === undefined ? member : projectAttempt(run, Date.now(), {
+            index: member.itemIndex,
+            ...(member.name === undefined ? {} : { name: member.name }),
+            agentId: member.agentId,
+            task: member.task,
+          });
+          members.set(id, { key: id, run, view });
           if (run !== undefined) ids.push(id);
-          const meta = memberMeta(member);
-          children.push({ id, label: memberLabel(member), ...(meta.length === 0 ? {} : { meta }), ...(run === undefined ? { selectable: false } : {}) });
+          const meta = memberMeta(view);
+          children.push({ id, label: memberLabel(view), ...(meta.length === 0 ? {} : { meta }), ...(run === undefined ? { selectable: false } : {}) });
         }
         if (children.length === 0) continue;
         nodes.push({ id: `${GROUP_PREFIX}${group.key}`, label: shortGoal(group.goal), meta: `${group.terminalCount}/${group.members.length}`, selectable: false, children });

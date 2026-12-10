@@ -430,3 +430,14 @@ test('[F04-Q17] 无工具已提交消息通过订阅进入 Transcript', async ()
   assert.match(component.render(100).join('\n'), /SECOND_MESSAGE/);
   component.dispose?.();
 });
+
+test('[UX04-Q25] 左栏成员状态与右栏使用同一当前 run 快照', async (t) => {
+  const target = run({ runId: 'r-sync', attemptId: 'a-sync', agentId: 'reviewer', state: 'succeeded', startedAt: 1, endedAt: 1000 });
+  const staleView = member({ itemIndex: 0, agentId: 'reviewer', name: 'reviewer', state: 'running', ref: { runId: 'r-sync', attemptId: 'a-sync' } });
+  const groups = [group({ key: 'g-sync', goal: 'SYNC_GOAL', members: [staleView] })];
+  const hub = await open({ runs: [target], groups });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  const text = hub.render(120);
+  assert.doesNotMatch(text, /reviewer ● running/);
+  assert.match(text, /reviewer ✓ succeeded/);
+});
