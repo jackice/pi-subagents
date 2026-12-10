@@ -46,7 +46,7 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
     refreshTimer.unref?.();
   };
   return {
-    update(sessionKey: string, active: boolean, factory: (tui: HudWidgetTui) => HudWidgetComponent): void {
+    update(sessionKey: string, active: boolean, factory: (tui: HudWidgetTui, theme: unknown) => HudWidgetComponent): void {
       if (sessionKey !== owner) {
         if (registered) ui.setWidget(key, undefined);
         registered = false;
@@ -57,8 +57,8 @@ export function createHudWidgetController(ui: HudWidgetUi, key = 'subagents') {
         owner = sessionKey;
       }
       if (!registered) {
-        ui.setWidget(key, (tui) => {
-          const component = factory(tui);
+        ui.setWidget(key, (tui, theme) => {
+          const component = factory(tui, theme);
           handle = { tui, component };
           return component;
         }, { placement: 'aboveEditor' });

@@ -78,13 +78,35 @@ export function statePresentation(state: string, availability: Availability = 'k
 }
 
 /** 状态只决定 glyph/状态文字的 tone;业务身份仍使用 text/muted。 */
-export function stateTone(state: string, availability: Availability = 'known'): Tone {
-  const status = statePresentation(state, availability).status;
-  return status === 'success' ? 'success'
-    : status === 'error' ? 'error'
-      : status === 'running' ? 'accent'
-        : status === 'pending' ? 'warning'
-          : 'muted';
+export type StateTone = 'success' | 'error' | 'accent' | 'warning' | 'muted';
+
+const STATE_TONES: Readonly<Record<string, StateTone>> = {
+  succeeded: 'success',
+  failed: 'error',
+  cancelled: 'muted',
+  interrupted: 'warning',
+  cancelling: 'warning',
+  running: 'accent',
+  starting: 'accent',
+  queued: 'muted',
+  pending: 'muted',
+  admitted: 'muted',
+  missing: 'muted',
+  ambiguous: 'muted',
+  unavailable: 'muted',
+  wait_cancelled: 'muted',
+  unknown: 'muted',
+  disconnected: 'warning',
+};
+
+export function stateTone(
+  state: string,
+  availability: Availability = 'known',
+  colors?: Readonly<Record<string, StateTone>> | undefined,
+): StateTone {
+  const unknownActive = availability === 'unknown' && statePresentation(state, availability).active;
+  const key = unknownActive ? 'disconnected' : state;
+  return colors?.[state] ?? colors?.[key] ?? STATE_TONES[key] ?? 'muted';
 }
 
 export function countAttemptStates(members: readonly { state: string; availability: Availability }[]): AttemptCounts {

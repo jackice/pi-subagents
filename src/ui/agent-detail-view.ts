@@ -1,7 +1,7 @@
 import { MarkdownView, OutputBlock, StatusLine, truncate, type UiTheme } from '@jackice/pi-ui';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import { singleLine } from './format.ts';
-import { formatElapsed, formatUsage, statePresentation, stateTone } from './projection.ts';
+import { formatElapsed, formatUsage, statePresentation, stateTone, type StateTone } from './projection.ts';
 import { formatModelSummary, modelDetailLines } from '../runtime/model-info.ts';
 
 export interface AgentDetailOptions {
@@ -13,6 +13,7 @@ export interface AgentDetailOptions {
     readonly itemIndex?: number;
     readonly delegationId?: string;
   };
+  colors?: Readonly<Record<string, StateTone>>;
 }
 
 /**
@@ -30,7 +31,7 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
     : `${memberName} / ${agentId}`;
   const elapsed = elapsedOf(run, presentation.terminal, presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now());
   const status = new StatusLine(theme, {
-    title: `${identity} · ${theme.fg(stateTone(run.state, run.availability), presentation.icon)} ${presentation.label}`,
+    title: `${identity} · ${theme.fg(stateTone(run.state, run.availability, options.colors), presentation.icon)} ${presentation.label}`,
     meta: [run.mode, formatElapsed(elapsed)].filter((part) => part !== '—').join(' · '),
     metaTone: 'muted',
   }).render(limit);

@@ -32,6 +32,7 @@ import type { DashboardControlIntent } from './src/ui/control-intent.ts';
 import { projectDelegations, statePresentation } from './src/ui/projection.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
+import { fromPiTheme } from './src/ui/format.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
 import { ManagedWorkspaces } from './src/worktree/managed.ts';
 import { DirectoryArtifactResolver } from './src/runtime/artifact-inputs.ts';
@@ -760,7 +761,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     hudWidget.update(
       ctx.sessionManager?.getSessionId() ?? 'none',
       hasActive,
-      () => createHudComponent(runs, () => groupsFor(currentAttemptScope(ctx.sessionManager), runs())),
+      (tui, rawTheme) => createHudComponent(runs, () => groupsFor(currentAttemptScope(ctx.sessionManager), runs()), typeof (rawTheme as { fg?: unknown } | undefined)?.fg === 'function' ? fromPiTheme(rawTheme as never) : undefined as never),
     );
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);

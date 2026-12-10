@@ -1,7 +1,7 @@
-import { StatusLine, plainTheme } from '@jackice/pi-ui';
+import { StatusLine, type UiTheme } from '@jackice/pi-ui';
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { normalizeWidth, pad, singleLine, truncate } from './format.ts';
-import { formatElapsed, projectAttempt, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
+import { plainTheme, normalizeWidth, pad, singleLine, truncate } from './format.ts';
+import { formatElapsed, projectAttempt, statePresentation, stateTone, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 
 /** HUD 只显示后台任务；前台已有实时卡片，不再重复。 */
 export function selectHudRuns(runs: readonly AgentRun[]): AgentRun[] {
@@ -36,17 +36,15 @@ function* hudGroups(groups: readonly DelegationViewModel[]): Iterable<HudEntry> 
  * 紧凑后台摘要：最多 1 行汇总 + 2 行运行（更多折成 `+N`）。
  * 宽度必须来自宿主 `render(width)`，不再读 stdout。
  */
-export function formatHudLines(runs: readonly AgentRun[], width: number): string[] {
-  return renderHud(hudRuns(runs, Date.now()), width);
+export function formatHudLines(runs: readonly AgentRun[], width: number, theme: UiTheme = plainTheme()): string[] {
+  return renderHud(hudRuns(runs, Date.now()), width, theme);
 }
 
-const HUD_THEME = plainTheme();
-
-function hudLine(text: string, width: number): string {
-  return (new StatusLine(HUD_THEME, { title: text }).render(width)[0] ?? '').trimEnd();
+function hudLine(theme: UiTheme, text: string, width: number): string {
+  return (new StatusLine(theme, { title: text }).render(width)[0] ?? '').trimEnd();
 }
 
-function renderHud(entries: Iterable<HudEntry>, width: number): string[] {
+function renderHud(entries: Iterable<HudEntry>, width: number, theme: UiTheme): string[] {
   const limit = normalizeWidth(width);
   if (limit === 0) return [];
   const counts = new Map<string, number>();
@@ -63,27 +61,29 @@ function renderHud(entries: Iterable<HudEntry>, width: number): string[] {
     const tool = member.activity === undefined ? '' : ` · ${singleLine(member.activity)}`;
     const label = goal === undefined ? '' : ` · ${singleLine(goal)}`;
     const elapsed = member.availability === 'known' ? member.elapsedMs ?? member.queueMs : undefined;
-    const row = `${pad(member.name ?? member.agentId, 14)} ${pad(state.label, 12)} ${formatElapsed(elapsed)}${tool}${label}`;
-    rows.push(hudLine(row, limit));
+    const stateCell = theme.fg(stateTone(member.state, member.availability), pad(state.label, 12));
+    const row = `${pad(member.name ?? member.agentId, 14)} ${stateCell} ${formatElapsed(elapsed)}${tool}${label}`;
+    rows.push(hudLine(theme, row, limit));
   }
   const total = active + disconnected;
   if (total === 0) return [];
   if (limit < 48) {
     const unknown = disconnected === 0 ? '' : ` · ${disconnected} disconnected`;
-    return [hudLine(`Subagents: ${active} active${unknown}`, limit)];
+    return [hudLine(theme, `Subagents: ${active} active${unknown}`, limit)];
   }
   const summary = [...counts.entries()].map(([state, count]) => `${count} ${state}`).join(' · ');
   const extra = total > rows.length ? ` · +${total - rows.length}` : '';
-  return [hudLine(`Subagents: ${summary}${extra}`, limit), ...rows];
+  return [hudLine(theme, `Subagents: ${summary}${extra}`, limit), ...rows];
 }
 
 /** 宿主 widget 组件：每次 render 用真实列宽重算，不依赖 stdout 快照。 */
 export function createHudComponent(
   runs: () => readonly AgentRun[],
   groups?: () => readonly DelegationViewModel[],
+  theme: UiTheme = plainTheme(),
 ): { render(width: number): readonly string[]; invalidate(): void } {
   return {
-    render: (width: number) => groups === undefined ? formatHudLines(runs(), width) : renderHud(hudGroups(groups()), width),
+    render: (width: number) => groups === undefined ? formatHudLines(runs(), width, theme) : renderHud(hudGroups(groups()), width, theme),
     invalidate: () => {},
   };
 }
