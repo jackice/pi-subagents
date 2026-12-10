@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
+
+const PI_BIN = process.env.PI_BIN ?? execFileSync('bash', ['-lc', 'command -v pi'], { encoding: 'utf8' }).trim();
 
 async function runBusyHost(t: TestContext, extension: string, prefix: string): Promise<{ started: boolean; overlay: boolean; completed: boolean; text: string; output: string }> {
   const root = await mkdtemp(path.join(tmpdir(), prefix));
@@ -43,7 +45,7 @@ async function runBusyHost(t: TestContext, extension: string, prefix: string): P
   const output = await new Promise<string>((resolve, reject) => {
     execFile('python3', [
       path.resolve('tests/fixtures/q20-pty-run.py'),
-      process.env.PI_BIN ?? 'pi',
+      PI_BIN,
       '--agent-dir', agentDir,
       '--no-extensions',
       '--extension', extension,
