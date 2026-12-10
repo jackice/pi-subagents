@@ -167,7 +167,7 @@ export class RunStore {
    * 写入一次 attempt 快照：先写权威记录，再尽力更新派生索引。
    * 权威写失败抛错（上层映射 PERSISTENCE_FAILED）；索引写失败不改变已提交事实。
    */
-  save(run: AgentRun): void {
+  save(run: AgentRun, options: { index?: boolean } = {}): void {
     assertSafeId(run.runId, 'runId');
     assertSafeId(run.attemptId, 'attemptId');
     this.ensureLoaded();
@@ -186,7 +186,8 @@ export class RunStore {
       this.cache.set(key, copyRun(run));
       this.adoptResultIfPresent(run);
     });
-    this.writeIndexBestEffort();
+    // runs.json 是可重建的兼容索引；运行中的中间态不必每次 fsync，终结态再刷新。
+    if (options.index !== false) this.writeIndexBestEffort();
   }
 
   /** 直接读取权威文件（跳过缓存），供跨进程比较使用。 */

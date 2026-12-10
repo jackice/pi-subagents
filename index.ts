@@ -14,7 +14,7 @@ import { createTaskTool } from './src/integration/subagent-tool.ts';
 import { assertAttemptController, currentAttemptScope, isVisibleAttempt, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt, type AttemptScope } from './src/integration/attempt-access.ts';
 import { dispatchAttemptControl } from './src/integration/attempt-control.ts';
 import { createSubagentFacadeV2 } from './src/api/facade-v2.ts';
-import { RunStore } from './src/storage/run-store.ts';
+import { RunStore, isTerminalState } from './src/storage/run-store.ts';
 import { AdmissionStore, type AdmissionRecord } from './src/storage/admission-store.ts';
 import { OperationStore } from './src/storage/operation-store.ts';
 import { ControlStore, type ControlTarget } from './src/storage/control-store.ts';
@@ -698,7 +698,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     const key = `${run.runId}/${run.attemptId}`;
     if (!force && persistedState.get(key) === run.state) return;
     persistedState.set(key, run.state);
-    store.save(run);
+    store.save(run, { index: isTerminalState(run.state) });
     const scope = currentAttemptScope(hudContext?.sessionManager);
     if (scope !== undefined && isVisibleAttempt(run, scope)) {
       const existing = cachedLatest.get(run.runId);
@@ -708,11 +708,19 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   let managedWorkspaces: ManagedWorkspaces | undefined;
   try { managedWorkspaces = new ManagedWorkspaces({ agentDir: agentDirectory(), repoRoot: process.cwd() }); } catch { managedWorkspaces = undefined; }
+  // 观测锚点只在首次绑定和终结时落盘；逐消息 fsync 会把每次运行拖慢 100ms+。
+  const persistedObservationStarts = new Set<string>();
   const service: SubagentService = new SubagentService({
     agentDir: agentDirectory(),
     capacity,
     admissions,
-    onObservation: (run) => persistTransition(run, true),
+    onObservation: (run) => {
+      if (run.observation?.startAnchor === undefined) return;
+      const key = `${run.runId}/${run.attemptId}`;
+      if (persistedObservationStarts.has(key)) return;
+      persistedObservationStarts.add(key);
+      persistTransition(run, true);
+    },
     onAdmission: (record) => {
       if (record.owner.sessionId === hudContext?.sessionManager?.getSessionId()) {
         cachedAdmissions?.set(record.admissionId, record);
@@ -721,7 +729,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     },
     operations: new OperationStore(agentDirectory()),
     queuedCount: () => store.countByState('queued'),
-    onBeforeStart: (run) => store.save(run),
+    onBeforeStart: (run) => store.save(run, { index: false }),
     backend: sdk.backend,
     ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }),
     onUpdate: (run) => {
@@ -732,6 +740,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       persistTransition(run, true);
     },
     onSettled: (run) => {
+      persistedObservationStarts.delete(`${run.runId}/${run.attemptId}`);
       if (run.worktreeLease !== undefined && run.cleanup === 'confirmed') {
         try { worktrees.release(run.worktreeLease); } catch { /* lease may already be released */ }
       }
@@ -846,6 +855,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       cachedLatest.clear();
       cachedLineage.clear();
       cachedOrigins.clear();
+      persistedObservationStarts.clear();
       cachedAdmissions = undefined;
       void service.dispose();
     });
