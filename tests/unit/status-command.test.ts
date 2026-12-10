@@ -68,10 +68,10 @@ test('[U03] product status lists only runs visible in the current branch', async
       if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = old;
     }
-    assert.match(rendered, /\[1 Runs\]/);
-    assert.match(rendered, /probe/);
-    assert.match(rendered, /succeeded/);
-    assert.doesNotMatch(rendered, /sibling|foreign|run-a/);
+    assert.match(rendered, /Subagent runs \(1\)/);
+    assert.match(rendered, /visible\/a1/);
+    assert.match(rendered, /state=succeeded/);
+    assert.doesNotMatch(rendered, /sibling|foreign/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

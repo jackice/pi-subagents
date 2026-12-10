@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { routeSubagentsCommand, subagentsHelpLines } from '../../src/integration/command-router.ts';
 
-test('[H2] bare/dashboard/status 进入同一 Runs 路由', () => {
+test('[H2] bare/dashboard 进入 Runs，status 保留只读状态命令', () => {
   assert.deepEqual(routeSubagentsCommand(''), { kind: 'runs' });
   assert.deepEqual(routeSubagentsCommand('dashboard'), { kind: 'runs' });
-  assert.deepEqual(routeSubagentsCommand('status'), { kind: 'runs' });
+  assert.deepEqual(routeSubagentsCommand('status'), { kind: 'command', name: 'status', args: '' });
 });
 
 test('[H2] list 进入 Agents，history/inspect 保留原始参数', () => {

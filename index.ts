@@ -356,7 +356,7 @@ async function listAgents(pi: ExtensionAPI, ctx: ExtensionCommandContext, openRe
   }
 }
 
-async function status(args: string, ctx: ExtensionCommandContext, service: SubagentService): Promise<void> {
+async function status(args: string, ctx: ExtensionCommandContext, service: SubagentService, openReport?: (report: { title: string; lines: readonly string[] }) => Promise<void>): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('status requires an interactive Pi TUI', 'error');
     return;
@@ -380,7 +380,7 @@ async function status(args: string, ctx: ExtensionCommandContext, service: Subag
       return;
     }
     const lines = statuses.map((run) => `${run.runId}/${run.attemptId} state=${run.state}${run.availability === 'unknown' ? ' availability=unknown' : ''}`);
-    await showReport(ctx, `Subagent runs (${statuses.length})`, lines);
+    await showReport(ctx, `Subagent runs (${statuses.length})`, lines, openReport);
   } catch (error) {
     notifyError(ctx, error);
   }
@@ -1059,6 +1059,9 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         }
         case 'inspect':
           await inspect(route.args, ctx, service, readAttempt, () => scopeStamp(ctx), (options) => showHub(ctx.ui as never, hubHost(ctx), options), (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
+          return;
+        case 'status':
+          await status(route.args, ctx, service, (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
           return;
         case 'sdd':
           await sddCommand(service, route.args, ctx, (report) => showHub(ctx.ui as never, hubHost(ctx), { report }));
