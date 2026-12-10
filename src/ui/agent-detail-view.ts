@@ -1,6 +1,6 @@
-import { MarkdownView, OutputBlock, StatusLine, truncate, type UiTheme } from '@jackice/pi-ui';
+import { MarkdownView, OutputBlock, truncate, type UiTheme } from '@jackice/pi-ui';
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import { singleLine } from './format.ts';
+import { displayWidth, singleLine } from './format.ts';
 import { formatElapsed, formatUsage, statePresentation, stateTone, type StateTone } from './projection.ts';
 import { formatModelSummary, modelDetailLines } from '../runtime/model-info.ts';
 
@@ -30,12 +30,7 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
     ? agentId
     : `${memberName} / ${agentId}`;
   const elapsed = elapsedOf(run, presentation.terminal, presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now());
-  const status = new StatusLine(theme, {
-    title: `${identity} · ${theme.fg(stateTone(run.state, run.availability, options.colors), `${presentation.icon} ${presentation.label}`)}`,
-    meta: [run.mode, formatElapsed(elapsed)].filter((part) => part !== '—').join(' · '),
-    metaTone: 'muted',
-  }).render(limit);
-  lines.push(...status);
+  lines.push(statusHeader(theme, identity, presentation, stateTone(run.state, run.availability, options.colors), [run.mode, formatElapsed(elapsed)].filter((part) => part !== '—').join(' · '), limit));
   lines.push(truncateLine(`Model: ${formatModelSummary(run.modelInfo) ?? 'unknown'}`, limit));
   lines.push('');
 
@@ -88,6 +83,26 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
     lines.push(theme.fg('muted', '▸ Runtime details · d expand'));
   }
   return lines;
+}
+
+function statusHeader(
+  theme: UiTheme,
+  identity: string,
+  presentation: { icon: string; label: string },
+  tone: string,
+  meta: string,
+  width: number,
+): string {
+  const metaText = meta.length === 0 ? '' : theme.fg('muted', meta);
+  const metaWidth = displayWidth(metaText);
+  const stateText = `${presentation.icon} ${presentation.label}`;
+  const stateWidth = displayWidth(stateText);
+  const available = Math.max(1, width - (metaWidth > 0 ? metaWidth + 1 : 0));
+  const identityBudget = Math.max(1, available - stateWidth - 3);
+  const identityText = truncate(identity, identityBudget);
+  const left = `${identityText} · ${theme.fg(tone as never, stateText)}`;
+  const gap = Math.max(0, width - displayWidth(left) - metaWidth);
+  return `${left}${' '.repeat(gap)}${metaText}`;
 }
 
 function elapsedOf(run: AgentRun, terminal: boolean, end: number | undefined): number | undefined {

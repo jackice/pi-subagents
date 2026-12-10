@@ -1038,7 +1038,8 @@ function anchorOffset(anchors: ReadonlyMap<string, number>, anchor: TranscriptAn
 
 function leftRatio(width: number): number {
   const available = Math.max(1, width - 1);
-  const left = Math.min(64, Math.max(20, Math.round(available * 0.38)));
+  const factor = width < 100 ? 0.5 : 0.38;
+  const left = Math.min(64, Math.max(20, Math.round(available * factor)));
   return 1 - left / available;
 }
 
