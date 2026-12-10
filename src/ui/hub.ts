@@ -44,7 +44,7 @@ export interface HubHost {
   onSteer?: (intent: DashboardControlIntent, message: string) => Promise<DashboardControlReceipt>;
   settings: { sort: DashboardSort; colors: Readonly<Record<string, ThemeColor>> };
   taskToolActive?: boolean;
-  transcript?(ref: { runId: string; attemptId: string }): { reader: AttemptTranscriptReader; subscribe?: (listener: () => void) => () => void } | undefined;
+  transcript?(ref: { runId: string; attemptId: string }): { reader: AttemptTranscriptReader; subscribe?: (listener: () => void) => () => void; revision?: string } | undefined;
 }
 
 export interface HubOptions {
@@ -132,6 +132,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptScroll = 0;
     let transcriptBack: Page = 'runs';
     let transcriptModelInfo: AgentRun['modelInfo'];
+    let transcriptRef: { runId: string; attemptId: string } | undefined;
+    let transcriptRevision: string | undefined;
+    let transcriptGeneration = 0;
     let detailsExpanded = false;
     const unsubscribe = host.subscribe?.(() => {
       if (closed || refreshTimer !== undefined) return;
@@ -140,6 +143,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (!closed) {
           if (page === 'agents') definitions = host.definitions();
           else if (page === 'history') historySnapshot = host.history(historyLimit, historyOffset);
+          else if (page === 'transcript') refreshTranscript();
           tui.requestRender();
         }
       }, 100);
@@ -379,16 +383,38 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let overviewRef: { runId: string; attemptId: string } | undefined = options.overview;
     const overviewRun = (): AgentRun | undefined => overviewRef === undefined ? undefined : host.getRun(overviewRef);
 
+    const transcriptObserverFor = (
+      binding: { reader: AttemptTranscriptReader; subscribe?: (listener: () => void) => () => void },
+      generation: number,
+    ): TranscriptObserver => {
+      const observer = new TranscriptObserver({
+        reader: binding.reader,
+        ...(binding.subscribe === undefined ? {} : { subscribe: binding.subscribe }),
+        coalesceMs: 100,
+        onPage: (next) => {
+          if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
+          transcriptPage = next;
+          if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
+          tui.requestRender();
+        },
+      });
+      return observer;
+    };
+
     const openTranscript = async (run: AgentRun): Promise<void> => {
-      const binding = host.transcript?.({ runId: run.runId, attemptId: run.attemptId });
+      const ref = { runId: run.runId, attemptId: run.attemptId };
+      const binding = host.transcript?.(ref);
       if (binding === undefined) {
         actionMessage = 'transcript unavailable for this attempt';
         tui.requestRender();
         return;
       }
+      const generation = ++transcriptGeneration;
       transcriptObserver?.stop();
       transcriptObserver = undefined;
       transcriptReader = binding.reader;
+      transcriptRevision = binding.revision;
+      transcriptRef = ref;
       transcriptPage = undefined;
       transcriptModelInfo = run.modelInfo;
       transcriptError = '';
@@ -396,25 +422,62 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       transcriptExpandedTools = new Set();
       transcriptFocusedTool = undefined;
       transcriptScroll = Number.MAX_SAFE_INTEGER;
-      const observer = new TranscriptObserver({
-        reader: binding.reader,
-        ...(binding.subscribe === undefined ? {} : { subscribe: binding.subscribe }),
-        coalesceMs: 100,
-        onPage: (next) => {
-          transcriptPage = next;
-          if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
-          tui.requestRender();
-        },
-      });
+      const observer = transcriptObserverFor(binding, generation);
       transcriptObserver = observer;
       try {
-        transcriptPage = await observer.start();
+        const page = await observer.start();
+        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) {
+          observer.stop();
+          return;
+        }
+        transcriptPage = page;
       } catch (error) {
+        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
         transcriptError = error instanceof Error ? error.message : String(error);
       }
       transcriptBack = page === 'transcript' ? transcriptBack : page;
       page = 'transcript';
       tui.requestRender();
+    };
+
+    /** 授权快照变化时重新绑定；文件/边界未变则保留现有 observer。 */
+    const refreshTranscript = (): void => {
+      if (transcriptRef === undefined) return;
+      const next = host.transcript?.(transcriptRef);
+      if (next === undefined) {
+        transcriptObserver?.stop();
+        transcriptObserver = undefined;
+        transcriptReader = undefined;
+        transcriptPage = undefined;
+        transcriptError = 'transcript authorization changed';
+        tui.requestRender();
+        return;
+      }
+      const changed = next.revision !== undefined && transcriptRevision !== undefined
+        ? next.revision !== transcriptRevision
+        : next.reader !== transcriptReader;
+      if (!changed) return;
+      const generation = ++transcriptGeneration;
+      transcriptObserver?.stop();
+      transcriptReader = next.reader;
+      transcriptRevision = next.revision;
+      const observer = transcriptObserverFor(next, generation);
+      transcriptObserver = observer;
+      void observer.start().then((page) => {
+        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) {
+          observer.stop();
+          return;
+        }
+        transcriptPage = page;
+        if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
+        tui.requestRender();
+        const run = host.getRun(transcriptRef!);
+        if (run !== undefined && !statePresentation(run.state, run.availability).active) void observer.flush();
+      }).catch((error) => {
+        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
+        transcriptError = error instanceof Error ? error.message : String(error);
+        tui.requestRender();
+      });
     };
 
     const render = (width: number): readonly string[] => {

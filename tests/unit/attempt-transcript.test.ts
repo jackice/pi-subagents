@@ -67,7 +67,7 @@ test('[H6] reads a bounded tail and reports malformed lines', async (t) => {
   await mkdir(sessions, { recursive: true });
   const file = path.join(sessions, 'child.jsonl');
   await writeFile(file, [...records.map((row) => JSON.stringify(row)), '{bad'].join('\n') + '\n');
-  const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 2 });
+  const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 2, sessionOnly: true });
   assert.equal(page.coverage, 'session-only');
   assert.equal(page.entries.length, 2);
   assert.equal(page.truncated, true);
@@ -100,7 +100,7 @@ test('[H6] reader caches unchanged files and loads older bounded pages', async (
   const file = path.join(sessions, 'child.jsonl');
   const lines = Array.from({ length: 6 }, (_, index) => JSON.stringify(message(`m${index}`, 'user', `text ${index}`)));
   await writeFile(file, lines.join('\n') + '\n');
-  const reader = new AttemptTranscriptReader({ sessionPath: file, agentDir: dir, limitRecords: 2, maxBytes: 200 });
+  const reader = new AttemptTranscriptReader({ sessionPath: file, agentDir: dir, limitRecords: 2, maxBytes: 200, sessionOnly: true });
   const first = await reader.load();
   const again = await reader.load();
   assert.equal(first, again, 'unchanged source reuses the page object');
@@ -123,7 +123,7 @@ test('[H6] 50k record fixture stays bounded and fast', async (t) => {
   for (let index = 0; index < 50_000; index += 1) lines.push(JSON.stringify(message(`m${index}`, 'user', `record ${index}`)));
   await writeFile(file, lines.join('\n') + '\n');
   const started = performance.now();
-  const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 240 });
+  const page = await readAttemptTranscript({ sessionPath: file, agentDir: dir, limitRecords: 240, sessionOnly: true });
   const elapsed = performance.now() - started;
   assert.equal(page.entries.length, 240);
   assert.equal(page.truncated, true);
@@ -163,7 +163,7 @@ test('[H6] rejects symlinks inside the session root and malformed null content',
     JSON.stringify({ type: 'message', id: 'n1', parentId: null, timestamp: 'x', message: null }),
     JSON.stringify({ type: 'message', id: 'n2', parentId: null, timestamp: 'x', message: { role: 'assistant', content: [null, { type: 'text', text: 'safe' }] } }),
   ].join('\n'));
-  const page = await readAttemptTranscript({ sessionPath: malformed, agentDir: dir });
+  const page = await readAttemptTranscript({ sessionPath: malformed, agentDir: dir, sessionOnly: true });
   assert.equal(page.coverage, 'session-only');
   assert.ok(page.entries.some((entry) => entry.kind === 'assistant' && entry.text === 'safe'));
 });

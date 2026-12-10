@@ -290,7 +290,7 @@ test('[H8] t 打开精确 Attempt 的 Transcript 页', async () => {
       history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
       getRun: () => run,
       settings: { sort: 'time', colors: {} },
-      transcript: () => ({ reader: new AttemptTranscriptReader({ sessionPath: file, agentDir: dir }) }),
+      transcript: () => ({ reader: new AttemptTranscriptReader({ sessionPath: file, agentDir: dir, sessionOnly: true }) }),
     }, { page: 'runs' });
     assert.ok(component);
     component.render(100);

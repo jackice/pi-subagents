@@ -13,6 +13,7 @@ import type { AccessClaim, ManagedWorkspaces, WorkspaceRef } from '../worktree/m
 import { InputStagingError, stageInputs, type InputSpec } from './input-staging.ts';
 import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 import { mergeModelInfo, normalizeModelInfo, selectionModelInfo, type AttemptModelInfo } from './model-info.ts';
+import { mergeObservationBinding } from '../observation/observation-file.ts';
 
 export type RunState =
   | 'queued'
@@ -55,6 +56,10 @@ export interface ObservationBinding {
   readonly startAnchor?: string | null;
   /** 终态前最后确认的 branch leaf。 */
   readonly endAnchor?: string | null;
+  /** 运行中 SDK 已确认的当前 leaf。 */
+  readonly currentAnchor?: string;
+  /** 仅当原生 Session 被证明是新 genesis 时出现（startAnchor:null）。 */
+  readonly genesis?: boolean;
   readonly coverage: 'exact' | 'session-only';
 }
 
@@ -786,15 +791,18 @@ export class SubagentService {
       const lastTool = (event as { lastTool?: unknown }).lastTool;
       if (typeof lastTool === 'string') job.run.lastTool = lastTool;
     } else if (type === 'observation') {
-      const record = event as { sessionPath?: unknown; nativeSessionId?: unknown; startAnchor?: unknown; endAnchor?: unknown; coverage?: unknown };
+      const record = event as { sessionPath?: unknown; nativeSessionId?: unknown; startAnchor?: unknown; endAnchor?: unknown; currentAnchor?: unknown; genesis?: unknown; coverage?: unknown };
       if (typeof record.sessionPath === 'string') {
-        job.run.observation = {
+        const patch: ObservationBinding = {
           sessionPath: record.sessionPath,
           ...(typeof record.nativeSessionId === 'string' ? { nativeSessionId: record.nativeSessionId } : {}),
           ...(typeof record.startAnchor === 'string' || record.startAnchor === null ? { startAnchor: record.startAnchor } : {}),
           ...(typeof record.endAnchor === 'string' || record.endAnchor === null ? { endAnchor: record.endAnchor } : {}),
+          ...(typeof record.currentAnchor === 'string' ? { currentAnchor: record.currentAnchor } : {}),
+          ...(record.genesis === true ? { genesis: true } : {}),
           coverage: record.coverage === 'session-only' ? 'session-only' : 'exact',
         };
+        job.run.observation = mergeObservationBinding(job.run.observation, patch);
         job.run.revision += 1;
       }
     } else if (type === 'model') {

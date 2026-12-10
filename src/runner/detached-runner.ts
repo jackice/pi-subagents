@@ -14,6 +14,8 @@ import { createCommandOnce } from '../runtime/command-once.ts';
 import { EventJournal } from '../runtime/event-journal.ts';
 import { createSdkRunBackend } from '../runtime/sdk-backend.ts';
 import { mergeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
+import { mergeObservationBinding } from '../observation/observation-file.ts';
+import type { ObservationBinding } from '../runtime/subagent-service.ts';
 import { claimReservation } from '../runtime/claim.ts';
 import { killDescendants, killProcessGroups, processStart } from '../runtime/process-tree.ts';
 
@@ -148,6 +150,8 @@ async function main(): Promise<void> {
   let sequence = 0;
   let lastTool: string | undefined;
   let modelInfo: AttemptModelInfo | undefined;
+  let observationWrite: Promise<void> = Promise.resolve();
+  let observationState: ObservationBinding | undefined;
   const history: Array<{ sequence: number; event: unknown }> = [];
   const subscribers = new Map<(value: unknown) => void, number>();
   const publish = (event: unknown): void => {
@@ -177,10 +181,15 @@ async function main(): Promise<void> {
     ...(manifest.stageSkill === undefined ? {} : { stageSkill: manifest.stageSkill }),
     ...(manifest.inputPaths === undefined ? {} : { inputPaths: manifest.inputPaths }),
     onObservation: (binding) => {
+      observationState = mergeObservationBinding(observationState, binding);
       const dir = path.join(manifest.agentDir, 'subagents', 'runs', manifest.runId, 'attempts', manifest.attemptId);
-      void mkdir(dir, { recursive: true })
-        .then(() => writeFile(path.join(dir, 'observation.json'), JSON.stringify(binding)))
-        .catch(() => undefined);
+      const snapshot = observationState;
+      observationWrite = observationWrite.then(() => mkdir(dir, { recursive: true })).then(() => writeAtomic(path.join(dir, 'observation.json'), {
+        ...snapshot,
+        runId: manifest.runId,
+        attemptId: manifest.attemptId,
+        nonce: manifest.nonce,
+      })).catch(() => undefined);
       publish({ type: 'observation', ...binding });
     },
     onTool: (toolName, phase, isError) => {
@@ -306,6 +315,7 @@ async function main(): Promise<void> {
   modelInfo = mergeModelInfo(modelInfo, result.modelInfo);
   state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
   await cleanupShellProcesses();
+  await observationWrite.catch(() => undefined);
   await writeAtomic(manifest.resultPath, {
     version: 1,
     runId: manifest.runId,

@@ -12,7 +12,7 @@ import {
   type ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
-import type { BackendHandle, BackendInput, BackendResult, RunBackend, RunUsage } from './subagent-service.ts';
+import type { BackendHandle, BackendInput, BackendResult, ObservationBinding, RunBackend, RunUsage } from './subagent-service.ts';
 import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './model-info.ts';
 import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
 import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
@@ -164,14 +164,23 @@ export class SdkRunBackend implements RunBackend {
       try { input.onModelInfo?.(patch); } catch { /* 可选模型元数据失败不影响执行 */ }
     };
     reportModel({ resolved: { provider: model.provider, modelId: model.id, ...(thinkingLevel === undefined ? {} : { thinkingLevel }) } });
-    let observationBinding: import('./subagent-service.ts').ObservationBinding | undefined;
+    let observationBinding: ObservationBinding | undefined;
+    const leafId = (): string | null | undefined => typeof sessionManager.getLeafId === 'function' ? sessionManager.getLeafId() : undefined;
+    const reportObservation = (extra: { currentAnchor?: string; endAnchor?: string | null }): void => {
+      if (observationBinding === undefined || input.onObservation === undefined) return;
+      try { input.onObservation({ ...observationBinding, ...extra }); } catch { /* 可选观测失败不影响执行 */ }
+    };
     try {
       const sessionPath = sessionManager.getSessionFile();
       if (sessionPath !== undefined && input.onObservation !== undefined) {
+        const nativeSessionId = typeof sessionManager.getSessionId === 'function' ? sessionManager.getSessionId() : undefined;
+        const leaf = leafId();
         observationBinding = {
           sessionPath,
-          ...(sessionManager.getSessionId === undefined ? {} : { nativeSessionId: sessionManager.getSessionId() }),
-          startAnchor: sessionManager.getLeafId?.() ?? null,
+          ...(nativeSessionId === undefined ? {} : { nativeSessionId }),
+          ...(leaf === null
+            ? nativeSessionId === undefined ? {} : { startAnchor: null, genesis: true }
+            : leaf === undefined ? {} : { startAnchor: leaf }),
           coverage: 'exact',
         };
         input.onObservation(observationBinding);
@@ -224,6 +233,10 @@ export class SdkRunBackend implements RunBackend {
             }
           }
         } catch { /* 实时指标是可选观测，不能影响执行 */ }
+        const leaf = leafId();
+        if (leaf !== undefined && leaf !== null && leaf !== observationBinding?.currentAnchor && leaf !== observationBinding?.endAnchor) {
+          reportObservation({ currentAnchor: leaf });
+        }
       }
     });
     const run = (): Promise<BackendResult> => {
@@ -245,11 +258,8 @@ export class SdkRunBackend implements RunBackend {
           } catch { /* 可选模型观测失败不影响结果 */ }
           const usage = usageSince(fresh as never);
           const sessionPath = sessionManager.getSessionFile();
-          if (observationBinding !== undefined && input.onObservation !== undefined) {
-            try {
-              input.onObservation({ ...observationBinding, endAnchor: sessionManager.getLeafId?.() ?? null });
-            } catch { /* 可选观测失败不影响结果 */ }
-          }
+          const endAnchor = leafId();
+          reportObservation(endAnchor === undefined ? {} : { endAnchor });
           const freshOutput = finalAssistantSince(session.state.messages as never, baseline);
           const output = freshOutput === undefined ? '' : capOutput(freshOutput);
           const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }), ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }) };
@@ -294,6 +304,8 @@ export class SdkRunBackend implements RunBackend {
           resolve({ ...base, structured, ...(verdict === undefined ? {} : { verdict }) });
         } catch (error) {
           const sessionPath = sessionManager.getSessionFile();
+          const endAnchor = leafId();
+          reportObservation(endAnchor === undefined ? {} : { endAnchor });
           resolve({
             error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
             ...(sessionPath === undefined ? {} : { sessionPath }),

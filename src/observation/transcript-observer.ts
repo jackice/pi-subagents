@@ -10,8 +10,8 @@ export interface TranscriptObserverOptions {
 }
 
 /**
- * 单 attempt 观察器：合并事件、缓存最近页面、gap 后强制 catching-up 重读。
- * 不做 UI IO，不持有控制权限；停止后丢弃迟到回调。
+ * 单 attempt 观察器：先订阅再首次加载，串行读取 + dirty 补偿，
+ * gap 后强制 catching-up；停止后丢弃迟到回调。
  */
 export class TranscriptObserver {
   private readonly options: TranscriptObserverOptions;
@@ -19,8 +19,9 @@ export class TranscriptObserver {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   private gap = false;
+  private dirty = false;
   private page: TranscriptPage | undefined;
-  private flushChain: Promise<void> = Promise.resolve();
+  private chain: Promise<TranscriptPage | undefined> = Promise.resolve(undefined);
 
   constructor(options: TranscriptObserverOptions) {
     this.options = options;
@@ -31,41 +32,32 @@ export class TranscriptObserver {
   }
 
   async start(): Promise<TranscriptPage> {
-    const page = await this.options.reader.load();
-    if (this.stopped) return page;
-    this.page = page;
-    this.unsubscribe = this.options.subscribe?.(() => this.schedule());
-    return page;
+    // 订阅必须先于首次 load，加载窗口内的提交置 dirty 并在返回前补读。
+    this.unsubscribe = this.options.subscribe?.(() => {
+      this.dirty = true;
+      this.schedule();
+    });
+    const page = await this.queue(false);
+    if (this.stopped) return page ?? this.page ?? emptyPage();
+    if (this.dirty) {
+      this.dirty = false;
+      if (this.timer !== undefined) clearTimeout(this.timer);
+      this.timer = undefined;
+      await this.queue(true);
+    }
+    return this.page ?? page ?? emptyPage();
   }
 
   /** 标记来源 gap/序列跳跃：下一次读取必须 catching-up，不把缺口当成功。 */
   markGap(): void {
     this.gap = true;
+    this.dirty = true;
     this.schedule();
   }
 
   /** 合并窗口结束后立即刷新；供终态或显式 r 使用。 */
   flush(): Promise<void> {
-    this.flushChain = this.flushChain.then(async () => {
-      if (this.stopped) return;
-      let page: TranscriptPage;
-      try {
-        page = await this.options.reader.load(this.gap ? 'catching-up' : undefined);
-      } catch {
-        return;
-      }
-      if (this.stopped) return;
-      if (this.gap) {
-        this.gap = false;
-        page = { ...page, live: 'catching-up' as TranscriptLive };
-      }
-      if (this.page !== undefined && page.sourceBytes < this.page.sourceBytes) {
-        page = { ...page, live: 'catching-up' as TranscriptLive };
-      }
-      this.page = page;
-      this.options.onPage?.(page);
-    }).catch(() => undefined);
-    return this.flushChain;
+    return this.queue(true).then(() => undefined);
   }
 
   stop(): void {
@@ -77,13 +69,49 @@ export class TranscriptObserver {
     this.options.reader.dispose();
   }
 
+  private queue(emit: boolean): Promise<TranscriptPage | undefined> {
+    const next = this.chain.then(async (): Promise<TranscriptPage | undefined> => {
+      if (this.stopped) return this.page;
+      let page: TranscriptPage;
+      try {
+        page = await this.options.reader.load(this.gap ? 'catching-up' : undefined);
+      } catch {
+        return this.page;
+      }
+      if (this.stopped) return this.page;
+      if (this.gap) {
+        this.gap = false;
+        page = { ...page, live: 'catching-up' as TranscriptLive };
+      }
+      if (this.page !== undefined && page.sourceBytes < this.page.sourceBytes) {
+        page = { ...page, live: 'catching-up' as TranscriptLive };
+      }
+      this.page = page;
+      if (emit) {
+        try { this.options.onPage?.(page); } catch { /* UI callback failure must not break observation */ }
+      }
+      return page;
+    });
+    this.chain = next.catch(() => this.page);
+    return next;
+  }
+
   private schedule(): void {
     if (this.stopped || this.timer !== undefined) return;
     const delay = Math.max(0, Math.floor(this.options.coalesceMs ?? 100));
     this.timer = setTimeout(() => {
       this.timer = undefined;
+      if (!this.dirty) return;
+      this.dirty = false;
       void this.flush();
     }, delay);
     this.timer.unref?.();
   }
+}
+
+function emptyPage(): TranscriptPage {
+  return {
+    coverage: 'unavailable', live: 'not-live', entries: [], warnings: ['transcript unavailable'],
+    truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false,
+  };
 }

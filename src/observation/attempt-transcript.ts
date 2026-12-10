@@ -4,6 +4,7 @@ import path from 'node:path';
 
 export type TranscriptCoverage = 'exact' | 'session-only' | 'unavailable';
 export type TranscriptLive = 'live' | 'catching-up' | 'not-live';
+export type TranscriptCompleteness = 'exact' | 'partial' | 'unknown';
 
 export type TranscriptEntry =
   | { kind: 'user' | 'assistant'; key: string; text: string; complete: boolean }
@@ -18,6 +19,10 @@ export interface TranscriptPage {
   readonly truncated: boolean;
   readonly revision: number;
   readonly sourceBytes: number;
+  /** exact/partial/unknown 边界完整性；旧调用方缺省视为 unknown。 */
+  readonly completeness?: TranscriptCompleteness;
+  /** 仍有更旧内容可加载；到达安全上限时为 false。 */
+  readonly hasOlder?: boolean;
 }
 
 export interface TranscriptReadOptions {
@@ -26,16 +31,36 @@ export interface TranscriptReadOptions {
   readonly limitRecords?: number;
   readonly maxBytes?: number;
   readonly live?: TranscriptLive;
-  /** 本 attempt prompt 前的 leaf；缺失时只能 session-only。 */
+  /** 本 attempt prompt 前的 leaf；undefined=未知，null=已证 genesis（需 genesis:true）。 */
   readonly startAnchor?: string | null;
+  /** SDK 证明该 session 是新 genesis；仅与 startAnchor:null 搭配。 */
+  readonly genesis?: boolean;
   /** 本 attempt 终态 leaf；用于截断后续 resume 内容。 */
   readonly endAnchor?: string | null;
+  /** 运行中已确认的当前 leaf；优先于 endAnchor。 */
+  readonly currentAnchor?: string;
+  readonly nativeSessionId?: string;
+  /** 只有调用方证明整份 Session 已授权时才允许 session-only。 */
+  readonly sessionOnly?: boolean;
+  /** 绑定 revision；变化时即使文件未变也重新验证边界。 */
+  readonly bindingRevision?: number;
 }
 
 export const DEFAULT_TRANSCRIPT_RECORDS = 240;
 export const DEFAULT_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
+export const MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024;
+export const MAX_TRANSCRIPT_RECORDS = 500;
 export const MAX_TEXT_BYTES = 64 * 1024;
 export const MAX_TOOL_BYTES = 32 * 1024;
+
+interface FileFingerprint {
+  canonical: string;
+  dev: string;
+  ino: string;
+  size: number;
+  mtimeNs: string;
+  ctimeNs: string;
+}
 
 export async function assertTranscriptPath(sessionPath: string, agentDir: string): Promise<string> {
   const root = path.join(agentDir, 'subagents', 'sessions');
@@ -45,126 +70,322 @@ export async function assertTranscriptPath(sessionPath: string, agentDir: string
   if (relative.startsWith('..') || path.isAbsolute(relative) || relative.length === 0) {
     throw new Error('transcript path is outside the child session root');
   }
-  const info = await stat(canonicalFile);
+  const info = await stat(canonicalFile, { bigint: true });
   if (!info.isFile()) throw new Error('transcript is not a regular file');
   return canonicalFile;
 }
 
-export async function readAttemptTranscript(options: TranscriptReadOptions): Promise<TranscriptPage> {
-  const limitRecords = clamp(options.limitRecords, DEFAULT_TRANSCRIPT_RECORDS, 1, 500);
-  const maxBytes = clamp(options.maxBytes, DEFAULT_TRANSCRIPT_BYTES, 1, 16 * 1024 * 1024);
-  let file: string;
+async function fingerprintOf(sessionPath: string, agentDir: string): Promise<FileFingerprint> {
+  const canonical = await assertTranscriptPath(sessionPath, agentDir);
+  const info = await stat(canonical, { bigint: true });
+  return {
+    canonical,
+    dev: String(info.dev),
+    ino: String(info.ino),
+    size: Number(info.size),
+    mtimeNs: String(info.mtimeNs),
+    ctimeNs: String(info.ctimeNs),
+  };
+}
+
+const fingerprintKey = (value: FileFingerprint): string =>
+  `${value.canonical}\0${value.dev}\0${value.ino}\0${value.size}\0${value.mtimeNs}\0${value.ctimeNs}`;
+
+interface ReadWindow {
+  readonly records: readonly unknown[];
+  readonly warnings: readonly string[];
+  readonly fingerprint: FileFingerprint;
+}
+
+async function readWindow(file: FileFingerprint, maxBytes: number): Promise<ReadWindow> {
+  const handle = await open(file.canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
-    file = await assertTranscriptPath(options.sessionPath, options.agentDir);
-  } catch (error) {
-    return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0 };
-  }
-  const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-  try {
-    const info = await handle.stat();
+    const info = await handle.stat({ bigint: true });
     if (!info.isFile()) throw new Error('transcript changed to a non-regular file');
-    const start = Math.max(0, info.size - maxBytes);
-    const buffer = Buffer.alloc(Math.min(info.size, maxBytes));
-    await handle.read(buffer, 0, buffer.length, start);
+    if (String(info.dev) !== file.dev || String(info.ino) !== file.ino) throw new Error('transcript was replaced while reading');
+    const current: FileFingerprint = {
+      ...file,
+      size: Number(info.size),
+      mtimeNs: String(info.mtimeNs),
+      ctimeNs: String(info.ctimeNs),
+    };
+    const size = current.size;
+    const start = Math.max(0, size - maxBytes);
+    const buffer = Buffer.alloc(Math.min(size, maxBytes));
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+    const bytes = buffer.subarray(0, bytesRead);
     const warnings: string[] = [];
-    let text = buffer.toString('utf8');
+    let text = bytes.toString('utf8');
     if (start > 0) {
       const newline = text.indexOf('\n');
       text = newline < 0 ? '' : text.slice(newline + 1);
       warnings.push('earlier transcript content omitted');
     }
+    const trailingNewline = text.endsWith('\n');
     const lines = text.split('\n').filter((line) => line.trim().length > 0);
     let corrupt = 0;
     const parsed: unknown[] = [];
-    for (const line of lines) {
-      try { parsed.push(JSON.parse(line)); } catch { corrupt += 1; }
+    for (const [index, line] of lines.entries()) {
+      try {
+        parsed.push(JSON.parse(line));
+      } catch {
+        if (!trailingNewline && index === lines.length - 1) warnings.push('incomplete trailing transcript line held for the next commit');
+        else corrupt += 1;
+      }
     }
     if (corrupt > 0) warnings.push(`${corrupt} malformed transcript line(s) skipped`);
-    const projected = projectTranscript(parsed, limitRecords, options.startAnchor, options.endAnchor);
-    return {
-      coverage: options.startAnchor === undefined || options.startAnchor === null ? 'session-only' : 'exact',
-      live: options.live ?? 'live',
-      entries: projected.entries,
-      warnings: [...warnings, ...projected.warnings],
-      truncated: start > 0 || projected.truncated,
-      revision: info.mtimeMs,
-      sourceBytes: info.size,
-    };
+    return { records: parsed, warnings, fingerprint: current };
   } finally {
     await handle.close();
   }
 }
 
-function boundRecords(records: readonly unknown[], startAnchor?: string | null, endAnchor?: string | null): readonly unknown[] {
-  if (startAnchor === undefined || startAnchor === null) return records;
-  const parents = new Map<string, string | null>();
-  for (const record of records) {
-    const entry = record as Record<string, unknown> | null;
-    if (entry === null || typeof entry !== 'object' || typeof entry.id !== 'string') continue;
-    parents.set(entry.id, typeof entry.parentId === 'string' ? entry.parentId : null);
+interface ScopeResult {
+  readonly records: readonly unknown[];
+  readonly completeness: TranscriptCompleteness;
+  readonly warnings: readonly string[];
+}
+
+function recordId(record: unknown): string | undefined {
+  if (record === null || typeof record !== 'object') return undefined;
+  const id = (record as { id?: unknown }).id;
+  return typeof id === 'string' ? id : undefined;
+}
+
+function recordType(record: unknown): string | undefined {
+  if (record === null || typeof record !== 'object') return undefined;
+  const type = (record as { type?: unknown }).type;
+  return typeof type === 'string' ? type : undefined;
+}
+
+function recordParent(record: unknown): string | null {
+  if (record === null || typeof record !== 'object') return null;
+  const parent = (record as { parentId?: unknown }).parentId;
+  return typeof parent === 'string' ? parent : null;
+}
+
+/** 只返回能证明属于该 attempt 的连续分支；任何断链/循环/重复 ID 都不冒充 exact。 */
+function scopeRecords(records: readonly unknown[], options: TranscriptReadOptions): ScopeResult {
+  if (options.sessionOnly === true) return { records, completeness: 'unknown', warnings: [] };
+  const start = options.startAnchor;
+  if (start === undefined) return { records: [], completeness: 'unknown', warnings: ['attempt start anchor is unavailable'] };
+  if (start === null && options.genesis !== true) return { records: [], completeness: 'unknown', warnings: ['session genesis is not proven'] };
+  const header = records.find((record) => recordType(record) === 'session');
+  if (options.nativeSessionId !== undefined) {
+    const headerId = recordId(header);
+    if (headerId === undefined || headerId !== options.nativeSessionId) {
+      return { records: [], completeness: 'unknown', warnings: ['native session identity does not match the transcript header'] };
+    }
   }
-  const allowed = new Set<string>();
-  if (endAnchor !== undefined && endAnchor !== null) {
-    let current: string | null | undefined = endAnchor;
+  if (start === null && header === undefined) {
+    return { records: [], completeness: 'unknown', warnings: ['session genesis requires the transcript header'] };
+  }
+  const parents = new Map<string, string | null>();
+  let duplicate = false;
+  for (const record of records) {
+    const id = recordId(record);
+    if (id === undefined) continue;
+    if (parents.has(id)) duplicate = true;
+    parents.set(id, recordParent(record));
+  }
+  if (duplicate) return { records: [], completeness: 'unknown', warnings: ['transcript contains duplicate entry ids'] };
+  if (start !== null && !parents.has(start)) {
+    return { records: [], completeness: 'unknown', warnings: ['attempt start anchor is outside the loaded window'] };
+  }
+  const target = options.currentAnchor ?? options.endAnchor;
+  if (target !== undefined && target !== null) {
+    if (target === start) return { records: [], completeness: 'exact', warnings: [] };
+    if (!parents.has(target)) {
+      return { records: [], completeness: 'unknown', warnings: ['attempt end anchor is outside the loaded window'] };
+    }
+    const allowed = new Set<string>();
     const seen = new Set<string>();
-    while (current !== null && current !== undefined && current !== startAnchor && !seen.has(current)) {
+    let current: string | null | undefined = target;
+    while (current !== null && current !== undefined && current !== start) {
+      if (seen.has(current)) return { records: [], completeness: 'unknown', warnings: ['transcript lineage contains a cycle'] };
+      if (!parents.has(current)) return { records: [], completeness: 'unknown', warnings: ['transcript lineage is missing a parent entry'] };
       seen.add(current);
       allowed.add(current);
       current = parents.get(current) ?? null;
     }
-    if (endAnchor === startAnchor) return [];
-  }
-  const onPath = (id: string): boolean => {
-    let current: string | null | undefined = id;
-    const seen = new Set<string>();
-    while (current !== null && current !== undefined && !seen.has(current)) {
-      if (current === startAnchor) return true;
-      seen.add(current);
-      current = parents.get(current) ?? null;
+    if (start !== null && current !== start) {
+      return { records: [], completeness: 'unknown', warnings: ['attempt end anchor does not descend from the start anchor'] };
     }
-    return false;
+    const completeness = options.currentAnchor === undefined ? 'exact' : 'partial';
+    return {
+      records: records.filter((record) => {
+        const id = recordId(record);
+        return id !== undefined && allowed.has(id);
+      }),
+      completeness,
+      warnings: completeness === 'exact' ? [] : ['live transcript uses the last confirmed leaf; later commits may extend it'],
+    };
+  }
+  if (start === null) {
+    return {
+      records: records.filter((record) => recordType(record) !== 'session'),
+      completeness: 'exact',
+      warnings: [],
+    };
+  }
+  // 运行中没有确认 leaf：只取文件中最后一条有 id 的分支，并明确标 partial。
+  let leaf: string | undefined;
+  for (let index = records.length - 1; index >= 0; index -= 1) {
+    leaf = recordId(records[index]);
+    if (leaf !== undefined) break;
+  }
+  if (leaf === undefined) return { records: [], completeness: 'unknown', warnings: ['transcript has no identifiable entry'] };
+  if (leaf === start) return { records: [], completeness: 'exact', warnings: [] };
+  const allowed = new Set<string>();
+  const seen = new Set<string>();
+  let current: string | null | undefined = leaf;
+  while (current !== null && current !== undefined && current !== start) {
+    if (seen.has(current)) return { records: [], completeness: 'unknown', warnings: ['transcript lineage contains a cycle'] };
+    if (!parents.has(current)) return { records: [], completeness: 'unknown', warnings: ['transcript lineage is missing a parent entry'] };
+    seen.add(current);
+    allowed.add(current);
+    current = parents.get(current) ?? null;
+  }
+  if (current !== start) return { records: [], completeness: 'unknown', warnings: ['current branch does not descend from the start anchor'] };
+  return {
+    records: records.filter((record) => {
+      const id = recordId(record);
+      return id !== undefined && allowed.has(id);
+    }),
+    completeness: 'partial',
+    warnings: ['current leaf is not confirmed; showing the last committed branch'],
   };
-  return records.filter((record) => {
-    const entry = record as Record<string, unknown> | null;
-    if (entry === null || typeof entry !== 'object' || typeof entry.id !== 'string') return false;
-    if (entry.id === startAnchor) return false;
-    if (allowed.size > 0) return allowed.has(entry.id);
-    return onPath(entry.id);
-  });
+}
+
+export async function readAttemptTranscript(options: TranscriptReadOptions): Promise<TranscriptPage> {
+  const limitRecords = clamp(options.limitRecords, DEFAULT_TRANSCRIPT_RECORDS, 1, MAX_TRANSCRIPT_RECORDS);
+  let maxBytes = clamp(options.maxBytes, DEFAULT_TRANSCRIPT_BYTES, 1, MAX_TRANSCRIPT_BYTES);
+  let file: FileFingerprint;
+  try {
+    file = await fingerprintOf(options.sessionPath, options.agentDir);
+  } catch (error) {
+    return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false };
+  }
+  let window: ReadWindow;
+  for (;;) {
+    window = await readWindow(file, maxBytes);
+    file = window.fingerprint;
+    if (!needsMoreWindow(window.records, options) || maxBytes >= MAX_TRANSCRIPT_BYTES) break;
+    if (file.size - maxBytes <= 0) break;
+    maxBytes = Math.min(MAX_TRANSCRIPT_BYTES, maxBytes * 2);
+  }
+  const scoped = scopeRecords(window.records, options);
+  const projected = projectScoped(scoped.records, limitRecords);
+  const startOffset = Math.max(0, file.size - maxBytes);
+  const warnings = [...window.warnings, ...scoped.warnings, ...projected.warnings];
+  const recordCap = limitRecords >= MAX_TRANSCRIPT_RECORDS && projected.truncated;
+  if (recordCap) warnings.push('oldest reachable content at record safety limit');
+  const coverage: TranscriptCoverage = options.sessionOnly === true
+    ? 'session-only'
+    : scoped.completeness === 'unknown' ? 'unavailable' : 'exact';
+  return {
+    coverage,
+    live: options.live ?? 'live',
+    entries: coverage === 'unavailable' ? [] : projected.entries,
+    warnings: coverage === 'unavailable' ? [...warnings, 'no verified attempt boundary'] : warnings,
+    truncated: startOffset > 0 || projected.truncated,
+    revision: hashFingerprint(file),
+    sourceBytes: file.size,
+    completeness: scoped.completeness,
+    hasOlder: !recordCap && (startOffset > 0 || projected.truncated),
+  };
+}
+
+function needsMoreWindow(records: readonly unknown[], options: TranscriptReadOptions): boolean {
+  if (options.sessionOnly === true) return false;
+  const ids = new Set(records.map(recordId).filter((id): id is string => id !== undefined));
+  if (options.startAnchor === null) {
+    if (options.genesis !== true) return false;
+    if (!records.some((record) => recordType(record) === 'session')) return true;
+  } else if (options.startAnchor !== undefined && !ids.has(options.startAnchor)) {
+    return true;
+  }
+  if (options.nativeSessionId !== undefined && !records.some((record) => recordType(record) === 'session')) return true;
+  const target = options.currentAnchor ?? options.endAnchor;
+  return target !== undefined && target !== null && !ids.has(target);
+}
+
+function hashFingerprint(file: FileFingerprint): number {
+  let hash = 0;
+  for (const char of `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash;
 }
 
 export class AttemptTranscriptReader {
-  private readonly options: TranscriptReadOptions;
+  private options: TranscriptReadOptions;
   private maxBytes: number;
+  private maxRecords: number;
   private cached: TranscriptPage | undefined;
+  private cachedFingerprint: string | undefined;
+  private cachedBinding: number | undefined;
 
   constructor(options: TranscriptReadOptions) {
     this.options = options;
-    this.maxBytes = clamp(options.maxBytes, DEFAULT_TRANSCRIPT_BYTES, 1, 16 * 1024 * 1024);
+    this.maxBytes = clamp(options.maxBytes, DEFAULT_TRANSCRIPT_BYTES, 1, MAX_TRANSCRIPT_BYTES);
+    this.maxRecords = clamp(options.limitRecords, DEFAULT_TRANSCRIPT_RECORDS, 1, MAX_TRANSCRIPT_RECORDS);
   }
 
-  /** 读取当前尾部；mtime/size 未变时复用上一页，避免重复 IO。 */
+  /** 重新绑定同一 attempt 的授权快照；不改已加载窗口上限。 */
+  updateOptions(options: TranscriptReadOptions): void {
+    this.options = options;
+    this.cached = undefined;
+    this.cachedFingerprint = undefined;
+    this.cachedBinding = undefined;
+  }
+
   async load(live?: TranscriptLive): Promise<TranscriptPage> {
-    const page = await readAttemptTranscript({ ...this.options, maxBytes: this.maxBytes, ...(live === undefined ? {} : { live }) });
-    if (this.cached !== undefined && page.revision === this.cached.revision && page.sourceBytes === this.cached.sourceBytes
-      && page.coverage === this.cached.coverage && page.live === this.cached.live) {
+    let fingerprint: FileFingerprint;
+    try {
+      fingerprint = await fingerprintOf(this.options.sessionPath, this.options.agentDir);
+    } catch (error) {
+      return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false };
+    }
+    const key = fingerprintKey(fingerprint);
+    if (this.cached !== undefined && this.cachedFingerprint === key
+      && this.cachedBinding === this.options.bindingRevision && (live === undefined || live === this.cached.live)) {
       return this.cached;
     }
+    const page = await readAttemptTranscript({
+      ...this.options,
+      limitRecords: this.maxRecords,
+      maxBytes: this.maxBytes,
+      ...(live === undefined ? {} : { live }),
+    });
     this.cached = page;
+    this.cachedFingerprint = key;
+    this.cachedBinding = this.options.bindingRevision;
     return page;
   }
 
-  /** 扩大尾部窗口以加载更早内容；到硬上限后保持当前页。 */
+  /** 扩大窗口/记录数以加载更早内容；到硬上限后保持当前页并给出明确提示。 */
   async loadOlder(): Promise<TranscriptPage> {
-    const next = Math.min(16 * 1024 * 1024, this.maxBytes * 2);
-    if (next === this.maxBytes) return this.cached ?? this.load();
-    this.maxBytes = next;
+    const nextBytes = Math.min(MAX_TRANSCRIPT_BYTES, this.maxBytes * 2);
+    const nextRecords = Math.min(MAX_TRANSCRIPT_RECORDS, this.maxRecords * 2);
+    if (nextBytes === this.maxBytes && nextRecords === this.maxRecords) {
+      const current = this.cached ?? await this.load();
+      return {
+        ...current,
+        warnings: [...current.warnings, 'oldest reachable content at safety limit'],
+        hasOlder: false,
+      };
+    }
+    this.maxBytes = nextBytes;
+    this.maxRecords = nextRecords;
     this.cached = undefined;
+    this.cachedFingerprint = undefined;
+    this.cachedBinding = undefined;
     return this.load();
   }
 
   dispose(): void {
     this.cached = undefined;
+    this.cachedFingerprint = undefined;
+    this.cachedBinding = undefined;
   }
 }
 
@@ -173,12 +394,58 @@ export function projectTranscript(records: readonly unknown[], limitRecords = DE
   warnings: readonly string[];
   truncated: boolean;
 } {
-  const scoped = boundRecords(records, startAnchor, endAnchor);
+  const scoped = startAnchor === undefined
+    ? records
+    : startAnchor === null ? records : boundRecords(records, startAnchor, endAnchor);
+  return projectScoped(scoped, clamp(limitRecords, DEFAULT_TRANSCRIPT_RECORDS, 1, MAX_TRANSCRIPT_RECORDS));
+}
+
+function boundRecords(records: readonly unknown[], startAnchor: string, endAnchor?: string | null): readonly unknown[] {
+  const parents = new Map<string, string | null>();
+  for (const record of records) {
+    const id = recordId(record);
+    if (id !== undefined) parents.set(id, recordParent(record));
+  }
+  const allowed = new Set<string>();
+  if (endAnchor !== undefined && endAnchor !== null) {
+    if (endAnchor === startAnchor) return [];
+    let current: string | null | undefined = endAnchor;
+    const seen = new Set<string>();
+    while (current !== null && current !== undefined && current !== startAnchor && !seen.has(current)) {
+      seen.add(current);
+      allowed.add(current);
+      current = parents.get(current) ?? null;
+    }
+    if (current !== startAnchor) return [];
+  } else {
+    const onPath = (id: string): boolean => {
+      let current: string | null | undefined = id;
+      const seen = new Set<string>();
+      while (current !== null && current !== undefined && !seen.has(current)) {
+        if (current === startAnchor) return true;
+        seen.add(current);
+        current = parents.get(current) ?? null;
+      }
+      return false;
+    };
+    for (const id of parents.keys()) if (onPath(id)) allowed.add(id);
+  }
+  return records.filter((record) => {
+    const id = recordId(record);
+    return id !== undefined && id !== startAnchor && allowed.has(id);
+  });
+}
+
+function projectScoped(records: readonly unknown[], limitRecords: number): {
+  entries: readonly TranscriptEntry[];
+  warnings: readonly string[];
+  truncated: boolean;
+} {
   const entries: TranscriptEntry[] = [];
   const tools = new Map<string, number>();
   const warnings: string[] = [];
   let truncated = false;
-  for (const record of scoped) {
+  for (const record of records) {
     const entry = record as Record<string, unknown> | null;
     if (entry === null || typeof entry !== 'object' || entry.type !== 'message') continue;
     const message = entry.message as Record<string, unknown> | undefined;

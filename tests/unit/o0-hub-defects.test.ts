@@ -113,7 +113,9 @@ test('[O0-D05] transcript 打开后刷新会重新获取可信绑定', async (t)
     settings: { sort: 'time', colors: {} },
     transcript: () => {
       calls += 1;
-      return { reader: delayedReader('LIVE TRANSCRIPT').reader };
+      const immediate = delayedReader('LIVE TRANSCRIPT');
+      immediate.resolve();
+      return { reader: immediate.reader };
     },
   }, { page: 'runs' });
   assert.ok(component);

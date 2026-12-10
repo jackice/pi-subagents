@@ -25,6 +25,7 @@ import { CANCEL_USAGE, CONFIRM_USAGE, HISTORY_USAGE, RESUME_USAGE, STEER_USAGE, 
 import { SUBAGENT_COMMANDS, routeSubagentsCommand, subagentsHelpLines } from './src/integration/command-router.ts';
 import { buildHistorySnapshot } from './src/integration/history-snapshot.ts';
 import { AttemptTranscriptReader } from './src/observation/attempt-transcript.ts';
+import { readObservationFile } from './src/observation/observation-file.ts';
 import { captureObservationIdentity, observationState } from './src/integration/observation-scope.ts';
 import { showHub, type HubHost } from './src/ui/hub.ts';
 import type { DashboardControlIntent } from './src/ui/dashboard.ts';
@@ -905,22 +906,30 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         if (run === undefined) return undefined;
         let observation = run.observation;
         if (observation === undefined) {
+          let nonce: string | undefined;
           try {
-            const file = path.join(agentDirectory(), 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId, 'observation.json');
-            if (existsSync(file)) observation = JSON.parse(readFileSync(file, 'utf8')) as typeof observation;
-          } catch { observation = undefined; }
+            const manifest = JSON.parse(readFileSync(path.join(agentDirectory(), 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId, 'manifest.json'), 'utf8')) as { nonce?: unknown };
+            if (typeof manifest.nonce === 'string' && manifest.nonce.length > 0) nonce = manifest.nonce;
+          } catch { nonce = undefined; }
+          if (nonce !== undefined) observation = readObservationFile(agentDirectory(), ref, nonce);
         }
         const sessionPath = observation?.sessionPath ?? run.sessionPath;
         if (sessionPath === undefined) return undefined;
+        const revision = `${run.revision}:${observation?.startAnchor === undefined ? 'u' : String(observation.startAnchor)}:${observation?.endAnchor === undefined ? 'u' : String(observation.endAnchor)}:${observation?.currentAnchor ?? ''}:${run.state}:${sessionPath}`;
         return {
           reader: new AttemptTranscriptReader({
             sessionPath,
             agentDir: agentDirectory(),
             live: statePresentation(run.state, run.availability).active ? 'live' : 'not-live',
+            bindingRevision: run.revision,
             ...(observation?.startAnchor === undefined ? {} : { startAnchor: observation.startAnchor }),
+            ...(observation?.genesis === true ? { genesis: true } : {}),
             ...(observation?.endAnchor === undefined ? {} : { endAnchor: observation.endAnchor }),
+            ...(observation?.currentAnchor === undefined ? {} : { currentAnchor: observation.currentAnchor }),
+            ...(observation?.nativeSessionId === undefined ? {} : { nativeSessionId: observation.nativeSessionId }),
           }),
-          subscribe: (listener: () => void) => service.subscribeAllAttempts(() => { if (isCurrent()) listener(); }),
+          subscribe: (listener: () => void) => service.subscribeAttempts([ref], () => { if (isCurrent()) listener(); }),
+          revision,
         };
       },
     };
