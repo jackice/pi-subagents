@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { plainTheme } from '@jackice/pi-ui';
 import test from 'node:test';
 import { toolCardLines } from '../../src/ui/tool-card.ts';
 import type { AgentRun } from '../../src/runtime/subagent-service.ts';
@@ -61,4 +62,23 @@ test('running attempt details expose the observation session path', async () => 
   }, 80);
   const text = lines.join('\n');
   assert.match(text, /sessionPath: \/tmp\/child\.jsonl \(observing\)/);
+});
+
+test('[UX15-Q09] Task header exposes aggregate state instead of an ambiguous check', async () => {
+  const { createTaskCardRenderers } = await import('../../src/ui/tool-card.ts');
+  const renderers = createTaskCardRenderers();
+  const details = {
+    mode: 'foreground',
+    items: [{
+      index: 0, agentId: 'reviewer', ref: { runId: run.runId, attemptId: run.attemptId },
+      progress: { state: 'succeeded', availability: 'known' },
+      outcome: { kind: 'terminal', result: run },
+    }],
+  };
+  const card = renderers.renderResult({ details, isError: false }, { expanded: false, isPartial: false }, plainTheme(), {
+    state: { hasResult: true } as never,
+    outputPad: 1,
+  } as never);
+  const text = card.render(120).join('\n');
+  assert.match(text, /succeeded · 1 agent · foreground/);
 });
