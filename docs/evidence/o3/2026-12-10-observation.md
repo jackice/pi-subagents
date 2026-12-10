@@ -15,6 +15,7 @@
 - Observer：先订阅后首次 load；串行单 in-flight + dirty 补偿；gap 强制 catching-up；stop 后丢弃迟到回调。
 - Hub：刷新时重新获取授权绑定；重复打开用 generation 丢弃迟到页；失权清空旧 transcript 并停止 observer。
 - `subscribeAttempts([ref])` 替代全量订阅；静态观察不再订阅所有 attempts。
+- 新增 `alt+s` 公开快捷键：busy 时打开 Hub，Esc 返回不取消原请求（真实 Pi 1.8.0 PTY 验证）。
 
 ## 验收
 
@@ -26,7 +27,7 @@
 | Q17 | `[O3-Q17/Q18]` ×2、`[O3-Q17]` gap、`[O0-D04]` |
 | Q18 | `[O3-Q18]` ×3、`[O0-D08]`、既有 result/reattach 测试 |
 | Q19 | `[O3-Q19]` ×2、`[O0-D05]`、`[O0-D14]` |
-| Q20 | 未运行真实 busy PTY；UI 组件级直接覆盖不等于宿主验收 |
+| Q20 | `[O3-Q20]` 真实 Pi 1.8.0 PTY：慢速 SSE busy → `alt+s` → Hub 可见 → Esc → 原请求完成 |
 
 ## 验证结果
 
@@ -36,15 +37,15 @@ bun run build       # 通过
 PI_SUBAGENTS_TEST_HOOKS=1 node --test tests/unit/*.test.ts tests/integration/*.test.ts
 ```
 
-- `tests 569 / pass 569 / fail 0 / skipped 0`
+- `tests 570 / pass 570 / fail 0 / skipped 0`
 - O0 的 4 个观察红测 `[O0-D04]`、`[O0-D05]`、`[O0-D06]`、`[O0-D14]` 全部转绿。
-- 新增 O3 测试 15 个：boundary 8、observer 3、integration 4。
+- 新增 O3 测试 16 个：boundary 8、observer 3、integration 5（含真实 busy PTY）。
 
 性能（`bun scripts/perf-hub.mjs`，120×30）：Runs P50 0.225/P95 0.386ms；Transcript P50 0.190/P95 0.236ms。
 
 ## 限制
 
-- Q20 需要真实 packed host + busy parent 的 PTY 操作；本轮未运行，O6/Q28/Q29 仍需覆盖。
+- Q20 已覆盖 busy 快捷键/overlay/返回与原请求继续；后台重连的真实 UI 补读仍由 Q28/Q29 验证。
 - 取消路径的终态 anchor 由同一 success 分支的 `reportObservation` 覆盖，但未单独增加取消 PTY 断言。
 - 未验证真实 reconnect gap 的 UDS 端到端 UI；既有 durable UDS 测试覆盖传输层。
 - 专用 per-attempt artifact、鼠标、逐 token 未实现，按计划为可选能力。

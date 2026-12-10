@@ -850,7 +850,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       void service.dispose();
     });
   }
-  function hubHost(ctx: ExtensionCommandContext): HubHost {
+  function hubHost(ctx: ExtensionContext): HubHost {
     const observation = captureObservationIdentity(ctx.sessionManager, scopeEpoch);
     const isCurrent = () => observation === undefined
       || observationState(observation, ctx.sessionManager, scopeEpoch) === 'continuing';
@@ -933,6 +933,21 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         };
       },
     };
+  }
+
+  if (typeof pi.registerShortcut === 'function') {
+    pi.registerShortcut('alt+s', {
+      description: 'Open Subagents',
+      handler: async (ctx) => {
+        if (!ctx.hasUI) return;
+        if (scopeStamp(ctx) === undefined) {
+          ctx.ui.notify('no authorized interactive session branch', 'error');
+          return;
+        }
+        refreshProjection(ctx);
+        await showHub(ctx.ui as never, hubHost(ctx), { page: 'runs' });
+      },
+    });
   }
 
   pi.registerCommand('subagents', {
