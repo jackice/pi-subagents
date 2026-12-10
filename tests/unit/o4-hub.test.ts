@@ -234,3 +234,23 @@ test('[O4-Q24] resize 保持 entry-key 锚点而不是绝对行号', async (t) =
   assert.equal(after, before);
   component.dispose?.();
 });
+
+test('[O4-Q29] Filter 接受 Ghostty bracketed paste 中文', async (t) => {
+  const hub = await open({ runs: [run({ runId: 'r-paste', attemptId: 'a-paste', agentId: '中文代理' })] });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  hub.render();
+  hub.component.handleInput?.('/');
+  hub.component.handleInput?.('\x1b[200~中文\x1b[201~');
+  assert.match(hub.render(), /Filter: 中文/);
+});
+
+test('[O4-Q29] Ghostty kitty CSI-u Escape 可清除 Filter', async (t) => {
+  const hub = await open({ runs: [run({ runId: 'r-esc', attemptId: 'a-esc', agentId: 'alpha' })] });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  hub.render();
+  hub.component.handleInput?.('/');
+  hub.component.handleInput?.('abc');
+  assert.match(hub.render(), /Filter: abc/);
+  hub.component.handleInput?.('\x1b[27u');
+  assert.doesNotMatch(hub.render(), /Filter: abc/);
+});

@@ -534,7 +534,7 @@
         {
           "id": "Q29.visual",
           "evidence": "../../evidence/o6/2026-12-10-visual.md",
-          "allowMissingEvidence": true,
+          "sha256": "91122a0a9d292c1b5baccae46ea2327d86bfc26212fea1c3f44f4f8d7fff13cb",
           "stage": "postinstall"
         }
       ]
@@ -561,7 +561,7 @@
     "pi-subagents": {
       "file": "candidates/jackice-pi-subagents-0.3.7.tgz",
       "version": "0.3.7",
-      "sha256": "33312a184867a5bc779c39dd2c2603412e6efe6f7be0cfe29b77453196d6a84d",
+      "sha256": "e04249e9090b57beadb09a6c552ee2bac7904b080a50d3bd7b3fb0f54b0c5e91",
       "bundleProvenance": true
     }
   },

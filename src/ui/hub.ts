@@ -677,9 +677,10 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     return {
       render,
       invalidate: () => {},
-      handleInput: (data: string): void => {
+      handleInput: (input: string): void => {
         if (closed) return;
-        const escape = data === '\x1b' || data === 'escape';
+        const data = unwrapBracketedPaste(input);
+        const escape = data === '\x1b' || data === 'escape' || /^\x1b\[27(?:;[0-9:;]*)?u$/u.test(data);
         if (page === 'transcript') {
           if (transcriptSearching) {
             if (escape) { transcriptSearching = false; transcriptSearch = ''; return; }
@@ -920,6 +921,12 @@ function navLine(theme: UiTheme, width: number, active: HubPage): string {
     ? theme.fg('accent', `[${item.label}]`)
     : theme.fg('muted', item.label));
   return truncate(` ${parts.join('  ')}`, width);
+}
+
+/** Ghostty/终端粘贴包裹在 bracketed paste 标记中;去壳后按普通输入处理。 */
+function unwrapBracketedPaste(data: string): string {
+  if (!data.includes('\x1b[200~')) return data;
+  return data.split('\x1b[200~').join('').split('\x1b[201~').join('');
 }
 
 function lineBlock(lines: readonly string[], offset = 0, height = Number.POSITIVE_INFINITY): Renderable {
