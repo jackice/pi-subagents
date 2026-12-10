@@ -76,7 +76,7 @@ Linux 直接探针：旧 runner 三个宿主都 `ERR_MODULE_NOT_FOUND`；新 boo
 
 | 宿主 | managed TUI 后端 + 重连 | 证据 |
 |---|---|---|
-| 1.9.0 | `H5_DETACHED_PASS` | `managed/h5-detached-managed-1.9.0.json` |
+| 1.9.0（candidate tarball 装入托管前缀） | `H5_DETACHED_PASS` | `managed/h5-detached-managed-1.9.0.json` |
 | 1.8.0 | `H5_DETACHED_PASS` | 同批运行，日志保留在终端 |
 
 `tests/pty/h5-detached.py` 新增 `H5_MANAGED_INSTALL=1` 分支：不传 `-ne`/`-e bundle`，由 settings 发现托管包，只显式加载 fake provider。直载模式参数未变。
@@ -85,7 +85,7 @@ Linux 直接探针：旧 runner 三个宿主都 `ERR_MODULE_NOT_FOUND`；新 boo
 
 同一候选构建链上的其他 agent commit（`67434d9`、`1bf50e4`、`0cc06aa`）已先行进入 HEAD；其中 Q11 测试改名需要同步 acceptance 清单，已在 `9a64a0f` 对齐，不改任何测试或行为。
 
-`bun run verify:release` 通过：595/595 测试、UI 门禁 `pass=true`、automated/manual/candidates 全过、`installEligible=true`。补充 U22.postinstall 证据（`evidence/h4-postinstall.json`，Pi 管理 npm 前缀安装 0.3.13）后，`--stage postinstall` 返回 `releasePass=true`；候选 tarball SHA `94f4b91b` 与 acceptance 清单一致。
+`bun run verify:release` 通过：595/595 测试、UI 门禁 `pass=true`、automated/manual/candidates 全过、`installEligible=true`。补充 U22.postinstall 证据（`evidence/h4-postinstall.json`，Pi 管理 npm 前缀安装 0.3.13）后，`--stage postinstall` 返回 `releasePass=true`；发布后以 registry `0.3.13` 执行 `pi install npm:@jackice/pi-subagents@0.3.13`，托管前缀无嵌套宿主，`npm ls` 仅报 Pi/TypeBox peer 由宿主提供，证据刷新为 registry integrity/shasum。候选 tarball SHA `9de1e045` 与 acceptance 清单一致。
 
 新增 `tests/integration/bundle-externals.test.ts`：发布 bundle 的外部 import 必须匹配逐项审查的白名单；新增宿主导入会直接失败，避免解析 alias 被悄悄放宽。回滚：
 

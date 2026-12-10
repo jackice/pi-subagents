@@ -1,30 +1,49 @@
 {
-  "date": "2026-12-10T15:41:51.391Z",
+  "date": "2026-12-10T15:49:21.248Z",
   "host": "Pi 1.9.0",
-  "topology": "Pi-managed npm prefix; settings packages npm:@jackice/pi-subagents (pre-publish candidate tarball)",
-  "agentDir": "/tmp/mgd.TIsrre/agent-1.9.0",
+  "topology": "Pi-managed npm prefix (pi install npm:@jackice/pi-subagents@0.3.13)",
+  "agentDir": "/tmp/postinstall/agent",
   "settingsPackages": [
-    "npm:@jackice/pi-subagents"
+    "npm:@jackice/pi-subagents@0.3.13"
   ],
   "versions": {
     "pi-subagents": "0.3.13",
-    "pi-ui": "0.11.5"
+    "pi-ui": "0.11.6"
   },
   "resolver": {
-    "source": "local candidate tarball installed into agentDir/npm",
-    "path": "/tmp/mgd.TIsrre/agent-1.9.0/npm/node_modules/@jackice/pi-subagents/bundle/index.js",
+    "source": "npm registry @jackice/pi-subagents@0.3.13",
+    "path": "/tmp/postinstall/agent/npm/node_modules/@jackice/pi-subagents/bundle/index.js",
     "bundleSha256": "fda136a1a3ddcf8037c62992c23cde2992dcac2fe0086a0aec27ec43845d6e50",
-    "detachedBootstrap": "/tmp/mgd.TIsrre/agent-1.9.0/npm/node_modules/@jackice/pi-subagents/bundle/detached-bootstrap.js",
-    "artifactSha256": "9de1e045dbb2f389bb0160265d20e4551e9cc9a8b3941d2fbc7c4688b6915969"
+    "registryIntegrity": "sha512-QoNCpNyY9/C8vRDCCyYIqaqtwpBS/zCzeV+6ReKXFzmbczh+xEIpXsLjSZY24OUNTvF5ZCqYQVdijZ6gixJ7Jg==",
+    "registryShasum": "7dec679ac86778095a4ea69f4f8b0a87ab4dd3e4",
+    "detachedBootstrap": "/tmp/postinstall/agent/npm/node_modules/@jackice/pi-subagents/bundle/detached-bootstrap.js"
   },
   "managed": {
-    "nestedHost": false
+    "nestedHost": false,
+    "piList": [
+      "User packages:",
+      "  npm:@jackice/pi-subagents@0.3.13",
+      "    /tmp/postinstall/agent/npm/node_modules/@jackice/pi-subagents"
+    ],
+    "npmLs": [
+      "pi-extensions@ /tmp/postinstall/agent/npm -> ./",
+      "└─┬ @jackice/pi-subagents@0.3.13",
+      "  ├── UNMET DEPENDENCY @earendil-works/pi-coding-agent@>=1.6.1 <2",
+      "  ├─┬ @jackice/pi-ui@0.11.6",
+      "  │ └── get-east-asian-width@1.6.0",
+      "  └── UNMET DEPENDENCY typebox@>=1.0.0 <2",
+      "",
+      "npm error code ELSPROBLEMS",
+      "npm error missing: @earendil-works/pi-coding-agent@>=1.6.1 <2, required by @jackice/pi-subagents@0.3.13",
+      "npm error missing: typebox@>=1.0.0 <2, required by @jackice/pi-subagents@0.3.13",
+      "npm error A complete log of this run can be found in: /Users/jackice/.npm/_logs/2026-12-10T15_48_49_250Z-debug-0.log"
+    ]
   },
   "smoke": {
-    "command": "tests/pty/h5-detached.py H5_MANAGED_INSTALL=1",
+    "command": "tests/pty/h5-detached.py via H5_MANAGED_INSTALL=1",
     "result": "H5_DETACHED_PASS",
-    "runId": "e57ae5cb-e89f-51ad-a4de-2fdfabc62d00",
-    "attemptId": "082d35aa-1314-5087-be20-1e05b029f42e",
+    "runId": "df5b50f3-d47a-56d5-8641-99060344472b",
+    "attemptId": "0074cc45-b876-5831-8e39-37598200768a",
     "reattached": true
   }
 }
