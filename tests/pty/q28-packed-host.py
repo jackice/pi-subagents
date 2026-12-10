@@ -9,7 +9,7 @@ from pathlib import Path
 repo = Path(__file__).resolve().parents[2]
 candidates = repo / 'docs/hardening/ui-conformance/candidates'
 old_tgz = candidates / 'jackice-pi-subagents-0.3.0.tgz'
-current_tgz = candidates / 'jackice-pi-subagents-0.3.9.tgz'
+current_tgz = candidates / 'jackice-pi-subagents-0.3.10.tgz'
 ui_tgz = candidates / 'jackice-pi-ui-0.11.4.tgz'
 session_id = 'q28-packed-session'
 pi18 = shutil.which('pi') or 'pi'
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory(prefix='q28-packed-') as directory:
     session = seed(agent)
     npm_install(agent / 'npm', [current_tgz, ui_tgz, '@jackice/pi-session-todo@0.1.3', '@jackice/pi-tool-ui@1.3.3', '@jackice/pi-prompt@0.4.2'])
     installed = json.loads((agent / 'npm/node_modules/@jackice/pi-subagents/package.json').read_text())
-    assert installed['version'] == '0.3.9', installed['version']
+    assert installed['version'] == '0.3.10', installed['version']
     pi161_prefix = root / 'pi161'
     npm_install(pi161_prefix, ['@earendil-works/pi-coding-agent@1.6.1'])
     pi161 = pi161_prefix / 'node_modules/.bin/pi'
