@@ -316,7 +316,7 @@ export async function verifyRelease(options) {
   push(await runStep('build', 'bun', ['run', 'build']));
 
   if (!options.skipTests) {
-    const tapRun = await runStep('test', process.execPath, ['--test', '--test-reporter=tap', 'tests/unit/*.test.ts', 'tests/integration/*.test.ts'], { ...process.env, PI_SUBAGENTS_TEST_HOOKS: '1' });
+    const tapRun = await runStep('test', process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=tap', 'tests/unit/*.test.ts', 'tests/integration/*.test.ts'], { ...process.env, PI_SUBAGENTS_TEST_HOOKS: '1' });
     push({ name: tapRun.name, command: tapRun.command, exitCode: tapRun.exitCode, durationMs: tapRun.durationMs });
     const entries = parseTap(tapRun.stdout);
     const summary = { ...parseSummary(tapRun.stdout), mandatory: mandatoryEntries(entries).length, violations: mandatoryViolations(entries) };
