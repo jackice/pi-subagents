@@ -60,6 +60,11 @@ export class TranscriptObserver {
     return this.queue(true).then(() => undefined);
   }
 
+  /** 扩窗必须与 load/live 共用同一条串行链,不能在 Hub 绕过 Observer。 */
+  loadOlder(): Promise<TranscriptPage | undefined> {
+    return this.queue(true, true);
+  }
+
   stop(): void {
     this.stopped = true;
     if (this.timer !== undefined) clearTimeout(this.timer);
@@ -69,12 +74,12 @@ export class TranscriptObserver {
     this.options.reader.dispose();
   }
 
-  private queue(emit: boolean): Promise<TranscriptPage | undefined> {
+  private queue(emit: boolean, older = false): Promise<TranscriptPage | undefined> {
     const next = this.chain.then(async (): Promise<TranscriptPage | undefined> => {
       if (this.stopped) return this.page;
       let page: TranscriptPage;
       try {
-        page = await this.options.reader.load(this.gap ? 'catching-up' : undefined);
+        page = older ? await this.options.reader.loadOlder() : await this.options.reader.load(this.gap ? 'catching-up' : undefined);
       } catch {
         return this.page;
       }

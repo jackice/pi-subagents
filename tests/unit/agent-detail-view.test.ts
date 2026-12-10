@@ -20,7 +20,7 @@ test('[F3] details are collapsed by default and expandable', () => {
   assert.match(collapsed, /TASK/);
   assert.match(collapsed, /EXECUTION/);
   assert.match(collapsed, /RESULT/);
-  assert.match(collapsed, /Runtime details\s+d expand/);
+  assert.match(collapsed, /Runtime details.*d expand/);
   assert.doesNotMatch(collapsed, /run-detail/);
   const expanded = agentDetailLines(plainTheme(), run, 60, { expanded: true }).join('\n');
   assert.match(expanded, /runId: run-detail/);

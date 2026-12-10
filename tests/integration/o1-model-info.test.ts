@@ -253,9 +253,10 @@ test('[O1-Q07] 新 attempt 不继承旧 modelInfo；projection 只展示本 atte
   const second = service.create({
     runId: 'run-resume', attemptId: 'attempt-two', agent: inherit, task: 'second', mode: 'foreground', cwd: '/tmp',
   });
-  assert.deepEqual(first.modelInfo?.resolved, { provider: 'openai', modelId: 'old-model', thinkingLevel: 'high' });
-  assert.equal(second.modelInfo, undefined);
+  assert.deepEqual(first.modelInfo?.planned, { provider: 'openai', modelId: 'old-model', thinkingLevel: 'high' });
+  assert.equal(first.modelInfo?.resolved, undefined);
+  assert.deepEqual(second.modelInfo, { configured: { model: 'inherit' } });
   assert.deepEqual(projectAttempt(first, Date.now()).modelInfo, first.modelInfo);
-  assert.equal(projectAttempt(second, Date.now()).modelInfo, undefined);
+  assert.deepEqual(projectAttempt(second, Date.now()).modelInfo, { configured: { model: 'inherit' } });
   assert.equal(projectAttempt({ ...second, modelInfo: undefined }, Date.now()).modelInfo, undefined);
 });

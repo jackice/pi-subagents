@@ -5,7 +5,7 @@
     "": {
       "name": "pi-subagents",
       "dependencies": {
-        "@jackice/pi-ui": "^0.11.1",
+        "@jackice/pi-ui": "^0.11.4",
       },
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.6.1",
@@ -82,7 +82,7 @@
 
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
 
-    "@jackice/pi-ui": ["@jackice/pi-ui@0.11.1", "", { "dependencies": { "get-east-asian-width": "1.6.0" } }, "sha512-kwhEbhCXmF4qOwEfOZkrESNJdt+Pu7kB8ENZzscDrZsrGdpcJaWEBbZeyakWkNnEN3zJuYXlcBsxdhKRRdyV3Q=="],
+    "@jackice/pi-ui": ["@jackice/pi-ui@0.11.4", "", { "dependencies": { "get-east-asian-width": "1.6.0" } }, "sha512-s+L8MntfxuXds8xI1/e5V/RcKiC8W830hhaaNcNqq/jRHGd+pJCs+v1HFvOAmD6XHX3tXx8q1aKL4GTwBLY2nQ=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 

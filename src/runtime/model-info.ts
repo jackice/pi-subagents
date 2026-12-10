@@ -6,6 +6,12 @@ import type { AgentDefinition } from '../definitions/agents.ts';
  */
 export interface AttemptModelInfo {
   readonly configured?: { readonly model?: string; readonly thinking?: string };
+  /** 调用方预解析/准入意图;只有 SDK 成功确认后才升级为 resolved。 */
+  readonly planned?: {
+    readonly provider: string;
+    readonly modelId: string;
+    readonly thinkingLevel?: string;
+  };
   readonly resolved?: {
     readonly provider: string;
     readonly modelId: string;
@@ -30,6 +36,7 @@ export function normalizeModelInfo(value: unknown): AttemptModelInfo | undefined
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
   const configured = record.configured;
+  const planned = record.planned;
   const resolved = record.resolved;
   const observed = record.observed;
   let info: AttemptModelInfo | undefined;
@@ -39,6 +46,15 @@ export function normalizeModelInfo(value: unknown): AttemptModelInfo | undefined
     const thinking = safeText(source.thinking, MAX_THINKING);
     if (model !== undefined || thinking !== undefined) {
       info = mergeModelInfo(info, { configured: { ...(model === undefined ? {} : { model }), ...(thinking === undefined ? {} : { thinking }) } });
+    }
+  }
+  if (planned !== null && typeof planned === 'object' && !Array.isArray(planned)) {
+    const source = planned as Record<string, unknown>;
+    const provider = safeText(source.provider, MAX_PROVIDER);
+    const modelId = safeText(source.modelId, MAX_MODEL_ID);
+    const thinkingLevel = safeText(source.thinkingLevel, MAX_THINKING);
+    if (provider !== undefined && modelId !== undefined) {
+      info = mergeModelInfo(info, { planned: { provider, modelId, ...(thinkingLevel === undefined ? {} : { thinkingLevel }) } });
     }
   }
   if (resolved !== null && typeof resolved === 'object' && !Array.isArray(resolved)) {
@@ -67,53 +83,66 @@ export function mergeModelInfo(base: AttemptModelInfo | undefined, patch: Attemp
   const configured = base?.configured === undefined && patch.configured === undefined
     ? undefined
     : { ...base?.configured, ...patch.configured };
+  const planned = patch.planned ?? base?.planned;
   const resolved = patch.resolved ?? base?.resolved;
   const observed = patch.observed ?? base?.observed;
-  if (configured === undefined && resolved === undefined && observed === undefined) return undefined;
+  if (configured === undefined && planned === undefined && resolved === undefined && observed === undefined) return undefined;
   return {
     ...(configured === undefined ? {} : { configured }),
+    ...(planned === undefined ? {} : { planned }),
     ...(resolved === undefined ? {} : { resolved }),
     ...(observed === undefined ? {} : { observed }),
   };
 }
 
-/** buildRun 输入：configured 来自定义原文，resolved 来自调用方真实解析结果。 */
+/** buildRun 输入：configured 来自定义原文，planned 是调用方预解析意图，不能冒充 resolved。 */
 export function selectionModelInfo(
   agent: AgentDefinition,
-  resolvedModel?: { provider: string; id: string },
-  resolvedThinking?: string,
+  plannedModel?: { provider: string; id: string },
+  plannedThinking?: string,
 ): AttemptModelInfo | undefined {
-  const configuredModel = agent.model !== undefined && agent.model !== 'inherit' ? safeText(agent.model, MAX_MODEL_ID) : undefined;
+  const configuredModel = safeText(agent.model ?? 'inherit', MAX_MODEL_ID);
   const configuredThinking = agent.thinking === undefined ? undefined : safeText(agent.thinking, MAX_THINKING);
   const configured = configuredModel === undefined && configuredThinking === undefined
     ? undefined
     : { ...(configuredModel === undefined ? {} : { model: configuredModel }), ...(configuredThinking === undefined ? {} : { thinking: configuredThinking }) };
-  const provider = resolvedModel === undefined ? undefined : safeText(resolvedModel.provider, MAX_PROVIDER);
-  const modelId = resolvedModel === undefined ? undefined : safeText(resolvedModel.id, MAX_MODEL_ID);
-  const thinkingLevel = resolvedThinking === undefined ? undefined : safeText(resolvedThinking, MAX_THINKING);
-  const resolved = provider === undefined || modelId === undefined
+  const provider = plannedModel === undefined ? undefined : safeText(plannedModel.provider, MAX_PROVIDER);
+  const modelId = plannedModel === undefined ? undefined : safeText(plannedModel.id, MAX_MODEL_ID);
+  const thinkingLevel = plannedThinking === undefined ? undefined : safeText(plannedThinking, MAX_THINKING);
+  const planned = provider === undefined || modelId === undefined
     ? undefined
     : { provider, modelId, ...(thinkingLevel === undefined ? {} : { thinkingLevel }) };
   return mergeModelInfo(undefined, {
     ...(configured === undefined ? {} : { configured }),
-    ...(resolved === undefined ? {} : { resolved }),
+    ...(planned === undefined ? {} : { planned }),
   });
 }
 
-/** 紧凑摘要：resolved 优先；observed 与 resolved 不一致时明确标 observed。 */
+/** 紧凑摘要：resolved 优先;其他来源必须带标记,不把意图/配置冒充执行事实。 */
 export function formatModelSummary(info: AttemptModelInfo | undefined): string | undefined {
   if (info === undefined) return undefined;
   const resolved = info.resolved;
+  const planned = info.planned;
   const observed = info.observed;
-  if (observed !== undefined && (resolved === undefined || observed.provider !== resolved.provider || observed.modelId !== resolved.modelId)) {
-    return `observed ${observed.provider === undefined ? '' : `${observed.provider}/`}${observed.modelId}`;
-  }
   if (resolved !== undefined) {
-    return `${resolved.provider}/${resolved.modelId}${resolved.thinkingLevel === undefined ? '' : ` · ${resolved.thinkingLevel}`}`;
+    const thinking = resolved.thinkingLevel === undefined ? 'thinking unknown' : resolved.thinkingLevel;
+    const base = `${resolved.provider}/${resolved.modelId} · ${thinking}`;
+    if (observed !== undefined && (observed.provider !== resolved.provider || observed.modelId !== resolved.modelId)) {
+      return `observed ${observed.provider === undefined ? '' : `${observed.provider}/`}${observed.modelId} · requested ${resolved.provider}/${resolved.modelId} ${thinking}`;
+    }
+    return base;
   }
-  if (observed !== undefined) return `observed ${observed.provider === undefined ? '' : `${observed.provider}/`}${observed.modelId}`;
+  if (observed !== undefined) {
+    return `observed ${observed.provider === undefined ? '' : `${observed.provider}/`}${observed.modelId} · thinking unknown`;
+  }
+  if (planned !== undefined) {
+    return `planned ${planned.provider}/${planned.modelId}${planned.thinkingLevel === undefined ? ' · thinking unknown' : ` · ${planned.thinkingLevel}`}`;
+  }
   const configuredModel = info.configured?.model;
-  if (configuredModel !== undefined) return configuredModel;
+  if (configuredModel !== undefined) {
+    if (configuredModel === 'inherit') return 'configured: inherit · actual unknown';
+    return `configured ${configuredModel}${info.configured?.thinking === undefined ? '' : ` · ${info.configured.thinking}`}`;
+  }
   return 'unknown';
 }
 
@@ -125,6 +154,9 @@ export function modelDetailLines(info: AttemptModelInfo | undefined): string[] {
   const configuredText = configured === undefined
     ? '—'
     : [configured.model ?? 'inherit', configured.thinking === undefined ? undefined : `thinking ${configured.thinking}`].filter((part): part is string => part !== undefined).join(' · ');
+  const plannedText = info?.planned === undefined
+    ? '—'
+    : [`${info.planned.provider}/${info.planned.modelId}`, info.planned.thinkingLevel === undefined ? 'thinking unknown' : `thinking ${info.planned.thinkingLevel}`].join(' · ');
   const resolvedText = resolved === undefined
     ? '—'
     : [`${resolved.provider}/${resolved.modelId}`, resolved.thinkingLevel === undefined ? undefined : `thinking ${resolved.thinkingLevel}`].filter((part): part is string => part !== undefined).join(' · ');
@@ -133,6 +165,7 @@ export function modelDetailLines(info: AttemptModelInfo | undefined): string[] {
     : `${observed.provider === undefined ? '' : `${observed.provider}/`}${observed.modelId}`;
   return [
     `Configured: ${configuredText}`,
+    `Planned: ${plannedText}`,
     `Resolved: ${resolvedText}`,
     `Observed: ${observedText}`,
   ];

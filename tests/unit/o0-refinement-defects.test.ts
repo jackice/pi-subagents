@@ -16,6 +16,7 @@ const worker = parseAgentMarkdown('---\nname: worker\ndescription: Worker\ntools
 interface RunWithModelInfo {
   modelInfo?: {
     configured?: { model?: string };
+    planned?: { provider?: string; modelId?: string; thinkingLevel?: string };
     resolved?: { provider?: string; modelId?: string; thinkingLevel?: string };
   };
 }
@@ -29,7 +30,7 @@ function page(entries: TranscriptPage['entries']): TranscriptPage {
   return { coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 };
 }
 
-test('[O0-D01] 已解析的执行模型保留在 run.modelInfo.resolved', () => {
+test('[O0-D01] 预解析执行模型保留为 planned，不冒充 resolved', () => {
   const service = new SubagentService({ maxConcurrent: 0, backend: { start: async () => assert.fail('only queue') } });
   const run = service.create({
     agent: worker,
@@ -41,7 +42,8 @@ test('[O0-D01] 已解析的执行模型保留在 run.modelInfo.resolved', () => 
   });
   const info = (run as RunWithModelInfo).modelInfo;
   assert.equal(info?.configured?.model, 'openai/configured');
-  assert.deepEqual(info?.resolved, { provider: 'openai', modelId: 'actual-model', thinkingLevel: 'high' });
+  assert.deepEqual(info?.planned, { provider: 'openai', modelId: 'actual-model', thinkingLevel: 'high' });
+  assert.equal(info?.resolved, undefined);
 });
 
 test('[O0-D02] result envelope 保留可选 modelInfo，而不是静默丢弃', () => {

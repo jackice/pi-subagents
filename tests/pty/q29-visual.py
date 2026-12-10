@@ -21,22 +21,23 @@ version = subprocess.run([pi, '--version'], capture_output=True, text=True, chec
 repo = Path(__file__).resolve().parents[2]
 bundle = Path(os.environ.get('Q29_BUNDLE') or repo / 'bundle/index.js')
 session_id = 'q29-visual-session'
+shift = int(time.time() * 1000) - 1_700_000_010_000
 
 
-def attempt(run_id, attempt_id, agent_id, state, ended_at, task, model='openai/actual-model', thinking='high'):
+def attempt(run_id, attempt_id, agent_id, state, ended_at, task, model='openai-codex/gpt-6-luna', thinking='high'):
     return {
         'runId': run_id, 'attemptId': attempt_id, 'agentId': agent_id, 'task': task,
         'mode': 'background' if agent_id in ('worker', 'reviewer') else 'foreground', 'state': state,
         'cwd': '/tmp/q29/很长的路径/中文项目', 'tools': ['read', 'bash'],
-        'queuedAt': ended_at - 5000, 'startedAt': ended_at - 4000,
-        **({} if state in ('queued', 'running') else {'endedAt': ended_at}),
+        'queuedAt': ended_at - 5000 + shift, 'startedAt': ended_at - 4000 + shift,
+        **({} if state in ('queued', 'running') else {'endedAt': ended_at + shift}),
         'output': f'{agent_id} 的结果：\n中文结果行\n' + 'x' * 160,
         'error': '模拟失败原因' if state == 'failed' else None,
         'sessionId': session_id, 'branchId': 'root', 'cleanup': 'confirmed',
-        'usage': {'completeness': 'partial', 'input': 6400, 'output': 1800, 'modelRequests': 6},
+        'usage': {'completeness': 'partial', 'input': 35751, 'output': 2187, 'modelRequests': 7},
         'modelInfo': {'configured': {'model': 'openai/configured', 'thinking': 'medium'},
-                      'resolved': {'provider': 'openai', 'modelId': 'actual-model', 'thinkingLevel': thinking},
-                      'observed': {'provider': 'openai', 'modelId': 'actual-model'}},
+                      'resolved': {'provider': 'openai-codex', 'modelId': 'gpt-6-luna', 'thinkingLevel': thinking},
+                      'observed': {'provider': 'openai-codex', 'modelId': 'gpt-6-luna'}},
         'revision': 1,
     }
 
@@ -77,14 +78,14 @@ with directory_context as directory:
     runs = [
         attempt('run-1', 'attempt-1', 'reviewer', 'running', 1_700_000_009_000, '审查实现质量、测试与安全边界，包含很长的中文任务描述以及 src/ui/hub.ts 的细节。'),
         attempt('run-2', 'attempt-2', 'worker', 'queued', 1_700_000_008_000, '实现第一批变更'),
-        attempt('run-3', 'attempt-3', 'spec-reviewer', 'succeeded', 1_700_000_007_000, '审查规格', thinking='medium'),
+        attempt('run-3', 'attempt-3', 'reviewer', 'succeeded', 1_700_000_007_000, '审查规格', thinking='medium'),
         attempt('run-4', 'attempt-4', 'quality-reviewer', 'failed', 1_700_000_006_000, '审查质量（失败）'),
         attempt('run-5', 'attempt-5', 'worker', 'cancelled', 1_700_000_005_000, '取消的任务'),
         attempt('run-6', 'attempt-6', 'worker', 'interrupted', 1_700_000_004_000, '中断的任务'),
         attempt('run-7', 'attempt-old', 'reviewer', 'succeeded', 1_699_999_000_000, '同一 run 的旧 attempt'),
         attempt('run-7', 'attempt-new', 'reviewer', 'failed', 1_700_000_003_000, '同一 run 的新 attempt'),
         attempt('run-8', 'attempt-8', 'probe', 'succeeded', 1_700_000_002_000, '无工具纯文本任务'),
-        attempt('run-9', 'attempt-9', 'worker', 'succeeded', 1_700_000_001_000, '另一批完成'),
+        attempt('run-9', 'attempt-9', 'reviewer', 'succeeded', 1_700_000_001_000, '另一批完成'),
     ]
     for value in runs:
         value['sessionPath'] = str(session)
@@ -121,6 +122,12 @@ with directory_context as directory:
         subprocess.run(['tmux', '-L', socket, 'resize-window', '-t', 'q29', '-x', '120', '-y', '30'], check=True)
         time.sleep(0.5)
         subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', 'Enter'], check=True)
+        time.sleep(1.2)
+        transcript = subprocess.run(['tmux', '-L', socket, 'capture-pane', '-p', '-t', 'q29'], capture_output=True, text=True, check=True).stdout
+        assert 'Transcript' in transcript and '中文任务' in transcript, transcript
+        subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', 'Escape'], check=True)
+        time.sleep(0.4)
+        subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', 'i'], check=True)
         time.sleep(0.8)
         overview = subprocess.run(['tmux', '-L', socket, 'capture-pane', '-p', '-t', 'q29'], capture_output=True, text=True, check=True).stdout
         assert 'Overview' in overview and 'TASK' in overview, overview
@@ -129,17 +136,11 @@ with directory_context as directory:
         details = subprocess.run(['tmux', '-L', socket, 'capture-pane', '-p', '-t', 'q29'], capture_output=True, text=True, check=True).stdout
         assert 'RUNTIME DETAILS' in details, details
         subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', 'Escape'], check=True)
-        time.sleep(0.4)
-        subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', 't'], check=True)
-        time.sleep(1.2)
-        transcript = subprocess.run(['tmux', '-L', socket, 'capture-pane', '-p', '-t', 'q29'], capture_output=True, text=True, check=True).stdout
-        assert 'Transcript' in transcript and '中文任务' in transcript, transcript
-        subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', 'Escape'], check=True)
         time.sleep(0.3)
         subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', '2'], check=True)
         time.sleep(0.5)
         agents = subprocess.run(['tmux', '-L', socket, 'capture-pane', '-p', '-t', 'q29'], capture_output=True, text=True, check=True).stdout
-        assert 'Agents' in agents and 'Model:' in agents, agents
+        assert 'Agents' in agents and ('CONFIGURATION' in agents or 'Configured model' in agents), agents
         subprocess.run(['tmux', '-L', socket, 'send-keys', '-t', 'q29', '3'], check=True)
         time.sleep(0.5)
         history = subprocess.run(['tmux', '-L', socket, 'capture-pane', '-p', '-t', 'q29'], capture_output=True, text=True, check=True).stdout

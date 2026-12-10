@@ -6,6 +6,7 @@ import {
   StatusLine,
   TreeList,
   MarkdownView,
+  OutputBlock,
   plainTheme,
   truncate,
   type Renderable,
@@ -45,6 +46,7 @@ export interface HubHost {
   settings: { sort: DashboardSort; colors: Readonly<Record<string, ThemeColor>> };
   taskToolActive?: boolean;
   transcript?(ref: { runId: string; attemptId: string }): { reader: AttemptTranscriptReader; subscribe?: (listener: () => void) => () => void; revision?: string } | undefined;
+  dispose?(): void;
 }
 
 export interface HubOptions {
@@ -144,9 +146,11 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptRef: { runId: string; attemptId: string } | undefined;
     let transcriptRevision: string | undefined;
     let transcriptGeneration = 0;
+    let transcriptOlderPending = false;
+    let transcriptHasSubscription = false;
     let detailsExpanded = false;
     const unsubscribe = host.subscribe?.(() => {
-      if (closed || refreshTimer !== undefined) return;
+      if (closed || (page === 'transcript' && transcriptHasSubscription) || refreshTimer !== undefined) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
         if (!closed) {
@@ -264,12 +268,20 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const ids: string[] = [];
       const rows = new Map<string, HistoryRow>();
       if (historySnapshot.kind === 'ok') {
+        let dateChildren: TreeNode[] = [];
+        let dateKey: string | undefined;
         for (const row of historySnapshot.rows) {
           if (!matchesFilter(`${row.runId} ${row.attemptId} ${row.agentId} ${row.state} ${row.task}`)) continue;
+          const nextKey = historyDateKey(row.timestamp);
+          if (nextKey !== dateKey) {
+            dateChildren = [];
+            dateKey = nextKey;
+            nodes.push({ id: `d:${nextKey}`, label: nextKey, selectable: false, children: dateChildren });
+          }
           const id = `${HISTORY_PREFIX}${row.runId}/${row.attemptId}`;
           ids.push(id);
           rows.set(id, row);
-          nodes.push({ id, label: historyLabel(row) });
+          dateChildren.push({ id, label: historyLabel(row) });
         }
       }
       return { nodes, ids, rows };
@@ -297,21 +309,21 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       };
     };
 
-    const detailLines = (width: number): string[] => {
+    const detailLines = (width: number, preview = false): string[] => {
       if (page === 'agents') {
         const id = agentSelected?.slice(AGENT_PREFIX.length);
         const definition = definitions.find((entry) => entry.id === id);
-        return definition === undefined ? ['No agent selected.'] : formatDefinition(definition);
+        return definition === undefined ? ['No agent selected.'] : formatDefinition(definition, theme, width);
       }
       if (page === 'history') {
         const run = selectedRun();
-        return run === undefined ? ['No history selected.'] : agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded });
+        return run === undefined ? ['No history selected.'] : agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded, ...(preview ? { preview: { taskRows: 3, resultRows: 6 } } : {}) });
       }
       const member = runsTree().members.get(runsSelected ?? '');
       const run = member?.run;
       if (run === undefined) return ['No runs.'];
       const context = contextFromView(member?.view);
-      return agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded, ...(context === undefined ? {} : { member: context }) });
+      return agentDetailLines(theme, run, Math.max(1, width), { expanded: detailsExpanded, ...(preview ? { preview: { taskRows: 3, resultRows: 6 } } : {}), ...(context === undefined ? {} : { member: context }) });
     };
 
     const summary = (): string => {
@@ -337,19 +349,24 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (width < 48) {
         if (page === 'help' || page === 'report') return '↑↓ Scroll · Esc Back';
         if (page === 'transcript') return '↑↓ · Enter · Esc';
-        return '↑↓ Select · Enter · ? · Esc';
+        return '↑↓ Select · Enter · i · ? · Esc';
+      }
+      if (width < 96) {
+        if (page === 'help' || page === 'report' || page === 'overview') return '↑↓ Scroll · Enter · i · Esc';
+        if (page === 'transcript') return '↑↓ · Enter · Esc';
+        return '↑↓ · Enter · i · / · ? · Esc';
       }
       if (width < 140) {
-        if (page === 'overview' || page === 'help' || page === 'report') return '↑↓ Scroll · / Search · Esc Back';
-        if (page === 'runs' || page === 'history') return '↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back';
-        return '↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back';
+        if (page === 'overview' || page === 'help' || page === 'report') return '↑↓ Scroll · Enter · i back · / Search · Esc Back';
+        if (page === 'runs' || page === 'history') return '↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back';
+        return '↑↓ Select · Tab Pane · Enter · i · / Filter · ? Help · Esc Back';
       }
-      if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';
+      if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · Enter transcript · i back · Esc back';
       if (page === 'transcript') return '↑↓ scroll · Tab tool · Enter expand · [ older · Ctrl+O all · F follow · r refresh · Esc back';
       if (page === 'help' || page === 'report') return '↑↓ scroll · Esc back';
-      if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter overview · t transcript · d details · r refresh · Esc close';
-      if (page === 'agents') return '↑↓ select · Enter details · / filter · 1/2/3 pages · Esc close';
-      return `↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details${host.scopeToken === undefined ? '' : ' · c/s control'} · ? help · Esc close`;
+      if (page === 'history') return '↑↓ select · [ ] page · / filter · Enter transcript · i overview · d details · r refresh · Esc close';
+      if (page === 'agents') return '↑↓ select · Enter details · i · / filter · 1/2/3 pages · Esc close';
+      return `↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter transcript · i overview · d details${host.scopeToken === undefined ? '' : ' · c/s control'} · ? help · Esc close`;
     };
 
     const buildBody = (width: number, height: number): readonly string[] => {
@@ -365,12 +382,19 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (transcriptError.length > 0) return [transcriptError];
         if (transcriptPage === undefined) return ['Loading transcript…'];
         const notices: string[] = [];
+        const run = transcriptRef === undefined ? undefined : host.getRun(transcriptRef);
+        if (run !== undefined) {
+          const presentation = statePresentation(run.state, run.availability);
+          const member = runsTree().members.get(`${MEMBER_PREFIX}${run.runId}/${run.attemptId}`);
+          const identity = member?.view?.name ?? singleLine(sanitizeText(run.agentId));
+          const elapsed = run.startedAt === undefined ? undefined : Math.max(0, (run.endedAt ?? (presentation.terminal ? run.endedAt : Date.now()))! - run.startedAt);
+          notices.push(`${identity} · ${presentation.icon} ${presentation.label} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`}`);
+        }
         const model = formatModelSummary(transcriptModelInfo);
-        if (model !== undefined) notices.push(`Model: ${model}`);
-        if (transcriptPage.coverage !== 'exact') notices.push(`coverage: ${transcriptPage.coverage} (no exact attempt boundary)`);
-        if (transcriptPage.live !== 'live') notices.push(`live: ${transcriptPage.live}`);
-        if (transcriptPage.truncated) notices.push('earlier content omitted');
-        notices.push(...transcriptPage.warnings);
+        notices.push([model === undefined ? 'Model: unknown' : `Model: ${model}`, `coverage: ${transcriptPage.coverage}`, `live: ${transcriptPage.live}`, transcriptFollow ? 'Following' : 'Paused'].join(' · '));
+        if (transcriptPage.coverage !== 'exact') notices.push('! no exact attempt boundary');
+        if (transcriptPage.truncated) notices.push('! earlier content omitted');
+        notices.push(...transcriptPage.warnings.map((warning) => `! ${singleLine(sanitizeText(warning))}`));
         const toolKeys = transcriptPage.entries.flatMap((entry) => entry.kind === 'tool' ? [entry.key] : []);
         if (transcriptFocusedTool !== undefined && !toolKeys.includes(transcriptFocusedTool)) transcriptFocusedTool = undefined;
         const rendered = renderTranscript(transcriptPage.entries, width, theme, transcriptExpand, transcriptExpandedTools, transcriptFocusedTool);
@@ -394,7 +418,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           if (target !== undefined) transcriptScroll = target;
           transcriptAnchorDirty = false;
         }
-        const rows = [...notices.map((notice) => `! ${notice}`), ...bodyRows];
+        const rows = [...notices, ...bodyRows];
         const viewport = new ScrollViewport({ rows, offset: transcriptScroll, height, followEnd: transcriptFollow });
         transcriptScroll = viewport.layout().offset;
         if (!transcriptFollow) transcriptAnchor = anchorAt(anchors, transcriptScroll);
@@ -403,7 +427,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (page === 'overview') {
         if (overviewAgentId !== undefined) {
           const definition = definitions.find((entry) => entry.id === overviewAgentId);
-          const lines = definition === undefined ? ['Agent definition unavailable.'] : formatDefinition(definition);
+          const lines = definition === undefined ? ['Agent definition unavailable.'] : formatDefinition(definition, theme, width);
           if (filter.length > 0) {
             const needle = filter.toLowerCase();
             const match = lines.findIndex((line) => line.toLowerCase().includes(needle));
@@ -427,10 +451,11 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const visible = tree.ids;
       const first = visible[0];
       if (first !== undefined && !visible.includes(selectedId())) setSelected(first);
+      const ratio = leftRatio(width);
       const split = new SplitPane({
         left: lineBlock([]),
         right: lineBlock([]),
-        ratio: 0.62,
+        ratio,
         minLeftWidth: 20,
         minRightWidth: 30,
         activePane: focus === 'list' ? 'left' : 'right',
@@ -439,20 +464,24 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const layout = split.layout(width);
       const listWidth = layout.twoPane ? layout.leftWidth : Math.max(1, width);
       const detailWidth = layout.twoPane ? layout.rightWidth : Math.max(1, width);
-      const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId() });
+      const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId(), selectedActive: focus === 'list', labelFirst: true });
       const listRender = list.renderRows(listWidth);
       const listRows = listRender.lines;
       const selectedRow = listRender.rows.indexOf(selectedId());
       const listStart = selectedRow < 0 ? 0 : Math.max(0, selectedRow - height + 1);
-      const detail = detailLines(detailWidth);
+      const detail = detailLines(detailWidth, layout.twoPane);
       if (!layout.twoPane) {
         const content = focus === 'detail' ? detail : listRows;
         return new ScrollViewport({ rows: content, offset: focus === 'detail' ? scroll : listStart, height }).render(width);
       }
+      const listHeader = paneHeader(theme, page === 'agents' ? 'AGENTS' : page === 'history' ? 'HISTORY' : 'TASKS', listWidth, focus === 'list');
+      const detailHeader = paneHeader(theme, page === 'agents' ? 'DEFINITION' : 'OVERVIEW', detailWidth, focus === 'detail');
+      const leftRows = [listHeader, ...listRows.slice(listStart, listStart + Math.max(0, height - 1))];
+      const rightRows = [detailHeader, ...detail.slice(scroll, scroll + Math.max(0, height - 1)).map((line) => ` ${line}`)];
       const pane = new SplitPane({
-        left: lineBlock(listRows, listStart, height),
-        right: lineBlock(detail, scroll, height),
-        ratio: 0.62,
+        left: lineBlock(leftRows),
+        right: lineBlock(rightRows),
+        ratio,
         minLeftWidth: 20,
         minRightWidth: 30,
         activePane: focus === 'list' ? 'left' : 'right',
@@ -473,11 +502,13 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     ): TranscriptObserver => {
       const observer = new TranscriptObserver({
         reader: binding.reader,
-        ...(binding.subscribe === undefined ? {} : { subscribe: binding.subscribe }),
+        ...(binding.subscribe === undefined ? {} : { subscribe: (_listener: () => void) => binding.subscribe!(() => { if (!closed) void refreshTranscript(); }) }),
         coalesceMs: 100,
         onPage: (next) => {
           if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
           transcriptPage = next;
+          const run = transcriptRef === undefined ? undefined : host.getRun(transcriptRef);
+          if (run !== undefined) transcriptModelInfo = run.modelInfo;
           if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
           else transcriptAnchorDirty = true;
           tui.requestRender();
@@ -488,37 +519,50 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
 
     const openTranscript = async (run: AgentRun): Promise<void> => {
       const ref = { runId: run.runId, attemptId: run.attemptId };
+      const sameLoaded = page === 'transcript'
+        && transcriptRef?.runId === ref.runId
+        && transcriptRef?.attemptId === ref.attemptId
+        && transcriptPage !== undefined;
+      if (sameLoaded) return;
+      const reopening = page === 'transcript';
       const binding = host.transcript?.(ref);
       if (binding === undefined) {
-        actionMessage = 'transcript unavailable for this attempt';
+        actionMessage = 'transcript unavailable · i overview';
         tui.requestRender();
         return;
       }
+      const origin = reopening ? transcriptBack : page;
       const generation = ++transcriptGeneration;
       transcriptObserver?.stop();
       transcriptObserver = undefined;
       transcriptReader = binding.reader;
       transcriptRevision = binding.revision;
+      transcriptHasSubscription = binding.subscribe !== undefined;
       transcriptRef = ref;
-      transcriptOrigin = page === 'overview'
-        ? (overviewAgentId === undefined ? (returnPage === 'history' ? 'history' : 'runs') : 'agents')
-        : page === 'history' ? 'history' : page === 'agents' ? 'agents' : 'runs';
+      if (!reopening) transcriptBack = origin;
+      transcriptOrigin = reopening ? transcriptOrigin : origin === 'overview'
+        ? (overviewAgentId === undefined ? (returnPage === 'history' ? 'history' : returnPage === 'agents' ? 'agents' : 'runs') : 'agents')
+        : origin === 'history' ? 'history' : origin === 'agents' ? 'agents' : 'runs';
       transcriptPage = undefined;
       transcriptModelInfo = run.modelInfo;
       transcriptError = '';
       transcriptFollow = true;
       transcriptExpandedTools = new Set();
       transcriptFocusedTool = undefined;
+      transcriptOlderPending = false;
       transcriptScroll = Number.MAX_SAFE_INTEGER;
+      page = 'transcript';
+      scroll = 0;
+      tui.requestRender();
       const observer = transcriptObserverFor(binding, generation);
       transcriptObserver = observer;
       try {
-        const page = await observer.start();
-        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) {
+        const loaded = await observer.start();
+        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer || page !== 'transcript') {
           observer.stop();
           return;
         }
-        transcriptPage = page;
+        transcriptPage = loaded;
         const saved = transcriptPositions.get(`${ref.runId}/${ref.attemptId}`);
         if (saved !== undefined) {
           transcriptAnchor = saved;
@@ -526,17 +570,25 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           transcriptFollow = false;
         }
       } catch (error) {
-        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
+        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer || page !== 'transcript') return;
         transcriptError = error instanceof Error ? error.message : String(error);
       }
-      transcriptBack = page === 'transcript' ? transcriptBack : page;
-      page = 'transcript';
       tui.requestRender();
     };
 
-    /** 授权快照变化时重新绑定；文件/边界未变则保留现有 observer。 */
+    /** 授权快照变化时更新同一 Reader;只有 path/native identity/start boundary 变化才重建。 */
     const refreshTranscript = (): void => {
       if (transcriptRef === undefined) return;
+      const run = host.getRun(transcriptRef);
+      if (run === undefined) {
+        transcriptObserver?.stop();
+        transcriptObserver = undefined;
+        transcriptReader = undefined;
+        transcriptPage = undefined;
+        transcriptError = 'transcript authorization changed';
+        tui.requestRender();
+        return;
+      }
       const next = host.transcript?.(transcriptRef);
       if (next === undefined) {
         transcriptObserver?.stop();
@@ -547,31 +599,38 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         tui.requestRender();
         return;
       }
-      const changed = next.revision !== undefined && transcriptRevision !== undefined
-        ? next.revision !== transcriptRevision
-        : next.reader !== transcriptReader;
-      if (!changed) return;
-      const generation = ++transcriptGeneration;
-      transcriptObserver?.stop();
-      transcriptReader = next.reader;
+      transcriptModelInfo = run.modelInfo;
+      const readerChanged = next.reader !== transcriptReader;
+      const bindingChanged = next.revision !== transcriptRevision;
       transcriptRevision = next.revision;
-      const observer = transcriptObserverFor(next, generation);
-      transcriptObserver = observer;
-      void observer.start().then((page) => {
-        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) {
-          observer.stop();
-          return;
-        }
-        transcriptPage = page;
-        if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
-        tui.requestRender();
-        const run = host.getRun(transcriptRef!);
-        if (run !== undefined && !statePresentation(run.state, run.availability).active) void observer.flush();
-      }).catch((error) => {
-        if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
-        transcriptError = error instanceof Error ? error.message : String(error);
-        tui.requestRender();
-      });
+      if (readerChanged) {
+        const generation = ++transcriptGeneration;
+        transcriptObserver?.stop();
+        transcriptReader = next.reader;
+        const observer = transcriptObserverFor(next, generation);
+        transcriptObserver = observer;
+        void observer.start().then((page) => {
+          if (closed || generation !== transcriptGeneration || transcriptObserver !== observer || page === undefined) {
+            observer.stop();
+            return;
+          }
+          transcriptPage = page;
+          if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
+          tui.requestRender();
+        }).catch((error) => {
+          if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
+          transcriptError = error instanceof Error ? error.message : String(error);
+          tui.requestRender();
+        });
+      } else if (bindingChanged) {
+        void transcriptObserver?.flush().then(() => {
+          if (closed || page !== 'transcript') return;
+          if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
+          tui.requestRender();
+        });
+      }
+      if (!statePresentation(run.state, run.availability).active) void transcriptObserver?.flush();
+      tui.requestRender();
     };
 
     const render = (width: number): readonly string[] => {
@@ -583,10 +642,16 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (budget === 0) return [];
       const inner = Math.max(0, width - 4);
       if (helpLines.length === 0) helpLines = helpLinesFor();
-      const title = page === 'overview' ? `Overview · ${overviewAgentId ?? overviewRun()?.attemptId ?? 'unavailable'}`
+      const overviewIdentity = (): string => {
+        const run = overviewRun();
+        if (run === undefined) return 'unavailable';
+        const member = runsTree().members.get(`${MEMBER_PREFIX}${run.runId}/${run.attemptId}`);
+        return member?.view?.name ?? run.agentId;
+      };
+      const title = page === 'overview' ? `Overview · ${overviewAgentId ?? overviewIdentity()}`
         : page === 'help' ? 'Help'
           : page === 'report' ? `${truncate(options.report?.title ?? 'Report', Math.max(8, inner - 12))}`
-            : page === 'transcript' ? 'Transcript'
+            : page === 'transcript' ? `Transcript · ${transcriptOrigin}`
               : cap(page);
       const bodyHeight = Math.max(0, budget - 2);
       const status = new StatusLine(theme, {
@@ -604,7 +669,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const panel = new Panel(theme, {
         frame: {
           header: [{ text: 'Subagents', priority: 1 }],
-          headerRight: [{ text: page === 'overview' ? (overviewAgentId ?? overviewRef?.attemptId ?? '') : '', priority: 0 }],
+          headerRight: [{ text: '', priority: 0 }],
           footer: [{ text: hint(inner) }],
           footerAlign: 'left',
         },
@@ -628,24 +693,36 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       if (target !== undefined) setSelected(target);
     };
 
-    const enter = (): void => {
-      if (page === 'agents') {
-        if (agentSelected !== undefined) {
-          returnPage = 'agents';
-          overviewAgentId = agentSelected.slice(AGENT_PREFIX.length);
-          overviewRef = undefined;
-          page = 'overview';
-          scroll = 0;
-        }
-        return;
-      }
-      const run = selectedRun();
-      if (run === undefined) return;
-      returnPage = page;
+    const openOverview = (run: AgentRun, origin: Page): void => {
+      returnPage = origin;
       overviewAgentId = undefined;
       overviewRef = { runId: run.runId, attemptId: run.attemptId };
       page = 'overview';
       scroll = 0;
+    };
+
+    const openAgentDefinition = (): void => {
+      if (agentSelected === undefined) return;
+      returnPage = 'agents';
+      overviewAgentId = agentSelected.slice(AGENT_PREFIX.length);
+      overviewRef = undefined;
+      page = 'overview';
+      scroll = 0;
+    };
+
+    const enter = (): void => {
+      if (page === 'agents') {
+        openAgentDefinition();
+        return;
+      }
+      if (page === 'overview') {
+        const run = overviewRun();
+        if (run !== undefined) void openTranscript(run);
+        return;
+      }
+      const run = selectedRun();
+      if (run === undefined) return;
+      void openTranscript(run);
     };
 
     const submitControl = async (control: PendingControl): Promise<void> => {
@@ -689,6 +766,11 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
             if (!data.startsWith('\x1b') && data >= ' ') { transcriptSearch += data; transcriptMatchIndex = 0; transcriptSearchJump = true; return; }
             return;
           }
+          if (data === 't' || data === 'T') {
+            const run = transcriptRef === undefined ? undefined : host.getRun(transcriptRef);
+            if (run !== undefined) void openTranscript(run);
+            return;
+          }
           if (data === '/') { transcriptSearching = true; transcriptSearch = ''; transcriptMatchIndex = 0; return; }
           if ((data === 'n' || data === 'N') && transcriptSearch.length > 0) {
             transcriptMatchIndex += data === 'n' ? 1 : -1;
@@ -704,23 +786,31 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
                 transcriptPositions.delete(oldest);
               }
             }
+            transcriptGeneration += 1;
             transcriptObserver?.stop();
             transcriptObserver = undefined;
+            transcriptReader = undefined;
+            transcriptPage = undefined;
+            transcriptError = '';
+            transcriptRef = undefined;
+            transcriptHasSubscription = false;
+            transcriptOlderPending = false;
             page = transcriptBack;
             scroll = 0;
             return;
           }
           if (data === 'r' || data === 'R') { void transcriptObserver?.flush(); return; }
           if (data === '[') {
-            const reader = transcriptReader;
-            if (reader !== undefined && transcriptPage !== undefined) {
-              void reader.loadOlder().then((next) => {
-                if (closed || transcriptReader !== reader) return;
+            const observer = transcriptObserver;
+            if (observer !== undefined && transcriptPage !== undefined && !transcriptOlderPending) {
+              transcriptOlderPending = true;
+              void observer.loadOlder().then((next) => {
+                if (closed || transcriptObserver !== observer || next === undefined) return;
                 transcriptPage = next;
                 transcriptAnchorDirty = true;
                 transcriptFollow = false;
                 tui.requestRender();
-              });
+              }).finally(() => { transcriptOlderPending = false; });
             }
             return;
           }
@@ -812,7 +902,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         }
         if (data === 'i' || data === 'I') {
           if (page === 'overview') { page = returnPage; scroll = 0; return; }
-          enter();
+          if (page === 'agents') { openAgentDefinition(); return; }
+          const run = selectedRun();
+          if (run !== undefined) openOverview(run, page);
           return;
         }
         if (confirm) { enter(); return; }
@@ -849,6 +941,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         unsubscribe?.();
         transcriptObserver?.stop();
         transcriptObserver = undefined;
+        transcriptReader = undefined;
+        host.dispose?.();
       },
     };
   }, { overlay: true, overlayOptions: { maxHeight: '90%', width: '100%' } });
@@ -912,6 +1006,16 @@ function anchorOffset(anchors: ReadonlyMap<string, number>, anchor: TranscriptAn
   return nearest;
 }
 
+function leftRatio(width: number): number {
+  const available = Math.max(1, width - 1);
+  const left = Math.min(64, Math.max(20, Math.round(available * 0.38)));
+  return 1 - left / available;
+}
+
+function paneHeader(theme: UiTheme, label: string, width: number, active: boolean): string {
+  return theme.bold(theme.fg(active ? 'accent' : 'muted', `${label}${active ? ' (focused)' : ''}`));
+}
+
 function navLine(theme: UiTheme, width: number, active: HubPage): string {
   const parts = [
     { key: 'runs' as const, label: '1 Runs' },
@@ -952,7 +1056,7 @@ function runLabel(run: AgentRun): string {
 function memberLabel(member: AgentProgressView): string {
   const presentation = statePresentation(member.state, member.availability);
   const name = singleLine(sanitizeText(member.name ?? member.agentId));
-  return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
+  return `${member.itemIndex + 1}. ${name} ${presentation.icon}`;
 }
 
 function projectRun(run: AgentRun): AgentProgressView {
@@ -967,22 +1071,21 @@ function projectRun(run: AgentRun): AgentProgressView {
 
 function memberMeta(member: AgentProgressView): string {
   const elapsed = member.elapsedMs ?? member.queueMs;
-  const parts: string[] = [];
-  if (elapsed !== undefined) parts.push(formatElapsed(elapsed));
-  const input = member.usage?.input;
-  const output = member.usage?.output;
-  if (input !== undefined || output !== undefined) {
-    const total = (input ?? 0) + (output ?? 0);
-    parts.push(`${member.usage?.completeness === 'partial' ? '~' : ''}${total >= 1000 ? `${(total / 1000).toFixed(1)}k` : String(total)}`);
-  }
-  const model = formatModelSummary(member.modelInfo);
-  if (model !== undefined) parts.push(model);
-  return parts.join(' · ');
+  return elapsed === undefined ? '' : formatElapsed(elapsed);
 }
 
 function shortGoal(goal: string): string {
   const first = sanitizeText(goal).split('\n').map((line) => singleLine(line)).find((line) => line.length > 0) ?? 'task';
   return truncate(first, 48);
+}
+
+function historyDateKey(timestamp: number): string {
+  const at = new Date(timestamp);
+  if (!Number.isFinite(at.getTime())) return 'Unknown date';
+  const year = at.getFullYear();
+  const month = String(at.getMonth() + 1).padStart(2, '0');
+  const day = String(at.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function historyLabel(row: HistoryRow): string {
@@ -1030,18 +1133,34 @@ function compareRuns(left: AgentRun, right: AgentRun, sort: DashboardSort): numb
   return right.queuedAt - left.queuedAt;
 }
 
-export function formatDefinition(definition: AgentDefinition): string[] {
+export function formatDefinition(definition: AgentDefinition, theme: UiTheme = plainTheme(), width = 120): string[] {
+  const limit = Math.max(1, width);
   const lines: string[] = [];
-  lines.push(singleLine(sanitizeText(definition.id)));
-  lines.push(singleLine(sanitizeText(definition.description)));
+  lines.push(theme.bold(singleLine(sanitizeText(definition.id))));
   lines.push('');
-  lines.push(`Model: ${definition.model ?? 'inherit'}`);
-  lines.push(`Thinking: ${definition.thinking ?? 'default'}`);
-  lines.push(`Tools: ${definition.tools.length === 0 ? '—' : definition.tools.join(', ')}`);
-  lines.push(`Source: ${singleLine(sanitizeText(definition.sourcePath))}`);
-  if (definition.skills.length > 0) lines.push(`Skills: ${definition.skills.join(', ')}`);
-  if (definition.optionalSkills.length > 0) lines.push(`Optional skills: ${definition.optionalSkills.join(', ')}`);
+  lines.push(sectionLabel(theme, 'DESCRIPTION', limit));
+  lines.push(...new MarkdownView(theme, { markdown: definition.description }).render(limit));
+  lines.push('');
+  lines.push(sectionLabel(theme, 'CONFIGURATION', limit));
+  lines.push(...wrapBlock(theme, `Configured model: ${definition.model ?? 'inherit'}`, limit));
+  lines.push(...wrapBlock(theme, `Thinking: ${definition.thinking ?? 'default'}`, limit));
+  lines.push('');
+  lines.push(sectionLabel(theme, 'TOOLS', limit));
+  lines.push(...wrapBlock(theme, definition.tools.length === 0 ? '—' : definition.tools.join(', '), limit));
+  lines.push('');
+  lines.push(sectionLabel(theme, 'SOURCE', limit));
+  lines.push(...wrapBlock(theme, singleLine(sanitizeText(definition.sourcePath)), limit));
+  if (definition.skills.length > 0) lines.push(...wrapBlock(theme, `Skills: ${definition.skills.join(', ')}`, limit));
+  if (definition.optionalSkills.length > 0) lines.push(...wrapBlock(theme, `Optional skills: ${definition.optionalSkills.join(', ')}`, limit));
   return lines;
+}
+
+function sectionLabel(theme: UiTheme, text: string, width: number): string {
+  return theme.bold(theme.fg('accent', truncate(text, width)));
+}
+
+function wrapBlock(theme: UiTheme, text: string, width: number): readonly string[] {
+  return new OutputBlock(theme, { rows: text.split('\n'), ansi: false, preview: { direction: 'head', maxVisualRows: 1_000_000, expanded: true } }).render(width);
 }
 
 function clampLimit(value: number): number {

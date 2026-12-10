@@ -142,10 +142,11 @@ test('[U03] product Inspector pins the selected historical ref and fences a chan
   assert.ok(command);
   try {
     await command('inspect run-a --attempt attempt-old', ctx);
-    assert.match(frames[0] ?? '', /attempt-old[\s\S]+old result/);
+    assert.match(frames[0] ?? '', /old result/);
+    assert.doesNotMatch(frames[0] ?? '', /attempt-old/);
     assert.doesNotMatch(frames.join('\n'), /new result|foreign result/);
     assert.match(frames[1] ?? '', /session branch changed/);
-    assert.doesNotMatch(frames[1] ?? '', /attempt-old|old result|visible-worker/);
+    assert.doesNotMatch(frames[1] ?? '', /old result|visible-worker/);
     await command('inspect run-a --attempt attempt-old', ctx);
     await command('inspect run-a --attempt attempt-foreign', ctx);
     await command('inspect launch-only', ctx);

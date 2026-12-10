@@ -6,6 +6,8 @@ import { formatModelSummary, modelDetailLines } from '../runtime/model-info.ts';
 
 export interface AgentDetailOptions {
   expanded: boolean;
+  /** 右栏摘要：Task/Result 按视觉行预算预览;全宽 Overview 不传。 */
+  preview?: { readonly taskRows: number; readonly resultRows: number };
   member?: {
     readonly name?: string;
     readonly itemIndex?: number;
@@ -14,75 +16,93 @@ export interface AgentDetailOptions {
 }
 
 /**
- * Overview 的业务组合：身份、Task、Execution、Result、可折叠 Runtime details。
- * 正文由 pi-ui OutputBlock/MarkdownView 按实际宽度折行；不再手工拼 section 边框。
+ * Overview 的业务组合：身份/状态 → 模型 → Task → Result/Activity → Execution → Runtime details。
+ * 右栏与全宽共用同一组合,仅预览预算不同；正文由公共组件按真实宽度折行。
  */
 export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, options: AgentDetailOptions): string[] {
   const limit = Math.max(1, Math.floor(width));
   const presentation = statePresentation(run.state, run.availability);
   const lines: string[] = [];
-  const memberName = options.member?.name;
+  const memberName = options.member?.name === undefined ? undefined : singleLine(options.member.name);
+  const agentId = singleLine(run.agentId);
+  const identity = memberName === undefined || memberName.length === 0 || memberName === agentId
+    ? agentId
+    : `${memberName} / ${agentId}`;
+  const elapsed = elapsedOf(run, presentation.terminal, presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now());
   const status = new StatusLine(theme, {
-    title: `${memberName === undefined ? singleLine(run.agentId) : `${singleLine(memberName)} / ${singleLine(run.agentId)}`} · ${presentation.icon} ${presentation.label}`,
-    meta: run.mode,
+    title: `${identity} · ${presentation.icon} ${presentation.label}`,
+    meta: [run.mode, formatElapsed(elapsed)].filter((part) => part !== '—').join(' · '),
     metaTone: 'muted',
   }).render(limit);
   lines.push(...status);
-  if (options.member?.itemIndex !== undefined || options.member?.delegationId !== undefined) {
-    lines.push(truncateLine([
-      options.member.itemIndex === undefined ? undefined : `member ${options.member.itemIndex + 1}`,
-      options.member.delegationId === undefined ? undefined : `delegation ${options.member.delegationId}`,
-    ].filter((part): part is string => part !== undefined).join(' · '), limit));
-  }
-  const started = run.startedAt;
-  const end = presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now();
-  const elapsed = started === undefined || end === undefined ? undefined : Math.max(0, end - started);
-  lines.push(truncateLine([formatElapsed(elapsed), formatUsage(run.usage), run.lastTool === undefined ? undefined : `tool ${singleLine(run.lastTool)}`].filter((part): part is string => part !== undefined && part !== '—').join(' · '), limit));
   lines.push(truncateLine(`Model: ${formatModelSummary(run.modelInfo) ?? 'unknown'}`, limit));
   lines.push('');
 
   lines.push(section(theme, 'TASK', limit));
-  lines.push(...block(theme, run.task.length === 0 ? '—' : run.task, limit));
+  lines.push(...preview(theme, run.task.length === 0 ? '—' : run.task, limit, options.preview?.taskRows));
+  lines.push('');
+
+  const activity = !presentation.terminal && run.output === undefined && run.structured === undefined;
+  lines.push(section(theme, activity ? 'ACTIVITY' : 'RESULT', limit));
+  const review = reviewLine(run);
+  if (review !== undefined) lines.push(truncateLine(`Review: ${review}`, limit));
+  if (run.error !== undefined) {
+    lines.push(theme.fg('error', 'Error'));
+    lines.push(...preview(theme, run.error, limit, options.preview?.resultRows));
+  }
+  if (run.output !== undefined && run.output.length > 0) {
+    lines.push(...previewMarkdown(theme, run.output, limit, options.preview?.resultRows));
+  } else if (run.structured !== undefined) {
+    lines.push(...preview(theme, JSON.stringify(run.structured, null, 2), limit, options.preview?.resultRows));
+  } else if (run.error === undefined) {
+    lines.push(activity ? activityLine(theme, run, presentation.label) : theme.fg('muted', '—'));
+  }
   lines.push('');
 
   lines.push(section(theme, 'EXECUTION', limit));
-  const usage = formatUsage(run.usage);
-  lines.push(kv('Input / Output', usage === '—' ? '—' : usage, limit));
-  lines.push(kv('Last tool', run.lastTool === undefined ? '—' : singleLine(run.lastTool), limit));
-  lines.push(kv('Cleanup', run.cleanup, limit));
-  lines.push(kv('Review', reviewLine(run), limit));
-  lines.push('');
-
-  lines.push(section(theme, 'RESULT', limit));
-  if (run.error !== undefined) {
-    lines.push(theme.fg('error', 'Error'));
-    lines.push(...block(theme, run.error, limit));
-  }
-  if (run.output !== undefined && run.output.length > 0) {
-    const markdown = new MarkdownView(theme, { markdown: run.output });
-    lines.push(...markdown.render(limit));
-  } else if (run.structured !== undefined) {
-    lines.push(...block(theme, JSON.stringify(run.structured, null, 2), limit));
-  } else if (run.error === undefined) {
-    lines.push(theme.fg('muted', '—'));
-  }
+  lines.push(...executionLines(theme, run, limit, activity));
   lines.push('');
 
   if (options.expanded) {
     lines.push(section(theme, 'RUNTIME DETAILS', limit));
-    lines.push(...modelDetailLines(run.modelInfo).map((line) => truncateLine(line, limit)));
-    lines.push(kv('runId', run.runId, limit));
-    lines.push(kv('attemptId', run.attemptId, limit));
-    lines.push(kv('cwd', run.cwd, limit));
-    lines.push(kv('tools', run.tools.length === 0 ? '—' : run.tools.join(', '), limit));
+    lines.push(...modelDetailLines(run.modelInfo).flatMap((line) => detailBlock(theme, line, limit)));
+    if (options.member?.itemIndex !== undefined || options.member?.delegationId !== undefined) {
+      lines.push(...detailBlock(theme, [
+        options.member.itemIndex === undefined ? undefined : `member ${options.member.itemIndex + 1}`,
+        options.member.delegationId === undefined ? undefined : `delegation ${options.member.delegationId}`,
+      ].filter((part): part is string => part !== undefined).join(' · '), limit));
+    }
+    lines.push(...detailBlock(theme, `runId: ${run.runId}`, limit));
+    lines.push(...detailBlock(theme, `attemptId: ${run.attemptId}`, limit));
+    lines.push(...detailBlock(theme, `cwd: ${run.cwd}`, limit));
+    lines.push(...detailBlock(theme, `tools: ${run.tools.length === 0 ? '—' : run.tools.join(', ')}`, limit));
     const sessionPath = run.sessionPath ?? run.observation?.sessionPath;
-    lines.push(kv('sessionPath', sessionPath === undefined ? '—' : `${sessionPath}${run.sessionPath === undefined ? ' (observing)' : ''}`, limit));
-    if (run.observation?.startAnchor !== undefined) lines.push(kv('startAnchor', String(run.observation.startAnchor), limit));
-    if (run.observation?.endAnchor !== undefined) lines.push(kv('endAnchor', String(run.observation.endAnchor), limit));
+    lines.push(...detailBlock(theme, `sessionPath: ${sessionPath === undefined ? '—' : `${sessionPath}${run.sessionPath === undefined ? ' (observing)' : ''}`}`, limit));
+    if (run.observation?.startAnchor !== undefined) lines.push(...detailBlock(theme, `startAnchor: ${String(run.observation.startAnchor)}`, limit));
+    if (run.observation?.endAnchor !== undefined) lines.push(...detailBlock(theme, `endAnchor: ${String(run.observation.endAnchor)}`, limit));
   } else {
-    lines.push(theme.fg('muted', '▸ Runtime details   d expand'));
+    lines.push(theme.fg('muted', '▸ Runtime details · d expand'));
   }
   return lines;
+}
+
+function elapsedOf(run: AgentRun, terminal: boolean, end: number | undefined): number | undefined {
+  return run.startedAt === undefined || end === undefined ? undefined : Math.max(0, end - run.startedAt);
+}
+
+function preview(theme: UiTheme, text: string, width: number, maxRows: number | undefined): readonly string[] {
+  const rendered = block(theme, text, width);
+  if (maxRows === undefined || rendered.length <= maxRows) return rendered;
+  const keep = Math.max(1, maxRows - 1);
+  return [...rendered.slice(0, keep), theme.fg('muted', '… · i Full overview')];
+}
+
+function previewMarkdown(theme: UiTheme, markdownText: string, width: number, maxRows: number | undefined): readonly string[] {
+  const view = new MarkdownView(theme, { markdown: markdownText });
+  const rendered = view.render(width);
+  if (maxRows === undefined || rendered.length <= maxRows) return rendered;
+  const keep = Math.max(1, maxRows - 1);
+  return [...rendered.slice(0, keep), theme.fg('muted', '… · i Full overview')];
 }
 
 function block(theme: UiTheme, text: string, width: number): readonly string[] {
@@ -95,20 +115,66 @@ function block(theme: UiTheme, text: string, width: number): readonly string[] {
 }
 
 function section(theme: UiTheme, label: string, width: number): string {
-  return theme.fg('muted', truncateLine(label, width));
+  return theme.bold(theme.fg('accent', truncateLine(label, width)));
 }
 
-function kv(label: string, value: string, width: number): string {
-  const prefix = `${label}: `;
-  return truncateLine(`${prefix}${value}`, width);
+function label(theme: UiTheme, text: string): string {
+  return theme.bold(theme.fg('muted', text));
+}
+
+function executionLines(theme: UiTheme, run: AgentRun, width: number, activity: boolean): string[] {
+  const usage = run.usage;
+  const partial = usage?.completeness === 'partial';
+  const input = number(usage?.input);
+  const output = number(usage?.output);
+  const total = usage?.input === undefined || usage?.output === undefined ? undefined : number(usage.input + usage.output);
+  const responses = usage?.modelRequests === undefined ? undefined : `${number(usage.modelRequests)} observed`;
+  const pairs: Array<[string, string]> = [
+    ['Input', input ?? '—'],
+    ['Output', output ?? '—'],
+    ['Total', total ?? '—'],
+    ['Responses', responses ?? '—'],
+    ...(activity || run.lastTool === undefined ? [] : [['Last tool', run.lastTool] as [string, string]]),
+    ['Cleanup', run.cleanup],
+  ];
+  if (partial) pairs.push(['Usage', 'partial']);
+  if (width >= 56) {
+    const column = Math.max(20, Math.floor((width - 2) / 2));
+    const lines: string[] = [];
+    for (let index = 0; index < pairs.length; index += 2) {
+      const left = formatPair(theme, pairs[index]!, column);
+      const right = pairs[index + 1] === undefined ? '' : formatPair(theme, pairs[index + 1]!, column);
+      lines.push(right.length === 0 ? left : `${left}  ${right}`);
+    }
+    return lines;
+  }
+  return pairs.map(([key, value]) => `${label(theme, `${key}:`)} ${value}`);
+}
+
+function formatPair(theme: UiTheme, pair: readonly [string, string], width: number): string {
+  const key = `${pair[0]}:`;
+  const used = key.length + 1;
+  return `${label(theme, key)} ${truncate(pair[1], Math.max(1, width - used))}`;
+}
+
+function activityLine(theme: UiTheme, run: AgentRun, stateLabel: string): string {
+  if (run.lastTool !== undefined) return theme.fg('muted', `Last tool: ${singleLine(run.lastTool)}`);
+  return theme.fg('muted', `${stateLabel} · no output observed`);
+}
+
+function detailBlock(theme: UiTheme, text: string, width: number): readonly string[] {
+  return block(theme, text, width);
 }
 
 function truncateLine(text: string, width: number): string {
-  return truncate(singleLine(text), width);
+  return truncate(singleLine(text), Math.max(1, width));
 }
 
-function reviewLine(run: AgentRun): string {
+function reviewLine(run: AgentRun): string | undefined {
   if (run.verdict !== undefined && run.genericSchema !== true) return run.verdict.toUpperCase();
-  if (run.structured !== undefined) return 'unverified';
   return 'unverified';
+}
+
+function number(value: number | undefined): string | undefined {
+  return value === undefined ? undefined : new Intl.NumberFormat('en-US').format(value);
 }

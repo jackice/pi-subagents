@@ -62,9 +62,22 @@ function measure() {
 const runsResult = measure();
 component.handleInput('t');
 const transcriptResult = measure();
+const heapStart = process.memoryUsage().heapUsed;
+for (let index = 0; index < 100; index += 1) {
+  await showHub(ui, {
+    runs: () => runs,
+    definitions: () => [],
+    history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
+    getRun: (ref) => runs.find((run) => run.runId === ref.runId),
+    settings: { sort: 'time', colors: {} },
+  }, { page: 'runs' });
+  component.dispose();
+}
+const heapEnd = process.memoryUsage().heapUsed;
 console.log(JSON.stringify({
   width: WIDTH, rows: ROWS, samples: SAMPLES, runs: 100, transcriptEntries: 240,
   runsRender: runsResult, transcriptRender: transcriptResult,
+  lifecycle: { cycles: 100, heapStart, heapEnd, heapDelta: heapEnd - heapStart },
 }));
 
 function transcript(count) {

@@ -869,6 +869,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       || observationState(observation, ctx.sessionManager, scopeEpoch) === 'continuing';
     const scoped = () => isCurrent() ? currentAttemptScope(ctx.sessionManager) : undefined;
     let definitionError: string | undefined;
+    const transcriptReaders = new Map<string, { reader: AttemptTranscriptReader; identity: string }>();
     return {
       runs: () => projectedRuns(scoped()),
       groups: (runs) => groupsFor(scoped(), runs),
@@ -929,21 +930,42 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         const sessionPath = observation?.sessionPath ?? run.sessionPath;
         if (sessionPath === undefined) return undefined;
         const revision = `${run.revision}:${observation?.startAnchor === undefined ? 'u' : String(observation.startAnchor)}:${observation?.endAnchor === undefined ? 'u' : String(observation.endAnchor)}:${observation?.currentAnchor ?? ''}:${run.state}:${sessionPath}`;
+        const identity = [
+          sessionPath,
+          observation?.nativeSessionId ?? '',
+          observation?.genesis === true ? 'genesis' : observation?.startAnchor === undefined ? 'unknown' : String(observation.startAnchor),
+        ].join('\u0000');
+        const readerOptions = {
+          sessionPath,
+          agentDir: agentDirectory(),
+          live: statePresentation(run.state, run.availability).active ? 'live' as const : 'not-live' as const,
+          bindingRevision: run.revision,
+          ...(observation?.startAnchor === undefined ? {} : { startAnchor: observation.startAnchor }),
+          ...(observation?.genesis === true ? { genesis: true } : {}),
+          ...(observation?.endAnchor === undefined ? {} : { endAnchor: observation.endAnchor }),
+          ...(observation?.currentAnchor === undefined ? {} : { currentAnchor: observation.currentAnchor }),
+          ...(observation?.nativeSessionId === undefined ? {} : { nativeSessionId: observation.nativeSessionId }),
+        };
+        const key = `${ref.runId}/${ref.attemptId}`;
+        const cached = transcriptReaders.get(key);
+        let reader: AttemptTranscriptReader;
+        if (cached !== undefined && cached.identity === identity) {
+          cached.reader.updateOptions(readerOptions);
+          reader = cached.reader;
+        } else {
+          cached?.reader.dispose();
+          reader = new AttemptTranscriptReader(readerOptions);
+          transcriptReaders.set(key, { reader, identity });
+        }
         return {
-          reader: new AttemptTranscriptReader({
-            sessionPath,
-            agentDir: agentDirectory(),
-            live: statePresentation(run.state, run.availability).active ? 'live' : 'not-live',
-            bindingRevision: run.revision,
-            ...(observation?.startAnchor === undefined ? {} : { startAnchor: observation.startAnchor }),
-            ...(observation?.genesis === true ? { genesis: true } : {}),
-            ...(observation?.endAnchor === undefined ? {} : { endAnchor: observation.endAnchor }),
-            ...(observation?.currentAnchor === undefined ? {} : { currentAnchor: observation.currentAnchor }),
-            ...(observation?.nativeSessionId === undefined ? {} : { nativeSessionId: observation.nativeSessionId }),
-          }),
+          reader,
           subscribe: (listener: () => void) => service.subscribeAttempts([ref], () => { if (isCurrent()) listener(); }),
           revision,
         };
+      },
+      dispose: () => {
+        for (const entry of transcriptReaders.values()) entry.reader.dispose();
+        transcriptReaders.clear();
       },
     };
   }

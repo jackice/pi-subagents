@@ -90,8 +90,9 @@ test('[O4-Q21] 子页高亮真实来源页，Agents Enter 显示角色定义', a
   hub.component.handleInput?.('\r');
   const definition = hub.render();
   assert.match(definition, /\[2 Agents\]/);
-  assert.match(definition, /Model: inherit/);
-  assert.match(definition, /Source: \/agents\/probe\.md/);
+  assert.match(definition, /Configured model: inherit/);
+  assert.match(definition, /SOURCE/);
+  assert.match(definition, /\/agents\/probe\.md/);
   assert.doesNotMatch(definition, /Attempt unavailable/);
 });
 
@@ -144,7 +145,7 @@ test('[O4-Q22] 过滤支持模型/name，missing 成员不进入可操作选择'
   const filtered = hub.render();
   assert.match(filtered, /quality-reviewer/);
   assert.doesNotMatch(filtered, /missing-member/);
-  hub.component.handleInput?.('\r');
+  hub.component.handleInput?.('i');
   assert.match(hub.render(), /Overview/);
   assert.match(hub.render(), /quality-reviewer/);
 });
@@ -174,7 +175,7 @@ test('[O4-Q23] Overview 显示成员 name/role、真实 partial usage，失联 e
   }), 100, { expanded: true, member: { name: 'quality-reviewer', itemIndex: 1, delegationId: 'del-1' } }).join('\n');
   assert.match(detail, /quality-reviewer \/ reviewer/);
   assert.match(detail, /member 2 · delegation del-1/);
-  assert.match(detail, /100 input/);
+  assert.match(detail, /Input: 100/);
   assert.doesNotMatch(detail, /0 output/);
   assert.match(detail, /—/);
   assert.match(detail, /Resolved: openai\/actual · thinking high/);
@@ -253,4 +254,178 @@ test('[O4-Q29] Ghostty kitty CSI-u Escape 可清除 Filter', async (t) => {
   assert.match(hub.render(), /Filter: abc/);
   hub.component.handleInput?.('\x1b[27u');
   assert.doesNotMatch(hub.render(), /Filter: abc/);
+});
+
+test('[F01-Q21] Runs/History Enter 打开 Transcript，i 打开 Overview，Esc 返回原页', async (t) => {
+  const target = run({ runId: 'r-enter', attemptId: 'a-enter', agentId: 'reviewer', task: 'NAV_TASK', output: 'NAV_RESULT' });
+  const hub = await open({ runs: [target], definitions: [{ id: 'probe', description: 'Probe', model: 'inherit', thinking: undefined, tools: [], skills: [], optionalSkills: [], sourcePath: '/agents/probe.md' }] });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  hub.render();
+  hub.component.handleInput?.('\r');
+  for (let index = 0; index < 10; index += 1) await Promise.resolve();
+  assert.match(hub.render(), /Transcript/);
+  assert.match(hub.render(), /SEARCH_ALPHA/);
+  hub.component.handleInput?.('\x1b');
+  assert.match(hub.render(), /Runs/);
+  hub.component.handleInput?.('i');
+  assert.match(hub.render(), /Overview/);
+  assert.match(hub.render(), /NAV_TASK/);
+  hub.component.handleInput?.('\r');
+  for (let index = 0; index < 10; index += 1) await Promise.resolve();
+  assert.match(hub.render(), /Transcript/);
+  hub.component.handleInput?.('\x1b');
+  assert.match(hub.render(), /Overview/);
+  hub.component.handleInput?.('\x1b');
+  assert.match(hub.render(), /Runs/);
+  hub.component.handleInput?.('2');
+  hub.render();
+  hub.component.handleInput?.('\r');
+  assert.match(hub.render(), /CONFIGURATION|Configured model: inherit/);
+  hub.component.handleInput?.('\x1b');
+  assert.match(hub.render(), /Agents/);
+  hub.component.handleInput?.('i');
+  assert.match(hub.render(), /Configured model: inherit/);
+});
+
+test('[UX03-Q25] 宽屏 pane 标题显示焦点，Tab 只切换焦点', async (t) => {
+  const target = run({ runId: 'r-focus', attemptId: 'a-focus', agentId: 'reviewer', task: 'FOCUS_TASK' });
+  const hub = await open({ runs: [target] });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  const left = hub.render(120);
+  assert.match(left, /TASKS \(focused\)/);
+  assert.match(left, /OVERVIEW/);
+  assert.doesNotMatch(left, /OVERVIEW \(focused\)/);
+  hub.component.handleInput?.('\t');
+  const right = hub.render(120);
+  assert.match(right, /OVERVIEW \(focused\)/);
+  assert.doesNotMatch(right, /TASKS \(focused\)/);
+});
+
+test('[UX04-Q25] 长 model/usage meta 不再挤掉成员身份', async (t) => {
+  const target = run({ runId: 'r-meta', attemptId: 'a-meta', agentId: 'reviewer', modelInfo: { resolved: { provider: 'openai-codex', modelId: 'gpt-6-luna-very-long', thinkingLevel: 'high' } } });
+  const groups = [group({ key: 'g-meta', goal: 'META_GOAL', members: [member({ itemIndex: 0, agentId: 'reviewer', name: 'quality-reviewer', ref: { runId: 'r-meta', attemptId: 'a-meta' }, ...(target.modelInfo === undefined ? {} : { modelInfo: target.modelInfo }) })] })];
+  const hub = await open({ runs: [target], groups });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  for (const width of [80, 120]) {
+    assert.match(hub.render(width), /quality-reviewer/);
+  }
+});
+
+test('[UX11-Q23] History 按本地日期分组且不改变精确 ref', async (t) => {
+  const first = run({ runId: 'r-day1', attemptId: 'a-day1', agentId: 'reviewer', state: 'succeeded' });
+  const second = run({ runId: 'r-day2', attemptId: 'a-day2', agentId: 'reviewer', state: 'failed' });
+  const day1 = new Date(2026, 11, 9, 12, 0, 0).getTime();
+  const day2 = new Date(2026, 11, 10, 12, 0, 0).getTime();
+  const history = { kind: 'ok', rows: [
+    { runId: first.runId, attemptId: first.attemptId, agentId: first.agentId, state: first.state, task: first.task, timestamp: day2, timestampSource: 'endedAt', run: first },
+    { runId: second.runId, attemptId: second.attemptId, agentId: second.agentId, state: second.state, task: second.task, timestamp: day1, timestampSource: 'endedAt', run: second },
+  ], total: 2, hasMore: false, corrupt: 0, limit: 20, offset: 0 };
+  const hub = await open({ runs: [first, second], history });
+  t.after(async () => { hub.close(); await rm(hub.dir, { recursive: true, force: true }); });
+  hub.component.handleInput?.('3');
+  const text = hub.render(120);
+  assert.match(text, /2026-12-10/);
+  assert.match(text, /2026-12-09/);
+  assert.match(text, /r-day1|reviewer/);
+});
+
+test('[UX05-Q23/UX06-Q23] Overview 顺序与右栏预览/全宽原文', () => {
+  const target = run({
+    runId: 'r-order', attemptId: 'a-order', agentId: 'reviewer', task: 'TASK_BODY '.repeat(40),
+    output: 'RESULT_BODY '.repeat(40), state: 'succeeded', verdict: 'fail',
+    usage: { completeness: 'complete', input: 6400, output: 1800, modelRequests: 6 },
+    modelInfo: { resolved: { provider: 'openai-codex', modelId: 'gpt-6-luna', thinkingLevel: 'high' } },
+  });
+  const full = agentDetailLines(plainTheme(), target, 120, { expanded: false, member: { name: 'quality-reviewer', itemIndex: 0, delegationId: 'del-1' } });
+  const join = full.join('\n');
+  const index = (needle: string): number => join.indexOf(needle);
+  assert.ok(index('Model:') < index('TASK'));
+  assert.ok(index('TASK') < index('RESULT'));
+  assert.ok(index('RESULT') < index('EXECUTION'));
+  assert.doesNotMatch(join, /delegation del-1/);
+  const summary = agentDetailLines(plainTheme(), target, 80, { expanded: false, preview: { taskRows: 3, resultRows: 6 } }).join('\n');
+  assert.match(summary, /i Full overview/);
+  const expanded = agentDetailLines(plainTheme(), target, 80, { expanded: true, member: { itemIndex: 0, delegationId: 'del-1' } }).join('\n');
+  assert.match(expanded, /delegation del-1/);
+  assert.match(expanded, /RESULTBODY/);
+});
+
+test('[F02-Q19] loading 中 Esc 返回，晚到的 transcript 不拉回页面', async () => {
+  const target = run({ runId: 'r-late', attemptId: 'a-late', agentId: 'reviewer' });
+  const gate = Promise.withResolvers<void>();
+  let component: Component | undefined;
+  const ui = {
+    custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => Component) => {
+      component = factory({ requestRender: () => {}, terminal: { rows: 30 } }, {}, undefined, () => {});
+      return 'closed';
+    },
+  };
+  await showHub(ui as never, {
+    runs: () => [target],
+    definitions: () => [],
+    history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
+    getRun: () => target,
+    settings: { sort: 'time', colors: {} },
+    transcript: () => ({
+      reader: {
+        load: async () => { await gate.promise; return { coverage: 'exact', live: 'not-live', entries: [{ kind: 'assistant', key: 'late', text: 'LATE_ENTRY', complete: true }], warnings: [], truncated: false, revision: 1, sourceBytes: 1 }; },
+        loadOlder: async () => { await gate.promise; return { coverage: 'exact', live: 'not-live', entries: [], warnings: [], truncated: false, revision: 1, sourceBytes: 1 }; },
+        dispose: () => {},
+        updateOptions: () => {},
+      },
+    }),
+  } as never, { page: 'runs' });
+  assert.ok(component);
+  component.render(100);
+  component.handleInput?.('\r');
+  assert.match(component.render(100).join('\n'), /Loading transcript|Transcript/);
+  component.handleInput?.('\x1b');
+  const afterEscape = component.render(100).join('\n');
+  assert.match(afterEscape, /Runs/);
+  gate.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(component.render(100).join('\n'), /Runs/);
+  assert.doesNotMatch(component.render(100).join('\n'), /LATE_ENTRY/);
+});
+
+test('[F04-Q17] 无工具已提交消息通过订阅进入 Transcript', async () => {
+  const target = run({ runId: 'r-live', attemptId: 'a-live', agentId: 'reviewer', state: 'running' });
+  let entries: Array<{ kind: 'assistant'; key: string; text: string; complete: boolean }> = [
+    { kind: 'assistant', key: 'm1', text: 'FIRST_MESSAGE', complete: true },
+  ];
+  let notify: (() => void) | undefined;
+  let component: Component | undefined;
+  const ui = {
+    custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => Component) => {
+      component = factory({ requestRender: () => {}, terminal: { rows: 30 } }, {}, undefined, () => {});
+      return 'closed';
+    },
+  };
+  await showHub(ui as never, {
+    runs: () => [target],
+    definitions: () => [],
+    history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
+    getRun: () => target,
+    settings: { sort: 'time', colors: {} },
+    transcript: () => ({
+      reader: {
+        load: async () => ({ coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
+        loadOlder: async () => ({ coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
+        dispose: () => {},
+        updateOptions: () => {},
+      },
+      subscribe: (listener: () => void) => { notify = listener; return () => { notify = undefined; }; },
+    }),
+  } as never, { page: 'runs' });
+  assert.ok(component);
+  component.render(100);
+  component.handleInput?.('\r');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(component.render(100).join('\n'), /FIRST_MESSAGE/);
+  entries = [...entries, { kind: 'assistant', key: 'm2', text: 'SECOND_MESSAGE', complete: true }];
+  notify?.();
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  assert.match(component.render(100).join('\n'), /SECOND_MESSAGE/);
+  component.dispose?.();
 });

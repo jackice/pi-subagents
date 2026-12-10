@@ -21,14 +21,14 @@ test('[O1-Q08] observed 与 resolved 不一致时明确标 observed，Thinking �
     resolved: { provider: 'openai', modelId: 'planned', thinkingLevel: 'high' },
     observed: { provider: 'openai', modelId: 'actual' },
   };
-  assert.equal(formatModelSummary(info), 'observed openai/actual');
+  assert.equal(formatModelSummary(info), 'observed openai/actual · requested openai/planned high');
   const text = modelDetailLines(info).join('\n');
   assert.match(text, /Resolved: openai\/planned · thinking high/);
   assert.match(text, /Observed: openai\/actual/);
 });
 
 test('[O1-Q08] 只有 configured 时显示配置值；没有事实时为 unknown', () => {
-  assert.equal(formatModelSummary({ configured: { model: 'openai/configured' } }), 'openai/configured');
+  assert.equal(formatModelSummary({ configured: { model: 'openai/configured' } }), 'configured openai/configured');
   assert.equal(formatModelSummary(undefined), undefined);
   assert.match(modelDetailLines(undefined).join('\n'), /Configured: —/);
 });
@@ -73,14 +73,23 @@ test('[O1-Q10] 模型可见 receipt 文本不新增 modelInfo 字段，UI detail
   assert.match(JSON.stringify(receipt), /modelInfo/);
 });
 
-test('[O1-Q07] configured 不把 inherit 当模型，resolved 来自调用方真实解析', () => {
+test('[O1-Q07] configured 保留 inherit 原文，调用方预解析只进入 planned', () => {
   const inherit = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\n---\nWork.\n', '/agents/worker.md');
   assert.deepEqual(selectionModelInfo(inherit, { provider: 'p', id: 'm' }, 'low'), {
-    resolved: { provider: 'p', modelId: 'm', thinkingLevel: 'low' },
+    configured: { model: 'inherit' },
+    planned: { provider: 'p', modelId: 'm', thinkingLevel: 'low' },
   });
   const configured = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\nmodel: openai/configured\nthinking: medium\n---\nWork.\n', '/agents/worker.md');
   assert.deepEqual(selectionModelInfo(configured, { provider: 'openai', id: 'actual' }, 'high'), {
     configured: { model: 'openai/configured', thinking: 'medium' },
-    resolved: { provider: 'openai', modelId: 'actual', thinkingLevel: 'high' },
+    planned: { provider: 'openai', modelId: 'actual', thinkingLevel: 'high' },
   });
+});
+
+
+test('[F03-Q08] resolved 缺 Thinking 显示 unknown；inherit 配置不冒充执行事实', () => {
+  assert.equal(formatModelSummary({ resolved: { provider: 'openai', modelId: 'actual' } }), 'openai/actual · thinking unknown');
+  assert.equal(formatModelSummary({ configured: { model: 'inherit' } }), 'configured: inherit · actual unknown');
+  assert.equal(formatModelSummary({ observed: { modelId: 'actual' } }), 'observed actual · thinking unknown');
+  assert.match(modelDetailLines({ planned: { provider: 'p', modelId: 'm' } }).join('\n'), /Planned: p\/m · thinking unknown/);
 });

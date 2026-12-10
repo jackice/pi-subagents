@@ -336,7 +336,8 @@
       "id": "Q07",
       "automated": [
         "[O1-Q07] 新 attempt 不继承旧 modelInfo；projection 只展示本 attempt 的事实",
-        "[O1-Q07] configured 不把 inherit 当模型，resolved 来自调用方真实解析"
+        "[O1-Q07] configured 不把 inherit 当模型，resolved 来自调用方真实解析",
+        "[O1-Q07] configured 保留 inherit 原文，调用方预解析只进入 planned"
       ],
       "manual": []
     },
@@ -347,7 +348,8 @@
         "[O1-Q08] observed 与 resolved 不一致时明确标 observed，Thinking 不猜测",
         "[O1-Q08] 只有 configured 时显示配置值；没有事实时为 unknown",
         "[O1-Q08] 畸形/超长/控制字符字段降级丢弃，不携带秘密或异常身份",
-        "[O1-Q06/Q08] result envelope 的 modelInfo/observation 在恢复时并入且不改变执行结论"
+        "[O1-Q06/Q08] result envelope 的 modelInfo/observation 在恢复时并入且不改变执行结论",
+        "[F03-Q08] resolved 缺 Thinking 显示 unknown；inherit 配置不冒充执行事实"
       ],
       "manual": []
     },
@@ -462,7 +464,9 @@
       "id": "Q21",
       "automated": [
         "[O4-Q21] 子页高亮真实来源页，Agents Enter 显示角色定义",
-        "[O4-Q21] 空 Runs/History 不残留旧详情"
+        "[O4-Q21] 空 Runs/History 不残留旧详情",
+        "[F01-Q21] Runs/History Enter 打开 Transcript，i 打开 Overview，Esc 返回原页",
+        "[UX03-Q25] 宽屏 pane 标题显示焦点，Tab 只切换焦点"
       ],
       "manual": []
     },
@@ -477,21 +481,27 @@
     {
       "id": "Q23",
       "automated": [
-        "[O4-Q23] Overview 显示成员 name/role、真实 partial usage，失联 elapsed 不无限增长"
+        "[O4-Q23] Overview 显示成员 name/role、真实 partial usage，失联 elapsed 不无限增长",
+        "[UX05-Q23/UX06-Q23] Overview 顺序与右栏预览/全宽原文",
+        "[UX04-Q25] 长 model/usage meta 不再挤掉成员身份",
+        "[UX11-Q23] History 按本地日期分组且不改变精确 ref"
       ],
       "manual": []
     },
     {
       "id": "Q24",
       "automated": [
-        "[O4-Q24] Transcript 搜索 n/N 与每次打开保留位置"
+        "[O4-Q24] Transcript 搜索 n/N 与每次打开保留位置",
+        "[F02-Q19] loading 中 Esc 返回，晚到的 transcript 不拉回页面",
+        "[F04-Q17] 无工具已提交消息通过订阅进入 Transcript"
       ],
       "manual": []
     },
     {
       "id": "Q25",
       "automated": [
-        "[O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现"
+        "[O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现",
+        "[UX04-Q25] 长 model/usage meta 不再挤掉成员身份"
       ],
       "manual": []
     },
@@ -522,7 +532,7 @@
         {
           "id": "Q28.packed-host",
           "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
-          "sha256": "b5e4786a2f712502b2a03faf3b8ed7c34f37f727d87e824259ed6a3c09ae5ab8",
+          "sha256": "414324c09a50bf34de154d39c0148c8d6c386d2e1541653f4bfb15e405604402",
           "stage": "postinstall"
         }
       ]
@@ -534,7 +544,7 @@
         {
           "id": "Q29.visual",
           "evidence": "../../evidence/o6/2026-12-10-visual.md",
-          "sha256": "91122a0a9d292c1b5baccae46ea2327d86bfc26212fea1c3f44f4f8d7fff13cb",
+          "sha256": "3a1f4632c13974588b2bd7d1a7b0baf2dc9f0b9c37f88aaa8a405955177dc1a6",
           "stage": "postinstall"
         }
       ]
@@ -554,14 +564,14 @@
   ],
   "candidates": {
     "pi-ui": {
-      "file": "candidates/jackice-pi-ui-0.11.3.tgz",
-      "version": "0.11.3",
-      "sha256": "6cc92206b0d598dbaffdc9534fd9398f99602a59af570a139d025524c10f9786"
+      "file": "candidates/jackice-pi-ui-0.11.4.tgz",
+      "version": "0.11.4",
+      "sha256": "259ac675c3f2a4d70c0455bb7a67fde25f373a8ea3defe30df027fa034a26585"
     },
     "pi-subagents": {
-      "file": "candidates/jackice-pi-subagents-0.3.8.tgz",
-      "version": "0.3.8",
-      "sha256": "0d061fc5e14704632adddf8fb6ec46ac387fac806dadc76410c95d6dfbabb0cd",
+      "file": "candidates/jackice-pi-subagents-0.3.9.tgz",
+      "version": "0.3.9",
+      "sha256": "4c0fdaf87a667f0a8a3e77bd1f542d8f479da2c6e917eea5b5fbe96285bb6274",
       "bundleProvenance": true
     }
   },

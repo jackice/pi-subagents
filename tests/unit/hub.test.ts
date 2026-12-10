@@ -83,18 +83,21 @@ async function open(command: string): Promise<{ dir: string; component: Componen
   };
 }
 
-test('[H3] Hub 用一个 shell 打开 Runs，Enter 进入 Overview 并 Esc 返回', async () => {
+test('[H3] Hub 用一个 shell 打开 Runs，i 进入 Overview 并 Esc 返回', async () => {
   const hub = await open('dashboard');
   try {
     const runs = hub.render();
     assert.match(runs, /Runs/);
     assert.match(runs, /\[1 Runs\]\s+2 Agents\s+3 History/);
-    assert.match(runs, /t transcript/);
+    assert.match(runs, /Enter Transcript/);
+    assert.match(runs, /i Overview/);
     assert.match(runs, /1\/1/);
     assert.match(runs, /0:0\d/);
     assert.match(runs, /old-agent|new-agent/);
     assert.equal((runs.match(/╭─ Subagents/g) ?? []).length, 1, '只允许一层边框');
     hub.component.handleInput?.('\r');
+    assert.match(hub.render(), /transcript unavailable/);
+    hub.component.handleInput?.('i');
     hub.component.handleInput?.('d');
     const overview = hub.render();
     assert.match(overview, /Overview/);
@@ -117,7 +120,7 @@ test('[H3] 1/2/3 切换 Runs/Agents/History，History 保留旧 attempt', async 
     const agents = hub.render();
     assert.match(agents, /Agents/);
     assert.match(agents, /probe/);
-    assert.match(agents, /Model: inherit/);
+    assert.match(agents, /Configured model: inherit/);
 
     hub.component.handleInput?.('3');
     const history = hub.render();
@@ -219,10 +222,12 @@ test('[C04] 定义详情只显示真实字段，inherit/缺省不伪装', async 
     skills: [], optionalSkills: [], context: { inheritProjectContext: true, inheritGlobalContext: false, inheritSkills: false },
   });
   const text = lines.join('\n');
-  assert.match(text, /Model: inherit/);
+  assert.match(text, /Configured model: inherit/);
   assert.match(text, /Thinking: default/);
-  assert.match(text, /Tools: —/);
-  assert.match(text, /Source: \/tmp\/agents\/probe.md/);
+  assert.match(text, /TOOLS/);
+  assert.match(text, /—/);
+  assert.match(text, /SOURCE/);
+  assert.match(text, /\/tmp\/agents\/probe.md/);
 });
 
 test('[H5] 兄弟分支失效后清空旧内容并忽略迟到事件', async () => {
