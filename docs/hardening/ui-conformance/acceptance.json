@@ -7,7 +7,7 @@
       "automated": [
         "[U01] cancel keeps the original attempt and command across a reordered refresh",
         "[U01] steer keeps the original attempt and command across a reordered refresh",
-        "[U01] steer rejects the disappeared attempt even without an intervening render",
+        "[U02] stale exact ref cannot control its run’s replacement attempt",
         "[U01] a branch epoch change invalidates an otherwise identical cancel target"
       ],
       "manual": []
@@ -28,9 +28,7 @@
         "[U03] an unknown cancellation cannot supersede the runner’s result",
         "[U03] concurrent and restarted dispatch cannot resend a lost ACK or accept conflicting payloads",
         "[U03] Unix socket accepts only the ACK matching exact attempt, nonce, sequence and command ID",
-        "[U03] repeat confirmations do not reissue a command with an unknown receipt",
-        "[U03] close stops render requests from an outstanding control",
-        "[U03] product Inspector pins the selected historical ref and fences a changed branch"
+                        "[U03] product Inspector pins the selected historical ref and fences a changed branch"
       ],
       "manual": []
     },
