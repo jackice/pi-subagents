@@ -248,9 +248,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         if (error instanceof ProtocolError) throw new ApiError(error.code, error.message);
         throw error;
       }
-      if (delegateRequest.workspace !== undefined) throw new ApiError('UNAVAILABLE', 'managed workspace is not available in H1');
-      if (delegateRequest.tasks.some((task) => task.access === 'write')) throw new ApiError('UNAVAILABLE', 'managed write delegation requires H3 workspace support');
 
+      if (delegateRequest.workspace === undefined && delegateRequest.tasks.some((task) => task.access === 'write')) {
+        throw new ApiError('INVALID_REQUEST', 'workspace is required for write delegation');
+      }
       const operations = deps.operations;
       if (operations === undefined) throw new ApiError('UNAVAILABLE', 'operation receipts are not configured');
       const sessionId = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
@@ -323,6 +324,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         ...(task.outputSchema === undefined ? {} : { outputSchema: task.outputSchema }),
         ...(resolvedInputs === undefined ? {} : { inputs: resolvedInputs.inputs }),
         ...(stageSkill === undefined ? {} : { stageSkill }),
+        ...(delegateRequest.workspace === undefined ? {} : { workspaceRef: delegateRequest.workspace }),
       }));
       const inputRoots = [...new Set(resolved.flatMap(({ resolvedInputs }) => resolvedInputs?.roots ?? []))];
       const admitted = deps.service.admitBatch({

@@ -886,7 +886,7 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
     assert.equal((absent.result as { state: string }).state, 'proven_absent');
     const write = await h.request('delegate', { operationId: '33333333-3333-4333-8333-333333333333', goal: 'write', mode: 'foreground', tasks: [{ agent: 'probe', task: 'write', access: 'write' }] });
     assert.equal(write.ok, false);
-    assert.equal((write.error as { code: string }).code, 'UNAVAILABLE');
+    assert.equal((write.error as { code: string }).code, 'INVALID_REQUEST');
     const mismatch = await h.request('delegate', { operationId: '44444444-4444-4444-8444-444444444444', goal: 'digest', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: 'b'.repeat(64) }] });
     assert.equal(mismatch.ok, false);
     assert.equal((mismatch.error as { code: string }).code, 'CONFLICT');
