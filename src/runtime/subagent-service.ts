@@ -210,6 +210,8 @@ export interface RunInput {
   stageSkill?: StageSkillInput | undefined;
   genericSchema?: boolean | undefined;
   inputPaths?: readonly string[] | undefined;
+  /** 受信 resolver 提供的输入声明；只在 admission 前暂存，不进入 run 记录。 */
+  inputs?: readonly InputSpec[] | undefined;
   nodeId?: string | undefined;
   /** 调用方解析后的实际执行模型/思考等级；缺省时回退到定义字段。 */
   resolvedModel?: { provider: string; id: string } | undefined;
@@ -295,6 +297,8 @@ export interface AdmissionRequest {
   inputPaths?: readonly string[];
   /** H1-04：受信输入声明；generic 派发前暂存到 attempt 私有目录。 */
   inputs?: readonly InputSpec[];
+  /** 受信 resolver 的允许根；stage 允许 run.cwd 之外的可信附件根。 */
+  inputRoots?: readonly string[];
   /** 可信 owner 引用（真实 sessionId 或 opaque ownerRef）；缺省取 owner.sessionId。 */
   ownerRef?: string;
   owner?: AdmissionOwner;
@@ -501,11 +505,13 @@ export class SubagentService {
       ...(request.inputPaths === undefined ? {} : { inputPaths: request.inputPaths }),
       ...(refs?.[index] === undefined ? {} : { runId: refs[index].runId, attemptId: refs[index].attemptId }),
     }));
-    if (genericSchema && request.inputs !== undefined && request.inputs.length > 0) {
-      if (this.agentDir === undefined) throw new SubagentRuntimeError('PERSISTENCE_FAILED: input staging requires agentDir', 'PERSISTENCE_FAILED', 'INPUT_STAGING_UNAVAILABLE');
-      for (const run of runs) {
+    if (genericSchema) {
+      for (const [index, run] of runs.entries()) {
+        const inputs = request.items[index]?.inputs ?? request.inputs ?? [];
+        if (inputs.length === 0) continue;
+        if (this.agentDir === undefined) throw new SubagentRuntimeError('PERSISTENCE_FAILED: input staging requires agentDir', 'PERSISTENCE_FAILED', 'INPUT_STAGING_UNAVAILABLE');
         try {
-          const staged = stageInputs({ agentDir: this.agentDir, runId: run.runId, attemptId: run.attemptId, allowedRoot: run.cwd, inputs: request.inputs });
+          const staged = stageInputs({ agentDir: this.agentDir, runId: run.runId, attemptId: run.attemptId, allowedRoot: request.inputRoots !== undefined && request.inputRoots.length > 0 ? request.inputRoots : run.cwd, inputs });
           if (staged.length > 0) run.inputPaths = staged.map((item) => item.staged);
         } catch (error) {
           if (error instanceof InputStagingError) throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error.message}`, 'PERSISTENCE_FAILED', error.code);

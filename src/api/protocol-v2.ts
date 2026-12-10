@@ -153,6 +153,7 @@ export const H1_CAPABILITIES = Object.freeze({
   durableReceipt: true,
   genericSchema: true,
   ownerFence: true,
+  readOnlyArtifactInput: true,
   managedWorkspace: false,
   managedArtifactInput: false,
 });

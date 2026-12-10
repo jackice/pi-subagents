@@ -122,6 +122,7 @@ test('[H1-01] hello advertises only H1 capabilities without secrets', () => {
     durableReceipt: true,
     genericSchema: true,
     ownerFence: true,
+    readOnlyArtifactInput: true,
     managedWorkspace: false,
     managedArtifactInput: false,
   });

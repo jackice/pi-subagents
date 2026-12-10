@@ -13,6 +13,7 @@ import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
 import { assertAttemptController, assertVisibleAttempt, currentAttemptScope, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt } from '../integration/attempt-access.ts';
 import { dispatchAttemptControl } from '../integration/attempt-control.ts';
 import type { ManagedWorkspaces } from '../worktree/managed.ts';
+import { ArtifactInputError, type ArtifactInputResolver } from '../runtime/artifact-inputs.ts';
 
 import { PROTOCOL_VERSION, ProtocolError, buildHello, parseDelegateRequest, type Receipt } from './protocol-v2.ts';
 
@@ -36,6 +37,8 @@ export interface FacadeDeps {
   owners?: OwnerStore | undefined;
   activeWorkspaceClaims?: ((ownerRef: string) => number) | undefined;
   readAttempt?: ((ref: { runId: string; attemptId: string }) => AgentRun | undefined) | undefined;
+  /** H1-04：可信只读附件 resolver；缺省时 Facade inputs 返回 UNAVAILABLE。 */
+  resolveInputs?: ArtifactInputResolver | undefined;
 }
 
 interface Reply {
@@ -247,7 +250,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       }
       if (delegateRequest.workspace !== undefined) throw new ApiError('UNAVAILABLE', 'managed workspace is not available in H1');
       if (delegateRequest.tasks.some((task) => task.access === 'write')) throw new ApiError('UNAVAILABLE', 'managed write delegation requires H3 workspace support');
-      if (delegateRequest.tasks.some((task) => task.inputs !== undefined)) throw new ApiError('UNAVAILABLE', 'artifact inputs require H3');
+
       const operations = deps.operations;
       if (operations === undefined) throw new ApiError('UNAVAILABLE', 'operation receipts are not configured');
       const sessionId = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
@@ -262,6 +265,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           name: task.name ?? null,
           schema: task.outputSchema ?? null,
           expectedAgentDigest: task.expectedAgentDigest ?? null,
+          ...(task.inputs === undefined ? {} : { inputs: task.inputs }),
           stageSkill: task.stageSkill ?? null,
         })),
       });
@@ -288,9 +292,28 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           if (content.digest !== task.stageSkill.contentDigest) throw new ApiError('CONFLICT', `stage skill digest mismatch for ${task.stageSkill.id}`);
           return { id: content.id, contentDigest: content.digest, text: content.text, resources: content.resources };
         })();
-        return { task, agent, stageSkill };
+        const resolvedInputs = task.inputs === undefined ? undefined : (() => {
+          if (deps.resolveInputs === undefined) throw new ApiError('UNAVAILABLE', 'read-only artifact inputs are not configured');
+          const owner = deps.owners?.read(sessionId);
+          try {
+            return deps.resolveInputs.resolve(task.inputs, {
+              ownerRef: sessionId,
+              sessionId,
+              ...(context().sessionManager?.getLeafId() === null ? {} : { branchId: context().sessionManager?.getLeafId() as string }),
+              ...(owner?.generation === undefined ? {} : { ownerGeneration: owner.generation }),
+            });
+          } catch (error) {
+            if (error instanceof ArtifactInputError) {
+              if (error.code === 'ARTIFACT_TAMPERED') throw new ApiError('CONFLICT', error.message);
+              if (error.code === 'ARTIFACT_NOT_FOUND') throw new ApiError('NOT_FOUND', error.message);
+              throw new ApiError('INVALID_REQUEST', error.message);
+            }
+            throw error;
+          }
+        })();
+        return { task, agent, stageSkill, resolvedInputs };
       });
-      const items = resolved.map(({ task, agent, stageSkill }) => ({
+      const items = resolved.map(({ task, agent, stageSkill, resolvedInputs }) => ({
         agent,
         task: task.task,
         ...(task.name === undefined ? {} : { name: task.name }),
@@ -298,14 +321,17 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         cwd: ctx.cwd,
         ...ownerOf(ctx),
         ...(task.outputSchema === undefined ? {} : { outputSchema: task.outputSchema }),
+        ...(resolvedInputs === undefined ? {} : { inputs: resolvedInputs.inputs }),
         ...(stageSkill === undefined ? {} : { stageSkill }),
       }));
+      const inputRoots = [...new Set(resolved.flatMap(({ resolvedInputs }) => resolvedInputs?.roots ?? []))];
       const admitted = deps.service.admitBatch({
         delegationId: deriveApiDelegationId(sessionId, delegateRequest.operationId),
         requestId: delegateRequest.operationId,
         operationId: delegateRequest.operationId,
         ownerRef: sessionId,
         requestDigest,
+        ...(inputRoots.length === 0 ? {} : { inputRoots }),
         goal: delegateRequest.goal,
         mode: delegateRequest.mode,
         owner: ownerOf(ctx),

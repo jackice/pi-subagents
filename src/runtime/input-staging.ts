@@ -2,12 +2,15 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { RuntimePaths } from './paths.ts';
+import { atomicWriteFile } from '../storage/atomic.ts';
 
 /**
  * H1-04 受信输入暂存：admission 前把调用方声明的输入复制到 attempt 私有目录。
  * 只接受 allowedRoot 内的普通文件/目录；拒绝 symlink、特殊文件、越界与摘要不符。
  */
 export interface InputSpec {
+  /** 可选：调用方稳定的输入 ID（用于 staged manifest 与重放审计）。 */
+  readonly id?: string;
   readonly path: string;
   readonly sha256?: string;
 }
@@ -47,6 +50,10 @@ function within(root: string, target: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
+function withinAny(roots: readonly string[], target: string): boolean {
+  return roots.some((root) => within(root, target));
+}
+
 function walk(source: string, root: string, state: { bytes: number; files: number; hashes: string[] }): void {
   const info = lstatSync(source);
   if (info.isSymbolicLink()) throw new InputStagingError('INPUT_SYMLINK', `input must not contain symlinks: ${source}`);
@@ -82,11 +89,12 @@ export function stageInputs(options: {
   agentDir: string;
   runId: string;
   attemptId: string;
-  allowedRoot: string;
+  allowedRoot: string | readonly string[];
   inputs: readonly InputSpec[];
 }): StagedInput[] {
   if (options.inputs.length > MAX_INPUTS) throw new InputStagingError('INPUT_LIMIT', `at most ${MAX_INPUTS} inputs are allowed`);
-  const root = realpathSync(options.allowedRoot);
+  const roots = (typeof options.allowedRoot === 'string' ? [options.allowedRoot] : options.allowedRoot).map((root) => realpathSync(root));
+  const root = roots[0] as string;
   const destinationRoot = path.join(new RuntimePaths(options.agentDir, 'v2').runtimeRoot, 'staging', options.runId, options.attemptId);
   const staged: StagedInput[] = [];
   let total = 0;
@@ -103,7 +111,7 @@ export function stageInputs(options: {
     } catch {
       throw new InputStagingError('INPUT_UNREADABLE', `input is not readable: ${input.path}`);
     }
-    if (!within(root, real)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input is outside the allowed root: ${input.path}`);
+    if (!withinAny(roots, real)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input is outside the allowed roots: ${input.path}`);
     const state = { bytes: 0, files: 0, hashes: [] as string[] };
     walk(real, root, state);
     total += state.bytes;
@@ -116,5 +124,16 @@ export function stageInputs(options: {
     copy(real, target);
     staged.push({ index, source: real, staged: target, sha256: fileDigest, bytes: state.bytes, files: state.files });
   });
+  atomicWriteFile(path.join(destinationRoot, 'manifest.json'), `${JSON.stringify({
+    version: 1,
+    inputs: staged.map((item) => ({
+      index: item.index,
+      ...(options.inputs[item.index]?.id === undefined ? {} : { id: options.inputs[item.index]?.id }),
+      staged: path.relative(destinationRoot, item.staged),
+      sha256: item.sha256,
+      bytes: item.bytes,
+      files: item.files,
+    })),
+  }, null, 2)}\n`);
   return staged;
 }

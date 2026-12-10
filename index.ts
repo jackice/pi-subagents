@@ -34,6 +34,7 @@ import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';
 import { WorktreeManager } from './src/worktree/manager.ts';
 import { ManagedWorkspaces } from './src/worktree/managed.ts';
+import { DirectoryArtifactResolver } from './src/runtime/artifact-inputs.ts';
 import { SDD_USAGE, formatSddStatus, parseSddArgs, sddRoot } from './src/integration/sdd-command.ts';
 import { SddStore } from './src/integration/sdd.ts';
 import { GlobalCapacity } from './src/runtime/capacity.ts';
@@ -584,6 +585,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   const admissions = new AdmissionStore(agentDirectory(), 'v2');
   const controls = new ControlStore(agentDirectory());
   const owners = new OwnerStore(agentDirectory());
+  const artifactInputs = new DirectoryArtifactResolver(agentDirectory());
   const cachedOrigins = new Map<string, string | null>();
   function observedOwner(run: AgentRun): AgentRun {
     if (run.reusedFrom?.runId === undefined || run.parentRunId !== run.reusedFrom.runId || run.reuseKey !== undefined) return run;
@@ -830,6 +832,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     controls,
     owners,
     readAttempt,
+    resolveInputs: artifactInputs,
     service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees, ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }) });
   if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({
     service, sdk, admissions, controls, owners, readAttempt, getActiveSessionManager: () => hudContext?.sessionManager,

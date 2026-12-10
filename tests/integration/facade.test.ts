@@ -7,8 +7,9 @@ import test from 'node:test';
 import { createSubagentFacadeV2, API_PREFIX } from '../../src/api/facade-v2.ts';
 import { OperationStore } from '../../src/storage/operation-store.ts';
 import { resolveSkillContent } from '../../src/definitions/agents.ts';
-import { digestOf } from '../../src/runtime/identity.ts';
+import { digestOf, sha256Hex } from '../../src/runtime/identity.ts';
 import { SubagentRuntimeError, type AgentRun, type BackendHandle, type SubagentService } from '../../src/runtime/subagent-service.ts';
+import { DirectoryArtifactResolver } from '../../src/runtime/artifact-inputs.ts';
 
 const testScope = {
   getSessionId: () => 'test-session',
@@ -786,17 +787,25 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
     await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'SKILL.md'), '# Stage skill\n\nUse the frozen method.\n\n[Reference](reference.md)\n', 'utf8');
     await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'reference.md'), 'FROZEN_RESOURCE\n', 'utf8');
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\nskills: workflow-tdd\n---\nProbe.\n', 'utf8');
+    const artifactRoot = path.join(agentDir, 'subagents', 'artifacts', 's1');
+    await mkdir(artifactRoot, { recursive: true });
+    await writeFile(path.join(artifactRoot, 'evidence.md'), 'EVIDENCE\n', 'utf8');
+    const artifactDigest = sha256Hex('EVIDENCE\n');
     const h = makeHarness();
     const operationId = '11111111-1111-4111-8111-111111111111';
     let admissions = 0;
     let admissionRecord: Record<string, unknown> | undefined;
     let stagedText: string | undefined;
     let stagedResources: Array<{ path: string; digest: string; text: string }> | undefined;
+    let stagedInputs: Array<{ id?: string; path: string; sha256?: string }> | undefined;
+    let stagedInputRoots: readonly string[] | undefined;
     const operations = new OperationStore(agentDir);
-    h.service.admitBatch = ((request: { ownerRef: string; operationId: string; requestDigest: string; delegationId: string; requestId: string; goal: string; mode: string; owner: unknown; items: Array<{ stageSkill?: { text: string; resources?: Array<{ path: string; digest: string; text: string }> } }> }, onCreate?: (created: AgentRun) => void) => {
+    h.service.admitBatch = ((request: { ownerRef: string; operationId: string; requestDigest: string; delegationId: string; requestId: string; goal: string; mode: string; owner: unknown; inputRoots?: readonly string[]; items: Array<{ inputs?: Array<{ id?: string; path: string; sha256?: string }>; stageSkill?: { text: string; resources?: Array<{ path: string; digest: string; text: string }> } }> }, onCreate?: (created: AgentRun) => void) => {
       admissions += 1;
       stagedText = request.items[0]?.stageSkill?.text;
       stagedResources = request.items[0]?.stageSkill?.resources;
+      stagedInputs = request.items[0]?.inputs;
+      stagedInputRoots = request.inputRoots;
       const created = run('run-1');
       onCreate?.(created);
       admissionRecord = {
@@ -817,6 +826,7 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
       getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
       operations,
       admissions: { read: () => admissionRecord } as never,
+      resolveInputs: new DirectoryArtifactResolver(agentDir),
     });
     const hello = await h.request('hello');
     assert.equal(hello.ok, true);
@@ -836,22 +846,29 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
     assert.equal(listedAgent?.requiredSkillManifest[0]?.source, 'global');
     assert.equal(skill.resources[0]?.path, 'reference.md');
     assert.equal(skill.resources[0]?.text, 'FROZEN_RESOURCE\n');
-    const first = await h.request('delegate', { operationId, goal: 'read only', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: listedAgent?.agentDigest, stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
-    assert.equal(first.ok, true);
+    const first = await h.request('delegate', { operationId, goal: 'read only', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: listedAgent?.agentDigest, inputs: [{ id: 'evidence.md', digest: artifactDigest }], stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
+    assert.equal(first.ok, true, JSON.stringify(first.error));
     const receipt = (first.result as { receipt: { operationId: string; delegationId: string; requestDigest: string; members: Array<{ index: number; ref: { runId: string; attemptId: string } }> } }).receipt;
     assert.equal(receipt.operationId, operationId);
     assert.equal(receipt.members[0]?.ref.runId, 'run-1');
     assert.match(stagedText ?? '', /Use the frozen method/);
     assert.equal(stagedResources?.[0]?.path, 'reference.md');
     assert.equal(stagedResources?.[0]?.text, 'FROZEN_RESOURCE\n');
+    assert.equal(stagedInputs?.[0]?.id, 'evidence.md');
+    assert.equal(stagedInputs?.[0]?.sha256, artifactDigest);
+    assert.ok(stagedInputRoots?.[0]?.endsWith('/subagents/artifacts/s1'));
     // 已提交 operation 的重放不能再读取已变化的 Skill 资源。
     await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'reference.md'), 'CHANGED_RESOURCE\n', 'utf8');
-    const second = await h.request('delegate', { operationId, goal: 'read only', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: listedAgent?.agentDigest, stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
+    const second = await h.request('delegate', { operationId, goal: 'read only', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: listedAgent?.agentDigest, inputs: [{ id: 'evidence.md', digest: artifactDigest }], stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
     assert.equal(second.ok, true);
     assert.equal(admissions, 1);
     const staleSkill = await h.request('delegate', { operationId: '66666666-6666-4666-8666-666666666666', goal: 'skill', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
     assert.equal(staleSkill.ok, false);
     assert.equal((staleSkill.error as { code: string }).code, 'CONFLICT');
+    await writeFile(path.join(artifactRoot, 'evidence.md'), 'TAMPERED\n', 'utf8');
+    const staleInput = await h.request('delegate', { operationId: '77777777-7777-4777-8777-777777777777', goal: 'input', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', inputs: [{ id: 'evidence.md', digest: artifactDigest }] }] });
+    assert.equal(staleInput.ok, false);
+    assert.equal((staleInput.error as { code: string }).code, 'CONFLICT');
     const lookup = await h.request('getByOperation', { operationId });
     assert.equal(lookup.ok, true);
     assert.equal((lookup.result as { state: string }).state, 'found');
