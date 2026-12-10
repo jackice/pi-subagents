@@ -7,7 +7,7 @@
 ## 候选
 
 - `jackice-pi-subagents-0.3.12.tgz`
-- SHA-256:`a03a3be69849b8f840e749d2dbeb6943d6da5753b56d9f7c6ab9425ce4f8e880`
+- SHA-256:`5c086d03d6193a2d3a37d68aa8259456c77db068bd72bfaa36fcbe5a6c58607c`
 - 安装后 `node_modules/@jackice/pi-subagents/package.json` 版本:`0.3.12`
 
 ## 实际安装与混装

@@ -1,5 +1,5 @@
 {
-  "host": "1.8.0",
+  "host": "1.9.0",
   "tmux": "tmux 3.8",
   "bundle": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
   "sizes": [
@@ -104,7 +104,7 @@
         "│   ├─ ▾ 无工具纯文本任务           1/1 │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │",
         "│   │  └─   1. probe ✓ succeeded   0:04 │ … · i Full overview                  │",
         "╰ ↑↓ · Enter · i · / · ? · Esc ────────────────────────────────────────────────╯",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
         "0.0%/0 (auto)                                                            unknown"
       ],
       "ansi": [
@@ -130,7 +130,7 @@
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m无工具纯文本任务           1/1 │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. probe \u001b[38;2;104;183;141m✓ succeeded\u001b[39m   0:04 │ \u001b[38;2;157;165;169m… · i Full overview\u001b[39m                  \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ · Enter · i · / · ? · Esc\u001b[39m \u001b[38;2;95;168;204m────────────────────────────────────────────────╯",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                            unknown"
       ]
     },
@@ -165,7 +165,7 @@
         "│                                             │ ▸ Runtime details · d expand                                           │",
         "│                                             │                                                                        │",
         "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
         "0.0%/0 (auto)                                                                                                    unknown"
       ],
       "ansi": [
@@ -197,7 +197,7 @@
         "│\u001b[39m                                             │ \u001b[38;2;157;165;169m▸ Runtime details · d expand\u001b[39m                                           \u001b[38;2;95;168;204m│",
         "│\u001b[39m                                             │                                                                        \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m────────────────────────────────────────────╯",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                                                                    unknown"
       ]
     },
@@ -205,7 +205,7 @@
       "columns": 240,
       "rows": 60,
       "plain": [
-        " ▀▀█  v1.8.0",
+        " ▀▀█  v1.9.0",
         " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more",
         "╭─ Subagents ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
         "│ Runs                                                                                                                                                                                                                                  9 runs │",
@@ -262,12 +262,12 @@
         "│                                                                 │                                                                                                                                                                            │",
         "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter transcript · i overview · d details · c/s control · ? help · Esc close ───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
         "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
         "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
       ],
       "ansi": [
         "",
-        " \u001b[38;2;228;138;122m\u001b[48;2;79;142;179m▀\u001b[49m▀█\u001b[39m  \u001b[38;2;126;136;142mv1.8.0\u001b[39m",
+        " \u001b[38;2;228;138;122m\u001b[48;2;79;142;179m▀\u001b[49m▀█\u001b[39m  \u001b[38;2;126;136;142mv1.9.0\u001b[39m",
         " \u001b[38;2;79;142;179m█▀\u001b[39m \u001b[38;2;234;182;93m█\u001b[39m \u001b[38;2;126;136;142mescape\u001b[38;2;157;165;169m interrupt · \u001b[38;2;126;136;142mctrl+c/ctrl+d\u001b[38;2;157;165;169m clear/exit · \u001b[38;2;126;136;142m/\u001b[38;2;157;165;169m commands · \u001b[38;2;126;136;142m!\u001b[38;2;157;165;169m bash · \u001b[38;2;126;136;142mctrl+o\u001b[38;2;157;165;169m more\u001b[39m",
         "\u001b[38;2;95;168;204m╭─ \u001b[38;2;167;152;215mSubagents\u001b[38;2;95;168;204m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
         "│\u001b[39m \u001b[38;2;222;224;225mRuns\u001b[39m                                                                                                                                                                                                                                  \u001b[38;2;157;165;169m9 runs\u001b[39m \u001b[38;2;95;168;204m│",
@@ -324,7 +324,7 @@
         "│\u001b[39m                                                                 │                                                                                                                                                                            \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter transcript · i overview · d details · c/s control · ? help · Esc close\u001b[39m \u001b[38;2;95;168;204m───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
         "\u001b[38;2;108;118;123m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
       ]
     }
@@ -358,7 +358,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ Scroll · Enter · i back · / Search · Esc Back ────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "details": [
@@ -390,7 +390,7 @@
     "│ Resolved: openai-codex/gpt-6-luna · thinking high                                                                    │",
     "│ Observed: openai-codex/gpt-6-luna                                                                                    │",
     "╰ ↑↓ Scroll · Enter · i back · / Search · Esc Back ────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "transcript": [
@@ -422,7 +422,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ Select · Tab Pane · Enter · i · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "agents": [
@@ -454,7 +454,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Tab Pane · Enter · i · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "history": [
@@ -464,14 +464,14 @@
     "│  1 Runs  2 Agents  [3 History]                                                                                       │",
     "│ HISTORY (focused)                           │OVERVIEW                                                                │",
     "│   └─ ▾ 2026-12-10                           │ reviewer · ✓ succeeded                               background · 0:04 │",
-    "│ ›    ├─   ✓ succeeded reviewer 21:21 · ope… │ Model: openai-codex/gpt-6-luna · medium                                │",
-    "│      ├─   ✗ failed quality-reviewer 21:21 … │                                                                        │",
-    "│      ├─   – cancelled worker 21:21 · opena… │ TASK                                                                   │",
-    "│      ├─   ! interrupted worker 21:21 · ope… │ 审查规格                                                               │",
-    "│      ├─   ✗ failed reviewer 21:21 · openai… │                                                                        │",
-    "│      ├─   ✓ succeeded probe 21:21 · openai… │ RESULT                                                                 │",
-    "│      ├─   ✓ succeeded reviewer 21:21 · ope… │ Review: unverified                                                     │",
-    "│      └─   ✓ succeeded reviewer 21:04 · ope… │ reviewer 的结果：                                                      │",
+    "│ ›    ├─   ✓ succeeded reviewer 21:37 · ope… │ Model: openai-codex/gpt-6-luna · medium                                │",
+    "│      ├─   ✗ failed quality-reviewer 21:37 … │                                                                        │",
+    "│      ├─   – cancelled worker 21:37 · opena… │ TASK                                                                   │",
+    "│      ├─   ! interrupted worker 21:37 · ope… │ 审查规格                                                               │",
+    "│      ├─   ✗ failed reviewer 21:37 · openai… │                                                                        │",
+    "│      ├─   ✓ succeeded probe 21:37 · openai… │ RESULT                                                                 │",
+    "│      ├─   ✓ succeeded reviewer 21:37 · ope… │ Review: unverified                                                     │",
+    "│      └─   ✓ succeeded reviewer 21:20 · ope… │ reviewer 的结果：                                                      │",
     "│                                             │ 中文结果行                                                             │",
     "│                                             │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │",
     "│                                             │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │",
@@ -486,7 +486,7 @@
     "│                                             │ Configured: openai/configured · thinking medium                        │",
     "│                                             │ Planned: —                                                             │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "filter": [
@@ -518,7 +518,7 @@
     "│                                             │ RUNTIME DETAILS                                                        │",
     "│                                             │ Configured: openai/configured · thinking medium                        │",
     "╰ Filter: 中文_  Enter apply · Esc clear ──────────────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-cucx27i2",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-q0y7fn3c",
     "0.0%/0 (auto)                                                                                                    unknown"
   ]
 }
