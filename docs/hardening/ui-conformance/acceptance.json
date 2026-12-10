@@ -522,7 +522,7 @@
         {
           "id": "Q28.packed-host",
           "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
-          "allowMissingEvidence": true,
+          "sha256": "e1fcd97b61f7970b1173a42fd8cf8e0e657b010e3a11454f1339246d18f2b6af",
           "stage": "postinstall"
         }
       ]
