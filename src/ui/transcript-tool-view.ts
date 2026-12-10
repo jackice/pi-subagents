@@ -54,10 +54,11 @@ export function renderTranscriptTool(options: TranscriptToolViewOptions): string
         : { direction: 'head', maxVisualRows: 8, expanded: false },
     }).render(inner);
   sections.push({ title: 'Output', rows: outputRows });
+  if (expanded && entry.toolCallId !== undefined) sections.push({ title: 'Tool call', rows: [entry.toolCallId] });
   const card = new ToolCard(theme, {
     title: entry.name,
     status: TOOL_STATUS[entry.status],
-    meta: [STATUS_LABEL[entry.status], ...(entry.toolCallId === undefined ? [] : [entry.toolCallId])],
+    meta: [STATUS_LABEL[entry.status]],
     sections,
     ...(options.focused === true ? { frame: { borderTone: 'accent' as const } } : {}),
   });

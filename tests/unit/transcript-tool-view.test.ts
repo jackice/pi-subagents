@@ -33,17 +33,17 @@ function assertBounded(lines: readonly string[], width: number): void {
   for (const line of lines) assert.ok(displayWidth(line) <= width, `${displayWidth(line)} > ${width}: ${line}`);
 }
 
-test('[O2-Q11] 同名并行工具按 toolCallId/key 独立成卡', () => {
+test('[O2-Q11] 同名并行工具按 key/result 独立成卡，ID 默认隐藏', () => {
   const first = renderTranscriptTool({ entry: tool({ key: 'a1:tool:0', toolCallId: 'call-1', result: 'FIRST_RESULT' }), expanded: false, theme: plainTheme(), width: 80 });
   const second = renderTranscriptTool({ entry: tool({ key: 'a1:tool:1', toolCallId: 'call-2', result: 'SECOND_RESULT' }), expanded: false, theme: plainTheme(), width: 80 });
   const left = first.join('\n');
   const right = second.join('\n');
-  assert.match(left, /call-1/);
+  assert.doesNotMatch(left, /call-1|call-2/);
   assert.match(left, /FIRST_RESULT/);
-  assert.doesNotMatch(left, /SECOND_RESULT|call-2/);
-  assert.match(right, /call-2/);
+  assert.doesNotMatch(left, /SECOND_RESULT/);
+  assert.doesNotMatch(right, /call-1|call-2/);
   assert.match(right, /SECOND_RESULT/);
-  assert.doesNotMatch(right, /FIRST_RESULT|call-1/);
+  assert.doesNotMatch(right, /FIRST_RESULT/);
 });
 
 test('[O2-Q11/Q12] 缺失结果不把状态当正文；展开显示完整正文', () => {
@@ -205,4 +205,12 @@ test('[O2-Q12/Q13] 单工具选中后 Enter 展开，不影响其他工具', asy
   assert.match(rendered, /FIRST_11/);
   assert.doesNotMatch(rendered, /SECOND_11/);
   component.dispose?.();
+});
+
+test('[O2-Q11] toolCallId 不占折叠主行，展开后仍可诊断', () => {
+  const entry = tool({ key: 'a1:tool:0', toolCallId: 'call-diagnostic-123', result: 'ok' });
+  const collapsed = renderTranscriptTool({ entry, expanded: false, theme: plainTheme(), width: 80 }).join('\n');
+  assert.doesNotMatch(collapsed, /call-diagnostic-123/);
+  const expanded = renderTranscriptTool({ entry, expanded: true, theme: plainTheme(), width: 80 }).join('\n');
+  assert.match(expanded, /call-diagnostic-123/);
 });
