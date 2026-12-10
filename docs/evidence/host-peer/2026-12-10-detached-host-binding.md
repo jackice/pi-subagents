@@ -7,7 +7,7 @@
 | 项 | 值 |
 |---|---|
 | 仓库 HEAD | `0bcd9deb43d1cb2778fbf16c44359a1d17071c18`（0.3.12） |
-| 候选 tarball | `jackice-pi-subagents-0.3.13.tgz`，SHA-256 `3cd6e06840ebf22c7f91c7531e91ca93d87fbdd4de505f4dc803624ca218f8ec`（本地候选，未发布） |
+| 候选 tarball | `jackice-pi-subagents-0.3.13.tgz`，SHA-256 `94f4b91b5a890e007c957451ea7fe1c064646759f9779c0b8230dfe1cda1500c`（本地候选，未发布） |
 | 旧包红测 tarball | `docs/hardening/ui-conformance/candidates/jackice-pi-subagents-0.3.12.tgz`，SHA-256 `5c086d03d6193a2d3a37d68aa8259456c77db068bd72bfaa36fcbe5a6c58607c` |
 | 开发宿主 | `node_modules/@earendil-works/pi-coding-agent` 1.6.1；`typebox` 1.4.7 |
 | 本机工具 | Node 25.9.0 / 22.23.5，Bun 1.3.14，macOS arm64 25.6.0；Linux 隔离为 `node:22-bookworm-slim`（Node 22.24.0，aarch64） |
@@ -32,7 +32,7 @@ Linux 全量测试暴露并修复了一个 ready 竞态：子进程写完 `ready
 | 检查 | 命令 | 结果 |
 |---|---|---|
 | 类型 | `bun run typecheck` | 通过 |
-| 全量测试（macOS） | `PI_SUBAGENTS_TEST_HOOKS=1 node --test --test-concurrency=1 tests/unit/*.test.ts tests/integration/*.test.ts` | 594/594 通过 |
+| 全量测试（macOS） | `PI_SUBAGENTS_TEST_HOOKS=1 node --test --test-concurrency=1 tests/unit/*.test.ts tests/integration/*.test.ts` | 595/595 通过（release gate 口径） |
 | Node 22 宿主测试 | 同上 `node 22.23.5`，4 个新测试文件 | 8/8 通过 |
 | Node 22 detached 集成 | `detached-backend.test.ts` | 6/6 通过 |
 | Linux 定向测试 | 4 个宿主/detached 测试文件，Node 22.24 | 15/15 通过 |
@@ -72,7 +72,9 @@ Linux 直接探针：旧 runner 三个宿主都 `ERR_MODULE_NOT_FOUND`；新 boo
 
 ## 发布门禁
 
-`bun run verify:release` 通过：591→594 测试全过、UI 门禁 `pass=true`、`installEligible=true`（preinstall 阶段）、候选 tarball SHA 与 acceptance 清单一致。回滚：
+同一候选构建链上的其他 agent commit（`67434d9`、`1bf50e4`、`0cc06aa`）已先行进入 HEAD；其中 Q11 测试改名需要同步 acceptance 清单，已在 `9a64a0f` 对齐，不改任何测试或行为。
+
+`bun run verify:release` 通过：595/595 测试、UI 门禁 `pass=true`、automated/manual/candidates 全过、`installEligible=true`（preinstall 阶段）、候选 tarball SHA `94f4b91b` 与 acceptance 清单一致。`releasePass=false` 仅是未跑 postinstall 阶段。回滚：
 
 - `q28-rollback.py`：0.3.0 → 0.3.7 → 当前候选，旧/新 dashboard 均可读，`Q28_ROLLBACK_PASS`，证据 `rollback/q28-rollback.json`。
 - `pi-workflow`：198/198；`pi-approval-gate`：typecheck + 140/140；Subagents 的 approval-gate 集成 4/4。
