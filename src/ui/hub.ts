@@ -135,7 +135,10 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     let transcriptSearching = false;
     let transcriptSearchJump = false;
     let transcriptMatchIndex = 0;
-    const transcriptPositions = new Map<string, number>();
+    let transcriptAnchor: TranscriptAnchor | undefined;
+    let transcriptAnchorDirty = false;
+    let transcriptRenderWidth = 0;
+    const transcriptPositions = new Map<string, TranscriptAnchor>();
     let transcriptBack: Page = 'runs';
     let transcriptModelInfo: AgentRun['modelInfo'];
     let transcriptRef: { runId: string; attemptId: string } | undefined;
@@ -369,7 +372,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         notices.push(...transcriptPage.warnings);
         const toolKeys = transcriptPage.entries.flatMap((entry) => entry.kind === 'tool' ? [entry.key] : []);
         if (transcriptFocusedTool !== undefined && !toolKeys.includes(transcriptFocusedTool)) transcriptFocusedTool = undefined;
-        const bodyRows = renderTranscript(transcriptPage.entries, width, theme, transcriptExpand, transcriptExpandedTools, transcriptFocusedTool);
+        const rendered = renderTranscript(transcriptPage.entries, width, theme, transcriptExpand, transcriptExpandedTools, transcriptFocusedTool);
+        const bodyRows = rendered.lines;
         const query = transcriptSearch.trim().toLowerCase();
         const matches = query.length === 0 ? [] : bodyRows.flatMap((row, index) => sanitizeText(row).toLowerCase().includes(query) ? [index] : []);
         if (query.length > 0) {
@@ -381,9 +385,18 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           }
           notices.push(`search: ${transcriptSearch} · ${matches.length === 0 ? '0/0' : `${transcriptMatchIndex + 1}/${matches.length}`}`);
         }
+        const anchors = new Map([...rendered.anchors].map(([key, row]) => [key, row + notices.length] as const));
+        const widthChanged = transcriptRenderWidth !== width;
+        transcriptRenderWidth = width;
+        if (!transcriptFollow && (transcriptAnchorDirty || widthChanged)) {
+          const target = transcriptAnchor === undefined ? undefined : anchorOffset(anchors, transcriptAnchor);
+          if (target !== undefined) transcriptScroll = target;
+          transcriptAnchorDirty = false;
+        }
         const rows = [...notices.map((notice) => `! ${notice}`), ...bodyRows];
         const viewport = new ScrollViewport({ rows, offset: transcriptScroll, height, followEnd: transcriptFollow });
         transcriptScroll = viewport.layout().offset;
+        if (!transcriptFollow) transcriptAnchor = anchorAt(anchors, transcriptScroll);
         return viewport.render(width);
       }
       if (page === 'overview') {
@@ -465,6 +478,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
           transcriptPage = next;
           if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
+          else transcriptAnchorDirty = true;
           tui.requestRender();
         },
       });
@@ -506,7 +520,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         transcriptPage = page;
         const saved = transcriptPositions.get(`${ref.runId}/${ref.attemptId}`);
         if (saved !== undefined) {
-          transcriptScroll = saved;
+          transcriptAnchor = saved;
+          transcriptAnchorDirty = true;
           transcriptFollow = false;
         }
       } catch (error) {
@@ -679,8 +694,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
             return;
           }
           if (escape) {
-            if (transcriptRef !== undefined) {
-              transcriptPositions.set(`${transcriptRef.runId}/${transcriptRef.attemptId}`, transcriptScroll);
+            if (transcriptRef !== undefined && transcriptAnchor !== undefined) {
+              transcriptPositions.set(`${transcriptRef.runId}/${transcriptRef.attemptId}`, transcriptAnchor);
               while (transcriptPositions.size > 20) {
                 const oldest = transcriptPositions.keys().next().value;
                 if (oldest === undefined) break;
@@ -697,18 +712,17 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           if (data === '[') {
             const reader = transcriptReader;
             if (reader !== undefined && transcriptPage !== undefined) {
-              const before = transcriptPage.entries.length;
               void reader.loadOlder().then((next) => {
                 if (closed || transcriptReader !== reader) return;
                 transcriptPage = next;
-                transcriptScroll = Math.max(0, transcriptScroll + (next.entries.length - before));
+                transcriptAnchorDirty = true;
                 transcriptFollow = false;
                 tui.requestRender();
               });
             }
             return;
           }
-          if (data === '\x0f') { transcriptExpand = !transcriptExpand; tui.requestRender(); return; }
+          if (data === '\x0f') { transcriptExpand = !transcriptExpand; transcriptAnchorDirty = true; tui.requestRender(); return; }
           if (data === '\t') {
             const keys = transcriptPage?.entries.flatMap((entry) => entry.kind === 'tool' ? [entry.key] : []) ?? [];
             if (keys.length > 0) {
@@ -724,6 +738,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
               if (next.has(transcriptFocusedTool)) next.delete(transcriptFocusedTool);
               else next.add(transcriptFocusedTool);
               transcriptExpandedTools = next;
+              transcriptAnchorDirty = true;
               tui.requestRender();
             }
             return;
@@ -844,9 +859,11 @@ function renderTranscript(
   expanded: boolean,
   expandedTools: ReadonlySet<string> = new Set(),
   focusedTool?: string,
-): string[] {
+): { lines: string[]; anchors: Map<string, number> } {
   const lines: string[] = [];
+  const anchors = new Map<string, number>();
   for (const entry of entries) {
+    anchors.set(entry.key, lines.length);
     if (entry.kind === 'user' || entry.kind === 'assistant') {
       const markdown = new MarkdownView(theme, { markdown: entry.text });
       const rendered = markdown.render(Math.max(1, width - 2));
@@ -869,7 +886,28 @@ function renderTranscript(
     }));
     lines.push('');
   }
-  return lines;
+  return { lines, anchors };
+}
+
+interface TranscriptAnchor {
+  key: string;
+  offset: number;
+}
+
+function anchorAt(anchors: ReadonlyMap<string, number>, offset: number): TranscriptAnchor | undefined {
+  let best: { key: string; row: number } | undefined;
+  for (const [key, row] of anchors) {
+    if (row <= offset && (best === undefined || row > best.row)) best = { key, row };
+  }
+  return best === undefined ? undefined : { key: best.key, offset: Math.max(0, offset - best.row) };
+}
+
+function anchorOffset(anchors: ReadonlyMap<string, number>, anchor: TranscriptAnchor): number | undefined {
+  const exact = anchors.get(anchor.key);
+  if (exact !== undefined) return exact + anchor.offset;
+  const rows = [...anchors.values()].sort((left, right) => left - right);
+  const nearest = rows.find((row) => row >= anchor.offset) ?? rows.at(-1);
+  return nearest;
 }
 
 function navLine(theme: UiTheme, width: number, active: HubPage): string {

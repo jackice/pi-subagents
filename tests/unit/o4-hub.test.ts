@@ -196,3 +196,41 @@ test('[O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现', asyn
     }
   }
 });
+
+test('[O4-Q24] resize 保持 entry-key 锚点而不是绝对行号', async (t) => {
+  const target = run({ runId: 'r-anchor', attemptId: 'a-anchor' });
+  const entries = Array.from({ length: 40 }, (_, index) => ({
+    kind: 'assistant' as const, key: `e${index}`, text: `ENTRY_${String(index).padStart(2, '0')}`, complete: true,
+  }));
+  let component: Component | undefined;
+  const ui = {
+    custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => Component) => {
+      component = factory({ requestRender: () => {}, terminal: { rows: 20 } }, {}, undefined, () => {});
+      return 'closed';
+    },
+  };
+  await showHub(ui as never, {
+    runs: () => [target],
+    definitions: () => [],
+    history: () => ({ kind: 'ok', rows: [], total: 0, hasMore: false, corrupt: 0, limit: 20, offset: 0 }),
+    getRun: () => target,
+    settings: { sort: 'time', colors: {} },
+    transcript: () => ({
+      reader: {
+        load: async () => ({ coverage: 'exact', live: 'not-live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
+        loadOlder: async () => ({ coverage: 'exact', live: 'not-live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
+        dispose: () => {},
+      } as never,
+    }),
+  } as never, { page: 'runs' });
+  assert.ok(component);
+  component.render(100);
+  component.handleInput?.('t');
+  for (let index = 0; index < 10; index += 1) await Promise.resolve();
+  component.handleInput?.('\x1b[6~');
+  const before = component.render(100).join('\n').match(/ENTRY_\d+/)?.[0];
+  assert.ok(before);
+  const after = component.render(60).join('\n').match(/ENTRY_\d+/)?.[0];
+  assert.equal(after, before);
+  component.dispose?.();
+});
