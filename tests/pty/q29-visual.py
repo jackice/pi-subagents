@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import re
@@ -50,9 +51,11 @@ def strip_ansi(text):
     return re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07', '', text)
 
 
-with tempfile.TemporaryDirectory(prefix='q29-visual-') as directory:
-    root = Path(directory); agent = root / 'agent'; home = root / 'home'
-    home.mkdir(); (agent / 'subagents/runtime').mkdir(parents=True); (agent / 'subagents/runtime-v2/admissions').mkdir(parents=True)
+persistent = os.environ.get('Q29_DIR')
+directory_context = tempfile.TemporaryDirectory(prefix='q29-visual-') if not persistent else contextlib.nullcontext(persistent)
+with directory_context as directory:
+    root = Path(directory); root.mkdir(parents=True, exist_ok=True); agent = root / 'agent'; home = root / 'home'
+    home.mkdir(exist_ok=True)
     (agent / 'subagents/runs').mkdir(parents=True); (agent / 'subagents/sessions').mkdir(parents=True)
     (agent / 'settings.json').write_text(json.dumps({'theme': 'dark'}, ensure_ascii=False))
     (home / '.tmux.conf').write_text('\n'.join([

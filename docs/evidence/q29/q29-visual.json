@@ -54,7 +54,7 @@
         "│   │  └─   1. work… 0:04 · ~8.2k · openai/actual-model · high │",
         "│   ├─ ▾ 中断的任务                                        1/1 │",
         "│   │  └─   1. work… 0:04 · ~8.2k · openai/actual-model · high │",
-        "╰ ↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back ─╯",
+        "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc … ╯",
         "0.0%/0 (auto)                                            unknown"
       ],
       "ansi": [
@@ -74,7 +74,7 @@
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. work… 0:04 · ~8.2k · openai/actual-model · high \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m中断的任务                                        1/1 \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. work… 0:04 · ~8.2k · openai/actual-model · high \u001b[38;2;95;168;204m│",
-        "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m─╯",
+        "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc …\u001b[39m \u001b[38;2;95;168;204m╯",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                            unknown"
       ]
     },
@@ -88,7 +88,7 @@
         "│  [1 Runs]  2 Agents  3 History                                               │",
         "│   ├─ ▾ 审查实现质量、测…  0/1│reviewer · ● running                background │",
         "│ › │  └─    0:01 · ~8.2k · op…│member 1 · delegation legacy:run-1             │",
-        "│   ├─ ▾ 实现第一批变更     0/1│1614631:22 · partial · 6,400 input · 1,800 ou… │",
+        "│   ├─ ▾ 实现第一批变更     0/1│1614645:47 · partial · 6,400 input · 1,800 ou… │",
         "│   │  └─    0:01 · ~8.2k · op…│Model: openai/actual-model · high              │",
         "│   ├─ ▾ 审查规格           1/1│                                               │",
         "│   │  └─    0:04 · ~8.2k · op…│TASK                                           │",
@@ -103,8 +103,8 @@
         "│   ├─ ▾ 无工具纯文本任务   1/1│                                               │",
         "│   │  └─    0:04 · ~8.2k · op…│RESULT                                         │",
         "│   └─ ▾ 另一批完成         1/1│reviewer 的结果：                              │",
-        "╰ ↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back ─────────────────╯",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+        "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back ─────────────╯",
+        "/private/tmp/q29ghost",
         "0.0%/0 (auto)                                                            unknown"
       ],
       "ansi": [
@@ -114,7 +114,7 @@
         "│\u001b[39m  \u001b[38;2;167;152;215m[1 Runs]\u001b[39m  \u001b[38;2;157;165;169m2 Agents\u001b[39m  \u001b[38;2;157;165;169m3 History\u001b[39m                                               \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查实现质量、测…  0/1│\u001b[38;2;222;224;225mreviewer · ● running\u001b[39m                \u001b[38;2;157;165;169mbackground\u001b[39m \u001b[38;2;95;168;204m│",
         "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:01 · ~8.2k · op…│member 1 · delegation legacy:run-1             \u001b[38;2;95;168;204m│",
-        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更     0/1│1614631:22 · partial · 6,400 input · 1,800 ou… \u001b[38;2;95;168;204m│",
+        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更     0/1│1614645:47 · partial · 6,400 input · 1,800 ou… \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:01 · ~8.2k · op…│Model: openai/actual-model · high              \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查规格           1/1│                                               \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:04 · ~8.2k · op…│\u001b[38;2;157;165;169mTASK\u001b[39m                                           \u001b[38;2;95;168;204m│",
@@ -129,8 +129,8 @@
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m无工具纯文本任务   1/1│                                               \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:04 · ~8.2k · op…│\u001b[38;2;157;165;169mRESULT\u001b[39m                                         \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m└─ \u001b[38;2;157;165;169m▾ \u001b[39m另一批完成         1/1│reviewer 的结果：                              \u001b[38;2;95;168;204m│",
-        "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m─────────────────╯",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5\u001b[39m",
+        "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m─────────────╯",
+        "\u001b[38;2;126;136;142m/private/tmp/q29ghost\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                            unknown"
       ]
     },
@@ -143,7 +143,7 @@
         "│  [1 Runs]  2 Agents  3 History                                                                                       │",
         "│   ├─ ▾ 审查实现质量、测试与安全边界，包… 0/1│reviewer · ● running                                         background │",
         "│ › │  └─    0:01 · ~8.2k · openai/actual-mod…│member 1 · delegation legacy:run-1                                      │",
-        "│   ├─ ▾ 实现第一批变更                    0/1│1614631:22 · partial · 6,400 input · 1,800 output · 8,200 total · 6 re… │",
+        "│   ├─ ▾ 实现第一批变更                    0/1│1614645:47 · partial · 6,400 input · 1,800 output · 8,200 total · 6 re… │",
         "│   │  └─    0:01 · ~8.2k · openai/actual-mod…│Model: openai/actual-model · high                                       │",
         "│   ├─ ▾ 审查规格                          1/1│                                                                        │",
         "│   │  └─    0:04 · ~8.2k · openai/actual-mod…│TASK                                                                    │",
@@ -164,8 +164,8 @@
         "│                                             │xxxxxxxxxxxxxxxxxx                                                      │",
         "│                                             │                                                                        │",
         "│                                             │▸ Runtime details   d expand                                            │",
-        "╰ ↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────────╯",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+        "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
+        "/private/tmp/q29ghost",
         "0.0%/0 (auto)                                                                                                    unknown"
       ],
       "ansi": [
@@ -175,7 +175,7 @@
         "│\u001b[39m  \u001b[38;2;167;152;215m[1 Runs]\u001b[39m  \u001b[38;2;157;165;169m2 Agents\u001b[39m  \u001b[38;2;157;165;169m3 History\u001b[39m                                                                                       \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查实现质量、测试与安全边界，包… 0/1│\u001b[38;2;222;224;225mreviewer · ● running\u001b[39m                                         \u001b[38;2;157;165;169mbackground\u001b[39m \u001b[38;2;95;168;204m│",
         "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:01 · ~8.2k · openai/actual-mod…│member 1 · delegation legacy:run-1                                      \u001b[38;2;95;168;204m│",
-        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更                    0/1│1614631:22 · partial · 6,400 input · 1,800 output · 8,200 total · 6 re… \u001b[38;2;95;168;204m│",
+        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更                    0/1│1614645:47 · partial · 6,400 input · 1,800 output · 8,200 total · 6 re… \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:01 · ~8.2k · openai/actual-mod…│Model: openai/actual-model · high                                       \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查规格                          1/1│                                                                        \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m 0:04 · ~8.2k · openai/actual-mod…│\u001b[38;2;157;165;169mTASK\u001b[39m                                                                    \u001b[38;2;95;168;204m│",
@@ -196,8 +196,8 @@
         "│\u001b[39m                                             │xxxxxxxxxxxxxxxxxx                                                      \u001b[38;2;95;168;204m│",
         "│\u001b[39m                                             │                                                                        \u001b[38;2;95;168;204m│",
         "│\u001b[39m                                             │\u001b[38;2;157;165;169m▸ Runtime details   d expand\u001b[39m                                            \u001b[38;2;95;168;204m│",
-        "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m─────────────────────────────────────────────────────────╯",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5\u001b[39m",
+        "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m─────────────────────────────────────────────────────╯",
+        "\u001b[38;2;126;136;142m/private/tmp/q29ghost\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                                                                    unknown"
       ]
     },
@@ -212,7 +212,7 @@
         "│  [1 Runs]  2 Agents  3 History                                                                                                                                                                                                               │",
         "│   ├─ ▾ 审查实现质量、测试与安全边界，包含很长的中文任…                                0/1│reviewer · ● running                                                                                                                    background │",
         "│ › │  └─   1. reviewer ! disconnected            0:01 · ~8.2k · openai/actual-model · high│member 1 · delegation legacy:run-1                                                                                                                 │",
-        "│   ├─ ▾ 实现第一批变更                                                                 0/1│1614631:23 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                                                           │",
+        "│   ├─ ▾ 实现第一批变更                                                                 0/1│1614645:48 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                                                           │",
         "│   │  └─   1. worker ! disconnected              0:01 · ~8.2k · openai/actual-model · high│Model: openai/actual-model · high                                                                                                                  │",
         "│   ├─ ▾ 审查规格                                                                       1/1│                                                                                                                                                   │",
         "│   │  └─   1. spec-reviewer ✓ succeeded        0:04 · ~8.2k · openai/actual-model · medium│TASK                                                                                                                                               │",
@@ -262,7 +262,7 @@
         "│                                                                                          │                                                                                                                                                   │",
         "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details · c/s control · ? help · Esc close ───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
         "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+        "/private/tmp/q29ghost",
         "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
       ],
       "ansi": [
@@ -274,7 +274,7 @@
         "│\u001b[39m  \u001b[38;2;167;152;215m[1 Runs]\u001b[39m  \u001b[38;2;157;165;169m2 Agents\u001b[39m  \u001b[38;2;157;165;169m3 History\u001b[39m                                                                                                                                                                                                               \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查实现质量、测试与安全边界，包含很长的中文任…                                0/1│\u001b[38;2;222;224;225mreviewer · ● running\u001b[39m                                                                                                                    \u001b[38;2;157;165;169mbackground\u001b[39m \u001b[38;2;95;168;204m│",
         "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[38;2;167;152;215m1. reviewer ! disconnected\u001b[39m            0:01 · ~8.2k · openai/actual-model · high│member 1 · delegation legacy:run-1                                                                                                                 \u001b[38;2;95;168;204m│",
-        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更                                                                 0/1│1614631:23 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                                                           \u001b[38;2;95;168;204m│",
+        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更                                                                 0/1│1614645:48 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                                                           \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. worker ! disconnected              0:01 · ~8.2k · openai/actual-model · high│Model: openai/actual-model · high                                                                                                                  \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查规格                                                                       1/1│                                                                                                                                                   \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. spec-reviewer ✓ succeeded        0:04 · ~8.2k · openai/actual-model · medium│\u001b[38;2;157;165;169mTASK\u001b[39m                                                                                                                                               \u001b[38;2;95;168;204m│",
@@ -324,7 +324,7 @@
         "│\u001b[39m                                                                                          │                                                                                                                                                   \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter overview · t transcript · d details · c/s control · ? help · Esc close\u001b[39m \u001b[38;2;95;168;204m───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
         "\u001b[38;2;108;118;123m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/tmp/q29ghost\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
       ]
     }
@@ -336,7 +336,7 @@
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
     "│ reviewer · ● running                                                                                      background │",
     "│ member 1 · delegation legacy:run-1                                                                                   │",
-    "│ 1614631:24 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                             │",
+    "│ 1614645:49 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                             │",
     "│ Model: openai/actual-model · high                                                                                    │",
     "│                                                                                                                      │",
     "│ TASK                                                                                                                 │",
@@ -358,7 +358,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ Scroll · / Search · Esc Back ─────────────────────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+    "/private/tmp/q29ghost",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "details": [
@@ -368,7 +368,7 @@
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
     "│ reviewer · ● running                                                                                      background │",
     "│ member 1 · delegation legacy:run-1                                                                                   │",
-    "│ 1614631:25 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                             │",
+    "│ 1614645:50 · partial · 6,400 input · 1,800 output · 8,200 total · 6 responses (observed)                             │",
     "│ Model: openai/actual-model · high                                                                                    │",
     "│                                                                                                                      │",
     "│ TASK                                                                                                                 │",
@@ -390,7 +390,7 @@
     "│ Configured: openai/configured · thinking medium                                                                      │",
     "│ Resolved: openai/actual-model · thinking high                                                                        │",
     "╰ ↑↓ Scroll · / Search · Esc Back ─────────────────────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+    "/private/tmp/q29ghost",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "transcript": [
@@ -422,7 +422,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+    "/private/tmp/q29ghost",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "agents": [
@@ -454,7 +454,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+    "/private/tmp/q29ghost",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "history": [
@@ -485,8 +485,8 @@
     "│                                             │RUNTIME DETAILS                                                         │",
     "│                                             │Configured: openai/configured · thinking medium                         │",
     "│                                             │Resolved: openai/actual-model · thinking medium                         │",
-    "╰ ↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+    "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
+    "/private/tmp/q29ghost",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "filter": [
@@ -496,7 +496,7 @@
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
     "│   └─ ▾ 审查实现质量、测试与安全边界，包… 0/1│reviewer · ● running                                         background │",
     "│ ›    └─    0:01 · ~8.2k · openai/actual-mod…│member 1 · delegation legacy:run-1                                      │",
-    "│                                             │1614631:29 · partial · 6,400 input · 1,800 output · 8,200 total · 6 re… │",
+    "│                                             │1614645:54 · partial · 6,400 input · 1,800 output · 8,200 total · 6 re… │",
     "│                                             │Model: openai/actual-model · high                                       │",
     "│                                             │                                                                        │",
     "│                                             │TASK                                                                    │",
@@ -518,7 +518,7 @@
     "│                                             │                                                                        │",
     "│                                             │RUNTIME DETAILS                                                         │",
     "╰ Filter: 中文_  Enter apply · Esc clear ──────────────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-m0diogn5",
+    "/private/tmp/q29ghost",
     "0.0%/0 (auto)                                                                                                    unknown"
   ]
 }
