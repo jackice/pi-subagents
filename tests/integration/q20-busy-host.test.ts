@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import type { TestContext } from 'node:test';
 
-test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续', { skip: process.platform !== 'darwin' }, async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), 'q20-host-'));
+async function runBusyHost(t: TestContext, extension: string, prefix: string): Promise<{ started: boolean; overlay: boolean; completed: boolean; text: string; output: string }> {
+  const root = await mkdtemp(path.join(tmpdir(), prefix));
   const agentDir = path.join(root, 'agent');
   const portFile = path.join(root, 'port');
   const stateFile = path.join(root, 'state.json');
@@ -21,7 +23,7 @@ test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继�
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('fake provider did not start')), 5000);
     const poll = setInterval(() => {
-      void readFile(portFile, 'utf8').then((port) => {
+      void readFile(portFile, 'utf8').then(() => {
         clearTimeout(timer);
         clearInterval(poll);
         resolve();
@@ -44,7 +46,7 @@ test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继�
       process.env.PI_BIN ?? 'pi',
       '--agent-dir', agentDir,
       '--no-extensions',
-      '--extension', path.resolve('bundle/index.js'),
+      '--extension', extension,
       '--provider', 'q20',
       '--model', 'q20-1',
       '--api-key', 'test',
@@ -65,9 +67,34 @@ test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继�
       else resolve(stdout);
     });
   });
-  const result = JSON.parse(await readFile(resultFile, 'utf8')) as { started: boolean; overlay: boolean; completed: boolean };
+  const result = JSON.parse(await readFile(resultFile, 'utf8')) as { started: boolean; overlay: boolean; completed: boolean; text?: string };
+  return { ...result, text: result.text ?? '', output };
+}
+
+test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续', { skip: process.platform !== 'darwin' }, async (t) => {
+  const result = await runBusyHost(t, path.resolve('bundle/index.js'), 'q20-host-');
   assert.equal(result.started, true, 'model request must start before the shortcut');
   assert.equal(result.overlay, true, 'Hub overlay must be visible while busy');
   assert.equal(result.completed, true, 'original request must continue after Esc');
-  assert.match(output, /Q20_?DONE|Q20_DONE/);
+  assert.match(result.output, /Q20_?DONE|Q20_DONE/);
+});
+
+test('[O6-Q28] 实际打包候选 bundle 可在真实 Pi busy 时加载', { skip: process.platform !== 'darwin' }, async (t) => {
+  const manifest = JSON.parse(await readFile('docs/hardening/ui-conformance/acceptance.json', 'utf8')) as {
+    candidates: { 'pi-subagents': { file: string; sha256: string } };
+  };
+  const candidate = manifest.candidates['pi-subagents'];
+  const tarball = path.resolve('docs/hardening/ui-conformance', candidate.file);
+  const sha256 = createHash('sha256').update(await readFile(tarball)).digest('hex');
+  assert.equal(sha256, candidate.sha256);
+  const extracted = await mkdtemp(path.join(process.cwd(), '.q28-candidate-'));
+  t.after(() => rm(extracted, { recursive: true, force: true }));
+  await new Promise<void>((resolve, reject) => {
+    execFile('tar', ['-xzf', tarball, '-C', extracted], (error) => error === null ? resolve() : reject(error));
+  });
+  const result = await runBusyHost(t, path.join(extracted, 'package', 'bundle', 'index.js'), 'q28-host-');
+  assert.equal(result.started, true);
+  assert.equal(result.overlay, true);
+  assert.equal(result.completed, true);
+  assert.match(result.output, /Q20_?DONE|Q20_DONE/);
 });

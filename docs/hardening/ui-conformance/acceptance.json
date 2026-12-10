@@ -265,19 +265,358 @@
           "sha256": "7034c5c2cfa4fbdcef7ace2e7d3e103ad5e809bb3fc33ef44756bcf44c66801d"
         }
       ]
+    },
+    {
+      "id": "Q01",
+      "automated": [],
+      "manual": [
+        {
+          "id": "Q01.baseline",
+          "evidence": "../../evidence/o0/2026-12-10-baseline.md",
+          "sha256": "484b9b8199df3af89b28414ce416a6ffd6dc481ff5fcbacd92a127f6af48102b",
+          "stage": "preinstall"
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "automated": [],
+      "manual": [
+        {
+          "id": "Q02.host-probe",
+          "evidence": "../../evidence/o0/2026-12-10-baseline.md",
+          "sha256": "484b9b8199df3af89b28414ce416a6ffd6dc481ff5fcbacd92a127f6af48102b",
+          "stage": "preinstall"
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "automated": [
+        "[O0-D07] detached runner 对纯文本响应发出 usage 观察事件",
+        "[O0-D08] result envelope 保留 observation 绑定，恢复路径才能截断旧 attempt",
+        "[O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript",
+        "[O0-D05] transcript 打开后刷新会重新获取可信绑定",
+        "[O0-D01] 已解析的执行模型保留在 run.modelInfo.resolved",
+        "[O0-D02] result envelope 保留可选 modelInfo，而不是静默丢弃",
+        "[O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢",
+        "[O0-D06] 缺少可信 startAnchor 时 transcript 不冒充 session-only 内容"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q04",
+      "automated": [
+        "[O1-Q04] explicit 模型/Thinking 以实际传入 SDK 的值为 resolved，并观察真实响应模型",
+        "[O1-Q04] inherit 使用当前父模型，Thinking 取父级级别",
+        "[O1-Q04] SDK setup 失败不发送 resolved，也不发起模型请求"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q05",
+      "automated": [
+        "[O1-Q05] detached runner 结果与事件携带真实 resolved/observed 模型",
+        "[O1-Q05] 旧 runner 结果没有 modelInfo 时保持 unknown，不按父配置回填",
+        "[O0-D07] detached runner 对纯文本响应发出 usage 观察事件"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q06",
+      "automated": [
+        "[O1-Q06] 重复 model/usage 事件不重复推进快照",
+        "[O1-Q06] run.json 往返保留 modelInfo，畸形 optional 降级但不改变终态",
+        "[O0-D02] result envelope 保留可选 modelInfo，而不是静默丢弃",
+        "[O0-D08] result envelope 保留 observation 绑定，恢复路径才能截断旧 attempt"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q07",
+      "automated": [
+        "[O1-Q07] 新 attempt 不继承旧 modelInfo；projection 只展示本 attempt 的事实",
+        "[O1-Q07] configured 不把 inherit 当模型，resolved 来自调用方真实解析"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q08",
+      "automated": [
+        "[O1-Q08] configured/resolved/observed 分来源合并，observed 不覆盖 resolved",
+        "[O1-Q08] observed 与 resolved 不一致时明确标 observed，Thinking 不猜测",
+        "[O1-Q08] 只有 configured 时显示配置值；没有事实时为 unknown",
+        "[O1-Q08] 畸形/超长/控制字符字段降级丢弃，不携带秘密或异常身份",
+        "[O1-Q06/Q08] result envelope 的 modelInfo/observation 在恢复时并入且不改变执行结论"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q09",
+      "automated": [
+        "[O1-Q09] Overview 显示模型摘要与来源明细",
+        "[O1-Q09] Task Card 与工具结果展示真实模型，不显示 unknown 占位",
+        "[O1-Q09] Runs/Overview 的模型文字来自同一 attempt 的 modelInfo",
+        "[O1-Q09] Transcript 头显示同一 attempt 的模型摘要",
+        "[O1-Q09] legacy 记录无 modelInfo 时显示 unknown，不按当前配置回填"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q10",
+      "automated": [
+        "[O1-Q10] 模型可见 receipt 文本不新增 modelInfo 字段，UI details 保留"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q11",
+      "automated": [
+        "[O2-Q11] 同名并行工具按 toolCallId/key 独立成卡"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q12",
+      "automated": [
+        "[O2-Q12] 长命令/CJK/emoji/代码按真实宽度折行，不静默截断",
+        "[O2-Q12] 32KiB/64KiB 上限有显式截断标记",
+        "[O2-Q12] 行数安全上限有显式提示",
+        "[O2-Q11/Q12] 缺失结果不把状态当正文；展开显示完整正文"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q13",
+      "automated": [
+        "[O2-Q13] 0–240 列安全，ANSI/OSC/DCS/bidi 不进入渲染结果",
+        "[O2-Q13] Markdown 原始 HTML 只作为净化文本展示",
+        "[O2-Q13] 真实 read/write/edit/bash 记录可渲染且宽度有界"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q14",
+      "automated": [
+        "[O3-Q14] startAnchor 三态：未知不可读，genesis 需要显式证明与 header",
+        "[O3-Q14] resume A/B、兄弟分支、end==start 与 compaction 路径只取已证明分支"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q15",
+      "automated": [
+        "[O3-Q15] 超过 2MiB 的窗口自动回溯到 start/end，仍只保留有界记录",
+        "[O3-Q15] 不完整 UTF-8/尾行不污染已提交记录",
+        "[O3-Q14/Q15] 断链、环、重复 ID、缺失 parent、窗口外 anchor 都不冒充 exact"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q16",
+      "automated": [
+        "[O3-Q16] 同大小替换按 inode/mtime 指纹失效缓存",
+        "[O3-Q16] observation 文件按 ref/nonce/root/schema 校验后才可恢复"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q17",
+      "automated": [
+        "[O3-Q17/Q18] foreground 纯文本消息以 start/end anchor 读取为 exact",
+        "[O3-Q17/Q18] detached 纯文本消息落盘 observation.json 后可精确读取",
+        "[O3-Q17] gap 后强制 catching-up，并在下一次读取后清除",
+        "[O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q18",
+      "automated": [
+        "[O3-Q18] foreground provider 失败仍记录终态 anchor，已提交文本可读",
+        "[O3-Q18] 旧 runner 没有 observation 文件时不伪造 exact",
+        "[O3-Q17/Q18] foreground 纯文本消息以 start/end anchor 读取为 exact",
+        "[O3-Q17/Q18] detached 纯文本消息落盘 observation.json 后可精确读取",
+        "[O0-D08] result envelope 保留 observation 绑定，恢复路径才能截断旧 attempt"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q19",
+      "automated": [
+        "[O3-Q19] observer 单 in-flight 串行读取并发 flush",
+        "[O3-Q19] stop 后迟到读取不再回调 UI",
+        "[O0-D05] transcript 打开后刷新会重新获取可信绑定",
+        "[O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q20",
+      "automated": [
+        "[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q21",
+      "automated": [
+        "[O4-Q21] 子页高亮真实来源页，Agents Enter 显示角色定义",
+        "[O4-Q21] 空 Runs/History 不残留旧详情"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q22",
+      "automated": [
+        "[O4-Q22] 分组排序 time/agent/state 真实生效且成员顺序稳定",
+        "[O4-Q22] 过滤支持模型/name，missing 成员不进入可操作选择"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q23",
+      "automated": [
+        "[O4-Q23] Overview 显示成员 name/role、真实 partial usage，失联 elapsed 不无限增长"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q24",
+      "automated": [
+        "[O4-Q24] Transcript 搜索 n/N 与每次打开保留位置"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q25",
+      "automated": [
+        "[O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q26",
+      "automated": [
+        "[O5-Q26] 生产 UI 只从 pi-ui root 导入，不直接依赖 pi-tui",
+        "[O5-Q26] 生产入口不使用旧 dashboard/inspector 渲染器",
+        "[O5-Q26] Hub 不手拼通用边框或重复状态映射"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q27",
+      "automated": [
+        "[O5-Q27] UI render 不直接导入文件系统",
+        "[O5-Q27] Hub 快照按事件失效，render 不重复调用 host",
+        "[O5-Q27] close 释放订阅与 transcript reader"
+      ],
+      "manual": []
+    },
+    {
+      "id": "Q28",
+      "automated": [
+        "[O6-Q28] 实际打包候选 bundle 可在真实 Pi busy 时加载"
+      ],
+      "manual": [
+        {
+          "id": "Q28.packed-host",
+          "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
+          "allowMissingEvidence": true,
+          "stage": "postinstall"
+        }
+      ]
+    },
+    {
+      "id": "Q29",
+      "automated": [],
+      "manual": [
+        {
+          "id": "Q29.visual",
+          "evidence": "../../evidence/o6/2026-12-10-visual.md",
+          "allowMissingEvidence": true,
+          "stage": "postinstall"
+        }
+      ]
+    },
+    {
+      "id": "Q30",
+      "automated": [],
+      "manual": [
+        {
+          "id": "Q30.review",
+          "evidence": "../../evidence/o6/2026-12-10-review.md",
+          "allowMissingEvidence": true,
+          "stage": "postinstall"
+        }
+      ]
     }
   ],
   "candidates": {
     "pi-ui": {
-      "file": "candidates/jackice-pi-ui-0.11.1.tgz",
-      "version": "0.11.1",
-      "sha256": "d8d6b54d54aca0a8c84bc4c144a329dbc651f771f96758cd7cf935920555bb65"
+      "file": "candidates/jackice-pi-ui-0.11.3.tgz",
+      "version": "0.11.3",
+      "sha256": "6cc92206b0d598dbaffdc9534fd9398f99602a59af570a139d025524c10f9786"
     },
     "pi-subagents": {
-      "file": "candidates/jackice-pi-subagents-0.3.0.tgz",
-      "version": "0.3.0",
-      "sha256": "3f8a44584e6338e12b630d09d4957fc08765a262efd4ff5454d9b404c805f2df",
+      "file": "candidates/jackice-pi-subagents-0.3.7.tgz",
+      "version": "0.3.7",
+      "sha256": "c3f73d023be1654fa51dd5ef12e6f180219ea1e3826519bb4b75d4089b7fdddc",
       "bundleProvenance": true
     }
-  }
+  },
+  "requiredIds": [
+    "U01",
+    "U02",
+    "U03",
+    "U04",
+    "U05",
+    "U06",
+    "U07",
+    "U08",
+    "U09",
+    "U10",
+    "U11",
+    "U12",
+    "U13",
+    "U14",
+    "U15",
+    "U16",
+    "U17",
+    "U18",
+    "U19",
+    "U20",
+    "U21",
+    "U22",
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "Q09",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "Q25",
+    "Q26",
+    "Q27",
+    "Q28",
+    "Q29",
+    "Q30"
+  ]
 }
