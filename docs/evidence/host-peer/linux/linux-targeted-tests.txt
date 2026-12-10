@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: detached backend spawns a separate process and reads its result
+ok 1 - detached backend spawns a separate process and reads its result
+  ---
+  duration_ms: 313.74999
+  type: 'test'
+  ...
+# Subtest: real detached runner executes a child session
+ok 2 - real detached runner executes a child session
+  ---
+  duration_ms: 7386.133633
+  type: 'test'
+  ...
+# Subtest: [T17] detached child survives the parent process exit
+ok 3 - [T17] detached child survives the parent process exit
+  ---
+  duration_ms: 887.960608
+  type: 'test'
+  ...
+# Subtest: takeover invalidates the old detached controller and the new epoch can cancel
+ok 4 - takeover invalidates the old detached controller and the new epoch can cancel
+  ---
+  duration_ms: 3571.992286
+  type: 'test'
+  ...
+# Subtest: [T17] reattaches to a running detached runner and cancels it
+ok 5 - [T17] reattaches to a running detached runner and cancels it
+  ---
+  duration_ms: 4623.687893
+  type: 'test'
+  ...
+# Subtest: [T13] a detached result with the wrong nonce is not adopted
+ok 6 - [T13] a detached result with the wrong nonce is not adopted
+  ---
+  duration_ms: 337.229392
+  type: 'test'
+  ...
+# Subtest: refuses a production runner without its bootstrap entry
+ok 7 - refuses a production runner without its bootstrap entry
+  ---
+  duration_ms: 4.315731
+  type: 'test'
+  ...
+# Subtest: refuses background start when no verified Pi host is available
+ok 8 - refuses background start when no verified Pi host is available
+  ---
+  duration_ms: 1.516506
+  type: 'test'
+  ...
+# Subtest: reports a bootstrap host rejection without waiting for the ready timeout
+ok 9 - reports a bootstrap host rejection without waiting for the ready timeout
+  ---
+  duration_ms: 23.370406
+  type: 'test'
+  ...
+# Subtest: records the verified host binding in the private manifest
+ok 10 - records the verified host binding in the private manifest
+  ---
+  duration_ms: 723.943365
+  type: 'test'
+  ...
+# Subtest: treats a child that wrote ready and exited immediately as started
+ok 11 - treats a child that wrote ready and exited immediately as started
+  ---
+  duration_ms: 54.138802
+  type: 'test'
+  ...
+# Subtest: anchors only the runner artifact host imports and ignores shadow packages
+ok 12 - anchors only the runner artifact host imports and ignores shadow packages
+  ---
+  duration_ms: 36.872377
+  type: 'test'
+  ...
+# Subtest: probes the host from the real CLI entry and version range
+ok 13 - probes the host from the real CLI entry and version range
+  ---
+  duration_ms: 3.917365
+  type: 'test'
+  ...
+# Subtest: rejects a CLI that the package bin does not own
+ok 14 - rejects a CLI that the package bin does not own
+  ---
+  duration_ms: 2.08595
+  type: 'test'
+  ...
+# Subtest: rejects unsupported host versions and mismatched manifest bindings
+ok 15 - rejects unsupported host versions and mismatched manifest bindings
+  ---
+  duration_ms: 1.531172
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18935.947505

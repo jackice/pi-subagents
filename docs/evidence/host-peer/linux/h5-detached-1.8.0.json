@@ -1,0 +1,40 @@
+{
+  "host": "1.8.0",
+  "bundle": "/tmp/matrix/ext/node_modules/@jackice/pi-subagents/bundle/index.js",
+  "runId": "7f32e733-c2e8-57a6-86c4-22e8434b05e8",
+  "attemptId": "b04bd27f-3dae-58a6-980b-7bb1fb352559",
+  "sharedSession": "/tmp/h5-detached-ts_jc6u6/agent/subagents/sessions/2026-12-10T15-11-40-214Z_01a26082-94b6-76da-9dcf-e66e031ac2e7.jsonl",
+  "reattachedVisible": [
+    " Press ctrl+o to show full startup help and loaded resources.",
+    " Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
+    "[Extensions]",
+    "  bundle, h5-busy-probe.ts",
+    " Warning: fdH5_TRANSCRIPT_PROBE",
+    " Warning: riFILE=2026-12-10T15-11-40-214Z_01a26082-94b6-76da-9dcf-e66e031ac2e7.jsonl",
+    "            BOUND=yes",
+    "            LINES=7",
+    " Run H5 detaHAS_READ=true",
+    "            HAS_TOOL=true",
+    "            RUN=7f32e733-c2e8-57a6-86c4-22e8434b05e8",
+    " ╭─ Task ───ATTEMPT=b04bd27f-3dae-58a6-980b-7bb1fb352559                                                    ackground ╮",
+    " │ H5 busy pSTATE=running                                                                                             │",
+    " │ ○ SlowChiSESSIONPATH=no                                                                                            │",
+    " │ … Expand OBSERVATION=yes                                                                                           │",
+    " ╰──────────ATTEMPTS=1                                                                                      ──────────╯",
+    "            r: refresh · Esc: back",
+    " H5_BG_DONE",
+    "Subagents: 1 running",
+    "SlowChild      running      0:04 · read · H5 busy probe",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "/tmp/h5-detached-ts_jc6u6",
+    "↓39 R771 W921 CH83.7% 0.7%/128k (auto)                                                                             local"
+  ],
+  "terminal": [
+    {
+      "attemptId": "b04bd27f-3dae-58a6-980b-7bb1fb352559",
+      "state": "succeeded"
+    }
+  ],
+  "note": "phase A parent killed; phase B new process reattached and observed the same detached attempt"
+}

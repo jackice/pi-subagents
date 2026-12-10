@@ -1,0 +1,3649 @@
+TAP version 13
+# Subtest: [U02] stale exact ref cannot control its run’s replacement attempt
+ok 1 - [U02] stale exact ref cannot control its run’s replacement attempt
+  ---
+  duration_ms: 2.684603
+  type: 'test'
+  ...
+# Subtest: [U02] a late cancel ACK cannot mark the replacement attempt as cancelling
+ok 2 - [U02] a late cancel ACK cannot mark the replacement attempt as cancelling
+  ---
+  duration_ms: 8.568464
+  type: 'test'
+  ...
+# Subtest: [U03] an unknown cancellation cannot supersede the runner’s result
+ok 3 - [U03] an unknown cancellation cannot supersede the runner’s result
+  ---
+  duration_ms: 0.726108
+  type: 'test'
+  ...
+# Subtest: [U03] concurrent and restarted dispatch cannot resend a lost ACK or accept conflicting payloads
+ok 4 - [U03] concurrent and restarted dispatch cannot resend a lost ACK or accept conflicting payloads
+  ---
+  duration_ms: 7.019834
+  type: 'test'
+  ...
+# Subtest: [U03] legacy Facade receipts are never resent or mistaken for an ACK
+ok 5 - [U03] legacy Facade receipts are never resent or mistaken for an ACK
+  ---
+  duration_ms: 5.487954
+  type: 'test'
+  ...
+# Subtest: [U02] starting and queued cancellation only acknowledge the local latch
+ok 6 - [U02] starting and queued cancellation only acknowledge the local latch
+  ---
+  duration_ms: 10.698121
+  type: 'test'
+  ...
+# Subtest: [U02] local foreground controls do not claim remote delivery or confirmed cleanup
+ok 7 - [U02] local foreground controls do not claim remote delivery or confirmed cleanup
+  ---
+  duration_ms: 1.524422
+  type: 'test'
+  ...
+# Subtest: [U03] Unix socket accepts only the ACK matching exact attempt, nonce, sequence and command ID
+ok 8 - [U03] Unix socket accepts only the ACK matching exact attempt, nonce, sequence and command ID
+  ---
+  duration_ms: 2.694853
+  type: 'test'
+  ...
+# Subtest: new durable admission is observed before any member update, without replay notifications
+ok 9 - new durable admission is observed before any member update, without replay notifications
+  ---
+  duration_ms: 2.878682
+  type: 'test'
+  ...
+# Subtest: detached backend spawns a separate process and reads its result
+ok 10 - detached backend spawns a separate process and reads its result
+  ---
+  duration_ms: 315.608488
+  type: 'test'
+  ...
+# Subtest: real detached runner executes a child session
+ok 11 - real detached runner executes a child session
+  ---
+  duration_ms: 5598.308658
+  type: 'test'
+  ...
+# Subtest: [T17] detached child survives the parent process exit
+ok 12 - [T17] detached child survives the parent process exit
+  ---
+  duration_ms: 925.85871
+  type: 'test'
+  ...
+# Subtest: takeover invalidates the old detached controller and the new epoch can cancel
+ok 13 - takeover invalidates the old detached controller and the new epoch can cancel
+  ---
+  duration_ms: 5655.63376
+  type: 'test'
+  ...
+# Subtest: [T17] reattaches to a running detached runner and cancels it
+ok 14 - [T17] reattaches to a running detached runner and cancels it
+  ---
+  duration_ms: 5698.342123
+  type: 'test'
+  ...
+# Subtest: [T13] a detached result with the wrong nonce is not adopted
+ok 15 - [T13] a detached result with the wrong nonce is not adopted
+  ---
+  duration_ms: 319.028199
+  type: 'test'
+  ...
+# Subtest: refuses a production runner without its bootstrap entry
+ok 16 - refuses a production runner without its bootstrap entry
+  ---
+  duration_ms: 3.958781
+  type: 'test'
+  ...
+# Subtest: refuses background start when no verified Pi host is available
+ok 17 - refuses background start when no verified Pi host is available
+  ---
+  duration_ms: 1.339218
+  type: 'test'
+  ...
+# Subtest: reports a bootstrap host rejection without waiting for the ready timeout
+ok 18 - reports a bootstrap host rejection without waiting for the ready timeout
+  ---
+  duration_ms: 24.92366
+  type: 'test'
+  ...
+# Subtest: records the verified host binding in the private manifest
+ok 19 - records the verified host binding in the private manifest
+  ---
+  duration_ms: 705.404262
+  type: 'test'
+  ...
+# Subtest: treats a child that wrote ready and exited immediately as started
+ok 20 - treats a child that wrote ready and exited immediately as started
+  ---
+  duration_ms: 44.800523
+  type: 'test'
+  ...
+# Subtest: durable facade controls a UDS runner across processes and restores receipts
+ok 21 - durable facade controls a UDS runner across processes and restores receipts
+  ---
+  duration_ms: 169.467155
+  type: 'test'
+  ...
+# Subtest: [T15] event stream reconnects and replays missed events; history gap resyncs
+ok 22 - [T15] event stream reconnects and replays missed events; history gap resyncs
+  ---
+  duration_ms: 90.405277
+  type: 'test'
+  ...
+# Subtest: facade hello, list, inspect and stale epoch
+ok 23 - facade hello, list, inspect and stale epoch
+  ---
+  duration_ms: 7.638194
+  type: 'test'
+  ...
+# Subtest: facade exposes confirmCleanup with owner checks
+ok 24 - facade exposes confirmCleanup with owner checks
+  ---
+  duration_ms: 7.27312
+  type: 'test'
+  ...
+# Subtest: facade wait/reuse/resume/followUp enforce state and register children
+ok 25 - facade wait/reuse/resume/followUp enforce state and register children
+  ---
+  duration_ms: 1.280303
+  type: 'test'
+  ...
+# Subtest: facade rejects oversized payloads and replays duplicate request ids once
+ok 26 - facade rejects oversized payloads and replays duplicate request ids once
+  ---
+  duration_ms: 26.067674
+  type: 'test'
+  ...
+# Subtest: facade spawn acquires a worktree lease and uses its cwd
+ok 27 - facade spawn acquires a worktree lease and uses its cwd
+  ---
+  duration_ms: 0.879479
+  type: 'test'
+  ...
+# Subtest: facade confirmCleanup returns the terminal run
+ok 28 - facade confirmCleanup returns the terminal run
+  ---
+  duration_ms: 0.687067
+  type: 'test'
+  ...
+# Subtest: [T67] facade spawn replays the committed admission instead of dispatching twice
+ok 29 - [T67] facade spawn replays the committed admission instead of dispatching twice
+  ---
+  duration_ms: 8.040309
+  type: 'test'
+  ...
+# Subtest: [T67] resume replays through admission without creating a second attempt
+ok 30 - [T67] resume replays through admission without creating a second attempt
+  ---
+  duration_ms: 1.305469
+  type: 'test'
+  ...
+# Subtest: [T04] facade control enforces session and branch ownership when a session manager exists
+ok 31 - [T04] facade control enforces session and branch ownership when a session manager exists
+  ---
+  duration_ms: 4.736762
+  type: 'test'
+  ...
+# Subtest: [T67] spawn replay rejects a different digest and a foreign owner
+ok 32 - [T67] spawn replay rejects a different digest and a foreign owner
+  ---
+  duration_ms: 6.976751
+  type: 'test'
+  ...
+# Subtest: [T67] spawn replay from another branch is rejected
+ok 33 - [T67] spawn replay from another branch is rejected
+  ---
+  duration_ms: 3.232424
+  type: 'test'
+  ...
+# Subtest: [T67] spawn replay with a branch-scoped admission and no current leaf fails closed
+ok 34 - [T67] spawn replay with a branch-scoped admission and no current leaf fails closed
+  ---
+  duration_ms: 2.856099
+  type: 'test'
+  ...
+# Subtest: [H1-02][U03] durable spawn replay never substitutes a newer sibling attempt
+ok 35 - [H1-02][U03] durable spawn replay never substitutes a newer sibling attempt
+  ---
+  duration_ms: 9.014579
+  type: 'test'
+  ...
+# Subtest: [H1-03] facade exact controls reject stale attempts and replay control receipts
+ok 36 - [H1-03] facade exact controls reject stale attempts and replay control receipts
+  ---
+  duration_ms: 5.131504
+  type: 'test'
+  ...
+# Subtest: [H1-03] facade historical inspect uses the exact attempt reader
+ok 37 - [H1-03] facade historical inspect uses the exact attempt reader
+  ---
+  duration_ms: 0.831147
+  type: 'test'
+  ...
+# Subtest: [H1-03] owner open recovers a token after ACK loss and fences generation
+ok 38 - [H1-03] owner open recovers a token after ACK loss and fences generation
+  ---
+  duration_ms: 11.05703
+  type: 'test'
+  ...
+# Subtest: [H6-03] owner close refuses while runs or workspace claims remain
+ok 39 - [H6-03] owner close refuses while runs or workspace claims remain
+  ---
+  duration_ms: 6.192228
+  type: 'test'
+  ...
+# Preparing worktree (detached HEAD ff2898c)
+# Subtest: [H6-03] facade exposes owner-scoped managed workspace open/close
+ok 40 - [H6-03] facade exposes owner-scoped managed workspace open/close
+  ---
+  duration_ms: 56.989151
+  type: 'test'
+  ...
+# Subtest: facade delegate returns an immutable receipt and replays by operationId
+ok 41 - facade delegate returns an immutable receipt and replays by operationId
+  ---
+  duration_ms: 9.690104
+  type: 'test'
+  ...
+# Subtest: anchors only the runner artifact host imports and ignores shadow packages
+ok 42 - anchors only the runner artifact host imports and ignores shadow packages
+  ---
+  duration_ms: 38.361467
+  type: 'test'
+  ...
+# Subtest: [T13] launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist
+ok 43 - [T13] launch intent gap is unknown/interrupted and duplicate spawn is refused; events persist
+  ---
+  duration_ms: 795.546378
+  type: 'test'
+  ...
+# Subtest: [H5-02] module load order does not change journal behavior or durable state
+ok 44 - [H5-02] module load order does not change journal behavior or durable state
+  ---
+  duration_ms: 96.364344
+  type: 'test'
+  ...
+# Subtest: [O0-D07] detached runner 对纯文本响应发出 usage 观察事件
+ok 45 - [O0-D07] detached runner 对纯文本响应发出 usage 观察事件
+  ---
+  duration_ms: 460.204357
+  type: 'test'
+  ...
+# Subtest: [O0-D08] result envelope 保留 observation 绑定，恢复路径才能截断旧 attempt
+ok 46 - [O0-D08] result envelope 保留 observation 绑定，恢复路径才能截断旧 attempt
+  ---
+  duration_ms: 0.404824
+  type: 'test'
+  ...
+# Subtest: [O1-Q04] explicit 模型/Thinking 以实际传入 SDK 的值为 resolved，并观察真实响应模型
+ok 47 - [O1-Q04] explicit 模型/Thinking 以实际传入 SDK 的值为 resolved，并观察真实响应模型
+  ---
+  duration_ms: 29.267349
+  type: 'test'
+  ...
+# Subtest: [O1-Q04] inherit 使用当前父模型，Thinking 取父级级别
+ok 48 - [O1-Q04] inherit 使用当前父模型，Thinking 取父级级别
+  ---
+  duration_ms: 12.483121
+  type: 'test'
+  ...
+# Subtest: [O1-Q04] SDK setup 失败不发送 resolved，也不发起模型请求
+ok 49 - [O1-Q04] SDK setup 失败不发送 resolved，也不发起模型请求
+  ---
+  duration_ms: 3.979906
+  type: 'test'
+  ...
+# Subtest: [O1-Q05] detached runner 结果与事件携带真实 resolved/observed 模型
+ok 50 - [O1-Q05] detached runner 结果与事件携带真实 resolved/observed 模型
+  ---
+  duration_ms: 702.64991
+  type: 'test'
+  ...
+# Subtest: [O1-Q05] 旧 runner 结果没有 modelInfo 时保持 unknown，不按父配置回填
+ok 51 - [O1-Q05] 旧 runner 结果没有 modelInfo 时保持 unknown，不按父配置回填
+  ---
+  duration_ms: 5.688532
+  type: 'test'
+  ...
+# Subtest: [O1-Q06] 重复 model/usage 事件不重复推进快照
+ok 52 - [O1-Q06] 重复 model/usage 事件不重复推进快照
+  ---
+  duration_ms: 1.55063
+  type: 'test'
+  ...
+# Subtest: [O1-Q06] run.json 往返保留 modelInfo，畸形 optional 降级但不改变终态
+ok 53 - [O1-Q06] run.json 往返保留 modelInfo，畸形 optional 降级但不改变终态
+  ---
+  duration_ms: 36.576426
+  type: 'test'
+  ...
+# Subtest: [O1-Q06/Q08] result envelope 的 modelInfo/observation 在恢复时并入且不改变执行结论
+ok 54 - [O1-Q06/Q08] result envelope 的 modelInfo/observation 在恢复时并入且不改变执行结论
+  ---
+  duration_ms: 19.44029
+  type: 'test'
+  ...
+# Subtest: [O1-Q07] 新 attempt 不继承旧 modelInfo；projection 只展示本 attempt 的事实
+ok 55 - [O1-Q07] 新 attempt 不继承旧 modelInfo；projection 只展示本 attempt 的事实
+  ---
+  duration_ms: 0.824856
+  type: 'test'
+  ...
+# Subtest: [O3-Q17/Q18] foreground 纯文本消息以 start/end anchor 读取为 exact
+ok 56 - [O3-Q17/Q18] foreground 纯文本消息以 start/end anchor 读取为 exact
+  ---
+  duration_ms: 22.984914
+  type: 'test'
+  ...
+# Subtest: [O3-Q18] foreground provider 失败仍记录终态 anchor，已提交文本可读
+ok 57 - [O3-Q18] foreground provider 失败仍记录终态 anchor，已提交文本可读
+  ---
+  duration_ms: 11.857511
+  type: 'test'
+  ...
+# Subtest: [O3-Q17/Q18] detached 纯文本消息落盘 observation.json 后可精确读取
+ok 58 - [O3-Q17/Q18] detached 纯文本消息落盘 observation.json 后可精确读取
+  ---
+  duration_ms: 482.535745
+  type: 'test'
+  ...
+# Subtest: [O3-Q18] 旧 runner 没有 observation 文件时不伪造 exact
+ok 59 - [O3-Q18] 旧 runner 没有 observation 文件时不伪造 exact
+  ---
+  duration_ms: 0.397408
+  type: 'test'
+  ...
+# Subtest: [F04-Q17] real SDK committed text is readable through the live binding before result settles
+ok 60 - [F04-Q17] real SDK committed text is readable through the live binding before result settles
+  ---
+  duration_ms: 60.608273
+  type: 'test'
+  ...
+# Subtest: [T40] the published tarball must not ship or register bundled skills
+ok 61 - [T40] the published tarball must not ship or register bundled skills
+  ---
+  duration_ms: 148.587233
+  type: 'test'
+  ...
+# Subtest: [H5-02] parent SIGKILL leaves a live detached runner fenced until evidenced cleanup
+ok 62 - [H5-02] parent SIGKILL leaves a live detached runner fenced until evidenced cleanup
+  ---
+  duration_ms: 1099.881758
+  type: 'test'
+  ...
+# Subtest: [T11] kills uncooperative descendants with TERM then KILL
+ok 63 - [T11] kills uncooperative descendants with TERM then KILL
+  ---
+  duration_ms: 483.989502
+  type: 'test'
+  ...
+# Subtest: [T11] kills an orphaned process group after its leader exits
+ok 64 - [T11] kills an orphaned process group after its leader exits
+  ---
+  duration_ms: 143.125737
+  type: 'test'
+  ...
+# Subtest: HUD renders ANSI output inside a real PTY at multiple widths
+ok 65 - HUD renders ANSI output inside a real PTY at multiple widths # SKIP
+  ---
+  duration_ms: 0.28816
+  type: 'test'
+  ...
+# Subtest: [O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续
+ok 66 - [O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续 # SKIP
+  ---
+  duration_ms: 0.251494
+  type: 'test'
+  ...
+# Subtest: [O6-Q28] 实际打包候选 bundle 可在真实 Pi busy 时加载
+ok 67 - [O6-Q28] 实际打包候选 bundle 可在真实 Pi busy 时加载 # SKIP
+  ---
+  duration_ms: 0.039416
+  type: 'test'
+  ...
+# Subtest: [H5-02] SIGKILLed detached runner leaves a claimed slot that only evidenced cleanup releases
+ok 68 - [H5-02] SIGKILLed detached runner leaves a claimed slot that only evidenced cleanup releases
+  ---
+  duration_ms: 809.4008
+  type: 'test'
+  ...
+# Subtest: real child session runs in a UDS process under a controller lease
+ok 69 - real child session runs in a UDS process under a controller lease
+  ---
+  duration_ms: 449.9706
+  type: 'test'
+  ...
+# Subtest: lease renewal keeps control; takeover epoch invalidates the old controller
+ok 70 - lease renewal keeps control; takeover epoch invalidates the old controller
+  ---
+  duration_ms: 425.213477
+  type: 'test'
+  ...
+# Subtest: controller disconnect does not stop the runner; a new epoch takes over
+ok 71 - controller disconnect does not stop the runner; a new epoch takes over
+  ---
+  duration_ms: 413.638084
+  type: 'test'
+  ...
+# Subtest: control request retries after disconnect and command ids are idempotent
+ok 72 - control request retries after disconnect and command ids are idempotent
+  ---
+  duration_ms: 528.643112
+  type: 'test'
+  ...
+# Subtest: command id dedupe survives runner restart
+ok 73 - command id dedupe survives runner restart
+  ---
+  duration_ms: 847.831599
+  type: 'test'
+  ...
+# Subtest: accepted-only command is refused as unknown after restart
+ok 74 - accepted-only command is refused as unknown after restart
+  ---
+  duration_ms: 412.63865
+  type: 'test'
+  ...
+# Subtest: [T74] the release registers only the task tool and keeps the /subagents commands
+ok 75 - [T74] the release registers only the task tool and keeps the /subagents commands
+  ---
+  duration_ms: 1.28972
+  type: 'test'
+  ...
+# Subtest: [T64] repair CLI dry-run is read-only and reports the plan
+ok 76 - [T64] repair CLI dry-run is read-only and reports the plan
+  ---
+  duration_ms: 40.532415
+  type: 'test'
+  ...
+# Subtest: [T64] repair CLI apply requires offline confirmation (exit 3)
+ok 77 - [T64] repair CLI apply requires offline confirmation (exit 3)
+  ---
+  duration_ms: 81.873895
+  type: 'test'
+  ...
+# Subtest: [T64] repair CLI rejects cleanup confirmation without usable evidence (exit 3)
+ok 78 - [T64] repair CLI rejects cleanup confirmation without usable evidence (exit 3)
+  ---
+  duration_ms: 75.959119
+  type: 'test'
+  ...
+# Subtest: [T64] repair CLI exits 2 on unknown arguments
+ok 79 - [T64] repair CLI exits 2 on unknown arguments
+  ---
+  duration_ms: 41.527434
+  type: 'test'
+  ...
+# Subtest: [T55] reviewer runs get a bounded evidence package in the attempt directory
+ok 80 - [T55] reviewer runs get a bounded evidence package in the attempt directory
+  ---
+  duration_ms: 51.096499
+  type: 'test'
+  ...
+# Subtest: [T55] non-reviewer roles do not get review evidence
+ok 81 - [T55] non-reviewer roles do not get review evidence
+  ---
+  duration_ms: 18.125696
+  type: 'test'
+  ...
+# Subtest: [T56] reviewer evidence is not produced for a non-git directory but the run still fails closed on verdict
+ok 82 - [T56] reviewer evidence is not produced for a non-git directory but the run still fails closed on verdict
+  ---
+  duration_ms: 14.142373
+  type: 'test'
+  ...
+# Subtest: [T56] evidence that changes during the review invalidates the result
+ok 83 - [T56] evidence that changes during the review invalidates the result
+  ---
+  duration_ms: 27.549473
+  type: 'test'
+  ...
+# Subtest: SDK backend loads the approval gate before allowing bash
+ok 84 - SDK backend loads the approval gate before allowing bash # SKIP GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate
+  ---
+  duration_ms: 0.253452
+  type: 'test'
+  ...
+# Subtest: dangerous bash is denied before spawn
+ok 85 - dangerous bash is denied before spawn # SKIP GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate
+  ---
+  duration_ms: 0.036332
+  type: 'test'
+  ...
+# Subtest: uv guard blocks pip before spawn
+ok 86 - uv guard blocks pip before spawn # SKIP GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate
+  ---
+  duration_ms: 0.027124
+  type: 'test'
+  ...
+# Subtest: unparsed command substitution is denied before spawn
+ok 87 - unparsed command substitution is denied before spawn # SKIP GATE_FIXTURE_MISSING: set PI_APPROVAL_GATE_PATH or install @jackice/pi-approval-gate
+  ---
+  duration_ms: 0.027457
+  type: 'test'
+  ...
+# Subtest: SDK backend runs a real child session with an exact read tool
+ok 88 - SDK backend runs a real child session with an exact read tool
+  ---
+  duration_ms: 27.234314
+  type: 'test'
+  ...
+# Subtest: validates structured output JSON against outputSchema
+ok 89 - validates structured output JSON against outputSchema
+  ---
+  duration_ms: 16.290156
+  type: 'test'
+  ...
+# Subtest: SDK backend rejects an unavailable tool before any provider request
+ok 90 - SDK backend rejects an unavailable tool before any provider request
+  ---
+  duration_ms: 8.62217
+  type: 'test'
+  ...
+# Subtest: loads a trusted extension and executes its declared tool
+ok 91 - loads a trusted extension and executes its declared tool
+  ---
+  duration_ms: 20.480474
+  type: 'test'
+  ...
+# Subtest: [T12] background without a detached runner fails closed instead of running inline
+ok 92 - [T12] background without a detached runner fails closed instead of running inline
+  ---
+  duration_ms: 3.669413
+  type: 'test'
+  ...
+# Subtest: [T12] prepare creates a session without any provider request; run starts exactly one
+ok 93 - [T12] prepare creates a session without any provider request; run starts exactly one
+  ---
+  duration_ms: 8.049434
+  type: 'test'
+  ...
+# Subtest: [T20] a tool outside the agent allowlist cannot be reached even if an extension registers it
+ok 94 - [T20] a tool outside the agent allowlist cannot be reached even if an extension registers it
+  ---
+  duration_ms: 5.679366
+  type: 'test'
+  ...
+# Subtest: [T25] resumed execution reports only its own usage, not the whole history
+ok 95 - [T25] resumed execution reports only its own usage, not the whole history
+  ---
+  duration_ms: 4.970924
+  type: 'test'
+  ...
+# Subtest: [T72] inline children can use the deterministic test provider
+ok 96 - [T72] inline children can use the deterministic test provider
+  ---
+  duration_ms: 7.573904
+  type: 'test'
+  ...
+# Subtest: [H1-04] generic caller schema returns structured data without engineering verdict
+ok 97 - [H1-04] generic caller schema returns structured data without engineering verdict
+  ---
+  duration_ms: 5.533411
+  type: 'test'
+  ...
+# Subtest: [H1-04] generic read-only scope allows the canonical root and rejects non-read tools
+ok 98 - [H1-04] generic read-only scope allows the canonical root and rejects non-read tools
+  ---
+  duration_ms: 5.266375
+  type: 'test'
+  ...
+# Subtest: [H3-02] managed workspace guard blocks file writes outside allowedRoots
+ok 99 - [H3-02] managed workspace guard blocks file writes outside allowedRoots
+  ---
+  duration_ms: 7.074207
+  type: 'test'
+  ...
+# Subtest: [T34] the runtime depends on pi-ui and never on pi-tui directly
+ok 100 - [T34] the runtime depends on pi-ui and never on pi-tui directly
+  ---
+  duration_ms: 0.442323
+  type: 'test'
+  ...
+# Subtest: [T34] the built bundle keeps pi-ui external so the host resolves one copy
+ok 101 - [T34] the built bundle keeps pi-ui external so the host resolves one copy
+  ---
+  duration_ms: 0.580694
+  type: 'test'
+  ...
+# Subtest: [T34] pi-ui is importable from a clean install and exposes the contract we use
+ok 102 - [T34] pi-ui is importable from a clean install and exposes the contract we use
+  ---
+  duration_ms: 23.850436
+  type: 'test'
+  ...
+# Subtest: [T62] verify-release script runs typecheck/build without tests or pack
+ok 103 - [T62] verify-release script runs typecheck/build without tests or pack
+  ---
+  duration_ms: 3597.830383
+  type: 'test'
+  ...
+# Subtest: [T62] verify-release rejects unknown flags with exit code 2
+ok 104 - [T62] verify-release rejects unknown flags with exit code 2
+  ---
+  duration_ms: 14.487324
+  type: 'test'
+  ...
+# Subtest: native write and edit run inside a leased worktree
+ok 105 - native write and edit run inside a leased worktree
+  ---
+  duration_ms: 39.235113
+  type: 'test'
+  ...
+# Subtest: [T03] admission commits once and every member is dispatched exactly once
+ok 106 - [T03] admission commits once and every member is dispatched exactly once
+  ---
+  duration_ms: 9.043786
+  type: 'test'
+  ...
+# Subtest: [T03] admission commit failure aborts the batch before any model or tool request
+ok 107 - [T03] admission commit failure aborts the batch before any model or tool request
+  ---
+  duration_ms: 1.061392
+  type: 'test'
+  ...
+# Subtest: [T03] replaying the same request returns the committed admission without redispatch
+ok 108 - [T03] replaying the same request returns the committed admission without redispatch
+  ---
+  duration_ms: 4.456311
+  type: 'test'
+  ...
+# Subtest: [T03] same admission id with different request content is a persistence conflict
+ok 109 - [T03] same admission id with different request content is a persistence conflict
+  ---
+  duration_ms: 5.657825
+  type: 'test'
+  ...
+# Subtest: [T03] a 4-member batch runs two at a time and queues the rest
+ok 110 - [T03] a 4-member batch runs two at a time and queues the rest
+  ---
+  duration_ms: 139.884355
+  type: 'test'
+  ...
+# Subtest: [T03] a member that fails registration is marked failed without starting
+ok 111 - [T03] a member that fails registration is marked failed without starting
+  ---
+  duration_ms: 4.531018
+  type: 'test'
+  ...
+# Subtest: [T03] queue admission counts durable queued records across processes
+ok 112 - [T03] queue admission counts durable queued records across processes
+  ---
+  duration_ms: 147.081727
+  type: 'test'
+  ...
+# Subtest: [T58] review verdicts are recorded without changing the execution state
+ok 113 - [T58] review verdicts are recorded without changing the execution state
+  ---
+  duration_ms: 5.310208
+  type: 'test'
+  ...
+# Subtest: [T08] finishing a run under lock contention releases the slot without crashing
+ok 114 - [T08] finishing a run under lock contention releases the slot without crashing
+  ---
+  duration_ms: 1339.387339
+  type: 'test'
+  ...
+# Subtest: [T08] confirming cleanup releases a retained unknown slot and unblocks the queue
+ok 115 - [T08] confirming cleanup releases a retained unknown slot and unblocks the queue
+  ---
+  duration_ms: 590.527522
+  type: 'test'
+  ...
+# Subtest: [T03] a pre-start persistence failure aborts the run before any backend start
+ok 116 - [T03] a pre-start persistence failure aborts the run before any backend start
+  ---
+  duration_ms: 3.91899
+  type: 'test'
+  ...
+# Subtest: [T03] a replayed admission rebuilds missing members as unavailable without redispatch
+ok 117 - [T03] a replayed admission rebuilds missing members as unavailable without redispatch
+  ---
+  duration_ms: 7.934854
+  type: 'test'
+  ...
+# Subtest: [T03] admission-only members are restored as queryable unavailable runs
+ok 118 - [T03] admission-only members are restored as queryable unavailable runs
+  ---
+  duration_ms: 6.176979
+  type: 'test'
+  ...
+# Subtest: [T66] restored admission members keep owner and branch
+ok 119 - [T66] restored admission members keep owner and branch
+  ---
+  duration_ms: 5.526119
+  type: 'test'
+  ...
+# Subtest: [T08] a confirmed cleanup retries the release when the slot was already marked unknown
+ok 120 - [T08] a confirmed cleanup retries the release when the slot was already marked unknown
+  ---
+  duration_ms: 1325.338089
+  type: 'test'
+  ...
+# Subtest: [T03] resolvedDigest covers resolved instructions and effective model
+ok 121 - [T03] resolvedDigest covers resolved instructions and effective model
+  ---
+  duration_ms: 13.484972
+  type: 'test'
+  ...
+# Subtest: [H1-02] operation receipt survives restart and replays original member refs without starts
+ok 122 - [H1-02] operation receipt survives restart and replays original member refs without starts
+  ---
+  duration_ms: 17.427504
+  type: 'test'
+  ...
+# Subtest: [H1-02] same operation with a different digest is rejected before any start
+ok 123 - [H1-02] same operation with a different digest is rejected before any start
+  ---
+  duration_ms: 12.161296
+  type: 'test'
+  ...
+# Subtest: [H1-02] prepared intent without admission is safely retried and committed once
+ok 124 - [H1-02] prepared intent without admission is safely retried and committed once
+  ---
+  duration_ms: 14.192497
+  type: 'test'
+  ...
+# Subtest: [H1-02] lost slot fence blocks backend start
+ok 125 - [H1-02] lost slot fence blocks backend start
+  ---
+  duration_ms: 2.026494
+  type: 'test'
+  ...
+# Subtest: [H1-02] replay returns original refs even when the effective config changed
+ok 126 - [H1-02] replay returns original refs even when the effective config changed
+  ---
+  duration_ms: 10.424961
+  type: 'test'
+  ...
+# Subtest: [H1-02] operation prepare failure aborts before admission and start
+ok 127 - [H1-02] operation prepare failure aborts before admission and start
+  ---
+  duration_ms: 1.428841
+  type: 'test'
+  ...
+# Subtest: [H1-04] generic operation results keep structured data without deriving a verdict
+ok 128 - [H1-04] generic operation results keep structured data without deriving a verdict
+  ---
+  duration_ms: 9.673812
+  type: 'test'
+  ...
+# Subtest: [H1-04] generic service stages trusted inputs and exposes them to the backend scope
+ok 129 - [H1-04] generic service stages trusted inputs and exposes them to the backend scope
+  ---
+  duration_ms: 16.793602
+  type: 'test'
+  ...
+# Subtest: [T03] admission commit is write-once and idempotent for the same request
+ok 130 - [T03] admission commit is write-once and idempotent for the same request
+  ---
+  duration_ms: 8.889914
+  type: 'test'
+  ...
+# Subtest: [T03] same admissionId with a different request digest is a conflict
+ok 131 - [T03] same admissionId with a different request digest is a conflict
+  ---
+  duration_ms: 5.291083
+  type: 'test'
+  ...
+# Subtest: [T03] invalid admissions are rejected before anything is written
+ok 132 - [T03] invalid admissions are rejected before anything is written
+  ---
+  duration_ms: 1.341094
+  type: 'test'
+  ...
+# Subtest: [T03] corrupt admission file is quarantined and reported, not silently dropped
+ok 133 - [T03] corrupt admission file is quarantined and reported, not silently dropped
+  ---
+  duration_ms: 3.943823
+  type: 'test'
+  ...
+# Subtest: [T05] replay lookup is rebuilt from committed admissions only
+ok 134 - [T05] replay lookup is rebuilt from committed admissions only
+  ---
+  duration_ms: 5.183419
+  type: 'test'
+  ...
+# Subtest: [T03] committed admissions survive without the derived run index
+ok 135 - [T03] committed admissions survive without the derived run index
+  ---
+  duration_ms: 3.767411
+  type: 'test'
+  ...
+# Subtest: parses old-format agent frontmatter
+ok 136 - parses old-format agent frontmatter
+  ---
+  duration_ms: 0.948852
+  type: 'test'
+  ...
+# Subtest: rejects bad ids, wildcard tools, empty tools, unknown fields, and duplicate keys
+ok 137 - rejects bad ids, wildcard tools, empty tools, unknown fields, and duplicate keys
+  ---
+  duration_ms: 0.173038
+  type: 'test'
+  ...
+# Subtest: loads user agents and lets trusted project override the same id
+ok 138 - loads user agents and lets trusted project override the same id
+  ---
+  duration_ms: 9.112243
+  type: 'test'
+  ...
+# Subtest: does not load an untrusted project agent
+ok 139 - does not load an untrusted project agent
+  ---
+  duration_ms: 1.981578
+  type: 'test'
+  ...
+# Subtest: rejects duplicate ids in one root and skips symlinked files
+ok 140 - rejects duplicate ids in one root and skips symlinked files
+  ---
+  duration_ms: 1.96362
+  type: 'test'
+  ...
+# Subtest: accepts defaultContext fresh and rejects other values
+ok 141 - accepts defaultContext fresh and rejects other values
+  ---
+  duration_ms: 1.702043
+  type: 'test'
+  ...
+# Subtest: applies user overrides and preloads required skills
+ok 142 - applies user overrides and preloads required skills
+  ---
+  duration_ms: 2.046243
+  type: 'test'
+  ...
+# Subtest: rejects a missing required skill
+ok 143 - rejects a missing required skill
+  ---
+  duration_ms: 1.367134
+  type: 'test'
+  ...
+# Subtest: inherits global/project context and skill catalog only when enabled and trusted
+ok 144 - inherits global/project context and skill catalog only when enabled and trusted
+  ---
+  duration_ms: 2.61623
+  type: 'test'
+  ...
+# Subtest: resolves model profiles and attaches modelScope allow lists
+ok 145 - resolves model profiles and attaches modelScope allow lists
+  ---
+  duration_ms: 1.398342
+  type: 'test'
+  ...
+# Subtest: lists optional skills as metadata and requires read
+ok 146 - lists optional skills as metadata and requires read
+  ---
+  duration_ms: 2.068243
+  type: 'test'
+  ...
+# Subtest: returns a frozen immutable agent snapshot
+ok 147 - returns a frozen immutable agent snapshot
+  ---
+  duration_ms: 1.077391
+  type: 'test'
+  ...
+# Subtest: resolves only host-trusted extension ids
+ok 148 - resolves only host-trusted extension ids
+  ---
+  duration_ms: 1.522755
+  type: 'test'
+  ...
+# Subtest: requires the tools key but accepts an explicit empty list
+ok 149 - requires the tools key but accepts an explicit empty list
+  ---
+  duration_ms: 0.08004
+  type: 'test'
+  ...
+# Subtest: parses legacy context, systemPromptMode, optionalSkills, and allowedModels
+ok 150 - parses legacy context, systemPromptMode, optionalSkills, and allowedModels
+  ---
+  duration_ms: 0.053874
+  type: 'test'
+  ...
+# Subtest: [T45] skill resolution rejects symlinked skill dirs and prefers the trusted project copy
+ok 151 - [T45] skill resolution rejects symlinked skill dirs and prefers the trusted project copy
+  ---
+  duration_ms: 2.413152
+  type: 'test'
+  ...
+# Subtest: [F3] details are collapsed by default and expandable
+ok 152 - [F3] details are collapsed by default and expandable
+  ---
+  duration_ms: 2.586647
+  type: 'test'
+  ...
+# Subtest: [F3] task/result wrap to width instead of truncating long tokens
+ok 153 - [F3] task/result wrap to width instead of truncating long tokens
+  ---
+  duration_ms: 6.315184
+  type: 'test'
+  ...
+# Subtest: [UX07-Q23] state glyph and review verdict keep independent tones
+ok 154 - [UX07-Q23] state glyph and review verdict keep independent tones
+  ---
+  duration_ms: 0.399574
+  type: 'test'
+  ...
+# Subtest: [H1-04] directory resolver binds owner, relative id and sha256
+ok 155 - [H1-04] directory resolver binds owner, relative id and sha256
+  ---
+  duration_ms: 1.122265
+  type: 'test'
+  ...
+# Subtest: [H1-04] directory resolver rejects symlinks and owner traversal
+ok 156 - [H1-04] directory resolver rejects symlinks and owner traversal
+  ---
+  duration_ms: 0.309243
+  type: 'test'
+  ...
+# Subtest: [H6] projects user/assistant/tool with ordered tool association
+ok 157 - [H6] projects user/assistant/tool with ordered tool association
+  ---
+  duration_ms: 0.725983
+  type: 'test'
+  ...
+# Subtest: [H6] duplicate or missing tool ids never merge unrelated tools
+ok 158 - [H6] duplicate or missing tool ids never merge unrelated tools
+  ---
+  duration_ms: 0.164579
+  type: 'test'
+  ...
+# Subtest: [H6] bounds records and keeps the newest entries
+ok 159 - [H6] bounds records and keeps the newest entries
+  ---
+  duration_ms: 0.083498
+  type: 'test'
+  ...
+# Subtest: [H6] reads a bounded tail and reports malformed lines
+ok 160 - [H6] reads a bounded tail and reports malformed lines
+  ---
+  duration_ms: 4.700722
+  type: 'test'
+  ...
+# Subtest: [H6] rejects transcripts outside the child session root and symlinks
+ok 161 - [H6] rejects transcripts outside the child session root and symlinks
+  ---
+  duration_ms: 2.003119
+  type: 'test'
+  ...
+# Subtest: [H6] reader caches unchanged files and loads older bounded pages
+ok 162 - [H6] reader caches unchanged files and loads older bounded pages
+  ---
+  duration_ms: 2.697394
+  type: 'test'
+  ...
+# Subtest: [H6] 50k record fixture stays bounded and fast
+ok 163 - [H6] 50k record fixture stays bounded and fast
+  ---
+  duration_ms: 33.276004
+  type: 'test'
+  ...
+# Subtest: [H6] attempt anchors exclude earlier and later resume messages
+ok 164 - [H6] attempt anchors exclude earlier and later resume messages
+  ---
+  duration_ms: 0.190496
+  type: 'test'
+  ...
+# Subtest: [H6] rejects symlinks inside the session root and malformed null content
+ok 165 - [H6] rejects symlinks inside the session root and malformed null content
+  ---
+  duration_ms: 2.692687
+  type: 'test'
+  ...
+# Subtest: [F02-Q19] rebinding during an in-flight load does not cache stale anchors
+ok 166 - [F02-Q19] rebinding during an in-flight load does not cache stale anchors
+  ---
+  duration_ms: 2.517899
+  type: 'test'
+  ...
+# Subtest: builtin review roles load and user files override them
+ok 167 - builtin review roles load and user files override them
+  ---
+  duration_ms: 6.749215
+  type: 'test'
+  ...
+# Subtest: review schema accepts pass/fail/blocked and rejects bad findings
+ok 168 - review schema accepts pass/fail/blocked and rejects bad findings
+  ---
+  duration_ms: 0.219537
+  type: 'test'
+  ...
+# Subtest: agent digest binds role content, tools and model configuration
+ok 169 - agent digest binds role content, tools and model configuration
+  ---
+  duration_ms: 1.818873
+  type: 'test'
+  ...
+# Subtest: [T20] active and callable tools must stay inside the agent allowlist
+ok 170 - [T20] active and callable tools must stay inside the agent allowlist
+  ---
+  duration_ms: 0.368407
+  type: 'test'
+  ...
+# Subtest: [T20] tool sources must be builtin, inline, or an extension declared by the agent
+ok 171 - [T20] tool sources must be builtin, inline, or an extension declared by the agent
+  ---
+  duration_ms: 0.156538
+  type: 'test'
+  ...
+# Subtest: [T08] global capacity is shared across instances and rejects over-capacity
+ok 172 - [T08] global capacity is shared across instances and rejects over-capacity
+  ---
+  duration_ms: 33.191881
+  type: 'test'
+  ...
+# Subtest: [H1-02] slot fence verifies ref and token before start
+ok 173 - [H1-02] slot fence verifies ref and token before start
+  ---
+  duration_ms: 25.643101
+  type: 'test'
+  ...
+# Subtest: [T08] release requires the owning token
+ok 174 - [T08] release requires the owning token
+  ---
+  duration_ms: 25.387399
+  type: 'test'
+  ...
+# Subtest: [T08] a dead reserved slot with no launch evidence is reclaimed; claimed/unknown are kept
+ok 175 - [T08] a dead reserved slot with no launch evidence is reclaimed; claimed/unknown are kept
+  ---
+  duration_ms: 28.48545
+  type: 'test'
+  ...
+# Subtest: [T08] reserved slot with launch evidence is never reclaimed
+ok 176 - [T08] reserved slot with launch evidence is never reclaimed
+  ---
+  duration_ms: 5.984025
+  type: 'test'
+  ...
+# Subtest: [T10] runtime lock excludes other holders and releases only its own token
+ok 177 - [T10] runtime lock excludes other holders and releases only its own token
+  ---
+  duration_ms: 7.146872
+  type: 'test'
+  ...
+# Subtest: [T10] async lock wait gives up with RUNTIME_BUSY inside the budget
+ok 178 - [T10] async lock wait gives up with RUNTIME_BUSY inside the budget
+  ---
+  duration_ms: 457.040682
+  type: 'test'
+  ...
+# Subtest: [T10] lock record carries pid/start/token and never deletes a foreign lock
+ok 179 - [T10] lock record carries pid/start/token and never deletes a foreign lock
+  ---
+  duration_ms: 10.203592
+  type: 'test'
+  ...
+# Subtest: [T08] lock wait budget constant is the documented 2s
+ok 180 - [T08] lock wait budget constant is the documented 2s
+  ---
+  duration_ms: 0.575361
+  type: 'test'
+  ...
+# Subtest: [T64] acquiring and releasing the runtime lock leaves no temp files behind
+ok 181 - [T64] acquiring and releasing the runtime lock leaves no temp files behind
+  ---
+  duration_ms: 17.988491
+  type: 'test'
+  ...
+# Subtest: [T08] a corrupt slot file is treated as occupied and never overwritten
+ok 182 - [T08] a corrupt slot file is treated as occupied and never overwritten
+  ---
+  duration_ms: 28.858442
+  type: 'test'
+  ...
+# Subtest: [T08] a slot record whose internal id disagrees with its filename cannot hide another slot
+ok 183 - [T08] a slot record whose internal id disagrees with its filename cannot hide another slot
+  ---
+  duration_ms: 11.662183
+  type: 'test'
+  ...
+# Subtest: [H6-03] alive PID with unknown start identity is never reclaimed
+ok 184 - [H6-03] alive PID with unknown start identity is never reclaimed
+  ---
+  duration_ms: 8.406509
+  type: 'test'
+  ...
+# Subtest: [T08] dead unknown slot with a terminal run and no launch evidence is reclaimed
+ok 185 - [T08] dead unknown slot with a terminal run and no launch evidence is reclaimed
+  ---
+  duration_ms: 12.858779
+  type: 'test'
+  ...
+# Subtest: [T08] live or non-terminal unknown slots are never reclaimed
+ok 186 - [T08] live or non-terminal unknown slots are never reclaimed
+  ---
+  duration_ms: 19.168671
+  type: 'test'
+  ...
+# Subtest: parses cleanup defaults, launch, reason, and usage errors
+ok 187 - parses cleanup defaults, launch, reason, and usage errors
+  ---
+  duration_ms: 0.660193
+  type: 'test'
+  ...
+# Subtest: confirms pending cleanup and releases the stale lease
+ok 188 - confirms pending cleanup and releases the stale lease
+  ---
+  duration_ms: 12.735074
+  type: 'test'
+  ...
+# Subtest: product cleanup confirms before writing and writes nothing when cancelled or without UI
+ok 189 - product cleanup confirms before writing and writes nothing when cancelled or without UI
+  ---
+  duration_ms: 472.255947
+  type: 'test'
+  ...
+# Subtest: command journal keeps the last state per command id
+ok 190 - command journal keeps the last state per command id
+  ---
+  duration_ms: 7.627028
+  type: 'test'
+  ...
+# Subtest: command journal rejects corrupt lines
+ok 191 - command journal rejects corrupt lines
+  ---
+  duration_ms: 1.204347
+  type: 'test'
+  ...
+# Subtest: reconciliation records accepted-only commands and is idempotent
+ok 192 - reconciliation records accepted-only commands and is idempotent
+  ---
+  duration_ms: 6.726716
+  type: 'test'
+  ...
+# Subtest: keeps accepting new commands after 300 historical requests
+ok 193 - keeps accepting new commands after 300 historical requests
+  ---
+  duration_ms: 188.973569
+  type: 'test'
+  ...
+# Subtest: segmented journal keeps old command ids for dedup
+ok 194 - segmented journal keeps old command ids for dedup
+  ---
+  duration_ms: 29.417762
+  type: 'test'
+  ...
+# Subtest: in-flight command id rejects a different kind or payload
+ok 195 - in-flight command id rejects a different kind or payload
+  ---
+  duration_ms: 4.226525
+  type: 'test'
+  ...
+# Subtest: [H2] bare/dashboard 进入 Runs，status 保留只读状态命令
+ok 196 - [H2] bare/dashboard 进入 Runs，status 保留只读状态命令
+  ---
+  duration_ms: 0.825731
+  type: 'test'
+  ...
+# Subtest: [H2] list 进入 Agents，history/inspect 保留原始参数
+ok 197 - [H2] list 进入 Agents，history/inspect 保留原始参数
+  ---
+  duration_ms: 0.167871
+  type: 'test'
+  ...
+# Subtest: [H2] 未知命令不落入 reconcile，且零副作用
+ok 198 - [H2] 未知命令不落入 reconcile，且零副作用
+  ---
+  duration_ms: 0.13833
+  type: 'test'
+  ...
+# Subtest: [H2] list/status/dashboard 的多余参数明确拒绝
+ok 199 - [H2] list/status/dashboard 的多余参数明确拒绝
+  ---
+  duration_ms: 0.165287
+  type: 'test'
+  ...
+# Subtest: [H2] 控制命令保留自由文本，不被 router 拆分
+ok 200 - [H2] 控制命令保留自由文本，不被 router 拆分
+  ---
+  duration_ms: 0.096831
+  type: 'test'
+  ...
+# Subtest: [H2] help 从 descriptor 派生并覆盖全部现有命令
+ok 201 - [H2] help 从 descriptor 派生并覆盖全部现有命令
+  ---
+  duration_ms: 0.208995
+  type: 'test'
+  ...
+# Subtest: [H1-03] control command is write-once and replay does not reapply
+ok 202 - [H1-03] control command is write-once and replay does not reapply
+  ---
+  duration_ms: 5.847487
+  type: 'test'
+  ...
+# Subtest: [H1-03] control settlement is terminal and survives replay
+ok 203 - [H1-03] control settlement is terminal and survives replay
+  ---
+  duration_ms: 4.137902
+  type: 'test'
+  ...
+# Subtest: [H1-03] corrupt control records fail closed
+ok 204 - [H1-03] corrupt control records fail closed
+  ---
+  duration_ms: 1.510381
+  type: 'test'
+  ...
+# Subtest: [U03] two control stores grant a dispatch claim only to the writer
+ok 205 - [U03] two control stores grant a dispatch claim only to the writer
+  ---
+  duration_ms: 2.615229
+  type: 'test'
+  ...
+# Subtest: spawn exposes a running snapshot
+ok 206 - spawn exposes a running snapshot
+  ---
+  duration_ms: 0.901812
+  type: 'test'
+  ...
+# Subtest: cancel is accepted, then delivered and terminal
+ok 207 - cancel is accepted, then delivered and terminal
+  ---
+  duration_ms: 0.257244
+  type: 'test'
+  ...
+# Subtest: duplicate cancel id is idempotent and terminal cancel is rejected
+ok 208 - duplicate cancel id is idempotent and terminal cancel is rejected
+  ---
+  duration_ms: 0.130288
+  type: 'test'
+  ...
+# Subtest: stale attempt and command-id conflict are rejected
+ok 209 - stale attempt and command-id conflict are rejected
+  ---
+  duration_ms: 0.107873
+  type: 'test'
+  ...
+# Subtest: steer queues, then delivered, with idempotency and payload conflict
+ok 210 - steer queues, then delivered, with idempotency and payload conflict
+  ---
+  duration_ms: 0.300701
+  type: 'test'
+  ...
+# Subtest: steer after terminal is rejected
+ok 211 - steer after terminal is rejected
+  ---
+  duration_ms: 0.061832
+  type: 'test'
+  ...
+# Subtest: [T14] abort failure becomes unknown and interrupted
+ok 212 - [T14] abort failure becomes unknown and interrupted
+  ---
+  duration_ms: 0.102205
+  type: 'test'
+  ...
+# Subtest: complete marks success and emits terminal
+ok 213 - complete marks success and emits terminal
+  ---
+  duration_ms: 0.05354
+  type: 'test'
+  ...
+# Subtest: [T14] complete succeeds is rejected while cancelling
+ok 214 - [T14] complete succeeds is rejected while cancelling
+  ---
+  duration_ms: 0.305826
+  type: 'test'
+  ...
+# Subtest: a throwing subscriber does not block later subscribers
+ok 215 - a throwing subscriber does not block later subscribers
+  ---
+  duration_ms: 0.251619
+  type: 'test'
+  ...
+# Subtest: durable journal restores terminal state and receipts after restart
+ok 216 - durable journal restores terminal state and receipts after restart
+  ---
+  duration_ms: 10.420836
+  type: 'test'
+  ...
+# Subtest: rebindExecutor routes subsequent control to the new controller
+ok 217 - rebindExecutor routes subsequent control to the new controller
+  ---
+  duration_ms: 0.122331
+  type: 'test'
+  ...
+# Subtest: [T05] resolves the persisted assistant entry that issued the tool call
+ok 218 - [T05] resolves the persisted assistant entry that issued the tool call
+  ---
+  duration_ms: 0.551403
+  type: 'test'
+  ...
+# Subtest: [T05] origin comes from the matched entry, not from the current leaf
+ok 219 - [T05] origin comes from the matched entry, not from the current leaf
+  ---
+  duration_ms: 0.062498
+  type: 'test'
+  ...
+# Subtest: [T05] missing, mismatched or ambiguous tool calls fail closed
+ok 220 - [T05] missing, mismatched or ambiguous tool calls fail closed
+  ---
+  duration_ms: 0.130372
+  type: 'test'
+  ...
+# Subtest: [T05] tool results and non-assistant entries are ignored
+ok 221 - [T05] tool results and non-assistant entries are ignored
+  ---
+  duration_ms: 0.041582
+  type: 'test'
+  ...
+# Subtest: [H7] nested executeTool resolves persisted workflow parent
+ok 222 - [H7] nested executeTool resolves persisted workflow parent
+  ---
+  duration_ms: 0.086581
+  type: 'test'
+  ...
+# Subtest: parses doctor defaults, launch, and usage errors
+ok 223 - parses doctor defaults, launch, and usage errors
+  ---
+  duration_ms: 0.666401
+  type: 'test'
+  ...
+# Subtest: discovers launch directories under agentDir/subagents
+ok 224 - discovers launch directories under agentDir/subagents
+  ---
+  duration_ms: 6.344308
+  type: 'test'
+  ...
+# Subtest: reads a pending report and formats findings without claiming safety
+ok 225 - reads a pending report and formats findings without claiming safety
+  ---
+  duration_ms: 3.553416
+  type: 'test'
+  ...
+# Subtest: product command opens doctor report and writes nothing
+ok 226 - product command opens doctor report and writes nothing
+  ---
+  duration_ms: 469.999042
+  type: 'test'
+  ...
+# Subtest: [T64] runtime report lists lock/slots, unknown cleanup and the repair command
+ok 227 - [T64] runtime report lists lock/slots, unknown cleanup and the repair command
+  ---
+  duration_ms: 2.358653
+  type: 'test'
+  ...
+# Subtest: doctor reports intent without claim as pending and never safe to relaunch
+ok 228 - doctor reports intent without claim as pending and never safe to relaunch
+  ---
+  duration_ms: 9.177491
+  type: 'test'
+  ...
+# Subtest: doctor distinguishes claimed, ready, terminal, interrupted and PID reuse
+ok 229 - doctor distinguishes claimed, ready, terminal, interrupted and PID reuse
+  ---
+  duration_ms: 10.032846
+  type: 'test'
+  ...
+# Subtest: doctor reports cleaned after explicit cleanup confirmation
+ok 230 - doctor reports cleaned after explicit cleanup confirmation
+  ---
+  duration_ms: 5.426496
+  type: 'test'
+  ...
+# Subtest: event journal persists, replays after a sequence and keeps private files
+ok 231 - event journal persists, replays after a sequence and keeps private files
+  ---
+  duration_ms: 7.117248
+  type: 'test'
+  ...
+# Subtest: event journal rotates segments when it exceeds the byte budget
+ok 232 - event journal rotates segments when it exceeds the byte budget
+  ---
+  duration_ms: 34.064569
+  type: 'test'
+  ...
+# Subtest: event journal rejects corrupt lines
+ok 233 - event journal rejects corrupt lines
+  ---
+  duration_ms: 1.165806
+  type: 'test'
+  ...
+# Subtest: strict start rejects when the initial subscribe fails
+ok 234 - strict start rejects when the initial subscribe fails
+  ---
+  duration_ms: 0.457155
+  type: 'test'
+  ...
+# Subtest: extension initializes HUD without a ReferenceError and survives a failed run
+ok 235 - extension initializes HUD without a ReferenceError and survives a failed run
+  ---
+  duration_ms: 13.93842
+  type: 'test'
+  ...
+# Subtest: [F4] production Hub entry does not use the legacy dashboard renderer
+ok 236 - [F4] production Hub entry does not use the legacy dashboard renderer
+  ---
+  duration_ms: 0.789064
+  type: 'test'
+  ...
+# Subtest: [H0] 只读历史快照返回同一 run 的旧 attempt 与最新 attempt
+ok 237 - [H0] 只读历史快照返回同一 run 的旧 attempt 与最新 attempt
+  ---
+  duration_ms: 8.597838
+  type: 'test'
+  ...
+# Subtest: [H0] 只读历史快照不采纳结果、不隔离损坏记录、不写索引
+ok 238 - [H0] 只读历史快照不采纳结果、不隔离损坏记录、不写索引
+  ---
+  duration_ms: 11.183318
+  type: 'test'
+  ...
+# Subtest: [H0] 只读历史快照跳过 symlink 且不跟随目标内容
+ok 239 - [H0] 只读历史快照跳过 symlink 且不跟随目标内容
+  ---
+  duration_ms: 4.816886
+  type: 'test'
+  ...
+# Subtest: [H0] 只读历史快照按授权谓词过滤且不改变身份
+ok 240 - [H0] 只读历史快照按授权谓词过滤且不改变身份
+  ---
+  duration_ms: 5.070797
+  type: 'test'
+  ...
+# Subtest: [H0] 重启后的只读快照仍能读取同 run 的旧 attempt
+ok 241 - [H0] 重启后的只读快照仍能读取同 run 的旧 attempt
+  ---
+  duration_ms: 25.384941
+  type: 'test'
+  ...
+# Subtest: [H2] History 快照包含同 run 的旧 attempt 并按 endedAt 稳定分页
+ok 242 - [H2] History 快照包含同 run 的旧 attempt 并按 endedAt 稳定分页
+  ---
+  duration_ms: 6.190687
+  type: 'test'
+  ...
+# Subtest: [H2] 授权集合先于筛选/排序，无 scope 不伪装为空历史
+ok 243 - [H2] 授权集合先于筛选/排序，无 scope 不伪装为空历史
+  ---
+  duration_ms: 1.4153
+  type: 'test'
+  ...
+# Subtest: [H2] 精确 attempt 历史不因 resume 折叠，缺失 endedAt 回退 queuedAt 并标记
+ok 244 - [H2] 精确 attempt 历史不因 resume 折叠，缺失 endedAt 回退 queuedAt 并标记
+  ---
+  duration_ms: 0.961561
+  type: 'test'
+  ...
+# Subtest: [H2] limit/offset 越界与损坏记录有明确结果
+ok 245 - [H2] limit/offset 越界与损坏记录有明确结果
+  ---
+  duration_ms: 1.164014
+  type: 'test'
+  ...
+# Subtest: probes the host from the real CLI entry and version range
+ok 246 - probes the host from the real CLI entry and version range
+  ---
+  duration_ms: 3.832826
+  type: 'test'
+  ...
+# Subtest: rejects a CLI that the package bin does not own
+ok 247 - rejects a CLI that the package bin does not own
+  ---
+  duration_ms: 2.261571
+  type: 'test'
+  ...
+# Subtest: rejects unsupported host versions and mismatched manifest bindings
+ok 248 - rejects unsupported host versions and mismatched manifest bindings
+  ---
+  duration_ms: 1.159223
+  type: 'test'
+  ...
+# Subtest: [U01] cancel keeps the original attempt and command across a reordered refresh
+ok 249 - [U01] cancel keeps the original attempt and command across a reordered refresh
+  ---
+  duration_ms: 152.970588
+  type: 'test'
+  ...
+# Subtest: [U01] steer keeps the original attempt and command across a reordered refresh
+ok 250 - [U01] steer keeps the original attempt and command across a reordered refresh
+  ---
+  duration_ms: 143.777139
+  type: 'test'
+  ...
+# Subtest: [U01] a branch epoch change invalidates an otherwise identical cancel target
+ok 251 - [U01] a branch epoch change invalidates an otherwise identical cancel target
+  ---
+  duration_ms: 4.87101
+  type: 'test'
+  ...
+# Subtest: [H3] Hub 用一个 shell 打开 Runs，i 进入 Overview 并 Esc 返回
+ok 252 - [H3] Hub 用一个 shell 打开 Runs，i 进入 Overview 并 Esc 返回
+  ---
+  duration_ms: 58.926647
+  type: 'test'
+  ...
+# Subtest: [H3] 1/2/3 切换 Runs/Agents/History，History 保留旧 attempt
+ok 253 - [H3] 1/2/3 切换 Runs/Agents/History，History 保留旧 attempt
+  ---
+  duration_ms: 24.654667
+  type: 'test'
+  ...
+# Subtest: [H3] 窄屏与过滤不产生越界行
+ok 254 - [H3] 窄屏与过滤不产生越界行
+  ---
+  duration_ms: 21.54299
+  type: 'test'
+  ...
+# Subtest: [C03] 无 UI 的 list/help 只使用 notify，不打开 custom
+ok 255 - [C03] 无 UI 的 list/help 只使用 notify，不打开 custom
+  ---
+  duration_ms: 2.956096
+  type: 'test'
+  ...
+# Subtest: [C08] roster filter 按真实内容缩小选择，Esc 恢复
+ok 256 - [C08] roster filter 按真实内容缩小选择，Esc 恢复
+  ---
+  duration_ms: 17.938909
+  type: 'test'
+  ...
+# Subtest: [C04] 定义详情只显示真实字段，inherit/缺省不伪装
+ok 257 - [C04] 定义详情只显示真实字段，inherit/缺省不伪装
+  ---
+  duration_ms: 0.364783
+  type: 'test'
+  ...
+# Subtest: [H5] 兄弟分支失效后清空旧内容并忽略迟到事件
+ok 258 - [H5] 兄弟分支失效后清空旧内容并忽略迟到事件
+  ---
+  duration_ms: 0.834106
+  type: 'test'
+  ...
+# Subtest: [H8] t 打开精确 Attempt 的 Transcript 页
+ok 259 - [H8] t 打开精确 Attempt 的 Transcript 页
+  ---
+  duration_ms: 54.261549
+  type: 'test'
+  ...
+# Subtest: hud is empty without active runs and hides terminal runs
+ok 260 - hud is empty without active runs and hides terminal runs
+  ---
+  duration_ms: 0.536988
+  type: 'test'
+  ...
+# Subtest: hud summarizes active states, elapsed time, and last tool
+ok 261 - hud summarizes active states, elapsed time, and last tool
+  ---
+  duration_ms: 0.935811
+  type: 'test'
+  ...
+# Subtest: hud caps the visible rows
+ok 262 - hud caps the visible rows
+  ---
+  duration_ms: 0.520238
+  type: 'test'
+  ...
+# Subtest: hud only shows background tasks
+ok 263 - hud only shows background tasks
+  ---
+  duration_ms: 0.078998
+  type: 'test'
+  ...
+# Subtest: hud degrades to one line on narrow terminals
+ok 264 - hud degrades to one line on narrow terminals
+  ---
+  duration_ms: 0.118705
+  type: 'test'
+  ...
+# Subtest: hud never exceeds extreme narrow widths
+ok 265 - hud never exceeds extreme narrow widths
+  ---
+  duration_ms: 0.429864
+  type: 'test'
+  ...
+# Subtest: [U06] disconnected background work is visible but is not counted as running
+ok 266 - [U06] disconnected background work is visible but is not counted as running
+  ---
+  duration_ms: 0.343784
+  type: 'test'
+  ...
+# Subtest: [U04] the HUD follows admission member order rather than snapshot order
+ok 267 - [U04] the HUD follows admission member order rather than snapshot order
+  ---
+  duration_ms: 0.399907
+  type: 'test'
+  ...
+# Subtest: [T05] uuid v5 golden vectors match an independent implementation
+ok 268 - [T05] uuid v5 golden vectors match an independent implementation
+  ---
+  duration_ms: 0.674526
+  type: 'test'
+  ...
+# Subtest: [T05] canonical json sorts keys, keeps array order and rejects unsafe values
+ok 269 - [T05] canonical json sorts keys, keeps array order and rejects unsafe values
+  ---
+  duration_ms: 0.227036
+  type: 'test'
+  ...
+# Subtest: [T05] identity separates batch/request/control and item index
+ok 270 - [T05] identity separates batch/request/control and item index
+  ---
+  duration_ms: 0.247994
+  type: 'test'
+  ...
+# Subtest: [T05] digest is stable across key order and changes with request semantics
+ok 271 - [T05] digest is stable across key order and changes with request semantics
+  ---
+  duration_ms: 0.063624
+  type: 'test'
+  ...
+# Subtest: [H1-04] trusted inputs are copied into an attempt-private directory with digests
+ok 272 - [H1-04] trusted inputs are copied into an attempt-private directory with digests
+  ---
+  duration_ms: 7.574529
+  type: 'test'
+  ...
+# Subtest: [H1-04] staging rejects tampered, escaped and symlinked inputs
+ok 273 - [H1-04] staging rejects tampered, escaped and symlinked inputs
+  ---
+  duration_ms: 1.505173
+  type: 'test'
+  ...
+# Subtest: [H1-04] staging enforces count and byte bounds
+ok 274 - [H1-04] staging enforces count and byte bounds
+  ---
+  duration_ms: 2.416651
+  type: 'test'
+  ...
+# Subtest: parses inspect defaults, run id, launch, events, and usage errors
+ok 275 - parses inspect defaults, run id, launch, events, and usage errors
+  ---
+  duration_ms: 0.641526
+  type: 'test'
+  ...
+# Subtest: [U03] inspect accepts an exact attempt only for a named run
+ok 276 - [U03] inspect accepts an exact attempt only for a named run
+  ---
+  duration_ms: 0.149704
+  type: 'test'
+  ...
+# Subtest: inspects result and last events without leaking result text
+ok 277 - inspects result and last events without leaking result text
+  ---
+  duration_ms: 28.736862
+  type: 'test'
+  ...
+# Subtest: product command opens an inspect report
+ok 278 - product command opens an inspect report
+  ---
+  duration_ms: 11.050238
+  type: 'test'
+  ...
+# Subtest: [U03] product Inspector pins the selected historical ref and fences a changed branch
+ok 279 - [U03] product Inspector pins the selected historical ref and fences a changed branch
+  ---
+  duration_ms: 43.235643
+  type: 'test'
+  ...
+# Subtest: formats runtime inspection fields
+ok 280 - formats runtime inspection fields
+  ---
+  duration_ms: 1.286677
+  type: 'test'
+  ...
+# Subtest: inspector renders title, lines, and Esc hint
+ok 281 - inspector renders title, lines, and Esc hint
+  ---
+  duration_ms: 0.411532
+  type: 'test'
+  ...
+# Subtest: inspector re-reads lines on each render
+ok 282 - inspector re-reads lines on each render
+  ---
+  duration_ms: 0.135038
+  type: 'test'
+  ...
+# Subtest: inspector scrolls and filters lines
+ok 283 - inspector scrolls and filters lines
+  ---
+  duration_ms: 0.438115
+  type: 'test'
+  ...
+# Subtest: highlights all search matches
+ok 284 - highlights all search matches
+  ---
+  duration_ms: 0.189912
+  type: 'test'
+  ...
+# Subtest: supports configured bold highlight
+ok 285 - supports configured bold highlight
+  ---
+  duration_ms: 0.192996
+  type: 'test'
+  ...
+# Subtest: [T53] inspection shows review, cleanup and availability as separate facts
+ok 286 - [T53] inspection shows review, cleanup and availability as separate facts
+  ---
+  duration_ms: 0.149455
+  type: 'test'
+  ...
+# Subtest: [T53] inspector keeps CJK lines within the width budget
+ok 287 - [T53] inspector keeps CJK lines within the width budget
+  ---
+  duration_ms: 1.330344
+  type: 'test'
+  ...
+# Subtest: journal persists snapshots and append-only command receipts
+ok 288 - journal persists snapshots and append-only command receipts
+  ---
+  duration_ms: 13.103899
+  type: 'test'
+  ...
+# Subtest: journal rejects an invalid run id and a symlink root
+ok 289 - journal rejects an invalid run id and a symlink root
+  ---
+  duration_ms: 2.104117
+  type: 'test'
+  ...
+# Subtest: journal reports corrupt controls instead of replaying them
+ok 290 - journal reports corrupt controls instead of replaying them
+  ---
+  duration_ms: 4.767513
+  type: 'test'
+  ...
+# Subtest: journal files are private
+ok 291 - journal files are private
+  ---
+  duration_ms: 2.738351
+  type: 'test'
+  ...
+# Subtest: launch intent without a claim is unknown, never relaunchable
+ok 292 - launch intent without a claim is unknown, never relaunchable
+  ---
+  duration_ms: 9.460776
+  type: 'test'
+  ...
+# Subtest: claim is single-writer; ready and dead classification are distinct
+ok 293 - claim is single-writer; ready and dead classification are distinct
+  ---
+  duration_ms: 6.835714
+  type: 'test'
+  ...
+# Subtest: launch root rejects symlink
+ok 294 - launch root rejects symlink
+  ---
+  duration_ms: 0.787773
+  type: 'test'
+  ...
+# Subtest: cleanup records explicit user confirmation and is idempotent
+ok 295 - cleanup records explicit user confirmation and is idempotent
+  ---
+  duration_ms: 3.927449
+  type: 'test'
+  ...
+# Subtest: controller lease validates exact lease and epoch
+ok 296 - controller lease validates exact lease and epoch
+  ---
+  duration_ms: 6.578053
+  type: 'test'
+  ...
+# Subtest: higher epoch requires takeover; release allows a new controller
+ok 297 - higher epoch requires takeover; release allows a new controller
+  ---
+  duration_ms: 6.932336
+  type: 'test'
+  ...
+# Subtest: lease root rejects a symlink
+ok 298 - lease root rejects a symlink
+  ---
+  duration_ms: 0.754066
+  type: 'test'
+  ...
+# Subtest: renew extends expiry and expired leases are rejected
+ok 299 - renew extends expiry and expired leases are rejected
+  ---
+  duration_ms: 5.311541
+  type: 'test'
+  ...
+# Subtest: controller takeover with a higher epoch invalidates old credentials
+ok 300 - controller takeover with a higher epoch invalidates old credentials
+  ---
+  duration_ms: 9.020786
+  type: 'test'
+  ...
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Preparing worktree (detached HEAD eb1405f)
+# Subtest: [H3-01] managed workspace opens once per operation and replays durably
+ok 301 - [H3-01] managed workspace opens once per operation and replays durably
+  ---
+  duration_ms: 28.290413
+  type: 'test'
+  ...
+# Subtest: [H3-01] access claims enforce single writer and concurrent readers
+ok 302 - [H3-01] access claims enforce single writer and concurrent readers
+  ---
+  duration_ms: 63.837447
+  type: 'test'
+  ...
+# Subtest: [H3-01] generation fencing and unsafe ids fail closed
+ok 303 - [H3-01] generation fencing and unsafe ids fail closed
+  ---
+  duration_ms: 23.22245
+  type: 'test'
+  ...
+# Subtest: [H3-01] close retains by default and removes only clean unclaimed trees
+ok 304 - [H3-01] close retains by default and removes only clean unclaimed trees
+  ---
+  duration_ms: 52.473758
+  type: 'test'
+  ...
+# Subtest: [H6-03] interrupted creating replay completes the same workspace operation
+ok 305 - [H6-03] interrupted creating replay completes the same workspace operation
+  ---
+  duration_ms: 33.528456
+  type: 'test'
+  ...
+# Subtest: [H6-03] lost-ACK claim retry rotates token for the same operation
+ok 306 - [H6-03] lost-ACK claim retry rotates token for the same operation
+  ---
+  duration_ms: 40.631996
+  type: 'test'
+  ...
+# Subtest: [H3-01] claim survives restart and old token cannot release a new claim
+ok 307 - [H3-01] claim survives restart and old token cannot release a new claim
+  ---
+  duration_ms: 53.926474
+  type: 'test'
+  ...
+# Subtest: [H3-01] lost-token claim can be closed only with confirmed cleanup
+ok 308 - [H3-01] lost-token claim can be closed only with confirmed cleanup
+  ---
+  duration_ms: 31.165304
+  type: 'test'
+  ...
+# Subtest: reports old settings without writing them
+ok 309 - reports old settings without writing them
+  ---
+  duration_ms: 4.213525
+  type: 'test'
+  ...
+# Subtest: [O1-Q08] configured/resolved/observed 分来源合并，observed 不覆盖 resolved
+ok 310 - [O1-Q08] configured/resolved/observed 分来源合并，observed 不覆盖 resolved
+  ---
+  duration_ms: 0.500447
+  type: 'test'
+  ...
+# Subtest: [O1-Q08] observed 与 resolved 不一致时明确标 observed，Thinking 不猜测
+ok 311 - [O1-Q08] observed 与 resolved 不一致时明确标 observed，Thinking 不猜测
+  ---
+  duration_ms: 0.103706
+  type: 'test'
+  ...
+# Subtest: [O1-Q08] 只有 configured 时显示配置值；没有事实时为 unknown
+ok 312 - [O1-Q08] 只有 configured 时显示配置值；没有事实时为 unknown
+  ---
+  duration_ms: 0.042082
+  type: 'test'
+  ...
+# Subtest: [O1-Q08] 畸形/超长/控制字符字段降级丢弃，不携带秘密或异常身份
+ok 313 - [O1-Q08] 畸形/超长/控制字符字段降级丢弃，不携带秘密或异常身份
+  ---
+  duration_ms: 0.177871
+  type: 'test'
+  ...
+# Subtest: [O1-Q10] 模型可见 receipt 文本不新增 modelInfo 字段，UI details 保留
+ok 314 - [O1-Q10] 模型可见 receipt 文本不新增 modelInfo 字段，UI details 保留
+  ---
+  duration_ms: 0.104914
+  type: 'test'
+  ...
+# Subtest: [O1-Q07] configured 保留 inherit 原文，调用方预解析只进入 planned
+ok 315 - [O1-Q07] configured 保留 inherit 原文，调用方预解析只进入 planned
+  ---
+  duration_ms: 0.301326
+  type: 'test'
+  ...
+# Subtest: [F03-Q08] resolved 缺 Thinking 显示 unknown；inherit 配置不冒充执行事实
+ok 316 - [F03-Q08] resolved 缺 Thinking 显示 unknown；inherit 配置不冒充执行事实
+  ---
+  duration_ms: 0.074207
+  type: 'test'
+  ...
+# Subtest: rejects parent models outside modelScope
+ok 317 - rejects parent models outside modelScope
+  ---
+  duration_ms: 0.3807
+  type: 'test'
+  ...
+# (node:5989) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: [O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript
+ok 318 - [O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript
+  ---
+  duration_ms: 7.880147
+  type: 'test'
+  ...
+# Subtest: [O0-D05] transcript 打开后刷新会重新获取可信绑定
+ok 319 - [O0-D05] transcript 打开后刷新会重新获取可信绑定
+  ---
+  duration_ms: 2.542357
+  type: 'test'
+  ...
+# Subtest: [O0-D01] 预解析执行模型保留为 planned，不冒充 resolved
+ok 320 - [O0-D01] 预解析执行模型保留为 planned，不冒充 resolved
+  ---
+  duration_ms: 0.942395
+  type: 'test'
+  ...
+# Subtest: [O0-D02] result envelope 保留可选 modelInfo，而不是静默丢弃
+ok 321 - [O0-D02] result envelope 保留可选 modelInfo，而不是静默丢弃
+  ---
+  duration_ms: 0.115456
+  type: 'test'
+  ...
+# Subtest: [O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢
+ok 322 - [O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢
+  ---
+  duration_ms: 0.215036
+  type: 'test'
+  ...
+# Subtest: [O0-D06] 缺少可信 startAnchor 时 transcript 不冒充 session-only 内容
+ok 323 - [O0-D06] 缺少可信 startAnchor 时 transcript 不冒充 session-only 内容
+  ---
+  duration_ms: 4.579516
+  type: 'test'
+  ...
+# Subtest: [O1-Q09] Overview 显示模型摘要与来源明细
+ok 324 - [O1-Q09] Overview 显示模型摘要与来源明细
+  ---
+  duration_ms: 2.349069
+  type: 'test'
+  ...
+# Subtest: [O1-Q09] Task Card 与工具结果展示真实模型，不显示 unknown 占位
+ok 325 - [O1-Q09] Task Card 与工具结果展示真实模型，不显示 unknown 占位
+  ---
+  duration_ms: 8.152265
+  type: 'test'
+  ...
+# Subtest: [O1-Q09] Runs/Overview 的模型文字来自同一 attempt 的 modelInfo
+ok 326 - [O1-Q09] Runs/Overview 的模型文字来自同一 attempt 的 modelInfo
+  ---
+  duration_ms: 7.991978
+  type: 'test'
+  ...
+# Subtest: [O1-Q09] Transcript 头显示同一 attempt 的模型摘要
+ok 327 - [O1-Q09] Transcript 头显示同一 attempt 的模型摘要
+  ---
+  duration_ms: 3.637539
+  type: 'test'
+  ...
+# Subtest: [O1-Q09] legacy 记录无 modelInfo 时显示 unknown，不按当前配置回填
+ok 328 - [O1-Q09] legacy 记录无 modelInfo 时显示 unknown，不按当前配置回填
+  ---
+  duration_ms: 0.357909
+  type: 'test'
+  ...
+# Subtest: [O4-Q21] 子页高亮真实来源页，Agents Enter 显示角色定义
+ok 329 - [O4-Q21] 子页高亮真实来源页，Agents Enter 显示角色定义
+  ---
+  duration_ms: 17.944575
+  type: 'test'
+  ...
+# Subtest: [O4-Q21] 空 Runs/History 不残留旧详情
+ok 330 - [O4-Q21] 空 Runs/History 不残留旧详情
+  ---
+  duration_ms: 2.346486
+  type: 'test'
+  ...
+# Subtest: [O4-Q22] 分组排序 time/agent/state 真实生效且成员顺序稳定
+ok 331 - [O4-Q22] 分组排序 time/agent/state 真实生效且成员顺序稳定
+  ---
+  duration_ms: 5.692782
+  type: 'test'
+  ...
+# Subtest: [O4-Q22] 过滤支持模型/name，missing 成员不进入可操作选择
+ok 332 - [O4-Q22] 过滤支持模型/name，missing 成员不进入可操作选择
+  ---
+  duration_ms: 1.81354
+  type: 'test'
+  ...
+# Subtest: [O4-Q24] Transcript 搜索 n/N 与每次打开保留位置
+ok 333 - [O4-Q24] Transcript 搜索 n/N 与每次打开保留位置
+  ---
+  duration_ms: 2.330986
+  type: 'test'
+  ...
+# Subtest: [O4-Q23] Overview 显示成员 name/role、真实 partial usage，失联 elapsed 不无限增长
+ok 334 - [O4-Q23] Overview 显示成员 name/role、真实 partial usage，失联 elapsed 不无限增长
+  ---
+  duration_ms: 0.506863
+  type: 'test'
+  ...
+# Subtest: [O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现
+ok 335 - [O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现
+  ---
+  duration_ms: 4.319773
+  type: 'test'
+  ...
+# Subtest: [O4-Q24] resize 保持 entry-key 锚点而不是绝对行号
+ok 336 - [O4-Q24] resize 保持 entry-key 锚点而不是绝对行号
+  ---
+  duration_ms: 1.002935
+  type: 'test'
+  ...
+# Subtest: [O4-Q29] Filter 接受 Ghostty bracketed paste 中文
+ok 337 - [O4-Q29] Filter 接受 Ghostty bracketed paste 中文
+  ---
+  duration_ms: 1.305135
+  type: 'test'
+  ...
+# Subtest: [O4-Q29] Ghostty kitty CSI-u Escape 可清除 Filter
+ok 338 - [O4-Q29] Ghostty kitty CSI-u Escape 可清除 Filter
+  ---
+  duration_ms: 1.024726
+  type: 'test'
+  ...
+# Subtest: [F01-Q21] Runs/History Enter 打开 Transcript，i 打开 Overview，Esc 返回原页
+ok 339 - [F01-Q21] Runs/History Enter 打开 Transcript，i 打开 Overview，Esc 返回原页
+  ---
+  duration_ms: 2.89289
+  type: 'test'
+  ...
+# Subtest: [UX03-Q25] 宽屏 pane 标题显示焦点，Tab 只切换焦点
+ok 340 - [UX03-Q25] 宽屏 pane 标题显示焦点，Tab 只切换焦点
+  ---
+  duration_ms: 0.841897
+  type: 'test'
+  ...
+# Subtest: [UX04-Q25] 长 model/usage meta 不再挤掉成员身份
+ok 341 - [UX04-Q25] 长 model/usage meta 不再挤掉成员身份
+  ---
+  duration_ms: 0.975018
+  type: 'test'
+  ...
+# Subtest: [UX11-Q23] History 按本地日期分组且不改变精确 ref
+ok 342 - [UX11-Q23] History 按本地日期分组且不改变精确 ref
+  ---
+  duration_ms: 0.828647
+  type: 'test'
+  ...
+# Subtest: [UX05-Q23/UX06-Q23] Overview 顺序与右栏预览/全宽原文
+ok 343 - [UX05-Q23/UX06-Q23] Overview 顺序与右栏预览/全宽原文
+  ---
+  duration_ms: 0.886687
+  type: 'test'
+  ...
+# Subtest: [F02-Q19] loading 中 Esc 返回，晚到的 transcript 不拉回页面
+ok 344 - [F02-Q19] loading 中 Esc 返回，晚到的 transcript 不拉回页面
+  ---
+  duration_ms: 0.982894
+  type: 'test'
+  ...
+# Subtest: [F04-Q17] 无工具已提交消息通过订阅进入 Transcript
+ok 345 - [F04-Q17] 无工具已提交消息通过订阅进入 Transcript
+  ---
+  duration_ms: 185.645356
+  type: 'test'
+  ...
+# Subtest: [UX04-Q25] 左栏成员状态与右栏使用同一当前 run 快照
+ok 346 - [UX04-Q25] 左栏成员状态与右栏使用同一当前 run 快照
+  ---
+  duration_ms: 2.457317
+  type: 'test'
+  ...
+# Subtest: [O5-Q26] 生产 UI 只从 pi-ui root 导入，不直接依赖 pi-tui
+ok 347 - [O5-Q26] 生产 UI 只从 pi-ui root 导入，不直接依赖 pi-tui
+  ---
+  duration_ms: 5.221085
+  type: 'test'
+  ...
+# Subtest: [O5-Q26] 生产入口不使用旧 dashboard/inspector 渲染器
+ok 348 - [O5-Q26] 生产入口不使用旧 dashboard/inspector 渲染器
+  ---
+  duration_ms: 1.658086
+  type: 'test'
+  ...
+# Subtest: [O5-Q26] Hub 不手拼通用边框或重复状态映射
+ok 349 - [O5-Q26] Hub 不手拼通用边框或重复状态映射
+  ---
+  duration_ms: 1.676794
+  type: 'test'
+  ...
+# Subtest: [O5-Q27] UI render 不直接导入文件系统
+ok 350 - [O5-Q27] UI render 不直接导入文件系统
+  ---
+  duration_ms: 1.587254
+  type: 'test'
+  ...
+# (node:6044) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: [O5-Q27] Hub 快照按事件失效，render 不重复调用 host
+ok 351 - [O5-Q27] Hub 快照按事件失效，render 不重复调用 host
+  ---
+  duration_ms: 10.020638
+  type: 'test'
+  ...
+# Subtest: [O5-Q27] close 释放订阅与 transcript reader
+ok 352 - [O5-Q27] close 释放订阅与 transcript reader
+  ---
+  duration_ms: 3.386961
+  type: 'test'
+  ...
+# Subtest: [O3-Q14] startAnchor 三态：未知不可读，genesis 需要显式证明与 header
+ok 353 - [O3-Q14] startAnchor 三态：未知不可读，genesis 需要显式证明与 header
+  ---
+  duration_ms: 6.3366
+  type: 'test'
+  ...
+# Subtest: [O3-Q14] resume A/B、兄弟分支、end==start 与 compaction 路径只取已证明分支
+ok 354 - [O3-Q14] resume A/B、兄弟分支、end==start 与 compaction 路径只取已证明分支
+  ---
+  duration_ms: 2.905098
+  type: 'test'
+  ...
+# Subtest: [O3-Q14/Q15] 断链、环、重复 ID、缺失 parent、窗口外 anchor 都不冒充 exact
+ok 355 - [O3-Q14/Q15] 断链、环、重复 ID、缺失 parent、窗口外 anchor 都不冒充 exact
+  ---
+  duration_ms: 2.346277
+  type: 'test'
+  ...
+# Subtest: [O3-Q15] 超过 2MiB 的窗口自动回溯到 start/end，仍只保留有界记录
+ok 356 - [O3-Q15] 超过 2MiB 的窗口自动回溯到 start/end，仍只保留有界记录
+  ---
+  duration_ms: 21.927481
+  type: 'test'
+  ...
+# Subtest: [O3-Q15/Q19] older 分页增长 records，到达 500/16MiB 上限后明确提示
+ok 357 - [O3-Q15/Q19] older 分页增长 records，到达 500/16MiB 上限后明确提示
+  ---
+  duration_ms: 5.56266
+  type: 'test'
+  ...
+# Subtest: [O3-Q15] 不完整 UTF-8/尾行不污染已提交记录
+ok 358 - [O3-Q15] 不完整 UTF-8/尾行不污染已提交记录
+  ---
+  duration_ms: 1.691335
+  type: 'test'
+  ...
+# Subtest: [O3-Q16] 同大小替换按 inode/mtime 指纹失效缓存
+ok 359 - [O3-Q16] 同大小替换按 inode/mtime 指纹失效缓存
+  ---
+  duration_ms: 2.53319
+  type: 'test'
+  ...
+# Subtest: [O3-Q16] observation 文件按 ref/nonce/root/schema 校验后才可恢复
+ok 360 - [O3-Q16] observation 文件按 ref/nonce/root/schema 校验后才可恢复
+  ---
+  duration_ms: 2.146283
+  type: 'test'
+  ...
+# Subtest: [H0] 同一分支正常推进保留只读观察身份
+ok 361 - [H0] 同一分支正常推进保留只读观察身份
+  ---
+  duration_ms: 0.375825
+  type: 'test'
+  ...
+# Subtest: [H0] 同分支追加到更深路径仍属于继续观察
+ok 362 - [H0] 同分支追加到更深路径仍属于继续观察
+  ---
+  duration_ms: 0.051374
+  type: 'test'
+  ...
+# Subtest: [H0] 向旧 leaf 回退使只读观察失效
+ok 363 - [H0] 向旧 leaf 回退使只读观察失效
+  ---
+  duration_ms: 0.066124
+  type: 'test'
+  ...
+# Subtest: [H0] 同共祖的兄弟分支使只读观察失效
+ok 364 - [H0] 同共祖的兄弟分支使只读观察失效
+  ---
+  duration_ms: 0.038333
+  type: 'test'
+  ...
+# Subtest: [H0] 会话、generation 或 lineage 不可证明时失效
+ok 365 - [H0] 会话、generation 或 lineage 不可证明时失效
+  ---
+  duration_ms: 0.083165
+  type: 'test'
+  ...
+# Subtest: [H0] 捕获失败时不伪造只读身份
+ok 366 - [H0] 捕获失败时不伪造只读身份
+  ---
+  duration_ms: 0.039665
+  type: 'test'
+  ...
+# Subtest: [H1-02] operation receipt is write-once and point-readable by owner and operation
+ok 367 - [H1-02] operation receipt is write-once and point-readable by owner and operation
+  ---
+  duration_ms: 13.133773
+  type: 'test'
+  ...
+# Subtest: [H1-02] same operation with a different digest is a conflict
+ok 368 - [H1-02] same operation with a different digest is a conflict
+  ---
+  duration_ms: 5.091963
+  type: 'test'
+  ...
+# Subtest: [H1-02] operation identity is scoped by owner
+ok 369 - [H1-02] operation identity is scoped by owner
+  ---
+  duration_ms: 7.756941
+  type: 'test'
+  ...
+# Subtest: [H1-02] reordered receipt members are rejected against the prepared intent
+ok 370 - [H1-02] reordered receipt members are rejected against the prepared intent
+  ---
+  duration_ms: 2.506108
+  type: 'test'
+  ...
+# Subtest: [H1-02] corrupt receipts fail closed instead of looking absent
+ok 371 - [H1-02] corrupt receipts fail closed instead of looking absent
+  ---
+  duration_ms: 1.220305
+  type: 'test'
+  ...
+# Subtest: [H1-02] 10000-operation history is a direct point lookup
+ok 372 - [H1-02] 10000-operation history is a direct point lookup
+  ---
+  duration_ms: 1439.06573
+  type: 'test'
+  ...
+# Subtest: [H1-03] owner open is durable and lost ACK can recover a valid token
+ok 373 - [H1-03] owner open is durable and lost ACK can recover a valid token
+  ---
+  duration_ms: 12.033507
+  type: 'test'
+  ...
+# Subtest: [H1-03] release and acquire advance generation; old token cannot control
+ok 374 - [H1-03] release and acquire advance generation; old token cannot control
+  ---
+  duration_ms: 7.924312
+  type: 'test'
+  ...
+# Subtest: [H1-03] close requires released state and keeps owner terminal
+ok 375 - [H1-03] close requires released state and keeps owner terminal
+  ---
+  duration_ms: 6.562761
+  type: 'test'
+  ...
+# Subtest: [H1-01] v2 envelope roundtrips and rejects unknown or missing fields
+ok 376 - [H1-01] v2 envelope roundtrips and rejects unknown or missing fields
+  ---
+  duration_ms: 0.607153
+  type: 'test'
+  ...
+# Subtest: [H1-01] v2 envelope enforces the 256 KiB transport limit
+ok 377 - [H1-01] v2 envelope enforces the 256 KiB transport limit
+  ---
+  duration_ms: 0.61061
+  type: 'test'
+  ...
+# Subtest: [H1-01] delegate request accepts a read batch and enforces writer exclusivity
+ok 378 - [H1-01] delegate request accepts a read batch and enforces writer exclusivity
+  ---
+  duration_ms: 0.300702
+  type: 'test'
+  ...
+# Subtest: [H1-01] delegate request enforces goal, name, task and batch bounds
+ok 379 - [H1-01] delegate request enforces goal, name, task and batch bounds
+  ---
+  duration_ms: 0.231078
+  type: 'test'
+  ...
+# Subtest: [H1-01] receipt is immutable and binds ordered member refs
+ok 380 - [H1-01] receipt is immutable and binds ordered member refs
+  ---
+  duration_ms: 0.6639
+  type: 'test'
+  ...
+# Subtest: [H1-01] canonical request digest source is key-order independent
+ok 381 - [H1-01] canonical request digest source is key-order independent
+  ---
+  duration_ms: 0.111664
+  type: 'test'
+  ...
+# Subtest: [H1-01] hello advertises only H1 capabilities without secrets
+ok 382 - [H1-01] hello advertises only H1 capabilities without secrets
+  ---
+  duration_ms: 0.107789
+  type: 'test'
+  ...
+# Subtest: [H1-01] error retry classification matches contract
+ok 383 - [H1-01] error retry classification matches contract
+  ---
+  duration_ms: 0.039041
+  type: 'test'
+  ...
+# Subtest: [H1-01] protocol module has no runtime imports and no side effects
+ok 384 - [H1-01] protocol module has no runtime imports and no side effects
+  ---
+  duration_ms: 0.381533
+  type: 'test'
+  ...
+# Subtest: [H1-04] read scope allows only canonical roots and their descendants
+ok 385 - [H1-04] read scope allows only canonical roots and their descendants
+  ---
+  duration_ms: 2.500274
+  type: 'test'
+  ...
+# Subtest: [H1-04] read scope rejects symlink escapes
+ok 386 - [H1-04] read scope rejects symlink escapes
+  ---
+  duration_ms: 1.266553
+  type: 'test'
+  ...
+# Subtest: [H1-04] read tools expose their target path, unknown tools do not
+ok 387 - [H1-04] read tools expose their target path, unknown tools do not
+  ---
+  duration_ms: 0.111247
+  type: 'test'
+  ...
+# Subtest: parses reconcile defaults, flags, and usage errors
+ok 388 - parses reconcile defaults, flags, and usage errors
+  ---
+  duration_ms: 0.810981
+  type: 'test'
+  ...
+# Subtest: resolves explicit journals and discovers one nested journal
+ok 389 - resolves explicit journals and discovers one nested journal
+  ---
+  duration_ms: 6.902961
+  type: 'test'
+  ...
+# Subtest: lists only unreconciled accepted commands, newest first
+ok 390 - lists only unreconciled accepted commands, newest first
+  ---
+  duration_ms: 7.241371
+  type: 'test'
+  ...
+# Subtest: refuses ambiguous journals and completed commands
+ok 391 - refuses ambiguous journals and completed commands
+  ---
+  duration_ms: 7.547905
+  type: 'test'
+  ...
+# Subtest: execute reconciles accepted-only and is idempotent
+ok 392 - execute reconciles accepted-only and is idempotent
+  ---
+  duration_ms: 4.991798
+  type: 'test'
+  ...
+# Subtest: product command confirms before writing and reports already reconciled
+ok 393 - product command confirms before writing and reports already reconciled
+  ---
+  duration_ms: 526.819197
+  type: 'test'
+  ...
+# Subtest: product command lists candidates and reconciles the selection
+ok 394 - product command lists candidates and reconciles the selection
+  ---
+  duration_ms: 9.416277
+  type: 'test'
+  ...
+# Subtest: product command writes nothing when cancelled or without UI
+ok 395 - product command writes nothing when cancelled or without UI
+  ---
+  duration_ms: 6.017233
+  type: 'test'
+  ...
+# Subtest: [T64] dry-run reports the stale lock and provably unstarted slots without writing
+ok 396 - [T64] dry-run reports the stale lock and provably unstarted slots without writing
+  ---
+  duration_ms: 4.52081
+  type: 'test'
+  ...
+# Subtest: [T64] apply refuses without offline confirmation and changes nothing
+ok 397 - [T64] apply refuses without offline confirmation and changes nothing
+  ---
+  duration_ms: 1.648003
+  type: 'test'
+  ...
+# Subtest: [T64] apply refuses while a live writer exists
+ok 398 - [T64] apply refuses while a live writer exists
+  ---
+  duration_ms: 4.623182
+  type: 'test'
+  ...
+# Subtest: [T64] apply removes a stale lock, releases only unstarted slots and backs up originals
+ok 399 - [T64] apply removes a stale lock, releases only unstarted slots and backs up originals
+  ---
+  duration_ms: 8.409342
+  type: 'test'
+  ...
+# Subtest: [T64] unreadable lock requires explicit force and is preserved in the backup
+ok 400 - [T64] unreadable lock requires explicit force and is preserved in the backup
+  ---
+  duration_ms: 1.429341
+  type: 'test'
+  ...
+# Subtest: [T64] reserved slot with launch evidence is kept even when its owner is gone
+ok 401 - [T64] reserved slot with launch evidence is kept even when its owner is gone
+  ---
+  duration_ms: 1.179389
+  type: 'test'
+  ...
+# Subtest: [T64] corrupt slot records are reported as unknown and preserved
+ok 402 - [T64] corrupt slot records are reported as unknown and preserved
+  ---
+  duration_ms: 0.971143
+  type: 'test'
+  ...
+# Subtest: [T09] runner claims only with the reservation token issued by the parent
+ok 403 - [T09] runner claims only with the reservation token issued by the parent
+  ---
+  duration_ms: 26.397292
+  type: 'test'
+  ...
+# Subtest: [T09] a late runner cannot claim a revoked reservation
+ok 404 - [T09] a late runner cannot claim a revoked reservation
+  ---
+  duration_ms: 19.171212
+  type: 'test'
+  ...
+# Subtest: [T09] legacy manifests without a token are skipped, not rejected
+ok 405 - [T09] legacy manifests without a token are skipped, not rejected
+  ---
+  duration_ms: 0.579403
+  type: 'test'
+  ...
+# Subtest: [T09] runner claim backs off while another process holds the runtime lock
+ok 406 - [T09] runner claim backs off while another process holds the runtime lock
+  ---
+  duration_ms: 443.667416
+  type: 'test'
+  ...
+# Subtest: [T27] reuse copies the result with zero model requests and records the source
+ok 407 - [T27] reuse copies the result with zero model requests and records the source
+  ---
+  duration_ms: 2.573564
+  type: 'test'
+  ...
+# Subtest: [T27] reuse rejects wrong attempt, chained reuse, owner/branch mismatch and digest drift
+ok 408 - [T27] reuse rejects wrong attempt, chained reuse, owner/branch mismatch and digest drift
+  ---
+  duration_ms: 1.200639
+  type: 'test'
+  ...
+# Subtest: [T55] parses porcelain v1 NUL records including renames with spaces
+ok 409 - [T55] parses porcelain v1 NUL records including renames with spaces
+  ---
+  duration_ms: 0.501071
+  type: 'test'
+  ...
+# hint: Using 'master' as the name for the initial branch. This default branch name
+# hint: is subject to change. To configure the initial branch name to use in all
+# hint: of your new repositories, which will suppress this warning, call:
+# hint: 
+# hint: \\tgit config --global init.defaultBranch <name>
+# hint: 
+# hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+# hint: 'development'. The just-created branch can be renamed via this command:
+# hint: 
+# hint: \\tgit branch -m <name>
+# Subtest: [T55] collects staged, unstaged, untracked, rename and delete evidence with hashes
+ok 410 - [T55] collects staged, unstaged, untracked, rename and delete evidence with hashes
+  ---
+  duration_ms: 27.05186
+  type: 'test'
+  ...
+# hint: Using 'master' as the name for the initial branch. This default branch name
+# hint: is subject to change. To configure the initial branch name to use in all
+# hint: of your new repositories, which will suppress this warning, call:
+# hint: 
+# hint: \\tgit config --global init.defaultBranch <name>
+# hint: 
+# hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+# hint: 'development'. The just-created branch can be renamed via this command:
+# hint: 
+# hint: \\tgit branch -m <name>
+# Subtest: [T55] evidence must be written outside the reviewed worktree
+ok 411 - [T55] evidence must be written outside the reviewed worktree
+  ---
+  duration_ms: 7.952479
+  type: 'test'
+  ...
+# hint: Using 'master' as the name for the initial branch. This default branch name
+# hint: is subject to change. To configure the initial branch name to use in all
+# hint: of your new repositories, which will suppress this warning, call:
+# hint: 
+# hint: \\tgit config --global init.defaultBranch <name>
+# hint: 
+# hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+# hint: 'development'. The just-created branch can be renamed via this command:
+# hint: 
+# hint: \\tgit branch -m <name>
+# Subtest: [T56] unborn repositories are explicit and non-git directories are rejected
+ok 412 - [T56] unborn repositories are explicit and non-git directories are rejected
+  ---
+  duration_ms: 13.790007
+  type: 'test'
+  ...
+# hint: Using 'master' as the name for the initial branch. This default branch name
+# hint: is subject to change. To configure the initial branch name to use in all
+# hint: of your new repositories, which will suppress this warning, call:
+# hint: 
+# hint: \\tgit config --global init.defaultBranch <name>
+# hint: 
+# hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+# hint: 'development'. The just-created branch can be renamed via this command:
+# hint: 
+# hint: \\tgit branch -m <name>
+# Subtest: [T56] symlinks and oversized files are reported as coverage gaps, not hashed blindly
+ok 413 - [T56] symlinks and oversized files are reported as coverage gaps, not hashed blindly
+  ---
+  duration_ms: 14.676236
+  type: 'test'
+  ...
+# hint: Using 'master' as the name for the initial branch. This default branch name
+# hint: is subject to change. To configure the initial branch name to use in all
+# hint: of your new repositories, which will suppress this warning, call:
+# hint: 
+# hint: \\tgit config --global init.defaultBranch <name>
+# hint: 
+# hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+# hint: 'development'. The just-created branch can be renamed via this command:
+# hint: 
+# hint: \\tgit branch -m <name>
+# Subtest: [T55] evidence from a subdirectory hashes repo-relative paths and keeps output outside the repo
+ok 414 - [T55] evidence from a subdirectory hashes repo-relative paths and keeps output outside the repo
+  ---
+  duration_ms: 14.139582
+  type: 'test'
+  ...
+# Subtest: [T58] review schema is strict and rejects extra fields
+ok 415 - [T58] review schema is strict and rejects extra fields
+  ---
+  duration_ms: 1.134723
+  type: 'test'
+  ...
+# Subtest: [T58] verdict is parsed independently from execution state
+ok 416 - [T58] verdict is parsed independently from execution state
+  ---
+  duration_ms: 0.194578
+  type: 'test'
+  ...
+# Subtest: [T58] only the declared review roles get review semantics
+ok 417 - [T58] only the declared review roles get review semantics
+  ---
+  duration_ms: 0.266702
+  type: 'test'
+  ...
+# Subtest: parses cancel and steer arguments
+ok 418 - parses cancel and steer arguments
+  ---
+  duration_ms: 0.599319
+  type: 'test'
+  ...
+# Subtest: formats terminal history newest-first as provided
+ok 419 - formats terminal history newest-first as provided
+  ---
+  duration_ms: 0.185454
+  type: 'test'
+  ...
+# Subtest: parses history pagination arguments
+ok 420 - parses history pagination arguments
+  ---
+  duration_ms: 0.079582
+  type: 'test'
+  ...
+# Subtest: formats history with an offset
+ok 421 - formats history with an offset
+  ---
+  duration_ms: 0.048082
+  type: 'test'
+  ...
+# Subtest: parses resume arguments
+ok 422 - parses resume arguments
+  ---
+  duration_ms: 0.056082
+  type: 'test'
+  ...
+# Subtest: persists and reloads run snapshots
+ok 423 - persists and reloads run snapshots
+  ---
+  duration_ms: 15.186266
+  type: 'test'
+  ...
+# Subtest: adopts a detached result after parent restart
+ok 424 - adopts a detached result after parent restart
+  ---
+  duration_ms: 13.27581
+  type: 'test'
+  ...
+# Subtest: [T01] two processes writing 50 runs each keep all 100 attempts readable
+ok 425 - [T01] two processes writing 50 runs each keep all 100 attempts readable
+  ---
+  duration_ms: 777.723133
+  type: 'test'
+  ...
+# Subtest: [T01] every attempt of a run stays queryable by runId + attemptId
+ok 426 - [T01] every attempt of a run stays queryable by runId + attemptId
+  ---
+  duration_ms: 15.459968
+  type: 'test'
+  ...
+# Subtest: [T02] corrupt compat index is rebuilt from authoritative attempt records
+ok 427 - [T02] corrupt compat index is rebuilt from authoritative attempt records
+  ---
+  duration_ms: 6.965001
+  type: 'test'
+  ...
+# Subtest: [T02] corrupt authoritative record is quarantined instead of dropping history
+ok 428 - [T02] corrupt authoritative record is quarantined instead of dropping history
+  ---
+  duration_ms: 8.526007
+  type: 'test'
+  ...
+# Subtest: [T02] terminal attempt is not overwritten by a stale non-terminal snapshot
+ok 429 - [T02] terminal attempt is not overwritten by a stale non-terminal snapshot
+  ---
+  duration_ms: 19.516538
+  type: 'test'
+  ...
+# Subtest: [T02] unsafe ids and symlinked attempt paths are rejected
+ok 430 - [T02] unsafe ids and symlinked attempt paths are rejected
+  ---
+  duration_ms: 1.299594
+  type: 'test'
+  ...
+# Subtest: [T02] compat index stays a derived view and is rewritten after rebuild
+ok 431 - [T02] compat index stays a derived view and is rewritten after rebuild
+  ---
+  duration_ms: 14.818733
+  type: 'test'
+  ...
+# Subtest: [T02] result evidence without a valid envelope never becomes success
+ok 432 - [T02] result evidence without a valid envelope never becomes success
+  ---
+  duration_ms: 14.029084
+  type: 'test'
+  ...
+# Subtest: [T01] a stale cached writer cannot overwrite a terminal attempt written by another process
+ok 433 - [T01] a stale cached writer cannot overwrite a terminal attempt written by another process
+  ---
+  duration_ms: 32.014825
+  type: 'test'
+  ...
+# Subtest: [T01] queuedCount sees records written by another process
+ok 434 - [T01] queuedCount sees records written by another process
+  ---
+  duration_ms: 24.68929
+  type: 'test'
+  ...
+# Subtest: [T01] countByState reflects state changes written by another process
+ok 435 - [T01] countByState reflects state changes written by another process
+  ---
+  duration_ms: 23.41857
+  type: 'test'
+  ...
+# Subtest: [T02] a recovered result with a forged manifest nonce is not adopted
+ok 436 - [T02] a recovered result with a forged manifest nonce is not adopted
+  ---
+  duration_ms: 14.810524
+  type: 'test'
+  ...
+# Subtest: [H1-01] v1 and v2 path generations are distinct and preserve the legacy layout
+ok 437 - [H1-01] v1 and v2 path generations are distinct and preserve the legacy layout
+  ---
+  duration_ms: 2.083743
+  type: 'test'
+  ...
+# Subtest: [H1-01] manifest records generation and runner identity with private permissions
+ok 438 - [H1-01] manifest records generation and runner identity with private permissions
+  ---
+  duration_ms: 4.916466
+  type: 'test'
+  ...
+# Subtest: [H1-01] opening the other generation against an existing manifest fails closed
+ok 439 - [H1-01] opening the other generation against an existing manifest fails closed
+  ---
+  duration_ms: 3.25184
+  type: 'test'
+  ...
+# Subtest: [H1-01] corrupt or foreign manifests are rejected instead of trusted
+ok 440 - [H1-01] corrupt or foreign manifests are rejected instead of trusted
+  ---
+  duration_ms: 0.701608
+  type: 'test'
+  ...
+# Subtest: [H1-01] runner manifest validates the entry and sha256 before writing
+ok 441 - [H1-01] runner manifest validates the entry and sha256 before writing
+  ---
+  duration_ms: 0.35045
+  type: 'test'
+  ...
+# Subtest: [H5-02] orphaned accepted cancel is settled unknown offline and never replayed
+ok 442 - [H5-02] orphaned accepted cancel is settled unknown offline and never replayed
+  ---
+  duration_ms: 13.22252
+  type: 'test'
+  ...
+# Subtest: [H5-02] live or unverified control targets block offline recovery
+ok 443 - [H5-02] live or unverified control targets block offline recovery
+  ---
+  duration_ms: 5.56566
+  type: 'test'
+  ...
+# Subtest: [H5-02] prepared operation without receipt is reported and never rewritten
+ok 444 - [H5-02] prepared operation without receipt is reported and never rewritten
+  ---
+  duration_ms: 5.616408
+  type: 'test'
+  ...
+# Subtest: [H5-02] claimed slot is released only with explicit cleanup evidence
+ok 445 - [H5-02] claimed slot is released only with explicit cleanup evidence
+  ---
+  duration_ms: 22.45426
+  type: 'test'
+  ...
+# Subtest: [H5-02] offline confirmation is mandatory
+ok 446 - [H5-02] offline confirmation is mandatory
+  ---
+  duration_ms: 0.238161
+  type: 'test'
+  ...
+# Subtest: [H6-03] active workspace claims are reported as recovery blockers
+ok 447 - [H6-03] active workspace claims are reported as recovery blockers
+  ---
+  duration_ms: 0.265286
+  type: 'test'
+  ...
+# Subtest: sanitizes terminal controls and bidi before wrapping
+ok 448 - sanitizes terminal controls and bidi before wrapping
+  ---
+  duration_ms: 0.853355
+  type: 'test'
+  ...
+# Subtest: single-line fields fold newlines and tabs
+ok 449 - single-line fields fold newlines and tabs
+  ---
+  duration_ms: 0.087081
+  type: 'test'
+  ...
+# Subtest: [T57] init is idempotent and rejects a different owner/base/worktree
+ok 450 - [T57] init is idempotent and rejects a different owner/base/worktree
+  ---
+  duration_ms: 5.820946
+  type: 'test'
+  ...
+# Subtest: [T57] status is read-only and does not create a delivery identity
+ok 451 - [T57] status is read-only and does not create a delivery identity
+  ---
+  duration_ms: 0.892438
+  type: 'test'
+  ...
+# Subtest: [T57] node binding is fixed once and dispatch happens at most once
+ok 452 - [T57] node binding is fixed once and dispatch happens at most once
+  ---
+  duration_ms: 3.105218
+  type: 'test'
+  ...
+# Subtest: [T57] reuse links an existing node to one exact source attempt
+ok 453 - [T57] reuse links an existing node to one exact source attempt
+  ---
+  duration_ms: 3.272464
+  type: 'test'
+  ...
+# Subtest: [T57] node claims are write-once and only the same caller may retry
+ok 454 - [T57] node claims are write-once and only the same caller may retry
+  ---
+  duration_ms: 7.044083
+  type: 'test'
+  ...
+# Subtest: [T57] parses init/bind/status/reuse with safe ids and absolute worktrees
+ok 455 - [T57] parses init/bind/status/reuse with safe ids and absolute worktrees
+  ---
+  duration_ms: 0.755565
+  type: 'test'
+  ...
+# Subtest: [T57] role schema binding is explicit for review roles only
+ok 456 - [T57] role schema binding is explicit for review roles only
+  ---
+  duration_ms: 0.08779
+  type: 'test'
+  ...
+# Subtest: [T57] status formatting is read-only and shows hints before init
+ok 457 - [T57] status formatting is read-only and shows hints before init
+  ---
+  duration_ms: 6.916503
+  type: 'test'
+  ...
+# Subtest: [T57] delivery worktree must be a registered independent linked worktree
+ok 458 - [T57] delivery worktree must be a registered independent linked worktree
+  ---
+  duration_ms: 18.515937
+  type: 'test'
+  ...
+# Subtest: maps run snapshots to legacy completed fields
+ok 459 - maps run snapshots to legacy completed fields
+  ---
+  duration_ms: 0.494321
+  type: 'test'
+  ...
+# Subtest: records and reloads correlated SDD nodes idempotently
+ok 460 - records and reloads correlated SDD nodes idempotently
+  ---
+  duration_ms: 8.202931
+  type: 'test'
+  ...
+# Subtest: trusted coordinator binds role schema and records the node
+ok 461 - trusted coordinator binds role schema and records the node
+  ---
+  duration_ms: 15.143642
+  type: 'test'
+  ...
+# Subtest: F36 async implementation, parallel review, repair, invalid output, cancel, recovery
+ok 462 - F36 async implementation, parallel review, repair, invalid output, cancel, recovery
+  ---
+  duration_ms: 10.090011
+  type: 'test'
+  ...
+# Subtest: [T57] coordinator replay through admission does not dispatch the same node twice
+ok 463 - [T57] coordinator replay through admission does not dispatch the same node twice
+  ---
+  duration_ms: 7.950645
+  type: 'test'
+  ...
+# Subtest: formats effective agents and warnings
+ok 464 - formats effective agents and warnings
+  ---
+  duration_ms: 0.667692
+  type: 'test'
+  ...
+# Subtest: stage skill resources are frozen into the content digest
+ok 465 - stage skill resources are frozen into the content digest
+  ---
+  duration_ms: 1.788916
+  type: 'test'
+  ...
+# Subtest: stage skill resources reject missing, symlinked and oversized files
+ok 466 - stage skill resources reject missing, symlinked and oversized files
+  ---
+  duration_ms: 0.820481
+  type: 'test'
+  ...
+# Subtest: parses status and rejects arguments
+ok 467 - parses status and rejects arguments
+  ---
+  duration_ms: 0.570695
+  type: 'test'
+  ...
+# Subtest: [U03] product status lists only runs visible in the current branch
+ok 468 - [U03] product status lists only runs visible in the current branch
+  ---
+  duration_ms: 45.952579
+  type: 'test'
+  ...
+# Subtest: runs foreground and records output
+ok 469 - runs foreground and records output
+  ---
+  duration_ms: 2.555607
+  type: 'test'
+  ...
+# Subtest: queues above concurrency and reports queue full
+ok 470 - queues above concurrency and reports queue full
+  ---
+  duration_ms: 0.462364
+  type: 'test'
+  ...
+# Subtest: cancels a queued run without starting it
+ok 471 - cancels a queued run without starting it
+  ---
+  duration_ms: 0.315993
+  type: 'test'
+  ...
+# Subtest: cancels active work and rejects steer when not running
+ok 472 - cancels active work and rejects steer when not running
+  ---
+  duration_ms: 0.366908
+  type: 'test'
+  ...
+# Subtest: miss errors are explicit
+ok 473 - miss errors are explicit
+  ---
+  duration_ms: 0.377408
+  type: 'test'
+  ...
+# Subtest: restores unfinished runs as interrupted
+ok 474 - restores unfinished runs as interrupted
+  ---
+  duration_ms: 0.110373
+  type: 'test'
+  ...
+# Subtest: reattaches an external running run and settles it
+ok 475 - reattaches an external running run and settles it
+  ---
+  duration_ms: 0.189537
+  type: 'test'
+  ...
+# Subtest: createMany is atomic and preserves capacity checks
+ok 476 - createMany is atomic and preserves capacity checks
+  ---
+  duration_ms: 1.536213
+  type: 'test'
+  ...
+# Subtest: reattached cancellation preserves the session path
+ok 477 - reattached cancellation preserves the session path
+  ---
+  duration_ms: 0.318659
+  type: 'test'
+  ...
+# Subtest: cancelling during startup aborts the late backend handle
+ok 478 - cancelling during startup aborts the late backend handle
+  ---
+  duration_ms: 1.409217
+  type: 'test'
+  ...
+# Subtest: a failed terminal persist does not report success
+ok 479 - a failed terminal persist does not report success
+  ---
+  duration_ms: 0.836563
+  type: 'test'
+  ...
+# Subtest: cancel deadline keeps cleanup unknown when abort hangs
+ok 480 - cancel deadline keeps cleanup unknown when abort hangs
+  ---
+  duration_ms: 25.15353
+  type: 'test'
+  ...
+# Subtest: parallel background runs keep independent results
+ok 481 - parallel background runs keep independent results
+  ---
+  duration_ms: 0.472697
+  type: 'test'
+  ...
+# Subtest: cancel handles abort rejection without releasing an unconfirmed slot
+ok 482 - cancel handles abort rejection without releasing an unconfirmed slot
+  ---
+  duration_ms: 60.527442
+  type: 'test'
+  ...
+# Subtest: a late backend handle cannot revive a cancelled starting run
+ok 483 - a late backend handle cannot revive a cancelled starting run
+  ---
+  duration_ms: 37.853938
+  type: 'test'
+  ...
+# Subtest: listFor isolates session owners and branches
+ok 484 - listFor isolates session owners and branches
+  ---
+  duration_ms: 0.267577
+  type: 'test'
+  ...
+# Subtest: confirmCleanup rolls back when persistence fails
+ok 485 - confirmCleanup rolls back when persistence fails
+  ---
+  duration_ms: 0.875646
+  type: 'test'
+  ...
+# Subtest: branch ancestry keeps runs visible as the leaf advances
+ok 486 - branch ancestry keeps runs visible as the leaf advances
+  ---
+  duration_ms: 0.125997
+  type: 'test'
+  ...
+# Subtest: reattach applies snapshot and subscribed events
+ok 487 - reattach applies snapshot and subscribed events
+  ---
+  duration_ms: 0.210078
+  type: 'test'
+  ...
+# Subtest: [H6] observation binding is exposed before the run settles
+ok 488 - [H6] observation binding is exposed before the run settles
+  ---
+  duration_ms: 1.167514
+  type: 'test'
+  ...
+# Subtest: [T65] list returns agent summaries and marks mutating agents
+ok 489 - [T65] list returns agent summaries and marks mutating agents
+  ---
+  duration_ms: 12.391956
+  type: 'test'
+  ...
+# Subtest: [T65] run commits an admission and returns ordered member receipts
+ok 490 - [T65] run commits an admission and returns ordered member receipts
+  ---
+  duration_ms: 16.998181
+  type: 'test'
+  ...
+# Subtest: [U14] foreground batch refreshes a finished member without waiting for the first
+ok 491 - [U14] foreground batch refreshes a finished member without waiting for the first
+  ---
+  duration_ms: 7.838772
+  type: 'test'
+  ...
+# Subtest: [U17] background receipts freeze after the tool returns
+ok 492 - [U17] background receipts freeze after the tool returns
+  ---
+  duration_ms: 8.121724
+  type: 'test'
+  ...
+# Subtest: [U17] foreground abort cancels observation without dispatching again
+ok 493 - [U17] foreground abort cancels observation without dispatching again
+  ---
+  duration_ms: 8.445258
+  type: 'test'
+  ...
+# Subtest: [U14] four members and an initial snapshot keep request order while completing out of order
+ok 494 - [U14] four members and an initial snapshot keep request order while completing out of order
+  ---
+  duration_ms: 8.419884
+  type: 'test'
+  ...
+# Subtest: [U16] live usage events reach subscribers and cannot rewrite the terminal receipt
+ok 495 - [U16] live usage events reach subscribers and cannot rewrite the terminal receipt
+  ---
+  duration_ms: 7.504281
+  type: 'test'
+  ...
+# Subtest: [T65] background run returns admitted receipts without waiting
+ok 496 - [T65] background run returns admitted receipts without waiting
+  ---
+  duration_ms: 8.321011
+  type: 'test'
+  ...
+# Subtest: [T65] replaying the same tool call does not dispatch twice
+ok 497 - [T65] replaying the same tool call does not dispatch twice
+  ---
+  duration_ms: 9.548941
+  type: 'test'
+  ...
+# Subtest: [T65] mutating batch and background writes are rejected before dispatch
+ok 498 - [T65] mutating batch and background writes are rejected before dispatch
+  ---
+  duration_ms: 1.241762
+  type: 'test'
+  ...
+# Subtest: [T65] missing persisted origin fails closed before dispatch
+ok 499 - [T65] missing persisted origin fails closed before dispatch
+  ---
+  duration_ms: 1.0566
+  type: 'test'
+  ...
+# Subtest: [T04] control actions reject an attempt that does not match the current run
+ok 500 - [T04] control actions reject an attempt that does not match the current run
+  ---
+  duration_ms: 12.401623
+  type: 'test'
+  ...
+# Subtest: [T65] resume requires a matching attempt and confirmed cleanup
+ok 501 - [T65] resume requires a matching attempt and confirmed cleanup
+  ---
+  duration_ms: 7.535238
+  type: 'test'
+  ...
+# Subtest: [T18] resume inherits the verified worktree and rejects a missing one
+ok 502 - [T18] resume inherits the verified worktree and rejects a missing one
+  ---
+  duration_ms: 5.838945
+  type: 'test'
+  ...
+# Subtest: [T57] legacy SDD dispatch is disabled by default
+ok 503 - [T57] legacy SDD dispatch is disabled by default
+  ---
+  duration_ms: 0.814856
+  type: 'test'
+  ...
+# Subtest: [T04] control and query actions reject a foreign session
+ok 504 - [T04] control and query actions reject a foreign session
+  ---
+  duration_ms: 7.065124
+  type: 'test'
+  ...
+# Subtest: [T67] a resumed task replays through admission without a second attempt
+ok 505 - [T67] a resumed task replays through admission without a second attempt
+  ---
+  duration_ms: 10.683956
+  type: 'test'
+  ...
+# Subtest: [T67] resume replay refuses when the run moved past the committed attempt
+ok 506 - [T67] resume replay refuses when the run moved past the committed attempt
+  ---
+  duration_ms: 9.853142
+  type: 'test'
+  ...
+# Subtest: [T15] wait reports unavailable for an unknown run instead of rejecting
+ok 507 - [T15] wait reports unavailable for an unknown run instead of rejecting
+  ---
+  duration_ms: 0.800231
+  type: 'test'
+  ...
+# Subtest: [H1-02] task run commits a durable operation receipt bound to its ordered member refs
+ok 508 - [H1-02] task run commits a durable operation receipt bound to its ordered member refs
+  ---
+  duration_ms: 7.415033
+  type: 'test'
+  ...
+# Subtest: [H1-03] repeated steer reuses its durable control receipt without steering twice
+ok 509 - [H1-03] repeated steer reuses its durable control receipt without steering twice
+  ---
+  duration_ms: 17.467962
+  type: 'test'
+  ...
+# Subtest: [U03] a resumed attempt belongs to the triggering branch, not its source
+ok 510 - [U03] a resumed attempt belongs to the triggering branch, not its source
+  ---
+  duration_ms: 3.272964
+  type: 'test'
+  ...
+# Subtest: [U03] Tool wait withholds the result after branch visibility changes
+ok 511 - [U03] Tool wait withholds the result after branch visibility changes
+  ---
+  duration_ms: 0.92702
+  type: 'test'
+  ...
+# Subtest: [T49] renderCall produces one card and renders nothing once the result exists
+ok 512 - [T49] renderCall produces one card and renders nothing once the result exists
+  ---
+  duration_ms: 2.676478
+  type: 'test'
+  ...
+# Subtest: [T49] renderResult replaces the call card and shows verdict separately from state
+ok 513 - [T49] renderResult replaces the call card and shows verdict separately from state
+  ---
+  duration_ms: 7.032709
+  type: 'test'
+  ...
+# Subtest: [T49] unknown states never render as success and verdict stays unverified
+ok 514 - [T49] unknown states never render as success and verdict stays unverified
+  ---
+  duration_ms: 0.335076
+  type: 'test'
+  ...
+# Subtest: [T49] outputPad is applied exactly once and lines stay within the outer width
+ok 515 - [T49] outputPad is applied exactly once and lines stay within the outer width
+  ---
+  duration_ms: 2.52069
+  type: 'test'
+  ...
+# Subtest: [T49] extreme widths degrade without throwing
+ok 516 - [T49] extreme widths degrade without throwing
+  ---
+  duration_ms: 0.785481
+  type: 'test'
+  ...
+# Subtest: [T49] an error result without members is rendered as an error, never success
+ok 517 - [T49] an error result without members is rendered as an error, never success
+  ---
+  duration_ms: 2.373777
+  type: 'test'
+  ...
+# Subtest: [T49] an empty receipt without isError is rendered as an error, never success
+ok 518 - [T49] an empty receipt without isError is rendered as an error, never success
+  ---
+  duration_ms: 0.119622
+  type: 'test'
+  ...
+# Subtest: [U05] a receipt keeps its original refs and orders saved members by index
+ok 519 - [U05] a receipt keeps its original refs and orders saved members by index
+  ---
+  duration_ms: 0.333409
+  type: 'test'
+  ...
+# Subtest: [U06] a partial result is not a successful invocation and only shows observed usage
+ok 520 - [U06] a partial result is not a successful invocation and only shows observed usage
+  ---
+  duration_ms: 0.415532
+  type: 'test'
+  ...
+# Subtest: [U06] a saved single-attempt result has the same availability and usage semantics
+ok 521 - [U06] a saved single-attempt result has the same availability and usage semantics
+  ---
+  duration_ms: 0.376033
+  type: 'test'
+  ...
+# Subtest: [U04] 2 reverse completions keep request slots even with repeated agent IDs
+ok 522 - [U04] 2 reverse completions keep request slots even with repeated agent IDs
+  ---
+  duration_ms: 0.791023
+  type: 'test'
+  ...
+# Subtest: [U04] 4 reverse completions keep request slots even with repeated agent IDs
+ok 523 - [U04] 4 reverse completions keep request slots even with repeated agent IDs
+  ---
+  duration_ms: 0.128539
+  type: 'test'
+  ...
+# Subtest: [U04] a missing member stays in its slot and has no control ref; legacy and unavailable are distinct
+ok 524 - [U04] a missing member stays in its slot and has no control ref; legacy and unavailable are distinct
+  ---
+  duration_ms: 0.360158
+  type: 'test'
+  ...
+# Subtest: [U04] conflicting exact admission claims or unrelated same-run snapshots never get attributed by time
+ok 525 - [U04] conflicting exact admission claims or unrelated same-run snapshots never get attributed by time
+  ---
+  duration_ms: 0.116748
+  type: 'test'
+  ...
+# Subtest: [U05] an authorized resume lineage keeps the original group, and evidence of reuse never replaces it
+ok 526 - [U05] an authorized resume lineage keeps the original group, and evidence of reuse never replaces it
+  ---
+  duration_ms: 0.214536
+  type: 'test'
+  ...
+# Subtest: [U05] missing authorized lineage never promotes an old snapshot or attaches a new run by matching task
+ok 527 - [U05] missing authorized lineage never promotes an old snapshot or attaches a new run by matching task
+  ---
+  duration_ms: 0.057457
+  type: 'test'
+  ...
+# Subtest: [U06] disconnection preserves raw state and does not increment terminal success; verdict and cleanup stay independent
+ok 528 - [U06] disconnection preserves raw state and does not increment terminal success; verdict and cleanup stay independent
+  ---
+  duration_ms: 0.318326
+  type: 'test'
+  ...
+# Subtest: renders compact and expanded run cards
+ok 529 - renders compact and expanded run cards
+  ---
+  duration_ms: 0.523154
+  type: 'test'
+  ...
+# Subtest: renders batch and text fallbacks
+ok 530 - renders batch and text fallbacks
+  ---
+  duration_ms: 0.244745
+  type: 'test'
+  ...
+# Subtest: text component wraps long lines instead of truncating
+ok 531 - text component wraps long lines instead of truncating
+  ---
+  duration_ms: 0.466698
+  type: 'test'
+  ...
+# Subtest: invalid task results render one compact rejection card
+ok 532 - invalid task results render one compact rejection card
+  ---
+  duration_ms: 7.655694
+  type: 'test'
+  ...
+# Subtest: running attempt details expose the observation session path
+ok 533 - running attempt details expose the observation session path
+  ---
+  duration_ms: 1.499756
+  type: 'test'
+  ...
+# Subtest: [UX15-Q09] Task header exposes aggregate state instead of an ambiguous check
+ok 534 - [UX15-Q09] Task header exposes aggregate state instead of an ambiguous check
+  ---
+  duration_ms: 3.277297
+  type: 'test'
+  ...
+# Subtest: [T65] the action and property sets match the frozen contract
+ok 535 - [T65] the action and property sets match the frozen contract
+  ---
+  duration_ms: 0.484197
+  type: 'test'
+  ...
+# Subtest: [T65] the host schema accepts every declared action and rejects legacy ones
+ok 536 - [T65] the host schema accepts every declared action and rejects legacy ones
+  ---
+  duration_ms: 1.491632
+  type: 'test'
+  ...
+# Subtest: [T65] validateTaskParams asks for the exact fields per action
+ok 537 - [T65] validateTaskParams asks for the exact fields per action
+  ---
+  duration_ms: 0.386324
+  type: 'test'
+  ...
+# Subtest: [T65] validateTaskParams enforces byte and batch limits without truncating
+ok 538 - [T65] validateTaskParams enforces byte and batch limits without truncating
+  ---
+  duration_ms: 0.659276
+  type: 'test'
+  ...
+# Subtest: [T65] the Params type is derived from the declared action set
+ok 539 - [T65] the Params type is derived from the declared action set
+  ---
+  duration_ms: 0.040874
+  type: 'test'
+  ...
+# Subtest: [H6-03] workspaceRef is validated and cannot combine with legacy delivery
+ok 540 - [H6-03] workspaceRef is validated and cannot combine with legacy delivery
+  ---
+  duration_ms: 0.108622
+  type: 'test'
+  ...
+# Subtest: [H6] observer coalesces source events into one page update
+ok 541 - [H6] observer coalesces source events into one page update
+  ---
+  duration_ms: 130.636366
+  type: 'test'
+  ...
+# Subtest: [H6] gap forces catching-up and truncation is not reported as live success
+ok 542 - [H6] gap forces catching-up and truncation is not reported as live success
+  ---
+  duration_ms: 5.706865
+  type: 'test'
+  ...
+# Subtest: [H6] stop drops late queued refreshes
+ok 543 - [H6] stop drops late queued refreshes
+  ---
+  duration_ms: 85.399937
+  type: 'test'
+  ...
+# Subtest: [O3-Q19] observer 单 in-flight 串行读取并发 flush
+ok 544 - [O3-Q19] observer 单 in-flight 串行读取并发 flush
+  ---
+  duration_ms: 0.838481
+  type: 'test'
+  ...
+# Subtest: [O3-Q19] stop 后迟到读取不再回调 UI
+ok 545 - [O3-Q19] stop 后迟到读取不再回调 UI
+  ---
+  duration_ms: 0.252036
+  type: 'test'
+  ...
+# Subtest: [O3-Q17] gap 后强制 catching-up，并在下一次读取后清除
+ok 546 - [O3-Q17] gap 后强制 catching-up，并在下一次读取后清除
+  ---
+  duration_ms: 0.784273
+  type: 'test'
+  ...
+# Subtest: [O2-Q11] 同名并行工具按 key/result 独立成卡，ID 默认隐藏
+ok 547 - [O2-Q11] 同名并行工具按 key/result 独立成卡，ID 默认隐藏
+  ---
+  duration_ms: 1.807624
+  type: 'test'
+  ...
+# Subtest: [O2-Q11/Q12] 缺失结果不把状态当正文；展开显示完整正文
+ok 548 - [O2-Q11/Q12] 缺失结果不把状态当正文；展开显示完整正文
+  ---
+  duration_ms: 1.130099
+  type: 'test'
+  ...
+# Subtest: [O2-Q12] 长命令/CJK/emoji/代码按真实宽度折行，不静默截断
+ok 549 - [O2-Q12] 长命令/CJK/emoji/代码按真实宽度折行，不静默截断
+  ---
+  duration_ms: 10.987448
+  type: 'test'
+  ...
+# Subtest: [O2-Q12] 32KiB/64KiB 上限有显式截断标记
+ok 550 - [O2-Q12] 32KiB/64KiB 上限有显式截断标记
+  ---
+  duration_ms: 1.011726
+  type: 'test'
+  ...
+# Subtest: [O2-Q13] 0–240 列安全，ANSI/OSC/DCS/bidi 不进入渲染结果
+ok 551 - [O2-Q13] 0–240 列安全，ANSI/OSC/DCS/bidi 不进入渲染结果
+  ---
+  duration_ms: 1.33076
+  type: 'test'
+  ...
+# Subtest: [O2-Q13] Markdown 原始 HTML 只作为净化文本展示
+ok 552 - [O2-Q13] Markdown 原始 HTML 只作为净化文本展示
+  ---
+  duration_ms: 6.661343
+  type: 'test'
+  ...
+# Subtest: [O2-Q13] 真实 read/write/edit/bash 记录可渲染且宽度有界
+ok 553 - [O2-Q13] 真实 read/write/edit/bash 记录可渲染且宽度有界
+  ---
+  duration_ms: 0.578278
+  type: 'test'
+  ...
+# Subtest: [O2-Q12] 行数安全上限有显式提示
+ok 554 - [O2-Q12] 行数安全上限有显式提示
+  ---
+  duration_ms: 39.043076
+  type: 'test'
+  ...
+# Subtest: [O2-Q12/Q13] 单工具选中后 Enter 展开，不影响其他工具
+ok 555 - [O2-Q12/Q13] 单工具选中后 Enter 展开，不影响其他工具
+  ---
+  duration_ms: 8.114183
+  type: 'test'
+  ...
+# Subtest: [O2-Q11] toolCallId 不占折叠主行，展开后仍可诊断
+ok 556 - [O2-Q11] toolCallId 不占折叠主行，展开后仍可诊断
+  ---
+  duration_ms: 0.27191
+  type: 'test'
+  ...
+# Subtest: server creates an owner-only socket and client rejects widened permissions
+ok 557 - server creates an owner-only socket and client rejects widened permissions
+  ---
+  duration_ms: 4.064321
+  type: 'test'
+  ...
+# Subtest: [U21] gate rejects a missing required test name
+ok 558 - [U21] gate rejects a missing required test name
+  ---
+  duration_ms: 0.590528
+  type: 'test'
+  ...
+# Subtest: [U21] gate rejects skipped, duplicate and failed required tests
+ok 559 - [U21] gate rejects skipped, duplicate and failed required tests
+  ---
+  duration_ms: 0.079915
+  type: 'test'
+  ...
+# Subtest: [U21] gate rejects missing, duplicate or incomplete requirements
+ok 560 - [U21] gate rejects missing, duplicate or incomplete requirements
+  ---
+  duration_ms: 0.268285
+  type: 'test'
+  ...
+# Subtest: [U21] the real acceptance manifest is structurally complete
+ok 561 - [U21] the real acceptance manifest is structurally complete
+  ---
+  duration_ms: 2.012161
+  type: 'test'
+  ...
+# Subtest: [U21] stage isolation keeps install eligibility independent from postinstall evidence
+ok 562 - [U21] stage isolation keeps install eligibility independent from postinstall evidence
+  ---
+  duration_ms: 2.223531
+  type: 'test'
+  ...
+# Subtest: [U21] gate rejects stale evidence and candidate hash mismatch
+ok 563 - [U21] gate rejects stale evidence and candidate hash mismatch
+  ---
+  duration_ms: 1.804624
+  type: 'test'
+  ...
+# Subtest: [U21] full mode refuses skip-tests and skip-pack
+ok 564 - [U21] full mode refuses skip-tests and skip-pack
+  ---
+  duration_ms: 20.627262
+  type: 'test'
+  ...
+# Subtest: [U07] detail sections keep order and Usage is formatted, not JSON
+ok 565 - [U07] detail sections keep order and Usage is formatted, not JSON
+  ---
+  duration_ms: 2.073534
+  type: 'test'
+  ...
+# Subtest: [U07] error keeps logical lines and stays ahead of details
+ok 566 - [U07] error keeps logical lines and stays ahead of details
+  ---
+  duration_ms: 6.28081
+  type: 'test'
+  ...
+# Subtest: [U08] result preview preserves paragraphs, lists and fences up to grapheme budget
+ok 567 - [U08] result preview preserves paragraphs, lists and fences up to grapheme budget
+  ---
+  duration_ms: 0.163079
+  type: 'test'
+  ...
+# Subtest: [U08] over-budget result is grapheme-truncated with an exact inspect command
+ok 568 - [U08] over-budget result is grapheme-truncated with an exact inspect command
+  ---
+  duration_ms: 4.856427
+  type: 'test'
+  ...
+# Subtest: [U09] ANSI/OSC/bidi payloads never reach the rendered detail
+ok 569 - [U09] ANSI/OSC/bidi payloads never reach the rendered detail
+  ---
+  duration_ms: 0.115289
+  type: 'test'
+  ...
+# Subtest: [U09] grapheme helpers do not split combining or ZWJ sequences
+ok 570 - [U09] grapheme helpers do not split combining or ZWJ sequences
+  ---
+  duration_ms: 0.067498
+  type: 'test'
+  ...
+# Subtest: [U09] case folding that changes length degrades without corrupting the line
+ok 571 - [U09] case folding that changes length degrades without corrupting the line
+  ---
+  duration_ms: 0.129997
+  type: 'test'
+  ...
+# Subtest: [U10] inspector honors the 90% height budget and returns [] at zero
+ok 572 - [U10] inspector honors the 90% height budget and returns [] at zero
+  ---
+  duration_ms: 0.64036
+  type: 'test'
+  ...
+# Subtest: [U11] query-shaped results never invent an execution state
+ok 573 - [U11] query-shaped results never invent an execution state
+  ---
+  duration_ms: 0.828356
+  type: 'test'
+  ...
+# Subtest: [U11] list, status, wait and error receipts never render as an execution Task
+ok 574 - [U11] list, status, wait and error receipts never render as an execution Task
+  ---
+  duration_ms: 1.619629
+  type: 'test'
+  ...
+# Subtest: [U13] HUD disconnects background work explicitly and stays within one line when narrow
+ok 575 - [U13] HUD disconnects background work explicitly and stays within one line when narrow
+  ---
+  duration_ms: 1.832498
+  type: 'test'
+  ...
+# (node:6680) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: [U17] HUD mounts once per session epoch and removes once on epoch change
+ok 576 - [U17] HUD mounts once per session epoch and removes once on epoch change
+  ---
+  duration_ms: 0.75919
+  type: 'test'
+  ...
+# Subtest: [U18] inspector only ticks while the exact attempt is active
+ok 577 - [U18] inspector only ticks while the exact attempt is active
+  ---
+  duration_ms: 1.543672
+  type: 'test'
+  ...
+# Subtest: [U18] inspector subscription refreshes through the same throttle
+ok 578 - [U18] inspector subscription refreshes through the same throttle
+  ---
+  duration_ms: 0.180371
+  type: 'test'
+  ...
+# Subtest: loads highlight from global and canonical settings
+ok 579 - loads highlight from global and canonical settings
+  ---
+  duration_ms: 2.761018
+  type: 'test'
+  ...
+# Subtest: [T25] usage counts only this execution and is complete when everything is observed
+ok 580 - [T25] usage counts only this execution and is complete when everything is observed
+  ---
+  duration_ms: 0.50878
+  type: 'test'
+  ...
+# Subtest: [T25] failure and cancellation keep observed usage and mark partial
+ok 581 - [T25] failure and cancellation keep observed usage and mark partial
+  ---
+  duration_ms: 0.076248
+  type: 'test'
+  ...
+# Subtest: [T25] compaction cannot re-count history
+ok 582 - [T25] compaction cannot re-count history
+  ---
+  duration_ms: 0.044041
+  type: 'test'
+  ...
+# Subtest: [T25] final text comes from this execution and caps oversized output explicitly
+ok 583 - [T25] final text comes from this execution and caps oversized output explicitly
+  ---
+  duration_ms: 46.672562
+  type: 'test'
+  ...
+# Subtest: [T62] tap parsing keeps ok/fail/skip with the [Txx] labels
+ok 584 - [T62] tap parsing keeps ok/fail/skip with the [Txx] labels
+  ---
+  duration_ms: 0.789023
+  type: 'test'
+  ...
+# Subtest: [T62] mandatory violations include failures, skips and an empty run
+ok 585 - [T62] mandatory violations include failures, skips and an empty run
+  ---
+  duration_ms: 0.132997
+  type: 'test'
+  ...
+# Subtest: [T18] mutating agents are detected by tools, not by name
+ok 586 - [T18] mutating agents are detected by tools, not by name
+  ---
+  duration_ms: 0.310826
+  type: 'test'
+  ...
+# Subtest: [T18] read-only batches need no worktree and single foreground writes stay allowed
+ok 587 - [T18] read-only batches need no worktree and single foreground writes stay allowed
+  ---
+  duration_ms: 0.077123
+  type: 'test'
+  ...
+# Subtest: [T18] background and batched mutating tasks require an independent worktree
+ok 588 - [T18] background and batched mutating tasks require an independent worktree
+  ---
+  duration_ms: 0.411157
+  type: 'test'
+  ...
+# Subtest: [T18] worktree paths must be absolute, existing, non-symlink directories and unique
+ok 589 - [T18] worktree paths must be absolute, existing, non-symlink directories and unique
+  ---
+  duration_ms: 2.839308
+  type: 'test'
+  ...
+# Subtest: [T18] service rejects an unauthorized background writer before any model start
+ok 590 - [T18] service rejects an unauthorized background writer before any model start
+  ---
+  duration_ms: 1.858706
+  type: 'test'
+  ...
+# Subtest: [T18] createMany applies the same workspace policy and global queue accounting
+ok 591 - [T18] createMany applies the same workspace policy and global queue accounting
+  ---
+  duration_ms: 10.277256
+  type: 'test'
+  ...
+# Subtest: [T09] reattach takes over an existing reservation instead of reserving a second slot
+ok 592 - [T09] reattach takes over an existing reservation instead of reserving a second slot
+  ---
+  duration_ms: 19.49008
+  type: 'test'
+  ...
+# Preparing worktree (detached HEAD ac726d6)
+# Preparing worktree (detached HEAD ac726d6)
+# Subtest: [H3-02] managed writer claims are exclusive and released after confirmed cleanup
+ok 593 - [H3-02] managed writer claims are exclusive and released after confirmed cleanup
+  ---
+  duration_ms: 47.972781
+  type: 'test'
+  ...
+# Subtest: [H3-02] read-only runs may share a workspace but unknown cleanup keeps its claim
+ok 594 - [H3-02] read-only runs may share a workspace but unknown cleanup keeps its claim
+  ---
+  duration_ms: 152.496765
+  type: 'test'
+  ...
+# Subtest: worktree lease rejects a second writer and allows a new repo root
+ok 595 - worktree lease rejects a second writer and allows a new repo root
+  ---
+  duration_ms: 30.594401
+  type: 'test'
+  ...
+1..595
+# tests 595
+# suites 0
+# pass 588
+# fail 0
+# cancelled 0
+# skipped 7
+# todo 0
+# duration_ms 57363.04579
