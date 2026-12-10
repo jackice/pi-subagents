@@ -297,7 +297,7 @@
         "[O0-D08] result envelope 保留 observation 绑定，恢复路径才能截断旧 attempt",
         "[O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript",
         "[O0-D05] transcript 打开后刷新会重新获取可信绑定",
-        "[O0-D01] 已解析的执行模型保留在 run.modelInfo.resolved",
+        "[O0-D01] 预解析执行模型保留为 planned，不冒充 resolved",
         "[O0-D02] result envelope 保留可选 modelInfo，而不是静默丢弃",
         "[O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢",
         "[O0-D06] 缺少可信 startAnchor 时 transcript 不冒充 session-only 内容"
@@ -336,7 +336,6 @@
       "id": "Q07",
       "automated": [
         "[O1-Q07] 新 attempt 不继承旧 modelInfo；projection 只展示本 attempt 的事实",
-        "[O1-Q07] configured 不把 inherit 当模型，resolved 来自调用方真实解析",
         "[O1-Q07] configured 保留 inherit 原文，调用方预解析只进入 planned"
       ],
       "manual": []
