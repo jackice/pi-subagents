@@ -1,8 +1,8 @@
 {
   "candidate": {
-    "file": "jackice-pi-subagents-0.3.7.tgz",
-    "version": "0.3.7",
-    "sha256": "e04249e9090b57beadb09a6c552ee2bac7904b080a50d3bd7b3fb0f54b0c5e91"
+    "file": "jackice-pi-subagents-0.3.8.tgz",
+    "version": "0.3.8",
+    "sha256": "0d061fc5e14704632adddf8fb6ec46ac387fac806dadc76410c95d6dfbabb0cd"
   },
   "host": {
     "pi18": "1.8.0",
@@ -43,7 +43,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-ft51e6ls",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-fovdrjfw",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "old": [
@@ -75,7 +75,7 @@
     "│                                            │                                                                         │",
     "└────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────┘",
     "↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close · live",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-ft51e6ls",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-fovdrjfw",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "forward": [
@@ -107,7 +107,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-ft51e6ls",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-fovdrjfw",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "min_pi": [
@@ -139,7 +139,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-ft51e6ls",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-fovdrjfw",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "html_bytes": 285256

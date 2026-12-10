@@ -522,7 +522,7 @@
         {
           "id": "Q28.packed-host",
           "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
-          "sha256": "e1fcd97b61f7970b1173a42fd8cf8e0e657b010e3a11454f1339246d18f2b6af",
+          "sha256": "b5e4786a2f712502b2a03faf3b8ed7c34f37f727d87e824259ed6a3c09ae5ab8",
           "stage": "postinstall"
         }
       ]
@@ -559,9 +559,9 @@
       "sha256": "6cc92206b0d598dbaffdc9534fd9398f99602a59af570a139d025524c10f9786"
     },
     "pi-subagents": {
-      "file": "candidates/jackice-pi-subagents-0.3.7.tgz",
-      "version": "0.3.7",
-      "sha256": "e04249e9090b57beadb09a6c552ee2bac7904b080a50d3bd7b3fb0f54b0c5e91",
+      "file": "candidates/jackice-pi-subagents-0.3.8.tgz",
+      "version": "0.3.8",
+      "sha256": "0d061fc5e14704632adddf8fb6ec46ac387fac806dadc76410c95d6dfbabb0cd",
       "bundleProvenance": true
     }
   },
