@@ -339,8 +339,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
         if (page === 'transcript') return '↑↓ · Enter · Esc';
         return '↑↓ Select · Enter · ? · Esc';
       }
-      if (width < 100) {
+      if (width < 140) {
         if (page === 'overview' || page === 'help' || page === 'report') return '↑↓ Scroll · / Search · Esc Back';
+        if (page === 'runs' || page === 'history') return '↑↓ Select · Enter · t transcript · / Filter · ? Help · Esc Back';
         return '↑↓ Select · Tab Pane · Enter · / Filter · ? Help · Esc Back';
       }
       if (page === 'overview') return '↑↓ scroll · PgUp/PgDn · / search · i back · Esc back';

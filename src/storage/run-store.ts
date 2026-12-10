@@ -429,12 +429,25 @@ function keyOf(runId: string, attemptId: string): string {
 }
 
 function copyRun(run: AgentRun): AgentRun {
-  const { modelInfo: rawModelInfo, ...rest } = run;
+  const {
+    modelInfo: rawModelInfo,
+    error: rawError,
+    output: rawOutput,
+    lastTool: rawLastTool,
+    sessionPath: rawSessionPath,
+    tools: rawTools,
+    ...rest
+  } = run;
   const modelInfo = normalizeModelInfo(rawModelInfo);
+  const tools = Array.isArray(rawTools) ? rawTools.filter((tool): tool is string => typeof tool === 'string') : [];
   return {
     ...rest,
     usage: { ...run.usage },
-    ...(run.tools === undefined ? {} : { tools: [...run.tools] }),
+    tools,
+    ...(typeof rawError === 'string' ? { error: rawError } : {}),
+    ...(typeof rawOutput === 'string' ? { output: rawOutput } : {}),
+    ...(typeof rawLastTool === 'string' ? { lastTool: rawLastTool } : {}),
+    ...(typeof rawSessionPath === 'string' ? { sessionPath: rawSessionPath } : {}),
     ...(modelInfo === undefined ? {} : { modelInfo }),
   };
 }
@@ -482,6 +495,8 @@ function isRun(value: unknown): value is AgentRun {
   return typeof record.runId === 'string' && SAFE_ID.test(record.runId) && !record.runId.includes('..')
     && typeof record.attemptId === 'string' && SAFE_ID.test(record.attemptId) && !record.attemptId.includes('..')
     && typeof record.agentId === 'string'
+    && typeof record.task === 'string'
+    && typeof record.cwd === 'string'
     && typeof record.state === 'string'
     && typeof record.queuedAt === 'number'
     && typeof record.revision === 'number'

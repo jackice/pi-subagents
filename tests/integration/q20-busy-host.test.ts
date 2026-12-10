@@ -47,7 +47,6 @@ async function runBusyHost(t: TestContext, extension: string, prefix: string): P
     execFile('python3', [
       path.resolve('tests/fixtures/q20-pty-run.py'),
       PI_BIN,
-      '--agent-dir', agentDir,
       '--no-extensions',
       '--extension', extension,
       '--provider', 'q20',
