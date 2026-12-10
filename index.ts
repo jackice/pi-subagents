@@ -761,7 +761,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     hudWidget.update(
       ctx.sessionManager?.getSessionId() ?? 'none',
       hasActive,
-      (tui, rawTheme) => createHudComponent(runs, () => groupsFor(currentAttemptScope(ctx.sessionManager), runs()), typeof (rawTheme as { fg?: unknown } | undefined)?.fg === 'function' ? fromPiTheme(rawTheme as never) : undefined as never),
+      (tui, rawTheme) => createHudComponent(runs, () => groupsFor(currentAttemptScope(ctx.sessionManager), runs()), typeof (rawTheme as { fg?: unknown } | undefined)?.fg === 'function' ? fromPiTheme(rawTheme as never) : undefined as never, loadUiSettings().dashboard.colors),
     );
   }
   const terminalStates = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);

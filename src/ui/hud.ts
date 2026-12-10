@@ -36,15 +36,15 @@ function* hudGroups(groups: readonly DelegationViewModel[]): Iterable<HudEntry> 
  * 紧凑后台摘要：最多 1 行汇总 + 2 行运行（更多折成 `+N`）。
  * 宽度必须来自宿主 `render(width)`，不再读 stdout。
  */
-export function formatHudLines(runs: readonly AgentRun[], width: number, theme: UiTheme = plainTheme()): string[] {
-  return renderHud(hudRuns(runs, Date.now()), width, theme);
+export function formatHudLines(runs: readonly AgentRun[], width: number, theme: UiTheme = plainTheme(), colors?: Readonly<Record<string, 'success' | 'error' | 'accent' | 'warning' | 'muted'>>): string[] {
+  return renderHud(hudRuns(runs, Date.now()), width, theme, colors);
 }
 
 function hudLine(theme: UiTheme, text: string, width: number): string {
   return (new StatusLine(theme, { title: text }).render(width)[0] ?? '').trimEnd();
 }
 
-function renderHud(entries: Iterable<HudEntry>, width: number, theme: UiTheme): string[] {
+function renderHud(entries: Iterable<HudEntry>, width: number, theme: UiTheme, colors?: Readonly<Record<string, 'success' | 'error' | 'accent' | 'warning' | 'muted'>>): string[] {
   const limit = normalizeWidth(width);
   if (limit === 0) return [];
   const counts = new Map<string, number>();
@@ -61,7 +61,7 @@ function renderHud(entries: Iterable<HudEntry>, width: number, theme: UiTheme): 
     const tool = member.activity === undefined ? '' : ` · ${singleLine(member.activity)}`;
     const label = goal === undefined ? '' : ` · ${singleLine(goal)}`;
     const elapsed = member.availability === 'known' ? member.elapsedMs ?? member.queueMs : undefined;
-    const stateCell = theme.fg(stateTone(member.state, member.availability), pad(state.label, 12));
+    const stateCell = theme.fg(stateTone(member.state, member.availability, colors), pad(state.label, 12));
     const row = `${pad(member.name ?? member.agentId, 14)} ${stateCell} ${formatElapsed(elapsed)}${tool}${label}`;
     rows.push(hudLine(theme, row, limit));
   }
@@ -81,9 +81,10 @@ export function createHudComponent(
   runs: () => readonly AgentRun[],
   groups?: () => readonly DelegationViewModel[],
   theme: UiTheme = plainTheme(),
+  colors?: Readonly<Record<string, 'success' | 'error' | 'accent' | 'warning' | 'muted'>>,
 ): { render(width: number): readonly string[]; invalidate(): void } {
   return {
-    render: (width: number) => groups === undefined ? formatHudLines(runs(), width, theme) : renderHud(hudGroups(groups()), width, theme),
+    render: (width: number) => groups === undefined ? formatHudLines(runs(), width, theme, colors) : renderHud(hudGroups(groups()), width, theme, colors),
     invalidate: () => {},
   };
 }
