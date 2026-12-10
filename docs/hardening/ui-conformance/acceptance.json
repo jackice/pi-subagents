@@ -370,7 +370,7 @@
     {
       "id": "Q11",
       "automated": [
-        "[O2-Q11] 同名并行工具按 toolCallId/key 独立成卡"
+        "[O2-Q11] 同名并行工具按 key/result 独立成卡，ID 默认隐藏"
       ],
       "manual": []
     },
