@@ -70,11 +70,24 @@ Linux 隔离重跑（同一候选 tgz，`node:22-bookworm-slim` / aarch64）：
 
 Linux 直接探针：旧 runner 三个宿主都 `ERR_MODULE_NOT_FOUND`；新 bootstrap 三个宿主都解析到宿主；影子包被忽略；缺绑定 exit 78、版本篡改 exit 79。
 
+## Pi 管理安装拓扑
+
+用 `agentDir/npm` 作为 Pi 管理的 npm 前缀，`settings.json` 的 `packages` 指向 `npm:@jackice/pi-subagents`，候选 0.3.13 安装在该前缀内；扩展树无 `@earendil-works`、无 `typebox`。
+
+| 宿主 | managed TUI 后端 + 重连 | 证据 |
+|---|---|---|
+| 1.9.0 | `H5_DETACHED_PASS` | `managed/h5-detached-managed-1.9.0.json` |
+| 1.8.0 | `H5_DETACHED_PASS` | 同批运行，日志保留在终端 |
+
+`tests/pty/h5-detached.py` 新增 `H5_MANAGED_INSTALL=1` 分支：不传 `-ne`/`-e bundle`，由 settings 发现托管包，只显式加载 fake provider。直载模式参数未变。
+
 ## 发布门禁
 
 同一候选构建链上的其他 agent commit（`67434d9`、`1bf50e4`、`0cc06aa`）已先行进入 HEAD；其中 Q11 测试改名需要同步 acceptance 清单，已在 `9a64a0f` 对齐，不改任何测试或行为。
 
-`bun run verify:release` 通过：595/595 测试、UI 门禁 `pass=true`、automated/manual/candidates 全过、`installEligible=true`（preinstall 阶段）、候选 tarball SHA `94f4b91b` 与 acceptance 清单一致。`releasePass=false` 仅是未跑 postinstall 阶段。回滚：
+`bun run verify:release` 通过：595/595 测试、UI 门禁 `pass=true`、automated/manual/candidates 全过、`installEligible=true`。补充 U22.postinstall 证据（`evidence/h4-postinstall.json`，Pi 管理 npm 前缀安装 0.3.13）后，`--stage postinstall` 返回 `releasePass=true`；候选 tarball SHA `94f4b91b` 与 acceptance 清单一致。
+
+新增 `tests/integration/bundle-externals.test.ts`：发布 bundle 的外部 import 必须匹配逐项审查的白名单；新增宿主导入会直接失败，避免解析 alias 被悄悄放宽。回滚：
 
 - `q28-rollback.py`：0.3.0 → 0.3.7 → 当前候选，旧/新 dashboard 均可读，`Q28_ROLLBACK_PASS`，证据 `rollback/q28-rollback.json`。
 - `pi-workflow`：198/198；`pi-approval-gate`：typecheck + 140/140；Subagents 的 approval-gate 集成 4/4。
@@ -83,6 +96,6 @@ Linux 直接探针：旧 runner 三个宿主都 `ERR_MODULE_NOT_FOUND`；新 boo
 
 ## 未完成 / 边界
 
-- 加载方式为 Pi `-e` 本地入口，不是 Pi 管理的 `pi install <path>` 安装拓扑。
 - Linux 全量测试的 7 个跳过项为条件门禁（无 HUD PTY、无 busy Host、无 approval-gate 安装），不是本次修复的必测项。
+- 非 Node CLI 托管的后台（Bun 编译单文件等）明确不支持，见 `docs/compatibility.md` §4。
 - 未 push/tag/publish；版本已准备为 0.3.13 候选，发布仍需授权。非 Node 包装（单文件二进制）下的后台启动明确不支持并返回 `DETACHED_HOST_UNAVAILABLE`。

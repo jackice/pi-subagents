@@ -15,7 +15,7 @@
     "path": "/tmp/mgd.TIsrre/agent-1.9.0/npm/node_modules/@jackice/pi-subagents/bundle/index.js",
     "bundleSha256": "fda136a1a3ddcf8037c62992c23cde2992dcac2fe0086a0aec27ec43845d6e50",
     "detachedBootstrap": "/tmp/mgd.TIsrre/agent-1.9.0/npm/node_modules/@jackice/pi-subagents/bundle/detached-bootstrap.js",
-    "artifactSha256": "94f4b91b5a890e007c957451ea7fe1c064646759f9779c0b8230dfe1cda1500c"
+    "artifactSha256": "9de1e045dbb2f389bb0160265d20e4551e9cc9a8b3941d2fbc7c4688b6915969"
   },
   "managed": {
     "nestedHost": false

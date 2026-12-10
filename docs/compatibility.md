@@ -340,3 +340,7 @@
 | Compressor | `dotfiles/pi/.pi/agent/extensions/pi-shell-compressor` |
 | 工具 schema | `docs/schema.md` |
 | Gate 已知限制 | R2/R3 上游 pre-spawn race |
+
+## 4. 后台运行宿主限制（2026-12-10）
+
+`pi-subagents` 的 detached 后台只在**当前 Pi CLI 以 Node 启动**时可用：父进程从真实 `process.argv[1]` 识别宿主，子进程用 Node 的 `registerHooks` 把 runner 的两个宿主导入锚定到该宿主。Bun 编译的单文件 `pi`、非 Node 包装或无 `bin.pi` 的宿主会快速失败（`DETACHED_HOST_UNAVAILABLE`），不回退到前台、不复制 SDK、不自动寻找旧 Pi。前台任务不受影响。

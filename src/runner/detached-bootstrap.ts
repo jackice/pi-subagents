@@ -11,9 +11,9 @@ function fail(problem: string, exitCode: number): never {
 }
 
 function failCode(problem: string): never {
-  return fail(problem, problem.startsWith('HOST_PACKAGE') || problem.startsWith('HOST_BIN') || problem.startsWith('HOST_BINDING_MISSING') || problem.startsWith('HOST_CLI')
-    ? DETACHED_HOST_EXIT_UNAVAILABLE
-    : DETACHED_HOST_EXIT_MISMATCH);
+  const unavailable = problem.startsWith('HOST_PACKAGE_MISSING') || problem.startsWith('HOST_BIN_MISSING')
+    || problem.startsWith('HOST_BINDING_MISSING') || problem.startsWith('HOST_CLI') || problem.startsWith('HOST_NODE');
+  return fail(problem, unavailable ? DETACHED_HOST_EXIT_UNAVAILABLE : DETACHED_HOST_EXIT_MISMATCH);
 }
 
 const manifestPath = process.argv[2];
