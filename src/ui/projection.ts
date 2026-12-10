@@ -1,4 +1,4 @@
-import type { ToolStatus } from '@jackice/pi-ui';
+import type { Tone, ToolStatus } from '@jackice/pi-ui';
 import type { AttemptRef } from '../api/protocol-v2.ts';
 import { MISSING_ADMISSION_EXECUTION, type AgentRun, type RunCleanup, type RunMode, type RunState, type RunUsage } from '../runtime/subagent-service.ts';
 import type { AdmissionMember, AdmissionRecord } from '../storage/admission-store.ts';
@@ -75,6 +75,16 @@ const DISCONNECTED: StatePresentation = { ...UNKNOWN, label: 'disconnected' };
 export function statePresentation(state: string, availability: Availability = 'known'): StatePresentation {
   const known = Object.hasOwn(STATES, state) ? STATES[state as keyof typeof STATES] : UNKNOWN;
   return known.active && availability === 'unknown' ? DISCONNECTED : known;
+}
+
+/** 状态只决定 glyph/状态文字的 tone;业务身份仍使用 text/muted。 */
+export function stateTone(state: string, availability: Availability = 'known'): Tone {
+  const status = statePresentation(state, availability).status;
+  return status === 'success' ? 'success'
+    : status === 'error' ? 'error'
+      : status === 'running' ? 'accent'
+        : status === 'pending' ? 'warning'
+          : 'muted';
 }
 
 export function countAttemptStates(members: readonly { state: string; availability: Availability }[]): AttemptCounts {

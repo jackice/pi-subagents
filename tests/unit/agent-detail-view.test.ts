@@ -36,3 +36,15 @@ test('[F3] task/result wrap to width instead of truncating long tokens', () => {
   assert.match(text, /one/);
   assert.match(text, /two/);
 });
+
+test('[UX07-Q23] state glyph and review verdict keep independent tones', () => {
+  const tones: string[] = [];
+  const theme = { fg: (tone: string, text: string) => { tones.push(tone); return text; }, bold: (text: string) => text };
+  agentDetailLines(theme, run, 80, { expanded: false });
+  assert.ok(tones.includes('success'), 'succeeded glyph uses success tone');
+  assert.ok(tones.includes('warning'), 'unverified review uses warning tone');
+  tones.length = 0;
+  agentDetailLines(theme, { ...run, state: 'running', endedAt: undefined, verdict: 'fail' }, 80, { expanded: false });
+  assert.ok(tones.includes('accent'), 'running glyph uses accent tone');
+  assert.ok(tones.includes('error'), 'failed verdict uses error tone');
+});

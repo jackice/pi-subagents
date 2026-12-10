@@ -24,7 +24,7 @@ import type { DashboardControlIntent, DashboardControlReceipt } from './control-
 import { agentDetailLines } from './agent-detail-view.ts';
 import { renderTranscriptTool } from './transcript-tool-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';
-import { formatElapsed, projectAttempt, statePresentation, type AgentProgressView, type DelegationViewModel } from './projection.ts';
+import { formatElapsed, projectAttempt, statePresentation, stateTone, type AgentProgressView, type DelegationViewModel } from './projection.ts';
 import { formatModelSummary } from '../runtime/model-info.ts';
 
 export type HubPage = 'runs' | 'agents' | 'history';
@@ -228,7 +228,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           members.set(id, { key: id, run });
           ids.push(id);
           const meta = memberMeta(projectRun(run));
-          nodes.push({ id, label: runLabel(run), ...(meta.length === 0 ? {} : { meta }) });
+          nodes.push({ id, label: runLabel(theme, run), ...(meta.length === 0 ? {} : { meta }) });
         }
         return { nodes, ids, members };
       }
@@ -249,7 +249,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           members.set(id, { key: id, run, view });
           if (run !== undefined) ids.push(id);
           const meta = memberMeta(view);
-          children.push({ id, label: memberLabel(view), ...(meta.length === 0 ? {} : { meta }), ...(run === undefined ? { selectable: false } : {}) });
+          children.push({ id, label: memberLabel(theme, view), ...(meta.length === 0 ? {} : { meta }), ...(run === undefined ? { selectable: false } : {}) });
         }
         if (children.length === 0) continue;
         nodes.push({ id: `${GROUP_PREFIX}${group.key}`, label: shortGoal(group.goal), meta: `${group.terminalCount}/${group.members.length}`, selectable: false, children });
@@ -287,7 +287,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const id = `${HISTORY_PREFIX}${row.runId}/${row.attemptId}`;
           ids.push(id);
           rows.set(id, row);
-          dateChildren.push({ id, label: historyLabel(row) });
+          dateChildren.push({ id, label: historyLabel(theme, row) });
         }
       }
       return { nodes, ids, rows };
@@ -395,7 +395,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const identity = member?.view?.name ?? singleLine(sanitizeText(run.agentId));
           const end = run.endedAt ?? (presentation.terminal || run.availability === 'unknown' ? undefined : Date.now());
           const elapsed = run.startedAt === undefined || end === undefined ? undefined : Math.max(0, end - run.startedAt);
-          notices.push(`${identity} · ${presentation.icon} ${presentation.label} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`} · ${run.runId.slice(0, 8)}/${run.attemptId.slice(0, 8)}`);
+          notices.push(`${identity} · ${theme.fg(stateTone(run.state, run.availability), presentation.icon)} ${presentation.label} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`} · ${run.runId.slice(0, 8)}/${run.attemptId.slice(0, 8)}`);
         }
         const model = formatModelSummary(transcriptModelInfo);
         notices.push([model === undefined ? 'Model: unknown' : `Model: ${model}`, `coverage: ${transcriptPage.coverage}`, `live: ${transcriptPage.live}`, transcriptFollow ? 'Following' : 'Paused'].join(' · '));
@@ -1077,16 +1077,16 @@ function cap(value: string): string {
   return value.length === 0 ? value : value[0]!.toUpperCase() + value.slice(1);
 }
 
-function runLabel(run: AgentRun): string {
+function runLabel(theme: UiTheme, run: AgentRun): string {
   const presentation = statePresentation(run.state, run.availability);
   const elapsed = run.startedAt === undefined ? '' : ` ${Math.max(0, Math.floor(((run.endedAt ?? Date.now()) - run.startedAt) / 1000))}s`;
-  return `${singleLine(sanitizeText(run.agentId))} ${presentation.icon} ${presentation.label}${elapsed}`;
+  return `${singleLine(sanitizeText(run.agentId))} ${theme.fg(stateTone(run.state, run.availability), presentation.icon)} ${presentation.label}${elapsed}`;
 }
 
-function memberLabel(member: AgentProgressView): string {
+function memberLabel(theme: UiTheme, member: AgentProgressView): string {
   const presentation = statePresentation(member.state, member.availability);
   const name = singleLine(sanitizeText(member.name ?? member.agentId));
-  return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
+  return `${member.itemIndex + 1}. ${name} ${theme.fg(stateTone(member.state, member.availability), presentation.icon)} ${presentation.label}`;
 }
 
 function projectRun(run: AgentRun): AgentProgressView {
@@ -1118,12 +1118,12 @@ function historyDateKey(timestamp: number): string {
   return `${year}-${month}-${day}`;
 }
 
-function historyLabel(row: HistoryRow): string {
+function historyLabel(theme: UiTheme, row: HistoryRow): string {
   const presentation = statePresentation(row.state);
   const at = new Date(row.timestamp);
   const stamp = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   const model = formatModelSummary(row.run.modelInfo);
-  return `${presentation.icon} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}${model === undefined ? '' : ` · ${model}`}`;
+  return `${theme.fg(stateTone(row.state), presentation.icon)} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}${model === undefined ? '' : ` · ${model}`}`;
 }
 
 const STATE_SORT_ORDER: Record<string, number> = {

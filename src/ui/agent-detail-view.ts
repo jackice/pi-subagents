@@ -1,7 +1,7 @@
 import { MarkdownView, OutputBlock, StatusLine, truncate, type UiTheme } from '@jackice/pi-ui';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import { singleLine } from './format.ts';
-import { formatElapsed, formatUsage, statePresentation } from './projection.ts';
+import { formatElapsed, formatUsage, statePresentation, stateTone } from './projection.ts';
 import { formatModelSummary, modelDetailLines } from '../runtime/model-info.ts';
 
 export interface AgentDetailOptions {
@@ -30,7 +30,7 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
     : `${memberName} / ${agentId}`;
   const elapsed = elapsedOf(run, presentation.terminal, presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now());
   const status = new StatusLine(theme, {
-    title: `${identity} · ${presentation.icon} ${presentation.label}`,
+    title: `${identity} · ${theme.fg(stateTone(run.state, run.availability), presentation.icon)} ${presentation.label}`,
     meta: [run.mode, formatElapsed(elapsed)].filter((part) => part !== '—').join(' · '),
     metaTone: 'muted',
   }).render(limit);
@@ -45,7 +45,10 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
   const activity = !presentation.terminal && run.output === undefined && run.structured === undefined;
   lines.push(section(theme, activity ? 'ACTIVITY' : 'RESULT', limit));
   const review = reviewLine(run);
-  if (review !== undefined) lines.push(truncateLine(`Review: ${review}`, limit));
+  if (review !== undefined) {
+    const tone = run.verdict === 'fail' ? 'error' : run.verdict === 'pass' ? 'success' : 'warning';
+    lines.push(truncateLine(`${theme.fg('muted', 'Review:')} ${theme.fg(tone, review)}`, limit));
+  }
   if (run.error !== undefined) {
     lines.push(theme.fg('error', 'Error'));
     lines.push(...preview(theme, run.error, limit, options.preview?.resultRows));
