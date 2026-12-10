@@ -283,16 +283,18 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
   const coverage: TranscriptCoverage = options.sessionOnly === true
     ? 'session-only'
     : scoped.completeness === 'unknown' ? 'unavailable' : 'exact';
+  const optionsAll = options.sessionOnly === true && startOffset > 0;
+  const truncated = optionsAll || projected.truncated;
   return {
     coverage,
     live: options.live ?? 'live',
     entries: coverage === 'unavailable' ? [] : projected.entries,
     warnings: coverage === 'unavailable' ? [...warnings, 'no verified attempt boundary'] : warnings,
-    truncated: startOffset > 0 || projected.truncated,
+    truncated,
     revision: hashFingerprint(file),
     sourceBytes: file.size,
     completeness: scoped.completeness,
-    hasOlder: !recordCap && (startOffset > 0 || projected.truncated),
+    hasOlder: !recordCap && (optionsAll || projected.truncated),
   };
 }
 

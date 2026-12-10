@@ -7,7 +7,8 @@ import path from 'node:path';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 
-const PI_BIN = process.env.PI_BIN ?? execFileSync('bash', ['-lc', 'command -v pi'], { encoding: 'utf8' }).trim();
+const PATH_WITHOUT_LOCAL_BIN = (process.env.PATH ?? '').split(':').filter((entry) => !entry.includes('node_modules/.bin')).join(':');
+const PI_BIN = process.env.PI_BIN ?? execFileSync('bash', ['-lc', 'command -v pi'], { encoding: 'utf8', env: { ...process.env, PATH: PATH_WITHOUT_LOCAL_BIN } }).trim();
 
 async function runBusyHost(t: TestContext, extension: string, prefix: string): Promise<{ started: boolean; overlay: boolean; completed: boolean; text: string; output: string }> {
   const root = await mkdtemp(path.join(tmpdir(), prefix));

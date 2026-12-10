@@ -546,7 +546,7 @@
         {
           "id": "Q30.review",
           "evidence": "../../evidence/o6/2026-12-10-review.md",
-          "allowMissingEvidence": true,
+          "sha256": "455520607378362f72f8df0ec1114ee9111e090d9f5cc5fae48a1614a97e1c5d",
           "stage": "postinstall"
         }
       ]
@@ -561,7 +561,7 @@
     "pi-subagents": {
       "file": "candidates/jackice-pi-subagents-0.3.7.tgz",
       "version": "0.3.7",
-      "sha256": "17f8a6d2c68ffb191046041f1451d13e44880eb173f2ee4966a39a05117ca711",
+      "sha256": "f2648ac6e604793efef324e92e67ee5346e9448675caf0dd86790cd58d61e5d7",
       "bundleProvenance": true
     }
   },

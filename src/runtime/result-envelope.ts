@@ -63,5 +63,7 @@ function observationOf(value: unknown): BackendResult['observation'] | undefined
     ...(typeof record.nativeSessionId === 'string' ? { nativeSessionId: record.nativeSessionId } : {}),
     ...(startAnchor === undefined ? {} : { startAnchor }),
     ...(endAnchor === undefined ? {} : { endAnchor }),
+    ...(typeof record.currentAnchor === 'string' ? { currentAnchor: record.currentAnchor } : {}),
+    ...(record.genesis === true ? { genesis: true } : {}),
   };
 }
