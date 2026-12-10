@@ -144,3 +144,24 @@ test('[H6-03] lost-ACK claim retry rotates token for the same operation', () => 
     env.cleanup();
   }
 });
+
+test('[H3-01] claim survives restart and old token cannot release a new claim', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-restart-'));
+  try {
+    const first = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = first.open({ operationId: 'op-restart', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const claim = first.acquireAccess({ operationId: 'w-restart', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    const restarted = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    assert.equal(restarted.inspect(ref).claims.some((entry) => entry.claimRef === claim.claim.claimRef && entry.state === 'active'), true);
+    restarted.releaseAccess({ operationId: 'release-restart', ref, claimToken: claim.token });
+    const next = restarted.acquireAccess({ operationId: 'w-next', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 2 });
+    assert.throws(() => restarted.releaseAccess({ operationId: 'stale-release', ref, claimToken: claim.token }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_TOKEN');
+    restarted.releaseAccess({ operationId: 'release-next', ref, claimToken: next.token });
+    restarted.close({ operationId: 'close-restart', ref, disposition: 'retain' });
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
