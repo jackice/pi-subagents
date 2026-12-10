@@ -201,7 +201,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
       assertAttemptController(deps.owners, ownerRef, controllerToken);
     };
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'delegate', 'getByOperation', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.close'], ...buildHello() };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'delegate', 'getByOperation', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.inspect', 'workspace.claim', 'workspace.releaseClaim', 'workspace.close'], ...buildHello() };
     if (method === 'listAgents') {
       if (params !== undefined && !record(params)) throw new ApiError('INVALID_REQUEST', 'listAgents params must be an object');
       const query = params ?? {};
@@ -557,6 +557,41 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const baseOid = textParam(params.baseOid, 'baseOid', 128);
         const opened = workspaces.open({ operationId, ownerRef, baseOid });
         return { workspaceRef: { workspaceId: opened.record.workspaceId, generation: opened.record.generation }, root: opened.record.canonicalRoot, created: opened.created };
+      }
+      if (method === 'workspace.inspect') {
+        strictKeys(params, ['workspaceId', 'generation'], 'workspace.inspect params');
+        const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
+        if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
+        const viewed = workspaces.inspect({ workspaceId, generation: params.generation as number });
+        return {
+          workspaceRef: { workspaceId: viewed.record.workspaceId, generation: viewed.record.generation },
+          state: viewed.record.state,
+          root: viewed.record.canonicalRoot,
+          baseOid: viewed.record.baseOid,
+          claims: viewed.claims.map((claim) => ({ claimRef: claim.claimRef, access: claim.access, ownerRef: claim.ownerRef, state: claim.state, ...(claim.subjectRef === undefined ? {} : { subjectRef: claim.subjectRef }) })),
+        };
+      }
+      if (method === 'workspace.claim' || method === 'workspace.releaseClaim') {
+        if (method === 'workspace.claim') {
+          strictKeys(params, ['operationId', 'workspaceId', 'generation', 'access', 'subjectRef'], 'workspace.claim params');
+          const operationId = textParam(params.operationId, 'operationId', 128);
+          const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
+          if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
+          if (params.access !== 'read' && params.access !== 'write') throw new ApiError('INVALID_REQUEST', 'access must be read or write');
+          const claimed = workspaces.acquireAccess({
+            operationId, ref: { workspaceId, generation: params.generation as number }, access: params.access, ownerRef,
+            controllerGeneration: deps.owners?.read(ownerRef)?.generation ?? 1,
+            ...(typeof params.subjectRef === 'string' ? { subjectRef: textParam(params.subjectRef, 'subjectRef', 128) } : {}),
+          });
+          return { claim: { claimRef: claimed.claim.claimRef, access: claimed.claim.access, state: claimed.claim.state }, token: claimed.token };
+        }
+        strictKeys(params, ['operationId', 'workspaceId', 'generation', 'claimToken'], 'workspace.releaseClaim params');
+        const operationId = textParam(params.operationId, 'operationId', 128);
+        const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
+        if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
+        const claimToken = textParam(params.claimToken, 'claimToken', 256);
+        const released = workspaces.releaseAccess({ operationId, ref: { workspaceId, generation: params.generation as number }, claimToken });
+        return { claimRef: released.claimRef, state: released.state };
       }
       strictKeys(params, ['operationId', 'workspaceId', 'generation', 'disposition'], 'workspace.close params');
       const operationId = textParam(params.operationId, 'operationId', 128);

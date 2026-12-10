@@ -770,6 +770,15 @@ test('[H6-03] facade exposes owner-scoped managed workspace open/close', async (
     assert.equal(opened.ok, true);
     const workspace = opened.result as { workspaceRef: { workspaceId: string; generation: number }; root: string };
     assert.equal(existsSync(workspace.root), true);
+    const inspected = await h.request('workspace.inspect', { workspaceId: workspace.workspaceRef.workspaceId, generation: workspace.workspaceRef.generation });
+    assert.equal(inspected.ok, true);
+    assert.equal((inspected.result as { state: string }).state, 'ready');
+    const claim = await h.request('workspace.claim', { operationId: 'op-claim', workspaceId: workspace.workspaceRef.workspaceId, generation: workspace.workspaceRef.generation, access: 'write' });
+    assert.equal(claim.ok, true, JSON.stringify(claim.error));
+    const claimed = claim.result as { token: string; claim: { claimRef: string } };
+    const release = await h.request('workspace.releaseClaim', { operationId: 'op-release', workspaceId: workspace.workspaceRef.workspaceId, generation: workspace.workspaceRef.generation, claimToken: claimed.token });
+    assert.equal(release.ok, true, JSON.stringify(release.error));
+    assert.equal((release.result as { state: string }).state, 'released');
     const closed = await h.request('workspace.close', { operationId: 'op-close', workspaceId: workspace.workspaceRef.workspaceId, generation: workspace.workspaceRef.generation });
     assert.equal(closed.ok, true);
     assert.equal((closed.result as { state: string }).state, 'closed');
