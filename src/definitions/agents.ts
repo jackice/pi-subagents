@@ -515,8 +515,68 @@ export interface SkillManifestEntry {
   readonly optional: boolean;
 }
 
+export interface SkillResource {
+  /** SKILL.md 所在目录下的规范相对路径。 */
+  readonly path: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly text: string;
+}
+
 export interface SkillContent extends SkillManifestEntry {
   readonly text: string;
+  readonly resources: readonly SkillResource[];
+}
+
+const SKILL_RESOURCE_MAX_FILES = 16;
+const SKILL_RESOURCE_FILE_MAX = 32 * 1024;
+const SKILL_RESOURCE_TOTAL_MAX = 96 * 1024;
+
+/** 从 SKILL.md 的相对 Markdown 链接解析受信资源；外部 URL、锚点和越界路径一律忽略。 */
+function resolveSkillResources(skillFile: string, text: string): SkillResource[] {
+  const dir = path.dirname(skillFile);
+  const base = realpathSync(dir);
+  const refs = new Set<string>();
+  for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/gu)) {
+    let raw = match[1]?.trim();
+    if (raw === undefined || raw.length === 0) continue;
+    if (raw.startsWith('<') && raw.endsWith('>')) raw = raw.slice(1, -1).trim();
+    raw = raw.split(/\s+/u)[0] ?? '';
+    const hash = raw.indexOf('#');
+    if (hash >= 0) raw = raw.slice(0, hash);
+    if (raw.length === 0 || raw.startsWith('#') || raw.startsWith('/') || raw.includes('\\')) continue;
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(raw)) continue;
+    const normalized = path.posix.normalize(raw);
+    if (normalized === '.' || normalized === 'SKILL.md' || normalized.startsWith('../')) continue;
+    refs.add(normalized);
+  }
+  const resources: SkillResource[] = [];
+  let total = 0;
+  for (const relative of [...refs].sort()) {
+    if (resources.length >= SKILL_RESOURCE_MAX_FILES) throw new AgentDefinitionError(`skill has more than ${SKILL_RESOURCE_MAX_FILES} resources: ${skillFile}`, 'SKILL_RESOURCE_LIMIT');
+    const candidate = path.resolve(base, relative);
+    if (candidate !== path.join(base, relative) || !candidate.startsWith(`${base}${path.sep}`)) {
+      throw new AgentDefinitionError(`skill resource escapes the skill directory: ${relative}`, 'UNSAFE_PATH');
+    }
+    if (!existsSync(candidate)) throw new AgentDefinitionError(`skill resource not found: ${relative}`, 'SKILL_RESOURCE_NOT_FOUND', candidate);
+    const info = lstatSync(candidate);
+    if (info.isSymbolicLink() || !info.isFile()) throw new AgentDefinitionError(`skill resource must be a regular file: ${relative}`, 'UNSAFE_PATH', candidate);
+    if (info.size > SKILL_RESOURCE_FILE_MAX) throw new AgentDefinitionError(`skill resource exceeds ${SKILL_RESOURCE_FILE_MAX} bytes: ${relative}`, 'SKILL_RESOURCE_TOO_LARGE', candidate);
+    total += info.size;
+    if (total > SKILL_RESOURCE_TOTAL_MAX) throw new AgentDefinitionError('skill resources exceed the total size limit', 'SKILL_RESOURCES_TOO_LARGE', candidate);
+    const bytes = readFileSync(candidate);
+    resources.push({ path: relative, digest: sha256Hex(bytes.toString('utf8')), bytes: bytes.byteLength, text: bytes.toString('utf8') });
+  }
+  return resources;
+}
+
+function skillDigest(text: string, resources: readonly SkillResource[]): string {
+  return resources.length === 0 ? sha256Hex(text) : digestOf({ text: sha256Hex(text), resources: resources.map(({ path: resourcePath, digest }) => ({ path: resourcePath, digest })) });
+}
+
+function skillContent(id: string, source: SkillManifestEntry['source'], optional: boolean, skill: { file: string; text: string }): SkillContent {
+  const resources = resolveSkillResources(skill.file, skill.text);
+  return { id, source, digest: skillDigest(skill.text, resources), optional, text: skill.text, resources };
 }
 
 function skillSource(file: string, cwd: string): 'global' | 'project' {
@@ -536,7 +596,7 @@ function resolveSkillEntry(
     if (kind === 'required') throw new AgentDefinitionError(`required skill not found: ${id}`, 'SKILL_NOT_FOUND');
     return undefined;
   }
-  return { id, source: skillSource(skill.file, cwd), digest: sha256Hex(skill.text), optional };
+  return skillContent(id, skillSource(skill.file, cwd), optional, skill);
 }
 
 /** 角色声明的 required/optional Skill 清单；只暴露 ID/来源/摘要，不返回正文。 */
@@ -574,11 +634,11 @@ export function resolveSkillContent(input: {
   const roots = skillRoots(input.agentDir, input.cwd, input.projectTrusted);
   const skill = resolveSkill(roots, input.id, 'required');
   if (skill === undefined) throw new AgentDefinitionError(`required skill not found: ${input.id}`, 'SKILL_NOT_FOUND');
-  return { id: input.id, source: skillSource(skill.file, input.cwd), digest: sha256Hex(skill.text), optional: false, text: skill.text };
+  return skillContent(input.id, skillSource(skill.file, input.cwd), false, skill);
 }
 
 /** 角色有效配置摘要：绑定 prompt、工具、模型/思考、技能与可信扩展配置。 */
-export function agentDigest(agent: AgentDefinition): string {
+export function agentDigest(agent: AgentDefinition, skillManifest?: readonly SkillManifestEntry[]): string {
   return digestOf({
     version: 1,
     id: agent.id,
@@ -598,5 +658,6 @@ export function agentDigest(agent: AgentDefinition): string {
     optionalSkillInstructions: agent.optionalSkillInstructions ?? null,
     contextInstructions: agent.contextInstructions ?? null,
     inheritedSkills: agent.inheritedSkills ?? null,
+    requiredSkillManifest: skillManifest === undefined ? null : skillManifest.map(({ id, source, digest, optional }) => ({ id, source, digest, optional })),
   });
 }

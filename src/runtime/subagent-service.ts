@@ -32,8 +32,16 @@ export interface StageSkillBinding {
   readonly contentDigest: string;
 }
 
+export interface StageSkillResource {
+  readonly path: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly text: string;
+}
+
 export interface StageSkillInput extends StageSkillBinding {
   readonly text: string;
+  readonly resources: readonly StageSkillResource[];
 }
 export type RunCleanup = 'pending' | 'confirmed' | 'unknown';
 

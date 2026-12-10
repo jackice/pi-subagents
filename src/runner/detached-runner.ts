@@ -49,7 +49,7 @@ interface DetachedManifest {
   sessionPath?: string;
   outputSchema?: Record<string, unknown>;
   genericSchema?: boolean;
-  stageSkill?: { id: string; contentDigest: string; text: string };
+  stageSkill?: { id: string; contentDigest: string; text: string; resources: readonly { path: string; digest: string; bytes: number; text: string }[] };
   inputPaths?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;

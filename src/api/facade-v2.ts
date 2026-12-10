@@ -205,18 +205,21 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       strictKeys(query, ['id'], 'listAgents params');
       const agents = definitions(ctx);
       const selected = query.id === undefined ? agents : [findAgent(agents, query.id)];
-      return selected.map((agent) => ({
+      return selected.map((agent) => {
+        const skillManifest = resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent });
+        return {
         id: agent.id,
         description: agent.description,
         tools: agent.tools,
-        agentDigest: agentDigest(agent),
+        agentDigest: agentDigest(agent, skillManifest),
         toolCapabilities: {
           tools: [...agent.tools],
           write: agent.tools.some((tool) => ['edit', 'write', 'bash', 'apply_edit', 'hashline'].includes(tool)),
         },
-        requiredSkillManifest: resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent }),
+        requiredSkillManifest: skillManifest,
         source: agent.sourcePath,
-      }));
+      };
+      });
     }
     if (method === 'list') {
       return listVisibleAttempts(deps.service, currentAttemptScope(ctx.sessionManager)).map(serialize);
@@ -248,10 +251,30 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const operations = deps.operations;
       if (operations === undefined) throw new ApiError('UNAVAILABLE', 'operation receipts are not configured');
       const sessionId = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      const requestDigest = digestOf({
+        method: 'delegate',
+        goal: delegateRequest.goal,
+        mode: delegateRequest.mode,
+        tasks: delegateRequest.tasks.map((task) => ({
+          agent: task.agent,
+          task: task.task,
+          access: task.access,
+          name: task.name ?? null,
+          schema: task.outputSchema ?? null,
+          expectedAgentDigest: task.expectedAgentDigest ?? null,
+          stageSkill: task.stageSkill ?? null,
+        })),
+      });
+      // 已提交 operation 只按原请求重放，不能因 Skill 资源后来变化而重新解析或拒绝。
+      const replay = operationReplay(ctx, delegateRequest.operationId, requestDigest);
+      if (replay !== undefined) {
+        return { receipt: receiptOf({ operationId: delegateRequest.operationId, delegationId: replay.admission.delegationId, requestDigest, members: replay.members }) };
+      }
       const agents = definitions(ctx);
       const resolved = delegateRequest.tasks.map((task) => {
         const agent = findAgent(agents, task.agent);
-        const digest = agentDigest(agent);
+        const skillManifest = resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent });
+        const digest = agentDigest(agent, skillManifest);
         if (task.expectedAgentDigest !== undefined && task.expectedAgentDigest !== digest) {
           throw new ApiError('CONFLICT', `agent digest mismatch for ${task.agent}`);
         }
@@ -263,28 +286,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
             throw new ApiError('INVALID_REQUEST', error instanceof Error ? error.message : String(error));
           }
           if (content.digest !== task.stageSkill.contentDigest) throw new ApiError('CONFLICT', `stage skill digest mismatch for ${task.stageSkill.id}`);
-          return { id: content.id, contentDigest: content.digest, text: content.text };
+          return { id: content.id, contentDigest: content.digest, text: content.text, resources: content.resources };
         })();
         return { task, agent, stageSkill };
       });
-      const requestDigest = digestOf({
-        method: 'delegate',
-        goal: delegateRequest.goal,
-        mode: delegateRequest.mode,
-        tasks: resolved.map(({ task }) => ({
-          agent: task.agent,
-          task: task.task,
-          access: task.access,
-          name: task.name ?? null,
-          schema: task.outputSchema ?? null,
-          expectedAgentDigest: task.expectedAgentDigest ?? null,
-          stageSkill: task.stageSkill ?? null,
-        })),
-      });
-      const replay = operationReplay(ctx, delegateRequest.operationId, requestDigest);
-      if (replay !== undefined) {
-        return { receipt: receiptOf({ operationId: delegateRequest.operationId, delegationId: replay.admission.delegationId, requestDigest, members: replay.members }) };
-      }
       const items = resolved.map(({ task, agent, stageSkill }) => ({
         agent,
         task: task.task,

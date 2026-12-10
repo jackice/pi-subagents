@@ -783,17 +783,20 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
     const agentDir = path.join(root, 'agent');
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await mkdir(path.join(agentDir, 'skills', 'workflow-tdd'), { recursive: true });
-    await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'SKILL.md'), '# Stage skill\n\nUse the frozen method.\n', 'utf8');
+    await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'SKILL.md'), '# Stage skill\n\nUse the frozen method.\n\n[Reference](reference.md)\n', 'utf8');
+    await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'reference.md'), 'FROZEN_RESOURCE\n', 'utf8');
     await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\nskills: workflow-tdd\n---\nProbe.\n', 'utf8');
     const h = makeHarness();
     const operationId = '11111111-1111-4111-8111-111111111111';
     let admissions = 0;
     let admissionRecord: Record<string, unknown> | undefined;
     let stagedText: string | undefined;
+    let stagedResources: Array<{ path: string; digest: string; text: string }> | undefined;
     const operations = new OperationStore(agentDir);
-    h.service.admitBatch = ((request: { ownerRef: string; operationId: string; requestDigest: string; delegationId: string; requestId: string; goal: string; mode: string; owner: unknown; items: Array<{ stageSkill?: { text: string } }> }, onCreate?: (created: AgentRun) => void) => {
+    h.service.admitBatch = ((request: { ownerRef: string; operationId: string; requestDigest: string; delegationId: string; requestId: string; goal: string; mode: string; owner: unknown; items: Array<{ stageSkill?: { text: string; resources?: Array<{ path: string; digest: string; text: string }> } }> }, onCreate?: (created: AgentRun) => void) => {
       admissions += 1;
       stagedText = request.items[0]?.stageSkill?.text;
+      stagedResources = request.items[0]?.stageSkill?.resources;
       const created = run('run-1');
       onCreate?.(created);
       admissionRecord = {
@@ -831,15 +834,24 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
     const skill = resolveSkillContent({ agentDir, cwd: root, projectTrusted: false, id: 'workflow-tdd' });
     assert.equal(listedAgent?.requiredSkillManifest[0]?.digest, skill.digest);
     assert.equal(listedAgent?.requiredSkillManifest[0]?.source, 'global');
+    assert.equal(skill.resources[0]?.path, 'reference.md');
+    assert.equal(skill.resources[0]?.text, 'FROZEN_RESOURCE\n');
     const first = await h.request('delegate', { operationId, goal: 'read only', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: listedAgent?.agentDigest, stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
     assert.equal(first.ok, true);
     const receipt = (first.result as { receipt: { operationId: string; delegationId: string; requestDigest: string; members: Array<{ index: number; ref: { runId: string; attemptId: string } }> } }).receipt;
     assert.equal(receipt.operationId, operationId);
     assert.equal(receipt.members[0]?.ref.runId, 'run-1');
     assert.match(stagedText ?? '', /Use the frozen method/);
+    assert.equal(stagedResources?.[0]?.path, 'reference.md');
+    assert.equal(stagedResources?.[0]?.text, 'FROZEN_RESOURCE\n');
+    // 已提交 operation 的重放不能再读取已变化的 Skill 资源。
+    await writeFile(path.join(agentDir, 'skills', 'workflow-tdd', 'reference.md'), 'CHANGED_RESOURCE\n', 'utf8');
     const second = await h.request('delegate', { operationId, goal: 'read only', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', expectedAgentDigest: listedAgent?.agentDigest, stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
     assert.equal(second.ok, true);
     assert.equal(admissions, 1);
+    const staleSkill = await h.request('delegate', { operationId: '66666666-6666-4666-8666-666666666666', goal: 'skill', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', stageSkill: { id: 'workflow-tdd', contentDigest: skill.digest } }] });
+    assert.equal(staleSkill.ok, false);
+    assert.equal((staleSkill.error as { code: string }).code, 'CONFLICT');
     const lookup = await h.request('getByOperation', { operationId });
     assert.equal(lookup.ok, true);
     assert.equal((lookup.result as { state: string }).state, 'found');
