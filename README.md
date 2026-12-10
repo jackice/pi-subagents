@@ -51,7 +51,7 @@ delegation.
 - `/subagents status` lists the attempts visible from the current session branch, without modifying them.
 - `/subagents inspect` opens an authorized attempt; use `--attempt` to select a specific historical attempt. `--launch` is the explicit diagnostic view and shows redacted events without result text or tool payloads.
 - `/subagents list` shows configured agents and whether the `subagent` tool is active.
-- `/subagents dashboard` groups visible runs by delegation and binds cancel (`c`) and steer (`s`) to the selected attempt. When a managed controller owns the session, the dashboard is read-only. `/subagents history` opens visible terminal run history.
+- `/subagents dashboard` groups visible runs by delegation and binds cancel (`c`) and steer (`s`) to the selected attempt. Runs/History `Enter` or `t` opens the exact read-only Transcript; `i` opens the full-width Overview. When a managed controller owns the session, the dashboard is read-only. `/subagents history` opens visible terminal run history.
 
 ## Runtime
 

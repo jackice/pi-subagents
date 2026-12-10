@@ -468,7 +468,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const listRender = list.renderRows(listWidth);
       const listRows = listRender.lines;
       const selectedRow = listRender.rows.indexOf(selectedId());
-      const listStart = selectedRow < 0 ? 0 : Math.max(0, selectedRow - height + 1);
+      const listRowsHeight = Math.max(1, height - 1);
+      const listStart = selectedRow < 0 ? 0 : Math.max(0, selectedRow - listRowsHeight + 1);
       const detail = detailLines(detailWidth, layout.twoPane);
       if (!layout.twoPane) {
         const content = focus === 'detail' ? detail : listRows;
@@ -476,8 +477,8 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       }
       const listHeader = paneHeader(theme, page === 'agents' ? 'AGENTS' : page === 'history' ? 'HISTORY' : 'TASKS', listWidth, focus === 'list');
       const detailHeader = paneHeader(theme, page === 'agents' ? 'DEFINITION' : 'OVERVIEW', detailWidth, focus === 'detail');
-      const leftRows = [listHeader, ...listRows.slice(listStart, listStart + Math.max(0, height - 1))];
-      const rightRows = [detailHeader, ...detail.slice(scroll, scroll + Math.max(0, height - 1)).map((line) => ` ${line}`)];
+      const leftRows = [listHeader, ...listRows.slice(listStart, listStart + listRowsHeight)];
+      const rightRows = [detailHeader, ...detail.slice(scroll, scroll + listRowsHeight).map((line) => ` ${line}`)];
       const pane = new SplitPane({
         left: lineBlock(leftRows),
         right: lineBlock(rightRows),
