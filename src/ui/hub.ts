@@ -395,7 +395,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const identity = member?.view?.name ?? singleLine(sanitizeText(run.agentId));
           const end = run.endedAt ?? (presentation.terminal || run.availability === 'unknown' ? undefined : Date.now());
           const elapsed = run.startedAt === undefined || end === undefined ? undefined : Math.max(0, end - run.startedAt);
-          notices.push(`${identity} · ${theme.fg(stateTone(run.state, run.availability, host.settings.colors), presentation.icon)} ${presentation.label} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`} · ${run.runId.slice(0, 8)}/${run.attemptId.slice(0, 8)}`);
+          notices.push(`${identity} · ${theme.fg(stateTone(run.state, run.availability, host.settings.colors), `${presentation.icon} ${presentation.label}`)} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`} · ${run.runId.slice(0, 8)}/${run.attemptId.slice(0, 8)}`);
         }
         const model = formatModelSummary(transcriptModelInfo);
         notices.push([model === undefined ? 'Model: unknown' : `Model: ${model}`, `coverage: ${transcriptPage.coverage}`, `live: ${transcriptPage.live}`, transcriptFollow ? 'Following' : 'Paused'].join(' · '));
@@ -1080,13 +1080,13 @@ function cap(value: string): string {
 function runLabel(theme: UiTheme, run: AgentRun, colors?: Readonly<Record<string, StateTone>>): string {
   const presentation = statePresentation(run.state, run.availability);
   const elapsed = run.startedAt === undefined ? '' : ` ${Math.max(0, Math.floor(((run.endedAt ?? Date.now()) - run.startedAt) / 1000))}s`;
-  return `${singleLine(sanitizeText(run.agentId))} ${theme.fg(stateTone(run.state, run.availability, colors), presentation.icon)} ${presentation.label}${elapsed}`;
+  return `${singleLine(sanitizeText(run.agentId))} ${theme.fg(stateTone(run.state, run.availability, colors), `${presentation.icon} ${presentation.label}`)}${elapsed}`;
 }
 
 function memberLabel(theme: UiTheme, member: AgentProgressView, colors?: Readonly<Record<string, StateTone>>): string {
   const presentation = statePresentation(member.state, member.availability);
   const name = singleLine(sanitizeText(member.name ?? member.agentId));
-  return `${member.itemIndex + 1}. ${name} ${theme.fg(stateTone(member.state, member.availability, colors), presentation.icon)} ${presentation.label}`;
+  return `${member.itemIndex + 1}. ${name} ${theme.fg(stateTone(member.state, member.availability, colors), `${presentation.icon} ${presentation.label}`)}`;
 }
 
 function projectRun(run: AgentRun): AgentProgressView {
@@ -1123,7 +1123,7 @@ function historyLabel(theme: UiTheme, row: HistoryRow, colors?: Readonly<Record<
   const at = new Date(row.timestamp);
   const stamp = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   const model = formatModelSummary(row.run.modelInfo);
-  return `${theme.fg(stateTone(row.state, 'known', colors), presentation.icon)} ${singleLine(sanitizeText(row.agentId))} ${presentation.label} ${stamp}${model === undefined ? '' : ` · ${model}`}`;
+  return `${theme.fg(stateTone(row.state, 'known', colors), `${presentation.icon} ${presentation.label}`)} ${singleLine(sanitizeText(row.agentId))} ${stamp}${model === undefined ? '' : ` · ${model}`}`;
 }
 
 const STATE_SORT_ORDER: Record<string, number> = {

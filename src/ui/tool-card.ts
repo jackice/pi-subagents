@@ -2,7 +2,7 @@ import { Inset, ToolCard, fromPiTheme, plainTheme, type ToolStatus, type ThemeLi
 import type { AttemptRef } from '../api/protocol-v2.ts';
 import type { AgentRun, RunUsage } from '../runtime/subagent-service.ts';
 import { sanitizeText, singleLine, wrapLines, wrapText } from './format.ts';
-import { countAttemptStates, formatUsage, isMissingExecution, statePresentation, type Availability } from './projection.ts';
+import { countAttemptStates, formatUsage, isMissingExecution, statePresentation, stateTone, type Availability } from './projection.ts';
 import { formatModelSummary, normalizeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
 
 export interface TextComponent {
@@ -86,15 +86,18 @@ interface RenderContextLike {
   expanded?: boolean;
 }
 
-function memberLines(member: TaskCardMember, inner: number, expanded: boolean): string[] {
+function memberLines(member: TaskCardMember, inner: number, expanded: boolean, theme: ThemeLike): string[] {
   const name = member.name === undefined || member.name === member.agentId ? member.agentId : `${member.name} / ${member.agentId}`;
   const { icon, label } = statePresentation(member.state, member.availability);
-  const verdict = member.verdict === undefined ? '' : ` · Review ${member.verdict.toUpperCase()}`;
-  if (inner < 40) return [`${icon} ${name} ${label}${verdict}`];
+  const tone = stateTone(member.state, member.availability);
+  const glyph = theme.fg(tone, icon);
+  const stateLabel = theme.fg(tone, label);
+  const verdict = member.verdict === undefined ? '' : ` · ${theme.fg(member.verdict === 'fail' ? 'error' : member.verdict === 'pass' ? 'success' : 'warning', `Review ${member.verdict.toUpperCase()}`)}`;
+  if (inner < 40) return [`${glyph} ${name} ${stateLabel}${verdict}`];
   const usage = member.usage === undefined ? undefined : formatUsage(member.usage);
   const model = formatModelSummary(member.modelInfo);
   const activity = member.lastTool === undefined ? undefined : singleLine(member.lastTool);
-  const lines = [`${icon} ${name} · ${label}${verdict}`];
+  const lines = [`${glyph} ${name} · ${stateLabel}${verdict}`];
   const metrics = [usage, model].filter((part): part is string => part !== undefined && part !== '—');
   if (metrics.length > 0) lines.push(`  ${metrics.join(' · ')}`);
   if (inner >= 64 && activity !== undefined) lines.push(`  ${activity}`);
@@ -121,7 +124,7 @@ function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, wid
   const shown = allMembers.slice(0, 4);
   const rows = [
     ...(goal.length === 0 ? ['—'] : goal),
-    ...shown.flatMap((member) => memberLines(member, inner, view.expanded === true)),
+    ...shown.flatMap((member) => memberLines(member, inner, view.expanded === true, theme)),
   ];
   if (allMembers.length > shown.length) rows.push(`  +${allMembers.length - shown.length} more`);
   const { terminalCount, successCount, failedCount, cancelledCount, unknownCount } = countAttemptStates(allMembers);

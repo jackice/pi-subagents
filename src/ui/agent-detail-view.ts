@@ -31,7 +31,7 @@ export function agentDetailLines(theme: UiTheme, run: AgentRun, width: number, o
     : `${memberName} / ${agentId}`;
   const elapsed = elapsedOf(run, presentation.terminal, presentation.terminal ? run.endedAt : run.availability === 'unknown' ? undefined : Date.now());
   const status = new StatusLine(theme, {
-    title: `${identity} · ${theme.fg(stateTone(run.state, run.availability, options.colors), presentation.icon)} ${presentation.label}`,
+    title: `${identity} · ${theme.fg(stateTone(run.state, run.availability, options.colors), `${presentation.icon} ${presentation.label}`)}`,
     meta: [run.mode, formatElapsed(elapsed)].filter((part) => part !== '—').join(' · '),
     metaTone: 'muted',
   }).render(limit);
