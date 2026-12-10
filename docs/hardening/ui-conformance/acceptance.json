@@ -545,7 +545,7 @@
         {
           "id": "Q29.visual",
           "evidence": "../../evidence/o6/2026-12-10-visual.md",
-          "sha256": "859d26203524c72e39cb459c5d16669fe985a835a6b07ee214e18d5f4f669047",
+          "sha256": "4372e10f2c09cd52348f1708fdcb3c9588785477f2e7d0500f6d2ccafa9f5c7c",
           "stage": "postinstall"
         }
       ]
