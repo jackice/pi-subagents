@@ -325,6 +325,7 @@ export class AttemptTranscriptReader {
   private cached: TranscriptPage | undefined;
   private cachedFingerprint: string | undefined;
   private cachedBinding: number | undefined;
+  private generation = 0;
 
   constructor(options: TranscriptReadOptions) {
     this.options = options;
@@ -334,6 +335,7 @@ export class AttemptTranscriptReader {
 
   /** 重新绑定同一 attempt 的授权快照；不改已加载窗口上限。 */
   updateOptions(options: TranscriptReadOptions): void {
+    this.generation += 1;
     this.options = options;
     this.cached = undefined;
     this.cachedFingerprint = undefined;
@@ -341,27 +343,33 @@ export class AttemptTranscriptReader {
   }
 
   async load(live?: TranscriptLive): Promise<TranscriptPage> {
-    let fingerprint: FileFingerprint;
-    try {
-      fingerprint = await fingerprintOf(this.options.sessionPath, this.options.agentDir);
-    } catch (error) {
-      return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const generation = this.generation;
+      const options = this.options;
+      let fingerprint: FileFingerprint;
+      try {
+        fingerprint = await fingerprintOf(options.sessionPath, options.agentDir);
+      } catch (error) {
+        return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false };
+      }
+      const key = fingerprintKey(fingerprint);
+      if (this.cached !== undefined && this.cachedFingerprint === key
+        && this.cachedBinding === options.bindingRevision && (live === undefined || live === this.cached.live)) {
+        return this.cached;
+      }
+      const page = await readAttemptTranscript({
+        ...options,
+        limitRecords: this.maxRecords,
+        maxBytes: this.maxBytes,
+        ...(live === undefined ? {} : { live }),
+      });
+      if (generation !== this.generation) continue;
+      this.cached = page;
+      this.cachedFingerprint = key;
+      this.cachedBinding = options.bindingRevision;
+      return page;
     }
-    const key = fingerprintKey(fingerprint);
-    if (this.cached !== undefined && this.cachedFingerprint === key
-      && this.cachedBinding === this.options.bindingRevision && (live === undefined || live === this.cached.live)) {
-      return this.cached;
-    }
-    const page = await readAttemptTranscript({
-      ...this.options,
-      limitRecords: this.maxRecords,
-      maxBytes: this.maxBytes,
-      ...(live === undefined ? {} : { live }),
-    });
-    this.cached = page;
-    this.cachedFingerprint = key;
-    this.cachedBinding = this.options.bindingRevision;
-    return page;
+    return this.cached ?? { coverage: 'unavailable', live: 'not-live', entries: [], warnings: ['binding changed during load'], truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false };
   }
 
   /** 扩大窗口/记录数以加载更早内容；到硬上限后保持当前页并给出明确提示。 */

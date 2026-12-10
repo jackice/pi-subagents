@@ -396,6 +396,12 @@ test('[F04-Q17] 无工具已提交消息通过订阅进入 Transcript', async ()
   ];
   let notify: (() => void) | undefined;
   let component: Component | undefined;
+  const reader = {
+    load: async () => ({ coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
+    loadOlder: async () => ({ coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
+    dispose: () => {},
+    updateOptions: () => {},
+  };
   const ui = {
     custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => Component) => {
       component = factory({ requestRender: () => {}, terminal: { rows: 30 } }, {}, undefined, () => {});
@@ -409,12 +415,7 @@ test('[F04-Q17] 无工具已提交消息通过订阅进入 Transcript', async ()
     getRun: () => target,
     settings: { sort: 'time', colors: {} },
     transcript: () => ({
-      reader: {
-        load: async () => ({ coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
-        loadOlder: async () => ({ coverage: 'exact', live: 'live', entries, warnings: [], truncated: false, revision: 1, sourceBytes: 1 }),
-        dispose: () => {},
-        updateOptions: () => {},
-      },
+      reader,
       subscribe: (listener: () => void) => { notify = listener; return () => { notify = undefined; }; },
     }),
   } as never, { page: 'runs' });

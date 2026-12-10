@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { readAttemptTranscript, projectTranscript } from '../../src/observation/attempt-transcript.ts';
+import { AttemptTranscriptReader, readAttemptTranscript, projectTranscript } from '../../src/observation/attempt-transcript.ts';
 
 function message(id: string, role: string, content: unknown, extra: Record<string, unknown> = {}) {
   return { type: 'message', id, parentId: null, timestamp: '2026-01-01T00:00:00Z', message: { role, content, ...extra } };
@@ -166,4 +166,27 @@ test('[H6] rejects symlinks inside the session root and malformed null content',
   const page = await readAttemptTranscript({ sessionPath: malformed, agentDir: dir, sessionOnly: true });
   assert.equal(page.coverage, 'session-only');
   assert.ok(page.entries.some((entry) => entry.kind === 'assistant' && entry.text === 'safe'));
+});
+
+
+test('[F02-Q19] rebinding during an in-flight load does not cache stale anchors', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-rebind-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'child.jsonl');
+  await writeFile(file, records.map((row) => JSON.stringify(row)).join('\n') + '\n');
+  const chain = [
+    { type: 'session', id: 's', timestamp: '2026-01-01T00:00:00Z', cwd: '/tmp' },
+    message('a1', 'assistant', 'checking'),
+    { type: 'message', id: 'a2', parentId: 'a1', timestamp: '2026-01-01T00:00:00Z', message: { role: 'assistant', content: 'done' } },
+  ];
+  await writeFile(file, chain.map((row) => JSON.stringify(row)).join('\n') + '\n');
+  const reader = new AttemptTranscriptReader({ sessionPath: file, agentDir: dir, limitRecords: 20 });
+  const pending = reader.load();
+  reader.updateOptions({ sessionPath: file, agentDir: dir, startAnchor: 'a1', limitRecords: 20, bindingRevision: 2 });
+  const page = await pending;
+  const assistant = page.entries.filter((entry) => entry.kind === 'assistant').map((entry) => entry.kind === 'assistant' ? entry.text : '').join('\n');
+  assert.doesNotMatch(assistant, /checking/);
+  assert.match(assistant, /done/);
 });

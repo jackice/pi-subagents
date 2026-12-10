@@ -427,7 +427,8 @@
         "[O3-Q17/Q18] foreground 纯文本消息以 start/end anchor 读取为 exact",
         "[O3-Q17/Q18] detached 纯文本消息落盘 observation.json 后可精确读取",
         "[O3-Q17] gap 后强制 catching-up，并在下一次读取后清除",
-        "[O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢"
+        "[O0-D04] observer 先注册订阅再加载，加载窗口内的提交不丢",
+        "[F04-Q17] 无工具已提交消息通过订阅进入 Transcript"
       ],
       "manual": []
     },
@@ -448,7 +449,8 @@
         "[O3-Q19] observer 单 in-flight 串行读取并发 flush",
         "[O3-Q19] stop 后迟到读取不再回调 UI",
         "[O0-D05] transcript 打开后刷新会重新获取可信绑定",
-        "[O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript"
+        "[O0-D14] 重复 t 后，较早的迟到加载不能覆盖较新的 transcript",
+        "[F02-Q19] rebinding during an in-flight load does not cache stale anchors"
       ],
       "manual": []
     },
@@ -491,8 +493,7 @@
       "id": "Q24",
       "automated": [
         "[O4-Q24] Transcript 搜索 n/N 与每次打开保留位置",
-        "[F02-Q19] loading 中 Esc 返回，晚到的 transcript 不拉回页面",
-        "[F04-Q17] 无工具已提交消息通过订阅进入 Transcript"
+        "[F02-Q19] loading 中 Esc 返回，晚到的 transcript 不拉回页面"
       ],
       "manual": []
     },
@@ -531,7 +532,7 @@
         {
           "id": "Q28.packed-host",
           "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
-          "sha256": "414324c09a50bf34de154d39c0148c8d6c386d2e1541653f4bfb15e405604402",
+          "sha256": "92e2aa31bc43f7aecd7c889679e3bdf017c79a86d3e1ddf40412f4b650258b63",
           "stage": "postinstall"
         }
       ]
@@ -543,7 +544,7 @@
         {
           "id": "Q29.visual",
           "evidence": "../../evidence/o6/2026-12-10-visual.md",
-          "sha256": "3a1f4632c13974588b2bd7d1a7b0baf2dc9f0b9c37f88aaa8a405955177dc1a6",
+          "sha256": "859d26203524c72e39cb459c5d16669fe985a835a6b07ee214e18d5f4f669047",
           "stage": "postinstall"
         }
       ]
@@ -555,7 +556,7 @@
         {
           "id": "Q30.review",
           "evidence": "../../evidence/o6/2026-12-10-review.md",
-          "sha256": "455520607378362f72f8df0ec1114ee9111e090d9f5cc5fae48a1614a97e1c5d",
+          "sha256": "171bef7c988d27e8df0390490ba2ac49945ff85489ffefbf6215dea44963bee8",
           "stage": "postinstall"
         }
       ]
@@ -570,7 +571,7 @@
     "pi-subagents": {
       "file": "candidates/jackice-pi-subagents-0.3.9.tgz",
       "version": "0.3.9",
-      "sha256": "20db3eb66c832aab30835dd95d2110d40661352d5b530ed9b4b4fa60a46b56e5",
+      "sha256": "c301f073d74795d339f585dd3af3e591517624e26c92710ac24f008787a2e84a",
       "bundleProvenance": true
     }
   },

@@ -2,7 +2,7 @@
   "candidate": {
     "file": "jackice-pi-subagents-0.3.9.tgz",
     "version": "0.3.9",
-    "sha256": "20db3eb66c832aab30835dd95d2110d40661352d5b530ed9b4b4fa60a46b56e5"
+    "sha256": "c301f073d74795d339f585dd3af3e591517624e26c92710ac24f008787a2e84a"
   },
   "host": {
     "pi18": "1.8.0",
@@ -20,8 +20,8 @@
     "│ Runs                                                                                                          1 runs │",
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
     "│ TASKS (focused)                             │OVERVIEW                                                                │",
-    "│   └─ ▾ Q28 PACKED 中文任务               1/1│ reviewer · ✓ succeeded                                foreground · 0:… │",
-    "│ ›    └─   1. reviewer ✓                 0:01│ Model: openai/actual · high                                            │",
+    "│   └─ ▾ Q28 PACKED 中文任务              1/1 │ reviewer · ✓ succeeded                               foreground · 0:01 │",
+    "│ ›    └─   1. reviewer ✓ succeeded      0:01 │ Model: openai/actual · high                                            │",
     "│                                             │                                                                        │",
     "│                                             │ TASK                                                                   │",
     "│                                             │ Q28 PACKED 中文任务                                                    │",
@@ -43,7 +43,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-73qzcwzs",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-2ccdkztr",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "old": [
@@ -75,7 +75,7 @@
     "│                                            │                                                                         │",
     "└────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────┘",
     "↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close · live",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-73qzcwzs",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-2ccdkztr",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "forward": [
@@ -84,8 +84,8 @@
     "│ Runs                                                                                                          1 runs │",
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
     "│ TASKS (focused)                             │OVERVIEW                                                                │",
-    "│   └─ ▾ Q28 PACKED 中文任务               1/1│ reviewer · ✓ succeeded                                foreground · 0:… │",
-    "│ ›    └─   1. reviewer ✓                 0:01│ Model: openai/actual · high                                            │",
+    "│   └─ ▾ Q28 PACKED 中文任务              1/1 │ reviewer · ✓ succeeded                               foreground · 0:01 │",
+    "│ ›    └─   1. reviewer ✓ succeeded      0:01 │ Model: openai/actual · high                                            │",
     "│                                             │                                                                        │",
     "│                                             │ TASK                                                                   │",
     "│                                             │ Q28 PACKED 中文任务                                                    │",
@@ -107,7 +107,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-73qzcwzs",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-2ccdkztr",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "min_pi": [
@@ -116,8 +116,8 @@
     "│ Runs                                                                                                          1 runs │",
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
     "│ TASKS (focused)                             │OVERVIEW                                                                │",
-    "│   └─ ▾ Q28 PACKED 中文任务               1/1│ reviewer · ✓ succeeded                                foreground · 0:… │",
-    "│ ›    └─   1. reviewer ✓                 0:01│ Model: openai/actual · high                                            │",
+    "│   └─ ▾ Q28 PACKED 中文任务              1/1 │ reviewer · ✓ succeeded                               foreground · 0:01 │",
+    "│ ›    └─   1. reviewer ✓ succeeded      0:01 │ Model: openai/actual · high                                            │",
     "│                                             │                                                                        │",
     "│                                             │ TASK                                                                   │",
     "│                                             │ Q28 PACKED 中文任务                                                    │",
@@ -139,7 +139,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-73qzcwzs",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-2ccdkztr",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "html_bytes": 285256

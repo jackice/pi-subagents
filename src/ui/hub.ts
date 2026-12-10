@@ -387,8 +387,9 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           const presentation = statePresentation(run.state, run.availability);
           const member = runsTree().members.get(`${MEMBER_PREFIX}${run.runId}/${run.attemptId}`);
           const identity = member?.view?.name ?? singleLine(sanitizeText(run.agentId));
-          const elapsed = run.startedAt === undefined ? undefined : Math.max(0, (run.endedAt ?? (presentation.terminal ? run.endedAt : Date.now()))! - run.startedAt);
-          notices.push(`${identity} · ${presentation.icon} ${presentation.label} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`}`);
+          const end = run.endedAt ?? (presentation.terminal || run.availability === 'unknown' ? undefined : Date.now());
+          const elapsed = run.startedAt === undefined || end === undefined ? undefined : Math.max(0, end - run.startedAt);
+          notices.push(`${identity} · ${presentation.icon} ${presentation.label} · ${run.mode}${elapsed === undefined ? '' : ` · ${formatElapsed(elapsed)}`} · ${run.runId.slice(0, 8)}/${run.attemptId.slice(0, 8)}`);
         }
         const model = formatModelSummary(transcriptModelInfo);
         notices.push([model === undefined ? 'Model: unknown' : `Model: ${model}`, `coverage: ${transcriptPage.coverage}`, `live: ${transcriptPage.live}`, transcriptFollow ? 'Following' : 'Paused'].join(' · '));
@@ -464,13 +465,15 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const layout = split.layout(width);
       const listWidth = layout.twoPane ? layout.leftWidth : Math.max(1, width);
       const detailWidth = layout.twoPane ? layout.rightWidth : Math.max(1, width);
+      const listContentWidth = Math.max(1, listWidth - 1);
+      const detailContentWidth = Math.max(1, detailWidth - 1);
       const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId(), selectedActive: focus === 'list', labelFirst: true });
-      const listRender = list.renderRows(listWidth);
-      const listRows = listRender.lines;
+      const listRender = list.renderRows(listContentWidth);
+      const listRows = listRender.lines.map((line) => `${line} `);
       const selectedRow = listRender.rows.indexOf(selectedId());
       const listRowsHeight = Math.max(1, height - 1);
       const listStart = selectedRow < 0 ? 0 : Math.max(0, selectedRow - listRowsHeight + 1);
-      const detail = detailLines(detailWidth, layout.twoPane);
+      const detail = detailLines(detailContentWidth, layout.twoPane);
       if (!layout.twoPane) {
         const content = focus === 'detail' ? detail : listRows;
         return new ScrollViewport({ rows: content, offset: focus === 'detail' ? scroll : listStart, height }).render(width);
@@ -503,7 +506,27 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
     ): TranscriptObserver => {
       const observer = new TranscriptObserver({
         reader: binding.reader,
-        ...(binding.subscribe === undefined ? {} : { subscribe: (_listener: () => void) => binding.subscribe!(() => { if (!closed) void refreshTranscript(); }) }),
+        ...(binding.subscribe === undefined ? {} : { subscribe: (listener: () => void) => binding.subscribe!(() => {
+          if (closed || transcriptRef === undefined) return;
+          const run = host.getRun(transcriptRef);
+          if (run !== undefined) transcriptModelInfo = run.modelInfo;
+          const next = host.transcript?.(transcriptRef);
+          if (next === undefined) {
+            transcriptGeneration += 1;
+            transcriptObserver?.stop();
+            transcriptObserver = undefined;
+            transcriptPage = undefined;
+            transcriptError = 'transcript authorization changed';
+            tui.requestRender();
+            return;
+          }
+          if (next.reader !== transcriptReader) {
+            void refreshTranscript();
+            return;
+          }
+          transcriptRevision = next.revision;
+          listener();
+        }) }),
         coalesceMs: 100,
         onPage: (next) => {
           if (closed || generation !== transcriptGeneration || transcriptObserver !== observer) return;
@@ -623,7 +646,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
           transcriptError = error instanceof Error ? error.message : String(error);
           tui.requestRender();
         });
-      } else if (bindingChanged) {
+      } else if (bindingChanged || !transcriptHasSubscription) {
         void transcriptObserver?.flush().then(() => {
           if (closed || page !== 'transcript') return;
           if (transcriptFollow) transcriptScroll = Number.MAX_SAFE_INTEGER;
@@ -1057,7 +1080,7 @@ function runLabel(run: AgentRun): string {
 function memberLabel(member: AgentProgressView): string {
   const presentation = statePresentation(member.state, member.availability);
   const name = singleLine(sanitizeText(member.name ?? member.agentId));
-  return `${member.itemIndex + 1}. ${name} ${presentation.icon}`;
+  return `${member.itemIndex + 1}. ${name} ${presentation.icon} ${presentation.label}`;
 }
 
 function projectRun(run: AgentRun): AgentProgressView {
