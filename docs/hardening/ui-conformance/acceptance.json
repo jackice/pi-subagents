@@ -92,10 +92,9 @@
     {
       "id": "U10",
       "automated": [
-        "[U10] dashboard fits real height budgets and extreme widths",
-        "[U10] dashboard keeps the selected ref across resize",
-        "[U10] inspector honors the 90% height budget and returns [] at zero",
-        "dashboard never exceeds extreme narrow widths"
+        "[O4-Q25] 40×12/64×18 与 80/120/240 列安全且 footer 可发现",
+        "[UX03-Q25] 宽屏 pane 标题显示焦点，Tab 只切换焦点",
+        "[U10] inspector honors the 90% height budget and returns [] at zero"
       ],
       "manual": []
     },
@@ -184,8 +183,8 @@
     {
       "id": "U18",
       "automated": [
-        "[U18] dashboard coalesces subscription events and keeps no idle timer",
-        "[U18] dashboard runs exactly one elapsed timer while work is active",
+        "[O5-Q27] close 释放订阅与 transcript reader",
+        "[F04-Q17] 无工具已提交消息通过订阅进入 Transcript",
         "[U18] inspector only ticks while the exact attempt is active",
         "[U18] inspector subscription refreshes through the same throttle",
         "[U17] HUD mounts once per session epoch and removes once on epoch change"

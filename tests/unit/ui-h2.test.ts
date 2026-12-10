@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatAttemptDetail } from '../../src/ui/detail.ts';
 import { displayWidth, dropLastGrapheme, graphemeCount, graphemePreview, highlightQuery } from '../../src/ui/format.ts';
-import { showDashboard, type DashboardComponent } from '../../src/ui/dashboard.ts';
 import { showInspector } from '../../src/ui/inspector.ts';
 import { createTaskCardRenderers } from '../../src/ui/tool-card.ts';
 import { plainTheme } from '../../src/ui/format.ts';
@@ -91,44 +90,6 @@ test('[U10] inspector honors the 90% height budget and returns [] at zero', asyn
     }, 'Height', ['一', '二', '三']);
   }
   assert.deepEqual(sizes, [0, 0, 1, 6, 6]);
-});
-
-test('[U10] dashboard fits real height budgets and extreme widths', async () => {
-  const budgets: Array<{ rows: number; max: number; lines: number }> = [];
-  for (const rows of [0, 1, 2, 6, 30]) {
-    let component: DashboardComponent | undefined;
-    await showDashboard({
-      custom: async (factory) => {
-        component = factory({ requestRender: () => {}, terminal: { rows } }, undefined, undefined, () => {});
-        const lines = component.render(80);
-        budgets.push({ rows, max: Math.floor(rows * 0.9), lines: lines.length });
-        return 'closed';
-      },
-    }, 'Height', () => [run]);
-    for (const width of [0, 1, 2, 10, 20, 40, 63, 64, 80, 120, 240]) {
-      for (const line of component?.render(width) ?? []) assert.ok(displayWidth(line) <= width, `${width}: ${line}`);
-    }
-  }
-  for (const entry of budgets) assert.ok(entry.lines <= entry.max, JSON.stringify(entry));
-});
-
-test('[U10] dashboard keeps the selected ref across resize', async () => {
-  let component: DashboardComponent | undefined;
-  const other = { ...run, runId: 'run-other', attemptId: 'attempt-other', agentId: 'architect', queuedAt: 0 };
-  await showDashboard({
-    custom: async (factory) => {
-      component = factory({ requestRender: () => {}, terminal: { rows: 30 } }, undefined, undefined, () => {});
-      return 'closed';
-    },
-  }, 'Resize', () => [other, run]);
-  component?.render(80);
-  component?.handleInput?.('\x1b[B');
-  assert.match(component?.render(80).join('\n') ?? '', /runId: run-h2/);
-  assert.match(component?.render(64).join('\n') ?? '', /runId: run-h2|runId: run-h2/);
-  component?.handleInput?.('\t');
-  assert.match(component?.render(64).join('\n') ?? '', /Task/);
-  component?.handleInput?.('\t');
-  assert.match(component?.render(20).join('\n') ?? '', /reviewer/);
 });
 
 test('[U11] query-shaped results never invent an execution state', () => {

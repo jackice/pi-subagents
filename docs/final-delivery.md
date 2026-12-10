@@ -72,7 +72,6 @@
 - `src/ui/tool-card.ts`
 - `src/ui/hud.ts`
 - `src/ui/inspector.ts`
-- `src/ui/dashboard.ts`
 - `src/ui/format.ts`
 
 ### Commands

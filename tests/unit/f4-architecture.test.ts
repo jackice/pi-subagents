@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 test('[F4] production Hub entry does not use the legacy dashboard renderer', () => {
@@ -9,4 +9,5 @@ test('[F4] production Hub entry does not use the legacy dashboard renderer', () 
   assert.doesNotMatch(hub, /showDashboard/u);
   assert.match(hub, /SplitPane/u);
   assert.match(hub, /agentDetailLines/u);
+  assert.equal(existsSync('src/ui/dashboard.ts'), false, 'legacy renderer file must be removed');
 });

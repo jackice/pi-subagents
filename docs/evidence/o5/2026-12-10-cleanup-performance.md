@@ -7,7 +7,7 @@
 ## 实现
 
 - 新增 `src/ui/control-intent.ts`：`DashboardControlIntent/Receipt` 从旧 dashboard 移出；Hub/index 不再依赖旧 renderer 文件。
-- `dashboard.ts` 仅作为测试/诊断来源保留，并继续 re-export 类型给既有测试；生产入口无 `showDashboard`。
+- 旧 `dashboard.ts` 已删除；其 U10/U18 断言迁移到 Hub 尺寸/焦点、Observer 生命周期和 UI 架构门禁；`showInspector` 仍保留为诊断消费者。
 - Hub 快照按事件失效：Runs/group 只在 render 首次调用 host，render 之间复用；订阅/手刷统一失效。
 - 关闭时释放订阅与 transcript reader；静态观察无 idle timer；事件 burst 经 100ms 合并。
 - 未新增 pi-tui、pi-ui 深 import、手拼通用边框或第二套状态映射。
