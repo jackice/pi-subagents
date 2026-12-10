@@ -19,7 +19,7 @@ import { AttemptTranscriptReader, type TranscriptEntry, type TranscriptPage } fr
 import { TranscriptObserver } from '../observation/transcript-observer.ts';
 import { subagentsHelpLines } from '../integration/command-router.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import type { DashboardControlIntent, DashboardControlReceipt } from './dashboard.ts';
+import type { DashboardControlIntent, DashboardControlReceipt } from './control-intent.ts';
 import { agentDetailLines } from './agent-detail-view.ts';
 import { renderTranscriptTool } from './transcript-tool-view.ts';
 import { dropLastGrapheme, sanitizeText, singleLine } from './format.ts';

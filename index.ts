@@ -28,7 +28,7 @@ import { AttemptTranscriptReader } from './src/observation/attempt-transcript.ts
 import { readObservationFile } from './src/observation/observation-file.ts';
 import { captureObservationIdentity, observationState } from './src/integration/observation-scope.ts';
 import { showHub, type HubHost } from './src/ui/hub.ts';
-import type { DashboardControlIntent } from './src/ui/dashboard.ts';
+import type { DashboardControlIntent } from './src/ui/control-intent.ts';
 import { projectDelegations, statePresentation } from './src/ui/projection.ts';
 import { loadAgentDefinitions } from './src/definitions/agents.ts';
 import { loadUiSettings } from './src/definitions/ui-settings.ts';

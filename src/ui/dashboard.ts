@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { DASHBOARD_COLORS, type DashboardSort, type ThemeColor } from '../definitions/ui-settings.ts';
 import type { AgentRun } from '../runtime/subagent-service.ts';
-import type { ControlKind, ControlState, ControlTarget } from '../storage/control-store.ts';
+import type { ControlKind, ControlTarget } from '../storage/control-store.ts';
+import type { DashboardControlIntent, DashboardControlReceipt } from './control-intent.ts';
 import { formatAttemptDetail, type AttemptDetailContext } from './detail.ts';
 import { bold, displayWidth, muted, pad, truncate, type UiTheme } from './format.ts';
 import { statePresentation, type DelegationViewModel } from './projection.ts';
+
+export type { DashboardControlIntent, DashboardControlReceipt } from './control-intent.ts';
 
 export interface DashboardTui {
   requestRender(force?: boolean): void;
@@ -23,17 +26,6 @@ export interface DashboardUi {
     factory: (tui: DashboardTui, theme: unknown, keybindings: unknown, done: (value: unknown) => void) => DashboardComponent,
     options?: { overlay?: boolean; overlayOptions?: { maxHeight?: string; width?: string } },
   ): Promise<unknown>;
-}
-
-export interface DashboardControlIntent {
-  readonly ref: ControlTarget;
-  readonly scopeToken: string;
-  readonly commandId: string;
-}
-
-export interface DashboardControlReceipt {
-  readonly state: ControlState;
-  readonly reason?: string;
 }
 
 export interface DashboardActions {
