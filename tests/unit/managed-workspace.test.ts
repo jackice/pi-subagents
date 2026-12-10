@@ -165,3 +165,18 @@ test('[H3-01] claim survives restart and old token cannot release a new claim', 
     env.cleanup();
   }
 });
+
+test('[H3-01] lost-token claim can be closed only with confirmed cleanup', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-recover-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-r', ownerRef: 's', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const claim = workspaces.acquireAccess({ operationId: 'w-r', ref, access: 'write', ownerRef: 's', controllerGeneration: 1 });
+    assert.throws(() => workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, cleanupConfirmed: false }), (error: unknown) => error instanceof WorkspaceError && error.code === 'RECOVERY_UNPROVEN');
+    const recovered = workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, cleanupConfirmed: true });
+    assert.equal(recovered?.state, 'released');
+    assert.equal(workspaces.inspect(ref).claims.filter((entry) => entry.state === 'active').length, 0);
+  } finally { rmSync(agentDir, { recursive: true, force: true }); env.cleanup(); }
+});

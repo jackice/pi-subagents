@@ -56,7 +56,8 @@ export type WorkspaceErrorCode =
   | 'WORKSPACE_DIRTY'
   | 'WORKSPACE_CLAIMED'
   | 'CLOSE_FAILED'
-  | 'CORRUPT_WORKSPACE';
+  | 'CORRUPT_WORKSPACE'
+  | 'RECOVERY_UNPROVEN';
 
 export class WorkspaceError extends Error {
   readonly code: WorkspaceErrorCode;
@@ -220,6 +221,21 @@ export class ManagedWorkspaces {
       const claim = active.find((candidate) => candidate.tokenHash === hashToken(input.claimToken));
       if (claim === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match an active claim');
       if (claim.workspaceGeneration !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'claim belongs to another workspace generation');
+      const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
+      this.writeClaim(released);
+      return released;
+    });
+  }
+
+  /** 仅收尾恢复：仅在 cleanup 已证实且 claimRef 精确匹配时关闭丢失 token 的 claim。 */
+  recoverClaim(input: { operationId: string; ref: WorkspaceRef; claimRef: string; cleanupConfirmed: boolean }): AccessClaim | undefined {
+    if (!input.cleanupConfirmed) throw new WorkspaceError('RECOVERY_UNPROVEN', 'claim cleanup is not confirmed');
+    return withRuntimeLock(this.agentDir, () => {
+      const record = this.readRecord(input.ref.workspaceId);
+      if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
+      if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
+      const claim = this.listClaims(input.ref.workspaceId).find((entry) => entry.claimRef === input.claimRef && entry.state === 'active');
+      if (claim === undefined) return undefined;
       const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
       this.writeClaim(released);
       return released;

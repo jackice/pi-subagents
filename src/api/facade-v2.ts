@@ -201,7 +201,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
       assertAttemptController(deps.owners, ownerRef, controllerToken);
     };
-    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'delegate', 'getByOperation', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.inspect', 'workspace.claim', 'workspace.releaseClaim', 'workspace.close'], ...buildHello() };
+    if (method === 'hello') return { epoch, methods: ['hello', 'listAgents', 'spawn', 'spawnMany', 'delegate', 'getByOperation', 'list', 'inspect', 'wait', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close', 'workspace.open', 'workspace.inspect', 'workspace.claim', 'workspace.releaseClaim', 'workspace.recoverClaim', 'workspace.close'], ...buildHello() };
     if (method === 'listAgents') {
       if (params !== undefined && !record(params)) throw new ApiError('INVALID_REQUEST', 'listAgents params must be an object');
       const query = params ?? {};
@@ -572,6 +572,16 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           baseOid: viewed.record.baseOid,
           claims: viewed.claims.map((claim) => ({ claimRef: claim.claimRef, access: claim.access, ownerRef: claim.ownerRef, state: claim.state, ...(claim.subjectRef === undefined ? {} : { subjectRef: claim.subjectRef }) })),
         };
+      }
+      if (method === 'workspace.recoverClaim') {
+        strictKeys(params, ['operationId', 'workspaceId', 'generation', 'claimRef', 'cleanupConfirmed'], 'workspace.recoverClaim params');
+        const operationId = textParam(params.operationId, 'operationId', 128);
+        const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
+        if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
+        const claimRef = textParam(params.claimRef, 'claimRef', 128);
+        if (typeof params.cleanupConfirmed !== 'boolean') throw new ApiError('INVALID_REQUEST', 'cleanupConfirmed must be boolean');
+        const recovered = workspaces.recoverClaim({ operationId, ref: { workspaceId, generation: params.generation as number }, claimRef, cleanupConfirmed: params.cleanupConfirmed });
+        return { recovered: recovered !== undefined, claimRef, state: recovered?.state };
       }
       if (method === 'workspace.claim' || method === 'workspace.releaseClaim') {
         if (method === 'workspace.claim') {
