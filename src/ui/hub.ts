@@ -473,7 +473,7 @@ export async function showHub(ui: HubUi, host: HubHost, options: HubOptions = {}
       const detailWidth = layout.twoPane ? layout.rightWidth : Math.max(1, width);
       const listContentWidth = Math.max(1, listWidth - 1);
       const detailContentWidth = Math.max(1, detailWidth - 1);
-      const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId(), selectedActive: focus === 'list', labelFirst: true });
+      const list = new TreeList(theme, { nodes: tree.nodes, selectedId: selectedId(), selectedActive: focus === 'list', labelFirst: true, preserveLabelTone: true });
       const listRender = list.renderRows(listContentWidth);
       const listRows = listRender.lines.map((line) => `${line} `);
       const selectedRow = listRender.rows.indexOf(selectedId());
