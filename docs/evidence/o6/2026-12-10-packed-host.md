@@ -6,16 +6,16 @@
 
 ## 候选
 
-- `jackice-pi-subagents-0.3.14.tgz`
-- SHA-256:`b3f1c0c1e0f488d275af72accff85aaedd6cf32cc29365605e4ccd0e03664f4b`
-- 安装后 `node_modules/@jackice/pi-subagents/package.json` 版本:`0.3.14`
+- `jackice-pi-subagents-0.3.15.tgz`
+- SHA-256:`4e09d7fa25b06491c0d84e651aa3f45e7ff2ea4d844e8291f1702d739ae58f39`
+- 安装后 `node_modules/@jackice/pi-subagents/package.json` 版本:`0.3.15`
 
 ## 实际安装与混装
 
 在隔离的 `agent/npm` 中执行真实 `npm install`:
 
-- `jackice-pi-subagents-0.3.14.tgz`
-- `jackice-pi-ui-0.11.7.tgz`
+- `jackice-pi-subagents-0.3.15.tgz`
+- `jackice-pi-ui-0.11.8.tgz`
 - `@jackice/pi-session-todo@0.1.3`
 - `@jackice/pi-tool-ui@1.3.3`
 - `@jackice/pi-prompt@0.4.2`
@@ -28,7 +28,7 @@
 |---|---|
 | Pi 1.8.0 + 当前 0.3.12 | `/subagents dashboard` 打开新 Hub,`[1 Runs]`、reviewer、`Q28 PACKED 中文任务`、`PACKED_RESULT` 可见 |
 | 回滚 0.3.0 | 同一数据目录打开旧 dashboard(Tasks),旧 run 可读,无崩溃 |
-| 前滚 0.3.14 | 同一数据目录重新打开新 Hub,数据仍可读 |
+| 前滚 0.3.15 | 同一数据目录重新打开新 Hub,数据仍可读 |
 | Pi 1.6.1 | 同一 agent 目录、同一安装,新 Hub 与 reviewer 可见 |
 | 混装 | session-todo / tool-ui / prompt 同时加载,Hub 正常 |
 | HTML export | `pi --export` 生成 285,256 字节 HTML |

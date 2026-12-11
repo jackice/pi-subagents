@@ -43,9 +43,9 @@
         "│ Runs                                                  9 runs │",
         "│  [1 Runs]  2 Agents  3 History                               │",
         "│   ├─ ▾ 审查实现质量、测试与安全边界，包含很长的中文任…  0/1  │",
-        "│ › │  └─   1. reviewer ● running                        0:11  │",
+        "│ › │  └─   1. reviewer ● running                        0:10  │",
         "│   ├─ ▾ 实现第一批变更                                   0/1  │",
-        "│   │  └─   1. worker ○ queued                           0:12  │",
+        "│   │  └─   1. worker ○ queued                           0:11  │",
         "│   ├─ ▾ 审查规格                                         1/1  │",
         "│   │  └─   1. reviewer ✓ succeeded                      0:04  │",
         "│   ├─ ▾ 审查质量（失败）                                 1/1  │",
@@ -63,9 +63,9 @@
         "│\u001b[39m \u001b[38;2;222;224;225mRuns\u001b[39m                                                  \u001b[38;2;157;165;169m9 runs\u001b[39m \u001b[38;2;95;168;204m│",
         "│\u001b[39m  \u001b[38;2;167;152;215m[1 Runs]\u001b[39m  \u001b[38;2;157;165;169m2 Agents\u001b[39m  \u001b[38;2;157;165;169m3 History\u001b[39m                               \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查实现质量、测试与安全边界，包含很长的中文任…  0/1  \u001b[38;2;95;168;204m│",
-        "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. reviewer \u001b[38;2;167;152;215m● running\u001b[39m                        0:11  \u001b[38;2;95;168;204m│",
+        "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. reviewer \u001b[38;2;167;152;215m● running\u001b[39m                        0:10  \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更                                   0/1  \u001b[38;2;95;168;204m│",
-        "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. worker \u001b[38;2;157;165;169m○ queued\u001b[39m                           0:12  \u001b[38;2;95;168;204m│",
+        "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. worker \u001b[38;2;157;165;169m○ queued\u001b[39m                           0:11  \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查规格                                         1/1  \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. reviewer \u001b[38;2;104;183;141m✓ succeeded\u001b[39m                      0:04  \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查质量（失败）                                 1/1  \u001b[38;2;95;168;204m│",
@@ -104,7 +104,7 @@
         "│   ├─ ▾ 无工具纯文本任务           1/1 │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │",
         "│   │  └─   1. probe ✓ succeeded   0:04 │ … · i Full overview                  │",
         "╰ ↑↓ · Enter · i · / · ? · Esc ────────────────────────────────────────────────╯",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
         "0.0%/0 (auto)                                                            unknown"
       ],
       "ansi": [
@@ -130,7 +130,7 @@
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m无工具纯文本任务           1/1 │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. probe \u001b[38;2;104;183;141m✓ succeeded\u001b[39m   0:04 │ \u001b[38;2;157;165;169m… · i Full overview\u001b[39m                  \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ · Enter · i · / · ? · Esc\u001b[39m \u001b[38;2;95;168;204m────────────────────────────────────────────────╯",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                            unknown"
       ]
     },
@@ -142,10 +142,10 @@
         "│ Runs                                                                                                          9 runs │",
         "│  [1 Runs]  2 Agents  3 History                                                                                       │",
         "│ TASKS (focused)                             │OVERVIEW                                                                │",
-        "│   ├─ ▾ 审查实现质量、测试与安全边界，…  0/1 │ reviewer · ● running                                 background · 0:12 │",
-        "│ › │  └─   1. reviewer ● running        0:12 │ Model: openai-codex/gpt-6-luna · high                                  │",
+        "│   ├─ ▾ 审查实现质量、测试与安全边界，…  0/1 │ reviewer · ● running                                 background · 0:11 │",
+        "│ › │  └─   1. reviewer ● running        0:11 │ Model: openai-codex/gpt-6-luna · high                                  │",
         "│   ├─ ▾ 实现第一批变更                   0/1 │                                                                        │",
-        "│   │  └─   1. worker ○ queued           0:13 │ TASK                                                                   │",
+        "│   │  └─   1. worker ○ queued           0:12 │ TASK                                                                   │",
         "│   ├─ ▾ 审查规格                         1/1 │ 审查实现质量、测试与安全边界，包含很长的中文任务描述以及 src/ui/hub.ts │",
         "│   │  └─   1. reviewer ✓ succeeded      0:04 │ 的细节。                                                               │",
         "│   ├─ ▾ 审查质量（失败）                 1/1 │                                                                        │",
@@ -165,7 +165,7 @@
         "│                                             │ ▸ Runtime details · d expand                                           │",
         "│                                             │                                                                        │",
         "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
         "0.0%/0 (auto)                                                                                                    unknown"
       ],
       "ansi": [
@@ -174,10 +174,10 @@
         "│\u001b[39m \u001b[38;2;222;224;225mRuns\u001b[39m                                                                                                          \u001b[38;2;157;165;169m9 runs\u001b[39m \u001b[38;2;95;168;204m│",
         "│\u001b[39m  \u001b[38;2;167;152;215m[1 Runs]\u001b[39m  \u001b[38;2;157;165;169m2 Agents\u001b[39m  \u001b[38;2;157;165;169m3 History\u001b[39m                                                                                       \u001b[38;2;95;168;204m│",
         "│\u001b[39m \u001b[38;2;167;152;215mTASKS (focused)\u001b[39m                             │\u001b[38;2;157;165;169mOVERVIEW\u001b[39m                                                                \u001b[38;2;95;168;204m│",
-        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查实现质量、测试与安全边界，…  0/1 │ reviewer · \u001b[38;2;167;152;215m● running\u001b[39m                                 \u001b[38;2;157;165;169mbackground · 0:12\u001b[39m \u001b[38;2;95;168;204m│",
-        "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. reviewer \u001b[38;2;167;152;215m● running\u001b[39m        0:12 │ Model: openai-codex/gpt-6-luna · high                                  \u001b[38;2;95;168;204m│",
+        "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查实现质量、测试与安全边界，…  0/1 │ reviewer · \u001b[38;2;167;152;215m● running\u001b[39m                                 \u001b[38;2;157;165;169mbackground · 0:11\u001b[39m \u001b[38;2;95;168;204m│",
+        "│\u001b[39m › \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. reviewer \u001b[38;2;167;152;215m● running\u001b[39m        0:11 │ Model: openai-codex/gpt-6-luna · high                                  \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m实现第一批变更                   0/1 │                                                                        \u001b[38;2;95;168;204m│",
-        "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. worker \u001b[38;2;157;165;169m○ queued\u001b[39m           0:13 │ \u001b[38;2;167;152;215mTASK\u001b[39m                                                                   \u001b[38;2;95;168;204m│",
+        "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. worker \u001b[38;2;157;165;169m○ queued\u001b[39m           0:12 │ \u001b[38;2;167;152;215mTASK\u001b[39m                                                                   \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查规格                         1/1 │ 审查实现质量、测试与安全边界，包含很长的中文任务描述以及 src/ui/hub.ts \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m│  └─ \u001b[38;2;157;165;169m  \u001b[39m1. reviewer \u001b[38;2;104;183;141m✓ succeeded\u001b[39m      0:04 │ 的细节。                                                               \u001b[38;2;95;168;204m│",
         "│\u001b[39m   \u001b[38;2;95;168;204m├─ \u001b[38;2;157;165;169m▾ \u001b[39m审查质量（失败）                 1/1 │                                                                        \u001b[38;2;95;168;204m│",
@@ -197,7 +197,7 @@
         "│\u001b[39m                                             │ \u001b[38;2;157;165;169m▸ Runtime details · d expand\u001b[39m                                           \u001b[38;2;95;168;204m│",
         "│\u001b[39m                                             │                                                                        \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back\u001b[39m \u001b[38;2;95;168;204m────────────────────────────────────────────╯",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                                                                    unknown"
       ]
     },
@@ -262,7 +262,7 @@
         "│                                                                 │                                                                                                                                                                            │",
         "╰ ↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter transcript · i overview · d details · c/s control · ? help · Esc close ───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
         "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+        "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
         "0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
       ],
       "ansi": [
@@ -324,7 +324,7 @@
         "│\u001b[39m                                                                 │                                                                                                                                                                            \u001b[38;2;95;168;204m│",
         "╰\u001b[39m \u001b[38;2;157;165;169m↑↓ select · Tab pane · 1/2/3 pages · / filter · o sort · Enter transcript · i overview · d details · c/s control · ? help · Esc close\u001b[39m \u001b[38;2;95;168;204m───────────────────────────────────────────────────────────────────────────────────────────────────────╯",
         "\u001b[38;2;108;118;123m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
-        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb\u001b[39m",
+        "\u001b[38;2;126;136;142m/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3\u001b[39m",
         "\u001b[38;2;126;136;142m0.0%/0 (auto)                                                                                                                                                                                                                            unknown"
       ]
     }
@@ -358,7 +358,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ Scroll · Enter · i back · / Search · Esc Back ────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "details": [
@@ -366,7 +366,7 @@
     "╭─ Subagents ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
     "│ Overview · reviewer                                                                                           9 runs │",
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
-    "│ reviewer · ● running                                                                               background · 0:16 │",
+    "│ reviewer · ● running                                                                               background · 0:15 │",
     "│ Model: openai-codex/gpt-6-luna · high                                                                                │",
     "│                                                                                                                      │",
     "│ TASK                                                                                                                 │",
@@ -390,7 +390,7 @@
     "│ Resolved: openai-codex/gpt-6-luna · thinking high                                                                    │",
     "│ Observed: openai-codex/gpt-6-luna                                                                                    │",
     "╰ ↑↓ Scroll · Enter · i back · / Search · Esc Back ────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "transcript": [
@@ -398,7 +398,7 @@
     "╭─ Subagents ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮",
     "│ Transcript · runs                                                                                             9 runs │",
     "│  [1 Runs]  2 Agents  3 History                                                                                       │",
-    "│ reviewer · ● running · background · 0:14 · run-1/attempt-                                                            │",
+    "│ reviewer · ● running · background · 0:13 · run-1/attempt-                                                            │",
     "│ Model: openai-codex/gpt-6-luna · high · coverage: exact · live: live · Following                                     │",
     "│ › You                                                                                                                │",
     "│   请审查这次实现：中文任务与长路径 /tmp/q29/很长的路径/中文项目/src/组件.ts                                          │",
@@ -422,7 +422,7 @@
     "│                                                                                                                      │",
     "│                                                                                                                      │",
     "╰ ↑↓ Select · Tab Pane · Enter · i · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "agents": [
@@ -454,7 +454,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Tab Pane · Enter · i · / Filter · ? Help · Esc Back ─────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "history": [
@@ -464,14 +464,14 @@
     "│  1 Runs  2 Agents  [3 History]                                                                                       │",
     "│ HISTORY (focused)                           │OVERVIEW                                                                │",
     "│   └─ ▾ 2026-12-11                           │ reviewer · ✓ succeeded                               background · 0:04 │",
-    "│ ›    ├─   ✓ succeeded reviewer 12:13 · ope… │ Model: openai-codex/gpt-6-luna · medium                                │",
-    "│      ├─   ✗ failed quality-reviewer 12:13 … │                                                                        │",
-    "│      ├─   – cancelled worker 12:13 · opena… │ TASK                                                                   │",
-    "│      ├─   ! interrupted worker 12:13 · ope… │ 审查规格                                                               │",
-    "│      ├─   ✗ failed reviewer 12:13 · openai… │                                                                        │",
-    "│      ├─   ✓ succeeded probe 12:13 · openai… │ RESULT                                                                 │",
-    "│      ├─   ✓ succeeded reviewer 12:13 · ope… │ Review: unverified                                                     │",
-    "│      └─   ✓ succeeded reviewer 11:57 · ope… │ reviewer 的结果：                                                      │",
+    "│ ›    ├─   ✓ succeeded reviewer 12:29 · ope… │ Model: openai-codex/gpt-6-luna · medium                                │",
+    "│      ├─   ✗ failed quality-reviewer 12:29 … │                                                                        │",
+    "│      ├─   – cancelled worker 12:29 · opena… │ TASK                                                                   │",
+    "│      ├─   ! interrupted worker 12:29 · ope… │ 审查规格                                                               │",
+    "│      ├─   ✗ failed reviewer 12:29 · openai… │                                                                        │",
+    "│      ├─   ✓ succeeded probe 12:29 · openai… │ RESULT                                                                 │",
+    "│      ├─   ✓ succeeded reviewer 12:29 · ope… │ Review: unverified                                                     │",
+    "│      └─   ✓ succeeded reviewer 12:12 · ope… │ reviewer 的结果：                                                      │",
     "│                                             │ 中文结果行                                                             │",
     "│                                             │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │",
     "│                                             │ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │",
@@ -486,7 +486,7 @@
     "│                                             │ Configured: openai/configured · thinking medium                        │",
     "│                                             │ Planned: —                                                             │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "filter": [
@@ -518,7 +518,7 @@
     "│                                             │ RUNTIME DETAILS                                                        │",
     "│                                             │ Configured: openai/configured · thinking medium                        │",
     "╰ Filter: 中文_  Enter apply · Esc clear ──────────────────────────────────────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-c4x369xb",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q29-visual-f2oh__l3",
     "0.0%/0 (auto)                                                                                                    unknown"
   ]
 }
