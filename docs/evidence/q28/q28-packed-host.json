@@ -1,8 +1,8 @@
 {
   "candidate": {
-    "file": "jackice-pi-subagents-0.3.13.tgz",
-    "version": "0.3.13",
-    "sha256": "3bf818a80d28740d6832b2f76fe63c5cbffc06ada67a18d6956fdee9a0a75ce8"
+    "file": "jackice-pi-subagents-0.3.14.tgz",
+    "version": "0.3.14",
+    "sha256": "b3f1c0c1e0f488d275af72accff85aaedd6cf32cc29365605e4ccd0e03664f4b"
   },
   "host": {
     "pi18": "1.8.0",
@@ -43,7 +43,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-e9qoxnwl",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "old": [
@@ -75,7 +75,7 @@
     "│                                            │                                                                         │",
     "└────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────┘",
     "↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close · live",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-e9qoxnwl",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "forward": [
@@ -107,7 +107,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-e9qoxnwl",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "min_pi": [
@@ -139,7 +139,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-e9qoxnwl",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "html_bytes": 285256
