@@ -152,6 +152,17 @@ export class OwnerStore {
     return this.publicRecord(record);
   }
 
+  /** 离线迁移专用：仅在显式 offline-confirm 且已备份后关闭无 token 的残留 owner。 */
+  offlineClose(ownerRef: string): OwnerRecord {
+    assertSafe(ownerRef, 'ownerRef');
+    const existing = this.readStored(ownerRef);
+    if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${ownerRef} has no record`);
+    if (existing.state === 'closed') return this.publicRecord(existing);
+    const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
+    this.write(record);
+    return this.publicRecord(record);
+  }
+
   authenticate(ownerRef: string, token: string): boolean {
     const existing = this.readStored(ownerRef);
     return existing !== undefined && existing.state === 'active' && sameHash(existing.tokenHash, hashToken(token));

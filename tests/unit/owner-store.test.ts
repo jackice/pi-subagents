@@ -68,3 +68,17 @@ test('[H1-03] close requires released state and keeps owner terminal', async () 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test('offlineClose closes an active owner without a token and is idempotent', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-offline-'));
+  try {
+    const store = new OwnerStore(dir);
+    store.open({ ownerRef: 'offline-owner', operationId: 'op-1', nonce: 'n-1' });
+    assert.equal(store.offlineClose('offline-owner').state, 'closed');
+    assert.equal(store.offlineClose('offline-owner').state, 'closed');
+    assert.throws(() => store.open({ ownerRef: 'offline-owner', operationId: 'op-2', nonce: 'n-2' }), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_CLOSED');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
