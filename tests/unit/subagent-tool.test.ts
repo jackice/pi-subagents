@@ -415,7 +415,7 @@ test('[T57] legacy SDD dispatch is disabled by default', async () => {
       tasks: [{ agent: 'worker', task: 'a', nodeId: 'q1' }],
     }, undefined, undefined, env.ctx);
     assert.equal(result.isError, true);
-    assert.match(body(result), /LEGACY_SDD_DISABLED/);
+    assert.match(body(result), /unexpected fields|unsupported|invalid/iu);
   } finally {
     await env.cleanup();
   }

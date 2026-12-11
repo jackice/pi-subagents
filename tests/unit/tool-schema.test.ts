@@ -4,7 +4,7 @@ import { Value } from 'typebox/value';
 import { ACTION_VALUES, MAX_GOAL_BYTES, MAX_REQUEST_BYTES, schema, validateTaskParams, type Params } from '../../src/integration/tool-schema.ts';
 
 const FROZEN_ACTIONS = ['cancel', 'follow_up', 'list', 'resume', 'run', 'status', 'steer', 'wait'] as const;
-const FROZEN_PROPERTIES = ['action', 'agent', 'attemptId', 'delegationId', 'deliveryId', 'goal', 'message', 'mode', 'runId', 'task', 'tasks', 'workspaceRef'];
+const FROZEN_PROPERTIES = ['action', 'agent', 'attemptId', 'delegationId', 'goal', 'message', 'mode', 'runId', 'task', 'tasks', 'workspaceRef'];
 
 test('[T65] the action and property sets match the frozen contract', () => {
   assert.deepEqual([...ACTION_VALUES].sort(), [...FROZEN_ACTIONS].sort());
@@ -32,7 +32,6 @@ test('[T65] validateTaskParams asks for the exact fields per action', () => {
   assert.throws(() => validateTaskParams({ action: 'cancel', runId: 'r', attemptId: 'a', message: 'x' }), /unexpected fields/);
   assert.throws(() => validateTaskParams({ action: 'steer', runId: 'r', attemptId: 'a' }), /message is required/);
   assert.throws(() => validateTaskParams({ action: 'status', delegationId: 'd', runId: 'r', attemptId: 'a' }), /mutually exclusive/);
-  assert.throws(() => validateTaskParams({ action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'a', task: 't', nodeId: 'n1' }] }), /nodeId requires deliveryId/);
 });
 
 test('[T65] validateTaskParams enforces byte and batch limits without truncating', () => {
@@ -59,5 +58,5 @@ test('[H6-03] workspaceRef is validated and cannot combine with legacy delivery'
   assert.deepEqual(parsed.kind === 'run' ? parsed.workspaceRef : undefined, { workspaceId: 'ws-1', generation: 1 });
   assert.throws(() => validateTaskParams({ ...base, workspaceRef: { workspaceId: '../bad', generation: 1 } }), /unsafe format/);
   assert.throws(() => validateTaskParams({ ...base, workspaceRef: { workspaceId: 'ws-1', generation: 0 } }), /positive integer/);
-  assert.throws(() => validateTaskParams({ ...base, deliveryId: 'd1', workspaceRef: { workspaceId: 'ws-1', generation: 1 } }), /cannot be combined/);
+  assert.throws(() => validateTaskParams({ ...base, deliveryId: 'd1' } as never), /unexpected fields/);
 });

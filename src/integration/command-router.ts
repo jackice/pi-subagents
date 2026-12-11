@@ -25,7 +25,7 @@ export const SUBAGENT_COMMANDS: readonly SubagentCommandDescriptor[] = [
   { name: 'doctor', usage: '/subagents doctor [--launch <launchDir>]', group: 'Maintenance', description: 'Inspect a launch report', requiresUI: false, allowsHelp: true },
   { name: 'cleanup', usage: '/subagents cleanup [--launch <launchDir>] [--reason <text>]', group: 'Maintenance', description: 'Confirm launch cleanup and release a stale controller lease', requiresUI: false, allowsHelp: true },
   { name: 'reconcile', usage: '/subagents reconcile [<commandId> | --list] [--journal <commands.jsonl>] [--decision abandon|unknown] [--reason <text>]', group: 'Maintenance', description: 'Reconcile accepted command receipts', requiresUI: false, allowsHelp: true },
-  { name: 'sdd', usage: '/subagents sdd status|init|bind|reuse <deliveryId> ...', group: 'Maintenance', description: 'Read-only SDD delivery operations', requiresUI: false, allowsHelp: true },
+  { name: 'sdd', usage: '/subagents sdd status <deliveryId>', group: 'Maintenance', description: 'Read-only SDD delivery operations', requiresUI: false, allowsHelp: true },
 ];
 
 export type SubagentRoute =

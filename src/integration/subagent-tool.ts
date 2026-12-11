@@ -385,7 +385,6 @@ async function runBatch(
     if (agent === undefined) return errorText(`agent not found: ${item.agent}`);
     resolvedItems.push({ item, agent });
   }
-  if (validated.deliveryId !== undefined) return errorText('LEGACY_SDD_DISABLED: use Workflow v2 SDD; legacy delivery dispatch is retired');
   let validatedWorkspaceRef = validated.kind === 'run' ? validated.workspaceRef : undefined;
   if (validatedWorkspaceRef === undefined && process.env.PI_SUBAGENTS_WORKSPACE_REF !== undefined) {
     try {
@@ -396,13 +395,11 @@ async function runBatch(
     } catch { /* invalid env is ignored; normal worktree rules still apply */ }
   }
   // 普通模型调用没有任意 worktree 入口。
-  if (validated.deliveryId === undefined) {
-    const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
-    if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
-  }
+  const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
+  if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
   const delegationId = deriveDelegationId(origin, 'run');
   const requestId = deriveRequestId(origin, 'run', -1);
-  const requestDigest = digestOf({ action: 'run', goal: validated.goal, mode: validated.mode, items: validated.items.map((item) => ({ agent: item.agent, task: item.task, name: item.name ?? null, nodeId: item.nodeId ?? null })), deliveryId: validated.deliveryId ?? null });
+  const requestDigest = digestOf({ action: 'run', goal: validated.goal, mode: validated.mode, items: validated.items.map((item) => ({ agent: item.agent, task: item.task, name: item.name ?? null })) });
   // 在 admission try 之外解析 effective model/thinking，避免模型配置错误被误报为 PERSISTENCE_FAILED。
   const execution = resolvedItems.map((entry) => ({
     thinking: resolveThinkingForDetached(entry.agent, ctx),
@@ -418,7 +415,6 @@ async function runBatch(
       operationId: requestId,
       ...(origin.ownerSessionId === undefined ? {} : { ownerRef: origin.ownerSessionId }),
       requestDigest,
-      ...(validated.deliveryId === undefined ? {} : { admissionId: `${delegationId}-${validated.deliveryId}` }),
       owner: {
         ...(origin.ownerSessionId === undefined ? {} : { sessionId: origin.ownerSessionId }),
         ...(origin.originBranchId === undefined ? {} : { branchId: origin.originBranchId }),
@@ -431,7 +427,6 @@ async function runBatch(
         mode: validated.mode,
         cwd: validatedWorkspaceRef === undefined ? ctx.cwd : (deps.service.workspaceRoot?.(validatedWorkspaceRef) ?? ctx.cwd),
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
-        ...(entry.item.nodeId === undefined ? {} : { nodeId: entry.item.nodeId }),
         ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }),
         resolvedThinking: execution[index]?.thinking as string,
         ...(execution[index]?.model === undefined ? {} : {

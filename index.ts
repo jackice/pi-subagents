@@ -442,11 +442,7 @@ async function sddCommand(_service: SubagentService, args: string, ctx: Extensio
     ctx.ui.notify(SDD_USAGE, 'info');
     return;
   }
-  if (parsed.kind !== 'status') {
-    ctx.ui.notify('LEGACY_SDD_DISABLED: use Workflow v2 SDD; /subagents sdd status remains read-only', 'error');
-    return;
-  }
-  const store = new SddStore(sddRoot(ctx.cwd), parsed.deliveryId, { create: false });
+  const store = new SddStore(sddRoot(ctx.cwd), parsed.deliveryId);
   await showReport(ctx, `SDD ${parsed.deliveryId}`, formatSddStatus(store, store.load()), openReport);
 }
 
