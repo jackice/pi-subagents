@@ -8,9 +8,23 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 
 const PATH_WITHOUT_LOCAL_BIN = (process.env.PATH ?? '').split(':').filter((entry) => !entry.includes('node_modules/.bin')).join(':');
-const PI_BIN = process.env.PI_BIN ?? execFileSync('bash', ['-lc', 'command -v pi'], { encoding: 'utf8', env: { ...process.env, PATH: PATH_WITHOUT_LOCAL_BIN } }).trim();
+
+/** 缺少真实 Pi 时跳过而不是在模块加载阶段抛错；CI 默认没有 Pi。 */
+function resolvePiBin(): string | undefined {
+  if (process.env.PI_BIN !== undefined && process.env.PI_BIN.length > 0) return process.env.PI_BIN;
+  if (process.platform !== 'darwin') return undefined;
+  try {
+    return execFileSync('bash', ['-lc', 'command -v pi'], { encoding: 'utf8', env: { ...process.env, PATH: PATH_WITHOUT_LOCAL_BIN } }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const PI_BIN = resolvePiBin();
+const SKIP = process.platform !== 'darwin' ? 'darwin only' : PI_BIN === undefined ? 'PI_BIN or pi not installed' : false;
 
 async function runBusyHost(t: TestContext, extension: string, prefix: string): Promise<{ started: boolean; overlay: boolean; completed: boolean; text: string; output: string }> {
+  if (PI_BIN === undefined) throw new Error('PI_BIN is required');
   const root = await mkdtemp(path.join(tmpdir(), prefix));
   const agentDir = path.join(root, 'agent');
   const portFile = path.join(root, 'port');
@@ -73,7 +87,7 @@ async function runBusyHost(t: TestContext, extension: string, prefix: string): P
   return { ...result, text: result.text ?? '', output };
 }
 
-test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续', { skip: process.platform !== 'darwin' }, async (t) => {
+test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继续', { skip: SKIP }, async (t) => {
   const result = await runBusyHost(t, path.resolve('bundle/index.js'), 'q20-host-');
   assert.equal(result.started, true, 'model request must start before the shortcut');
   assert.equal(result.overlay, true, 'Hub overlay must be visible while busy');
@@ -81,7 +95,7 @@ test('[O3-Q20] 真实 Pi busy 时 alt+s 打开 Hub，Esc 返回后原请求继�
   assert.match(result.output, /Q20_?DONE|Q20_DONE/);
 });
 
-test('[O6-Q28] 实际打包候选 bundle 可在真实 Pi busy 时加载', { skip: process.platform !== 'darwin' }, async (t) => {
+test('[O6-Q28] 实际打包候选 bundle 可在真实 Pi busy 时加载', { skip: SKIP }, async (t) => {
   const manifest = JSON.parse(await readFile('docs/hardening/ui-conformance/acceptance.json', 'utf8')) as {
     candidates: { 'pi-subagents': { file: string; sha256: string } };
   };

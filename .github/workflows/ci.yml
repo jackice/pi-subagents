@@ -16,7 +16,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: node --version && bun --version
       - run: bun install --frozen-lockfile
-      - run: bun run verify:release
+      # CI 只跑 typecheck/build/test/pack；候选 tarball 与平台人工证据不随 Git 分发，
+      # 完整 candidates/manual 门禁在发布机上执行。
+      - run: node scripts/verify-release.mjs --report release-report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
