@@ -1,11 +1,11 @@
 {
   "candidate": {
-    "file": "jackice-pi-subagents-0.3.12.tgz",
-    "version": "0.3.12",
-    "sha256": "5c086d03d6193a2d3a37d68aa8259456c77db068bd72bfaa36fcbe5a6c58607c"
+    "file": "jackice-pi-subagents-0.3.13.tgz",
+    "version": "0.3.13",
+    "sha256": "3bf818a80d28740d6832b2f76fe63c5cbffc06ada67a18d6956fdee9a0a75ce8"
   },
   "host": {
-    "pi18": "1.9.0",
+    "pi18": "1.8.0",
     "pi161": "1.6.1",
     "tmux": "tmux 3.8"
   },
@@ -43,11 +43,11 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-wb_8om4l",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "old": [
-    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
     "Subagents dashboard  1 runs  focus=runs",
     "┌─ Tasks ────────────────────────────────────┬─ reviewer · ✓ succeeded ────────────────────────────────────────────────┐",
     "│  Q28 PACKED 中文任… 1 · foreground · legacy│reviewer · ✓ succeeded                                                   │",
@@ -75,7 +75,7 @@
     "│                                            │                                                                         │",
     "└────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────┘",
     "↑/↓ select/scroll · Tab pane · PgUp/PgDn details · o sort (time) · / filter · c cancel · s steer · q close · live",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-wb_8om4l",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "forward": [
@@ -107,7 +107,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-wb_8om4l",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "min_pi": [
@@ -139,7 +139,7 @@
     "│                                             │                                                                        │",
     "│                                             │                                                                        │",
     "╰ ↑↓ Select · Enter Transcript · i Overview · / Filter · ? Help · Esc Back ────────────────────────────────────────────╯",
-    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-wb_8om4l",
+    "/private/var/folders/gy/mgqndl815b70zf9p_4spxjw80000gn/T/q28-packed-exeneedg",
     "0.0%/0 (auto)                                                                                                    unknown"
   ],
   "html_bytes": 285256

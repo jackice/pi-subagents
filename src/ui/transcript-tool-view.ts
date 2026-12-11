@@ -16,13 +16,6 @@ const TOOL_STATUS: Record<Extract<TranscriptEntry, { kind: 'tool' }>['status'], 
   unknown: 'unknown',
 };
 
-const STATUS_LABEL: Record<Extract<TranscriptEntry, { kind: 'tool' }>['status'], string> = {
-  running: 'running',
-  complete: 'complete',
-  error: 'error',
-  unknown: 'unknown',
-};
-
 /**
  * 单个 Transcript 工具卡：正文先由 OutputBlock 按真实内宽折行，
  * 再交给公共 ToolCard 绘制边框；不重新读取当前文件，也不推断 exit code/diff。
@@ -58,7 +51,7 @@ export function renderTranscriptTool(options: TranscriptToolViewOptions): string
   const card = new ToolCard(theme, {
     title: entry.name,
     status: TOOL_STATUS[entry.status],
-    meta: [STATUS_LABEL[entry.status]],
+    showStatusText: true,
     sections,
     ...(options.focused === true ? { frame: { borderTone: 'accent' as const } } : {}),
   });

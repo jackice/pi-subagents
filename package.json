@@ -55,6 +55,6 @@
     "pi-subagents-repair": "./bundle/repair-cli.js"
   },
   "dependencies": {
-    "@jackice/pi-ui": "^0.11.5"
+    "@jackice/pi-ui": "^0.11.7"
   }
 }

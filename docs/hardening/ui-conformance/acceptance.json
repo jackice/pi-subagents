@@ -530,7 +530,7 @@
         {
           "id": "Q28.packed-host",
           "evidence": "../../evidence/o6/2026-12-10-packed-host.md",
-          "sha256": "79f00b0e4e9fd20e3c5ce9e84c5b4ed8bd2aa4cd643ec69283ce9bda6a7761ea",
+          "sha256": "a7bce2920a3d3d395963b31585e113bc585b1972a684a0f4f9e921f0867721b0",
           "stage": "postinstall"
         }
       ]
@@ -542,7 +542,7 @@
         {
           "id": "Q29.visual",
           "evidence": "../../evidence/o6/2026-12-10-visual.md",
-          "sha256": "4fbd83b683d72b0fccb0709d12d6240371525c1ca1ceb3229bcd687461d9cbdc",
+          "sha256": "ff99a3674d1d61036f21a70358f50327ed7ccf5d0680644f1180ae10994a984f",
           "stage": "postinstall"
         }
       ]
@@ -554,7 +554,7 @@
         {
           "id": "Q30.review",
           "evidence": "../../evidence/o6/2026-12-10-review.md",
-          "sha256": "6ed32afab182a264819cfea7e10751c724a811af8fcad89217a0620888a18bf3",
+          "sha256": "03b983cfb01f90be0d4ff0eb8a7902629bf4417d063771957d87808194691dc1",
           "stage": "postinstall"
         }
       ]
@@ -562,14 +562,14 @@
   ],
   "candidates": {
     "pi-ui": {
-      "file": "candidates/jackice-pi-ui-0.11.5.tgz",
-      "version": "0.11.5",
-      "sha256": "42649a4ceb34c653a9a7745181f3ac130e542f38bf4dd5f5feba1db0ee3c6573"
+      "file": "candidates/jackice-pi-ui-0.11.7.tgz",
+      "version": "0.11.7",
+      "sha256": "e1b3dd2618fd9c9dc19a5524883f78e30cab85ffb8f01ec34563ef1c8b814728"
     },
     "pi-subagents": {
       "file": "candidates/jackice-pi-subagents-0.3.13.tgz",
       "version": "0.3.13",
-      "sha256": "9de1e045dbb2f389bb0160265d20e4551e9cc9a8b3941d2fbc7c4688b6915969",
+      "sha256": "3bf818a80d28740d6832b2f76fe63c5cbffc06ada67a18d6956fdee9a0a75ce8",
       "bundleProvenance": true
     }
   },

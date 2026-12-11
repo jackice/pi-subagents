@@ -137,13 +137,11 @@ function cardLines(view: TaskCardView, status: ToolStatus, theme: ThemeLike, wid
     rows.push(summary.join(' · '));
   }
   if (!view.expanded) rows.push('… Expand for details');
-  const statusText: Record<ToolStatus, string> = {
-    success: 'succeeded', error: 'failed', running: 'running', streaming: 'running', pending: 'queued', unknown: 'unknown',
-  };
   const card = new ToolCard(fromPiTheme(theme), {
     title: 'Task',
     status,
-    meta: [statusText[status], `${allMembers.length} agent${allMembers.length === 1 ? '' : 's'}`, view.mode],
+    meta: [`${allMembers.length} agent${allMembers.length === 1 ? '' : 's'}`, view.mode],
+    showStatusText: true,
     sections: [{ rows }],
   });
   return [...card.render(width)];
