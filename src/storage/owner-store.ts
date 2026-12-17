@@ -136,7 +136,11 @@ export class OwnerStore {
     const existing = this.readStored(input.ownerRef);
     if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
     if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
-    if (existing.state !== 'active' || !sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'owner token does not match the active controller');
+    if (existing.state === 'released') {
+      if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'released owner token does not match');
+      return true;
+    }
+    if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'owner token does not match the active controller');
     this.write({ ...existing, state: 'released', updatedAt: Date.now() });
     return true;
   }

@@ -54,6 +54,19 @@ test('[H1-03] release and acquire advance generation; old token cannot control',
   }
 });
 
+test('[H7-06] owner release is idempotent for the same token', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-release-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    assert.equal(store.release({ ownerRef: 'session-1', token: first.token as string }), true);
+    assert.equal(store.release({ ownerRef: 'session-1', token: first.token as string }), true);
+    assert.throws(() => store.release({ ownerRef: 'session-1', token: 'wrong-token' }), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_TOKEN');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('[H1-03] close requires released state and keeps owner terminal', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'owner-close-'));
   try {
