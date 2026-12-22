@@ -595,7 +595,21 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
             controllerGeneration: deps.owners?.read(ownerRef)?.generation ?? 1,
             ...(typeof params.subjectRef === 'string' ? { subjectRef: textParam(params.subjectRef, 'subjectRef', 128) } : {}),
           });
-          return { claim: { claimRef: claimed.claim.claimRef, access: claimed.claim.access, state: claimed.claim.state }, token: claimed.token };
+          const workspaceRecord = workspaces.inspect({ workspaceId, generation: params.generation as number }).record;
+          const receipt = {
+            version: 1,
+            ref: `claim-receipt:${claimed.claim.claimRef}`,
+            claimRef: claimed.claim.claimRef,
+            workspaceRef: { workspaceId: claimed.claim.workspaceId, generation: claimed.claim.workspaceGeneration },
+            canonicalRoot: workspaceRecord.canonicalRoot,
+            access: claimed.claim.access,
+            ownerRef: claimed.claim.ownerRef,
+            controllerGeneration: claimed.claim.controllerGeneration,
+            acquireOperationId: claimed.claim.operationId,
+            ...(claimed.claim.subjectRef === undefined ? {} : { subjectRef: claimed.claim.subjectRef }),
+            acquiredAt: claimed.claim.acquiredAt,
+          };
+          return { claim: { claimRef: claimed.claim.claimRef, access: claimed.claim.access, state: claimed.claim.state }, token: claimed.token, receipt: { ...receipt, digest: digestOf(receipt) } };
         }
         strictKeys(params, ['operationId', 'workspaceId', 'generation', 'claimToken'], 'workspace.releaseClaim params');
         const operationId = textParam(params.operationId, 'operationId', 128);
