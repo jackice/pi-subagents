@@ -14,7 +14,7 @@ test('builtin review roles load and user files override them', async () => {
     await mkdir(agentDir, { recursive: true });
     await mkdir(cwd, { recursive: true });
     const builtins = loadAgentDefinitions({ agentDir, cwd, includeBuiltins: true });
-    assert.deepEqual(builtins.map((agent) => agent.id), ['evidence-auditor', 'implementer', 'oracle', 'reviewer']);
+    assert.deepEqual(builtins.map((agent) => agent.id), ['architect', 'design-reviewer', 'editorial-reviewer', 'evidence-auditor', 'evidence-verifier', 'implementer', 'investigator', 'oracle', 'planner', 'reviewer', 'writer']);
     assert.ok(builtins.every((agent) => agent.tools.includes('read')));
     await mkdir(path.join(agentDir, 'agents'), { recursive: true });
     await writeFile(path.join(agentDir, 'agents', 'reviewer.md'), '---\nname: reviewer\ndescription: Custom review\ntools: read\n---\nCustom.\n', 'utf8');
