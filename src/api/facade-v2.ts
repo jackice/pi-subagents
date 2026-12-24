@@ -334,7 +334,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         },
         ...(task.name === undefined ? {} : { name: task.name }),
         mode: delegateRequest.mode,
-        cwd: ctx.cwd,
+        cwd: delegateRequest.workspace === undefined ? ctx.cwd : (deps.workspaces?.inspect(delegateRequest.workspace)?.record.canonicalRoot ?? ctx.cwd),
         ...ownerOf(ctx),
         ...(task.outputSchema === undefined ? {} : { outputSchema: task.outputSchema }),
         ...(resolvedInputs === undefined ? {} : { inputs: resolvedInputs.inputs }),
