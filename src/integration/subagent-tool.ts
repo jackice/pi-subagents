@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { defineTool, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
-import { findAgentDefinition, loadAgentDefinitions, type AgentDefinition } from '../definitions/agents.ts';
+import { agentDigest, findAgentDefinition, loadAgentDefinitions, resolveSkillManifest, type AgentDefinition } from '../definitions/agents.ts';
 import { SubagentRuntimeError, type AgentRun, type RunUsage, type SubagentService } from '../runtime/subagent-service.ts';
 import { mergeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
@@ -71,6 +71,18 @@ function loadDefinitions(ctx: { cwd: string; isProjectTrusted(): boolean }): Age
     projectTrusted: ctx.isProjectTrusted(),
     includeBuiltins: true,
   });
+}
+
+function bindingInfo(ctx: { cwd: string; isProjectTrusted(): boolean }, agent: AgentDefinition): { agentDigest: string; revalidateAgent: () => string } {
+  const current = loadDefinitions(ctx);
+  return {
+    agentDigest: agentDigest(agent, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })),
+    revalidateAgent: () => {
+      const latest = findAgentDefinition(loadDefinitions(ctx), agent.id);
+      if (latest === undefined) throw new Error(`agent not found: ${agent.id}`);
+      return agentDigest(latest, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: latest }));
+    },
+  };
 }
 
 function ownerOf(ctx: { sessionManager?: { getSessionId(): string; getLeafId(): string | null } }): { sessionId?: string; branchId?: string } {
@@ -299,6 +311,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
               mode,
               cwd: previous.cwd,
               runId: previous.runId,
+              ...bindingInfo(ctx, agent),
               ...owner,
               ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
               ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
@@ -426,6 +439,7 @@ async function runBatch(
         task: entry.item.task,
         mode: validated.mode,
         cwd: validatedWorkspaceRef === undefined ? ctx.cwd : (deps.service.workspaceRoot?.(validatedWorkspaceRef) ?? ctx.cwd),
+        ...bindingInfo(ctx, entry.agent),
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }),
         resolvedThinking: execution[index]?.thinking as string,

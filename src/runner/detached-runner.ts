@@ -49,7 +49,6 @@ interface DetachedManifest {
   sessionPath?: string;
   outputSchema?: Record<string, unknown>;
   genericSchema?: boolean;
-  stageSkill?: { id: string; contentDigest: string; text: string; resources: readonly { path: string; digest: string; bytes: number; text: string }[] };
   inputPaths?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;
@@ -178,7 +177,6 @@ async function main(): Promise<void> {
     ...(manifest.sessionPath === undefined ? {} : { sessionPath: manifest.sessionPath }),
     ...(manifest.outputSchema === undefined ? {} : { outputSchema: manifest.outputSchema }),
     ...(manifest.genericSchema === true ? { genericSchema: true } : {}),
-    ...(manifest.stageSkill === undefined ? {} : { stageSkill: manifest.stageSkill }),
     ...(manifest.inputPaths === undefined ? {} : { inputPaths: manifest.inputPaths }),
     onObservation: (binding) => {
       observationState = mergeObservationBinding(observationState, binding);

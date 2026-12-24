@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { ROOT_ANCHOR, TASK_NAMESPACE, canonicalJson, deriveApiDelegationId, digestOf, uuidV5 } from '../runtime/identity.ts';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { AgentDefinition } from '../definitions/agents.ts';
-import { agentDigest, loadAgentDefinitions, resolveSkillContent, resolveSkillManifest } from '../definitions/agents.ts';
-import { SubagentRuntimeError, type AgentRun, type RunMode, type SubagentService } from '../runtime/subagent-service.ts';
+import { agentDigest, loadAgentDefinitions, resolveSkillManifest } from '../definitions/agents.ts';
+import { isMutatingAgent, SubagentRuntimeError, type AgentRun, type RunMode, type SubagentService } from '../runtime/subagent-service.ts';
 import { reattachDetachedRun } from '../runtime/detached-backend.ts';
 import type { WorktreeManager } from '../worktree/manager.ts';
 import type { AdmissionStore } from '../storage/admission-store.ts';
@@ -14,13 +14,33 @@ import { assertAttemptController, assertVisibleAttempt, currentAttemptScope, lis
 import { dispatchAttemptControl } from '../integration/attempt-control.ts';
 import type { ManagedWorkspaces } from '../worktree/managed.ts';
 import { ArtifactInputError, type ArtifactInputResolver } from '../runtime/artifact-inputs.ts';
+import { READ_ONLY_TOOLS } from '../runtime/read-scope.ts';
 
-import { PROTOCOL_VERSION, ProtocolError, buildHello, parseDelegateRequest, type Receipt } from './protocol-v2.ts';
+import { PROTOCOL_VERSION, ProtocolError, buildHello, parseDelegateRequest, type AgentBinding, type Receipt } from './protocol-v2.ts';
 
 export const API_PREFIX = 'jackice:subagents:v2:';
 export const API_VERSION = PROTOCOL_VERSION;
 const MAX_BYTES = 128 * 1024;
 const MAX_SEEN = 128;
+function bindingOf(agent: AgentDefinition, manifest: ReturnType<typeof resolveSkillManifest>): AgentBinding {
+  const project = (entry: (typeof manifest)[number]) => ({ id: entry.id, source: entry.source, digest: entry.digest, optional: entry.optional });
+  const required = manifest.filter((entry) => !entry.optional).map(project);
+  const optional = manifest.filter((entry) => entry.optional).map(project);
+  return {
+    agentId: agent.id,
+    source: agent.sourcePath,
+    agentDigest: agentDigest(agent, manifest),
+    model: agent.model ?? null,
+    thinking: agent.thinking ?? null,
+    effectiveToolCapabilities: {
+      tools: [...agent.tools],
+      write: isMutatingAgent(agent),
+    },
+    requiredSkillManifest: required,
+    allowedOptionalSkillManifest: optional,
+    resourceManifestDigest: digestOf({ required: required.map(({ id, source, digest }) => ({ id, source, digest })), optional: optional.map(({ id, source, digest }) => ({ id, source, digest })) }),
+  };
+}
 
 type SdkRegistrar = { register(runId: string, ctx: ExtensionContext, agentDir: string): void };
 
@@ -184,6 +204,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         owner: ownerOf(ctx),
         items: [{
           agent, task, mode, cwd: lease?.worktree ?? ctx.cwd, ...ownerOf(ctx),
+          agentDigest: agentDigest(agent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })),
+          revalidateAgent: () => {
+            const current = findAgent(definitions(ctx), agent.id);
+            return agentDigest(current, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: current }));
+          },
           ...(lease === undefined ? {} : { worktreePath: lease.worktree, worktreeLease: lease.leaseId, worktreeRoot: lease.root }),
           ...(outputSchema === undefined ? {} : { outputSchema }),
         }],
@@ -208,21 +233,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       strictKeys(query, ['id'], 'listAgents params');
       const agents = definitions(ctx);
       const selected = query.id === undefined ? agents : [findAgent(agents, query.id)];
-      return selected.map((agent) => {
-        const skillManifest = resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent });
-        return {
-        id: agent.id,
-        description: agent.description,
-        tools: agent.tools,
-        agentDigest: agentDigest(agent, skillManifest),
-        toolCapabilities: {
-          tools: [...agent.tools],
-          write: agent.tools.some((tool) => ['edit', 'write', 'bash', 'apply_edit', 'hashline'].includes(tool)),
-        },
-        requiredSkillManifest: skillManifest,
-        source: agent.sourcePath,
-      };
-      });
+      return selected.map((agent) => bindingOf(agent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })));
     }
     if (method === 'list') {
       return listVisibleAttempts(deps.service, currentAttemptScope(ctx.sessionManager)).map(serialize);
@@ -267,7 +278,6 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           schema: task.outputSchema ?? null,
           expectedAgentDigest: task.expectedAgentDigest ?? null,
           ...(task.inputs === undefined ? {} : { inputs: task.inputs }),
-          stageSkill: task.stageSkill ?? null,
         })),
       });
       // 已提交 operation 只按原请求重放，不能因 Skill 资源后来变化而重新解析或拒绝。
@@ -283,16 +293,16 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         if (task.expectedAgentDigest !== undefined && task.expectedAgentDigest !== digest) {
           throw new ApiError('CONFLICT', `agent digest mismatch for ${task.agent}`);
         }
-        const stageSkill = task.stageSkill === undefined ? undefined : (() => {
-          let content;
-          try {
-            content = resolveSkillContent({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), id: task.stageSkill.id });
-          } catch (error) {
-            throw new ApiError('INVALID_REQUEST', error instanceof Error ? error.message : String(error));
-          }
-          if (content.digest !== task.stageSkill.contentDigest) throw new ApiError('CONFLICT', `stage skill digest mismatch for ${task.stageSkill.id}`);
-          return { id: content.id, contentDigest: content.digest, text: content.text, resources: content.resources };
-        })();
+        if (task.access === 'write' && !isMutatingAgent(agent)) {
+          throw new ApiError('INVALID_REQUEST', `agent ${agent.id} has no write capability for access=write`);
+        }
+        if (task.access === 'read' && (agent.extensionPaths?.length ?? 0) > 0) {
+          throw new ApiError('INVALID_REQUEST', `agent ${agent.id} extensions are not allowed for read-only delegation`);
+        }
+        const effectiveAgent = task.access === 'read'
+          ? { ...agent, tools: agent.tools.filter((tool) => READ_ONLY_TOOLS.includes(tool)) }
+          : agent;
+        if (effectiveAgent.tools.length === 0) throw new ApiError('INVALID_REQUEST', `agent ${agent.id} has no allowed tools for access=${task.access}`);
         const resolvedInputs = task.inputs === undefined ? undefined : (() => {
           if (deps.resolveInputs === undefined) throw new ApiError('UNAVAILABLE', 'read-only artifact inputs are not configured');
           const owner = deps.owners?.read(sessionId);
@@ -312,18 +322,22 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
             throw error;
           }
         })();
-        return { task, agent, stageSkill, resolvedInputs };
+        return { task, agent: effectiveAgent, digest, resolvedInputs };
       });
-      const items = resolved.map(({ task, agent, stageSkill, resolvedInputs }) => ({
+      const items = resolved.map(({ task, agent, digest, resolvedInputs }) => ({
         agent,
         task: task.task,
+        agentDigest: digest,
+        revalidateAgent: () => {
+          const current = findAgent(definitions(ctx), task.agent);
+          return agentDigest(current, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: current }));
+        },
         ...(task.name === undefined ? {} : { name: task.name }),
         mode: delegateRequest.mode,
         cwd: ctx.cwd,
         ...ownerOf(ctx),
         ...(task.outputSchema === undefined ? {} : { outputSchema: task.outputSchema }),
         ...(resolvedInputs === undefined ? {} : { inputs: resolvedInputs.inputs }),
-        ...(stageSkill === undefined ? {} : { stageSkill }),
         ...(delegateRequest.workspace === undefined ? {} : { workspaceRef: delegateRequest.workspace }),
       }));
       const inputRoots = [...new Set(resolved.flatMap(({ resolvedInputs }) => resolvedInputs?.roots ?? []))];
@@ -396,7 +410,19 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const inputs = params.tasks.map((item) => {
         if (!record(item)) throw new ApiError('INVALID_REQUEST', 'task must be an object');
         strictKeys(item, ['agent', 'task'], 'task');
-        return { agent: findAgent(agents, item.agent), task: textParam(item.task, 'task', 64 * 1024), mode, cwd: ctx.cwd, ...ownerOf(ctx) };
+        const selected = findAgent(agents, item.agent);
+        return {
+          agent: selected,
+          task: textParam(item.task, 'task', 64 * 1024),
+          mode,
+          cwd: ctx.cwd,
+          ...ownerOf(ctx),
+          agentDigest: agentDigest(selected, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: selected })),
+          revalidateAgent: () => {
+            const currentAgent = findAgent(definitions(ctx), selected.id);
+            return agentDigest(currentAgent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: currentAgent }));
+          },
+        };
       });
       const sessionId = ctx.sessionManager?.getSessionId();
       const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestIdRaw);
@@ -494,6 +520,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         owner: ownerOf(ctx),
         items: [{
           agent, task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx),
+          agentDigest: agentDigest(agent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })),
+          revalidateAgent: () => {
+            const currentAgent = findAgent(definitions(ctx), agent.id);
+            return agentDigest(currentAgent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: currentAgent }));
+          },
           ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
           ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
           ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),

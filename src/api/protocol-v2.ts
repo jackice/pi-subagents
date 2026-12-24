@@ -88,9 +88,26 @@ export interface ArtifactRef {
   readonly digest: string;
 }
 
-export interface SkillBinding {
+export interface SkillManifestEntry {
   readonly id: string;
-  readonly contentDigest: string;
+  readonly source: 'global' | 'project';
+  readonly digest: string;
+  readonly optional: boolean;
+}
+
+export interface AgentBinding {
+  readonly agentId: string;
+  readonly source: string;
+  readonly agentDigest: string;
+  readonly model: string | null;
+  readonly thinking: string | null;
+  readonly effectiveToolCapabilities: {
+    readonly tools: readonly string[];
+    readonly write: boolean;
+  };
+  readonly requiredSkillManifest: readonly SkillManifestEntry[];
+  readonly allowedOptionalSkillManifest: readonly SkillManifestEntry[];
+  readonly resourceManifestDigest: string;
 }
 
 export interface DelegateTask {
@@ -101,7 +118,6 @@ export interface DelegateTask {
   readonly outputSchema?: Readonly<Record<string, unknown>>;
   readonly inputs?: readonly ArtifactRef[];
   readonly expectedAgentDigest?: string;
-  readonly stageSkill?: SkillBinding;
 }
 
 export interface DelegateRequest {
@@ -160,13 +176,13 @@ export const H1_CAPABILITIES = Object.freeze({
 
 const ENVELOPE_KEYS: Readonly<Record<string, true>> = { v: true, callId: true, epoch: true, ownerRef: true, controllerToken: true, method: true, params: true };
 const REQUEST_KEYS: Readonly<Record<string, true>> = { operationId: true, goal: true, mode: true, workspace: true, tasks: true };
-const TASK_KEYS: Readonly<Record<string, true>> = { agent: true, task: true, name: true, access: true, outputSchema: true, inputs: true, expectedAgentDigest: true, stageSkill: true };
+const TASK_KEYS: Readonly<Record<string, true>> = { agent: true, task: true, name: true, access: true, outputSchema: true, inputs: true, expectedAgentDigest: true };
 const WORKSPACE_KEYS: Readonly<Record<string, true>> = { workspaceId: true, generation: true };
 const RECEIPT_KEYS: Readonly<Record<string, true>> = { operationId: true, delegationId: true, requestDigest: true, members: true };
 const MEMBER_KEYS: Readonly<Record<string, true>> = { index: true, ref: true };
 const REF_KEYS: Readonly<Record<string, true>> = { runId: true, attemptId: true };
 const ARTIFACT_KEYS: Readonly<Record<string, true>> = { id: true, digest: true };
-const SKILL_KEYS: Readonly<Record<string, true>> = { id: true, contentDigest: true };
+const SKILL_MANIFEST_KEYS: Readonly<Record<string, true>> = { id: true, source: true, digest: true, optional: true };
 const VIEW_KEYS: Readonly<Record<string, true>> = { ref: true, state: true, availability: true, cleanup: true, structured: true, output: true, schemaDigest: true, agentDigest: true, workspace: true, usage: true };
 const ATTEMPT_STATES: Readonly<Record<string, true>> = { queued: true, starting: true, running: true, succeeded: true, failed: true, cancelled: true, interrupted: true };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -317,12 +333,46 @@ function parseWorkspace(value: unknown, what: string): WorkspaceRef {
   return deepFreeze({ workspaceId, generation: object.generation });
 }
 
-function parseSkill(value: unknown, what: string): SkillBinding {
-  const object = record(value, what);
-  strictKeys(object, SKILL_KEYS, what);
-  const id = text(object.id, `${what}.id`, 64);
-  if (!/^[a-z0-9-]{1,64}$/u.test(id)) invalid(`${what}.id must match [a-z0-9-]{1,64}`);
-  return deepFreeze({ id, contentDigest: sha(object.contentDigest, `${what}.contentDigest`) });
+function parseSkillManifest(value: unknown, what: string): SkillManifestEntry[] {
+  if (!Array.isArray(value)) invalid(`${what} must be an array`);
+  return value.map((item, index) => {
+    const object = record(item, `${what}[${index}]`);
+    strictKeys(object, SKILL_MANIFEST_KEYS, `${what}[${index}]`);
+    const id = text(object.id, `${what}[${index}].id`, 64);
+    if (!/^[a-z0-9-]{1,64}$/u.test(id)) invalid(`${what}[${index}].id must match [a-z0-9-]{1,64}`);
+    if (object.source !== 'global' && object.source !== 'project') invalid(`${what}[${index}].source must be global or project`);
+    if (typeof object.optional !== 'boolean') invalid(`${what}[${index}].optional must be boolean`);
+    return { id, source: object.source, digest: sha(object.digest, `${what}[${index}].digest`), optional: object.optional };
+  });
+}
+
+export function parseAgentBinding(input: unknown): AgentBinding {
+  const object = record(input, 'AgentBinding');
+  strictKeys(object, { agentId: true, source: true, agentDigest: true, model: true, thinking: true, effectiveToolCapabilities: true, requiredSkillManifest: true, allowedOptionalSkillManifest: true, resourceManifestDigest: true }, 'AgentBinding');
+  const agentId = text(object.agentId, 'AgentBinding.agentId', LIMITS.agentBytes);
+  if (!/^[a-z][a-z0-9-]{0,63}$/u.test(agentId)) invalid('AgentBinding.agentId is invalid');
+  const source = text(object.source, 'AgentBinding.source', 1024);
+  const agentDigest = sha(object.agentDigest, 'AgentBinding.agentDigest');
+  if (object.model !== null && typeof object.model !== 'string') invalid('AgentBinding.model must be string or null');
+  if (object.thinking !== null && typeof object.thinking !== 'string') invalid('AgentBinding.thinking must be string or null');
+  const capabilities = record(object.effectiveToolCapabilities, 'AgentBinding.effectiveToolCapabilities');
+  strictKeys(capabilities, { tools: true, write: true }, 'AgentBinding.effectiveToolCapabilities');
+  if (!Array.isArray(capabilities.tools) || capabilities.tools.some((tool) => typeof tool !== 'string')) invalid('AgentBinding.effectiveToolCapabilities.tools must be a string array');
+  if (typeof capabilities.write !== 'boolean') invalid('AgentBinding.effectiveToolCapabilities.write must be boolean');
+  const required = parseSkillManifest(object.requiredSkillManifest, 'AgentBinding.requiredSkillManifest');
+  const optional = parseSkillManifest(object.allowedOptionalSkillManifest, 'AgentBinding.allowedOptionalSkillManifest');
+  if (required.some((entry) => entry.optional) || optional.some((entry) => !entry.optional)) invalid('AgentBinding skill manifests mix required and optional entries');
+  return deepFreeze({
+    agentId,
+    source,
+    agentDigest,
+    model: object.model,
+    thinking: object.thinking,
+    effectiveToolCapabilities: { tools: [...capabilities.tools], write: capabilities.write },
+    requiredSkillManifest: required,
+    allowedOptionalSkillManifest: optional,
+    resourceManifestDigest: sha(object.resourceManifestDigest, 'AgentBinding.resourceManifestDigest'),
+  });
 }
 
 function parseArtifact(value: unknown, what: string): ArtifactRef {
@@ -355,7 +405,6 @@ export function parseDelegateRequest(input: unknown): DelegateRequest {
       inputs = object.inputs.map((artifact, artifactIndex) => parseArtifact(artifact, `${what}.inputs[${artifactIndex}]`));
     }
     const expectedAgentDigest = object.expectedAgentDigest === undefined ? undefined : sha(object.expectedAgentDigest, `${what}.expectedAgentDigest`);
-    const stageSkill = object.stageSkill === undefined ? undefined : parseSkill(object.stageSkill, `${what}.stageSkill`);
     return {
       agent,
       task,
@@ -364,7 +413,6 @@ export function parseDelegateRequest(input: unknown): DelegateRequest {
       ...(outputSchema === undefined ? {} : { outputSchema }),
       ...(inputs === undefined ? {} : { inputs }),
       ...(expectedAgentDigest === undefined ? {} : { expectedAgentDigest }),
-      ...(stageSkill === undefined ? {} : { stageSkill }),
     };
   });
   const writers = tasks.filter((task) => task.access === 'write').length;

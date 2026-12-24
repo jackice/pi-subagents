@@ -3,7 +3,8 @@ import path from 'node:path';
 
 /** H1-04：只读委派的路径作用域。 */
 export const READ_ONLY_TOOLS: readonly string[] = ['read', 'grep', 'find', 'ls'];
-export const FILE_MUTATION_TOOLS: readonly string[] = ['edit', 'write', 'hashline'];
+export const FILE_MUTATION_TOOLS: readonly string[] = ['edit', 'write', 'hashline', 'apply_edit'];
+export const WRITE_TOOLS: readonly string[] = [...FILE_MUTATION_TOOLS, 'bash', 'powershell'];
 export const FILE_TOOLS: readonly string[] = [...READ_ONLY_TOOLS, ...FILE_MUTATION_TOOLS];
 
 export function readScopeRoots(roots: readonly string[]): Promise<string[]> {

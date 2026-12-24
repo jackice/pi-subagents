@@ -112,10 +112,6 @@ export class SdkRunBackend implements RunBackend {
         input.agent.instructions,
         input.agent.skillInstructions,
         input.agent.optionalSkillInstructions,
-        input.stageSkill === undefined ? undefined : [
-          `## Stage skill: ${input.stageSkill.id}\n\n${input.stageSkill.text.trim()}`,
-          ...input.stageSkill.resources.map((resource) => `### Stage resource: ${resource.path}\n\n${resource.text.trim()}`),
-        ].join('\n\n'),
         input.agent.inheritedSkills,
         input.inputPaths === undefined || input.inputPaths.length === 0 ? undefined : `## Trusted input files\n\n${input.inputPaths.map((file) => `- ${file}`).join('\n')}`,
         review?.prompt,

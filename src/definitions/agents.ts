@@ -207,9 +207,14 @@ function skillTexts(agentDir: string, cwd: string, projectTrusted: boolean, name
     const skill = resolveSkill(roots, name, 'required');
     if (skill === undefined) throw new AgentDefinitionError(`required skill not found: ${name}`, 'SKILL_NOT_FOUND');
     if (Buffer.byteLength(skill.text, 'utf8') > 32 * 1024) throw new AgentDefinitionError(`skill exceeds 32 KiB: ${skill.file}`, 'SKILL_TOO_LARGE');
-    total += Buffer.byteLength(skill.text, 'utf8');
+    const content = skillContent(name, skillSource(skill.file, cwd), false, skill);
+    const resourceBytes = content.resources.reduce((sum, resource) => sum + resource.bytes, 0);
+    const skillBytes = Buffer.byteLength(skill.text, 'utf8') + resourceBytes;
+    if (skillBytes > 32 * 1024) throw new AgentDefinitionError(`skill exceeds 32 KiB: ${skill.file}`, 'SKILL_TOO_LARGE');
+    total += skillBytes;
     if (total > 96 * 1024) throw new AgentDefinitionError('required skills exceed 96 KiB', 'SKILLS_TOO_LARGE');
-    sections.push(`## Required skill: ${name}\n\n${skill.text.trim()}`);
+    const resources = content.resources.map((resource) => `### Required skill resource: ${resource.path}\n\n${resource.text.trim()}`).join('\n\n');
+    sections.push(`## Required skill: ${name}\n\n${skill.text.trim()}${resources.length === 0 ? '' : `\n\n${resources}`}`);
   }
   return sections.join('\n\n');
 }
@@ -596,7 +601,8 @@ function resolveSkillEntry(
     if (kind === 'required') throw new AgentDefinitionError(`required skill not found: ${id}`, 'SKILL_NOT_FOUND');
     return undefined;
   }
-  return skillContent(id, skillSource(skill.file, cwd), optional, skill);
+  const content = skillContent(id, skillSource(skill.file, cwd), optional, skill);
+  return { id: content.id, source: content.source, digest: content.digest, optional: content.optional };
 }
 
 /** 角色声明的 required/optional Skill 清单；只暴露 ID/来源/摘要，不返回正文。 */
@@ -624,18 +630,6 @@ export function resolveSkillManifest(input: {
   return entries;
 }
 
-/** 受信调用方在派发前解析一次阶段 Skill 正文；返回的来源/摘要用于冻结。 */
-export function resolveSkillContent(input: {
-  agentDir: string;
-  cwd: string;
-  projectTrusted: boolean;
-  id: string;
-}): SkillContent {
-  const roots = skillRoots(input.agentDir, input.cwd, input.projectTrusted);
-  const skill = resolveSkill(roots, input.id, 'required');
-  if (skill === undefined) throw new AgentDefinitionError(`required skill not found: ${input.id}`, 'SKILL_NOT_FOUND');
-  return skillContent(input.id, skillSource(skill.file, input.cwd), false, skill);
-}
 
 /** 角色有效配置摘要：绑定 prompt、工具、模型/思考、技能与可信扩展配置。 */
 export function agentDigest(agent: AgentDefinition, skillManifest?: readonly SkillManifestEntry[]): string {
