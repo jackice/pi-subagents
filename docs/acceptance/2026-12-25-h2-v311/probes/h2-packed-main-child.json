@@ -1,6 +1,6 @@
 {
   "probe": "H2-packed-main-child",
-  "generatedAt": "2026-12-25T09:02:25.714Z",
+  "generatedAt": "2026-12-25T09:17:29.345Z",
   "checks": {
     "packageBundleUsed": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/bundle/index.js",
     "activeMainTools": [

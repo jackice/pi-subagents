@@ -1,6 +1,6 @@
 {
   "probe": "H2-packed-skills",
-  "generatedAt": "2026-12-25T08:58:10.968Z",
+  "generatedAt": "2026-12-25T09:17:30.164Z",
   "checks": {
     "resolver": {
       "inheritSkillsDefaultTrue": true,
@@ -43,7 +43,7 @@
       "readToolRecorded": true
     },
     "driftAdmissionRejected": true,
-    "oldDigest": "e40752c9c63d99d13e79cded5efae7d3a2b38e4f46d70c84e70e5fa59c361ef0",
+    "oldDigest": "56eaffc6e4d5be8dbec2430f091e6ccc927b2e0bc36fb5220f55e5fc7038be73",
     "planGuard": {
       "taskBlocked": true,
       "bashBlocked": true,
