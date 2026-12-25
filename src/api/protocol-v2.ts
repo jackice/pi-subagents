@@ -108,6 +108,7 @@ export interface AgentBinding {
   readonly requiredSkillManifest: readonly SkillManifestEntry[];
   readonly allowedOptionalSkillManifest: readonly SkillManifestEntry[];
   readonly resourceManifestDigest: string;
+  readonly skillDiagnostics?: readonly string[];
 }
 
 export interface DelegateTask {
@@ -348,7 +349,7 @@ function parseSkillManifest(value: unknown, what: string): SkillManifestEntry[] 
 
 export function parseAgentBinding(input: unknown): AgentBinding {
   const object = record(input, 'AgentBinding');
-  strictKeys(object, { agentId: true, source: true, agentDigest: true, model: true, thinking: true, effectiveToolCapabilities: true, requiredSkillManifest: true, allowedOptionalSkillManifest: true, resourceManifestDigest: true }, 'AgentBinding');
+  strictKeys(object, { agentId: true, source: true, agentDigest: true, model: true, thinking: true, effectiveToolCapabilities: true, requiredSkillManifest: true, allowedOptionalSkillManifest: true, resourceManifestDigest: true, skillDiagnostics: true }, 'AgentBinding');
   const agentId = text(object.agentId, 'AgentBinding.agentId', LIMITS.agentBytes);
   if (!/^[a-z][a-z0-9-]{0,63}$/u.test(agentId)) invalid('AgentBinding.agentId is invalid');
   const source = text(object.source, 'AgentBinding.source', 1024);
@@ -362,6 +363,13 @@ export function parseAgentBinding(input: unknown): AgentBinding {
   const required = parseSkillManifest(object.requiredSkillManifest, 'AgentBinding.requiredSkillManifest');
   const optional = parseSkillManifest(object.allowedOptionalSkillManifest, 'AgentBinding.allowedOptionalSkillManifest');
   if (required.some((entry) => entry.optional) || optional.some((entry) => !entry.optional)) invalid('AgentBinding skill manifests mix required and optional entries');
+  let skillDiagnostics: readonly string[] | undefined;
+  if (object.skillDiagnostics !== undefined) {
+    if (!Array.isArray(object.skillDiagnostics) || object.skillDiagnostics.some((entry) => typeof entry !== 'string' || entry.length === 0 || entry.length > 512)) {
+      invalid('AgentBinding.skillDiagnostics must be an array of non-empty strings');
+    }
+    skillDiagnostics = object.skillDiagnostics as string[];
+  }
   return deepFreeze({
     agentId,
     source,
@@ -372,6 +380,7 @@ export function parseAgentBinding(input: unknown): AgentBinding {
     requiredSkillManifest: required,
     allowedOptionalSkillManifest: optional,
     resourceManifestDigest: sha(object.resourceManifestDigest, 'AgentBinding.resourceManifestDigest'),
+    ...(skillDiagnostics === undefined ? {} : { skillDiagnostics }),
   });
 }
 

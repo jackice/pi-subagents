@@ -73,14 +73,16 @@ function loadDefinitions(ctx: { cwd: string; isProjectTrusted(): boolean }): Age
   });
 }
 
-function bindingInfo(ctx: { cwd: string; isProjectTrusted(): boolean }, agent: AgentDefinition): { agentDigest: string; revalidateAgent: () => string } {
-  const current = loadDefinitions(ctx);
+function bindingInfo(ctx: { cwd: string; isProjectTrusted(): boolean }, agent: AgentDefinition, parentTools?: ReadonlySet<string>): { agentDigest: string; revalidateAgent: () => string } {
+  const effective = (candidate: AgentDefinition): AgentDefinition => parentTools === undefined ? candidate : { ...candidate, tools: candidate.tools.filter((tool) => parentTools.has(tool)) };
+  const current = effective(agent);
   return {
-    agentDigest: agentDigest(agent, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })),
+    agentDigest: agentDigest(current, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: current })),
     revalidateAgent: () => {
       const latest = findAgentDefinition(loadDefinitions(ctx), agent.id);
       if (latest === undefined) throw new Error(`agent not found: ${agent.id}`);
-      return agentDigest(latest, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: latest }));
+      const constrained = effective(latest);
+      return agentDigest(constrained, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: constrained }));
     },
   };
 }
@@ -392,11 +394,14 @@ async function runBatch(
   if (!('origin' in resolved)) return errorText(`IDENTITY_UNAVAILABLE: ${resolved.reason}; mutating task dispatch requires a persisted assistant tool call`);
   const origin = resolved.origin;
   const definitions = loadDefinitions(ctx);
+  const parentTools = Array.isArray(ctx.tools) && ctx.tools.length > 0 ? new Set(ctx.tools.map((tool) => tool.name)) : undefined;
   const resolvedItems: Array<{ item: TaskItem; agent: AgentDefinition }> = [];
   for (const item of validated.items) {
     const agent = findAgentDefinition(definitions, item.agent);
     if (agent === undefined) return errorText(`agent not found: ${item.agent}`);
-    resolvedItems.push({ item, agent });
+    const effectiveAgent = parentTools === undefined ? agent : { ...agent, tools: agent.tools.filter((tool) => parentTools.has(tool)) };
+    if (parentTools !== undefined && effectiveAgent.tools.length === 0) return errorText(`FORBIDDEN: parent permissions expose no tools for agent ${agent.id}`);
+    resolvedItems.push({ item, agent: effectiveAgent });
   }
   let validatedWorkspaceRef = validated.kind === 'run' ? validated.workspaceRef : undefined;
   if (validatedWorkspaceRef === undefined && process.env.PI_SUBAGENTS_WORKSPACE_REF !== undefined) {
@@ -439,7 +444,7 @@ async function runBatch(
         task: entry.item.task,
         mode: validated.mode,
         cwd: validatedWorkspaceRef === undefined ? ctx.cwd : (deps.service.workspaceRoot?.(validatedWorkspaceRef) ?? ctx.cwd),
-        ...bindingInfo(ctx, entry.agent),
+        ...bindingInfo(ctx, entry.agent, parentTools),
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }),
         resolvedThinking: execution[index]?.thinking as string,

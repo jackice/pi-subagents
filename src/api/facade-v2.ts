@@ -39,6 +39,7 @@ function bindingOf(agent: AgentDefinition, manifest: ReturnType<typeof resolveSk
     requiredSkillManifest: required,
     allowedOptionalSkillManifest: optional,
     resourceManifestDigest: digestOf({ required: required.map(({ id, source, digest }) => ({ id, source, digest })), optional: optional.map(({ id, source, digest }) => ({ id, source, digest })) }),
+    ...(agent.skillDiagnostics === undefined ? {} : { skillDiagnostics: [...agent.skillDiagnostics] }),
   };
 }
 

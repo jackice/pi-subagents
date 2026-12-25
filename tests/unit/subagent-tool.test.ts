@@ -635,3 +635,38 @@ test('[U03] Tool wait withholds the result after branch visibility changes', asy
     await env.cleanup();
   }
 });
+
+
+test('[H2] Task delegate intersects child agent tools with parent active tools', async () => {
+  const env = await setup();
+  try {
+    (env.ctx as { tools?: Array<{ name: string }> }).tools = [{ name: 'task' }, { name: 'read' }];
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'parent read only', mode: 'foreground', tasks: [{ agent: 'writer', task: 'write should be stripped' }],
+    }, undefined, undefined, env.ctx);
+    for (let i = 0; i < 20 && env.fake.handles.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(env.fake.handles.length, 1);
+    assert.deepEqual([...env.fake.handles[0]!.input.agent.tools], ['read']);
+    env.fake.handles[0]!.finish({ output: 'READ_ONLY_OK' });
+    const result = await pending;
+    assert.equal(result.isError, false, body(result));
+    assert.match(body(result), /READ_ONLY_OK/u);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[H2] Task delegate rejects when parent permissions expose no child tools', async () => {
+  const env = await setup();
+  try {
+    (env.ctx as { tools?: Array<{ name: string }> }).tools = [{ name: 'task' }, { name: 'write' }];
+    const result = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'no intersection', mode: 'foreground', tasks: [{ agent: 'worker', task: 'read unavailable' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(result.isError, true);
+    assert.match(body(result), /FORBIDDEN: parent permissions expose no tools/u);
+    assert.equal(env.fake.handles.length, 0);
+  } finally {
+    await env.cleanup();
+  }
+});

@@ -8,6 +8,7 @@ import {
   buildHello,
   canonicalRequestDigestSource,
   classifyError,
+  parseAgentBinding,
   parseDelegateRequest,
   parseEnvelope,
   parseReceipt,
@@ -143,4 +144,25 @@ test('[H1-01] protocol module has no runtime imports and no side effects', () =>
   const source = readFileSync(new URL('../../src/api/protocol-v2.ts', import.meta.url), 'utf8');
   assert.equal(/from ['"]node:/.test(source), false, 'protocol must not import node builtins');
   assert.equal(/from ['"]\.[^'"]*runtime/.test(source), false, 'protocol must not import runtime modules');
+});
+
+
+test('[H2] AgentBinding exposes optional skillDiagnostics and validates shape', () => {
+  const base = {
+    agentId: 'worker',
+    source: '/agent/worker.md',
+    agentDigest: 'a'.repeat(64),
+    model: null,
+    thinking: null,
+    effectiveToolCapabilities: { tools: ['read'], write: false },
+    requiredSkillManifest: [],
+    allowedOptionalSkillManifest: [],
+    resourceManifestDigest: 'b'.repeat(64),
+  };
+  const without = parseAgentBinding(base);
+  assert.equal(without.skillDiagnostics, undefined);
+  const withDiag = parseAgentBinding({ ...base, skillDiagnostics: ['optional skill not found: opt'] });
+  assert.deepEqual(withDiag.skillDiagnostics, ['optional skill not found: opt']);
+  assert.throws(() => parseAgentBinding({ ...base, skillDiagnostics: 'not-array' }), ProtocolError);
+  assert.throws(() => parseAgentBinding({ ...base, skillDiagnostics: [''] }), ProtocolError);
 });
