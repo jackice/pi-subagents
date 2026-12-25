@@ -670,3 +670,39 @@ test('[H2] Task delegate rejects when parent permissions expose no child tools',
     await env.cleanup();
   }
 });
+
+
+test('[H2] Task follow_up keeps parent tool permission intersection', async () => {
+  const env = await setup();
+  try {
+    (env.ctx as { tools?: Array<{ name: string }> }).tools = [{ name: 'task' }, { name: 'read' }];
+    const first = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'parent read only', mode: 'foreground', tasks: [{ agent: 'writer', task: 'first' }],
+    }, undefined, undefined, env.ctx);
+    for (let i = 0; i < 20 && env.fake.handles.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(env.fake.handles.length, 1);
+    env.fake.handles[0]!.finish({ output: 'FIRST_OK' });
+    const firstResult = await first;
+    assert.equal(firstResult.isError, false, body(firstResult));
+    const receipt = JSON.parse(body(firstResult)) as { items: Array<{ ref: { runId: string; attemptId: string } }> };
+    const ref = receipt.items[0]!.ref;
+    const followBranch = [
+      ...branchWithToolCall(env.toolCallId),
+      { id: 'entry-2', parentId: 'entry-1', type: 'message', message: { role: 'assistant', content: [{ type: 'toolCall', id: 'call-2', name: 'task' }] } },
+    ];
+    (env.ctx as { sessionManager: { getBranch: () => unknown[]; getLeafId: () => string } }).sessionManager.getBranch = () => followBranch;
+    (env.ctx as { sessionManager: { getBranch: () => unknown[]; getLeafId: () => string } }).sessionManager.getLeafId = () => 'entry-2';
+    const followUp = env.tool.execute('call-2', {
+      action: 'follow_up', runId: ref.runId, attemptId: ref.attemptId, task: 'second', mode: 'foreground',
+    }, undefined, undefined, env.ctx);
+    for (let i = 0; i < 20 && env.fake.handles.length < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(env.fake.handles.length, 2);
+    assert.deepEqual([...env.fake.handles[1]!.input.agent.tools], ['read']);
+    env.fake.handles[1]!.finish({ output: 'FOLLOW_OK' });
+    const secondResult = await followUp;
+    assert.equal(secondResult.isError, false, body(secondResult));
+    assert.match(body(secondResult), /FOLLOW_OK/u);
+  } finally {
+    await env.cleanup();
+  }
+});

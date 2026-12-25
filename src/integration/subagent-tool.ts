@@ -73,6 +73,15 @@ function loadDefinitions(ctx: { cwd: string; isProjectTrusted(): boolean }): Age
   });
 }
 
+function parentToolSet(ctx: { tools?: ReadonlyArray<{ name: string }> }): ReadonlySet<string> | undefined {
+  if (!Array.isArray(ctx.tools) || ctx.tools.length === 0) return undefined;
+  return new Set(ctx.tools.map((tool) => tool.name));
+}
+
+function constrainAgentTools(agent: AgentDefinition, parentTools: ReadonlySet<string> | undefined): AgentDefinition {
+  return parentTools === undefined ? agent : { ...agent, tools: agent.tools.filter((tool) => parentTools.has(tool)) };
+}
+
 function bindingInfo(ctx: { cwd: string; isProjectTrusted(): boolean }, agent: AgentDefinition, parentTools?: ReadonlySet<string>): { agentDigest: string; revalidateAgent: () => string } {
   const effective = (candidate: AgentDefinition): AgentDefinition => parentTools === undefined ? candidate : { ...candidate, tools: candidate.tools.filter((tool) => parentTools.has(tool)) };
   const current = effective(agent);
@@ -289,8 +298,11 @@ export function createTaskTool(deps: SubagentToolDeps) {
           if (previous.cleanup !== 'confirmed') return errorText('RESUME_UNSAFE: cleanup is not confirmed for the source attempt');
           const allowed = validated.kind === 'follow_up' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
           if (!allowed.includes(previous.state)) return errorText(`run is not ${validated.kind === 'follow_up' ? 'follow-up-able' : 'resumable'} in state ${previous.state}`);
-          const agent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
-          if (agent === undefined) return errorText(`agent not found: ${previous.agentId}`);
+          const rawAgent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
+          if (rawAgent === undefined) return errorText(`agent not found: ${previous.agentId}`);
+          const parentTools = parentToolSet(ctx);
+          const agent = constrainAgentTools(rawAgent, parentTools);
+          if (parentTools !== undefined && agent.tools.length === 0) return errorText(`FORBIDDEN: parent permissions expose no tools for agent ${rawAgent.id}`);
           const mode = validated.mode ?? previous.mode;
           const requestId = deriveRequestId(origin, validated.kind, -1);
           const delegationId = deriveDelegationId(origin, validated.kind);
@@ -313,7 +325,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
               mode,
               cwd: previous.cwd,
               runId: previous.runId,
-              ...bindingInfo(ctx, agent),
+              ...bindingInfo(ctx, agent, parentTools),
               ...owner,
               ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
               ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
@@ -394,12 +406,12 @@ async function runBatch(
   if (!('origin' in resolved)) return errorText(`IDENTITY_UNAVAILABLE: ${resolved.reason}; mutating task dispatch requires a persisted assistant tool call`);
   const origin = resolved.origin;
   const definitions = loadDefinitions(ctx);
-  const parentTools = Array.isArray(ctx.tools) && ctx.tools.length > 0 ? new Set(ctx.tools.map((tool) => tool.name)) : undefined;
+  const parentTools = parentToolSet(ctx);
   const resolvedItems: Array<{ item: TaskItem; agent: AgentDefinition }> = [];
   for (const item of validated.items) {
     const agent = findAgentDefinition(definitions, item.agent);
     if (agent === undefined) return errorText(`agent not found: ${item.agent}`);
-    const effectiveAgent = parentTools === undefined ? agent : { ...agent, tools: agent.tools.filter((tool) => parentTools.has(tool)) };
+    const effectiveAgent = constrainAgentTools(agent, parentTools);
     if (parentTools !== undefined && effectiveAgent.tools.length === 0) return errorText(`FORBIDDEN: parent permissions expose no tools for agent ${agent.id}`);
     resolvedItems.push({ item, agent: effectiveAgent });
   }
