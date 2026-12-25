@@ -1,0 +1,55 @@
+{
+  "probe": "H2-packed-skills",
+  "generatedAt": "2026-12-25T08:58:10.968Z",
+  "checks": {
+    "resolver": {
+      "inheritSkillsDefaultTrue": true,
+      "optionalMissingDiagnostic": true,
+      "requiredManifest": [
+        "alpha",
+        "beta"
+      ],
+      "optionalManifest": [
+        "opt-present"
+      ],
+      "manifestNoText": true,
+      "inheritedCatalogHasExtra": true,
+      "requiredPayloadHasAlphaResource": true,
+      "optionalPayloadHasDescription": true,
+      "optionalPayloadOmitsBody": true
+    },
+    "drift": {
+      "digestChanged": true,
+      "before": "26283fc8589a054f8797a7fe649235e05c30012c3ef60c82076378591365ee8d",
+      "after": "f7c8fa40e375fb648a15c7475943aed7069b26aa90843a696ffeaca64f19c055"
+    },
+    "missingRequiredRejected": true,
+    "bindingDiagnostics": [
+      "optional skill not found: opt-missing"
+    ],
+    "packedChild": {
+      "state": "succeeded",
+      "output": "H2_PACKED_DONE",
+      "tools": [
+        "read"
+      ],
+      "readReceivedFixture": true,
+      "payloadHasAlphaResource": true,
+      "payloadHasBetaResource": true,
+      "payloadHasOptionalDescription": true,
+      "payloadOmitsOptionalBody": true,
+      "payloadHasInheritedCatalog": true,
+      "writeEditExcludedFromPayload": true,
+      "readToolRecorded": true
+    },
+    "driftAdmissionRejected": true,
+    "oldDigest": "e40752c9c63d99d13e79cded5efae7d3a2b38e4f46d70c84e70e5fa59c361ef0",
+    "planGuard": {
+      "taskBlocked": true,
+      "bashBlocked": true,
+      "writeBlocked": true,
+      "readAllowed": true
+    }
+  },
+  "verdict": "PASS"
+}
