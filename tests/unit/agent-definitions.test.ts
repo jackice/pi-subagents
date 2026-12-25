@@ -7,6 +7,7 @@ import {
   AgentDefinitionError,
   loadAgentDefinitions,
   parseAgentMarkdown,
+  resolveSkillManifest,
 } from '../../src/definitions/agents.ts';
 
 const VALID = `---\nname: worker\ndescription: Does the task\ntools: read, grep, edit\nsystemPromptMode: append\n---\n\nWork carefully.\n`;
@@ -307,6 +308,51 @@ test('[T45] skill resolution rejects symlinked skill dirs and prefers the truste
       () => loadAgentDefinitions({ agentDir, cwd, projectTrusted: false, includeBuiltins: false }),
       (error: unknown) => error instanceof Error && /must not be a symlink/.test(error.message),
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('[H2] inheritSkills defaults to true and optional missing skill is diagnostic-only', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-h2-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    const cwd = path.join(root, 'work');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+    await mkdir(path.join(agentDir, 'skills', 'catalog'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), '---\nname: worker\ndescription: Worker\ntools: read\noptionalSkills: missing-opt\n---\nWorker.\n', 'utf8');
+    await writeFile(path.join(agentDir, 'skills', 'catalog', 'SKILL.md'), '---\nname: catalog-skill\ndescription: Catalog description\n---\nBody\n', 'utf8');
+    const agent = loadAgentDefinitions({ agentDir, cwd, projectTrusted: true }).find((item) => item.id === 'worker');
+    assert.ok(agent);
+    assert.equal(agent.context.inheritSkills, true);
+    assert.match(agent.inheritedSkills ?? '', /catalog-skill: Catalog description/);
+    assert.deepEqual(agent.skillDiagnostics, ['optional skill not found: missing-opt']);
+    const manifest = resolveSkillManifest({ agentDir, cwd, projectTrusted: true, agent });
+    assert.deepEqual(manifest, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[H2] optional skill manifest does not resolve full resources or fail on oversized resources', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'agent-h2-opt-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    const cwd = path.join(root, 'work');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+    const skill = path.join(agentDir, 'skills', 'large');
+    await mkdir(skill, { recursive: true });
+    await writeFile(path.join(skill, 'SKILL.md'), '---\nname: large\ndescription: Large optional\n---\n[Big](big.bin)\n', 'utf8');
+    await writeFile(path.join(skill, 'big.bin'), 'x'.repeat(32 * 1024 + 1), 'utf8');
+    await writeFile(path.join(agentDir, 'agents', 'worker.md'), '---\nname: worker\ndescription: Worker\ntools: read\noptionalSkills: large\n---\nWorker.\n', 'utf8');
+    const agent = loadAgentDefinitions({ agentDir, cwd, projectTrusted: false }).find((item) => item.id === 'worker');
+    assert.ok(agent);
+    assert.match(agent.optionalSkillInstructions ?? '', /Large optional/);
+    const manifest = resolveSkillManifest({ agentDir, cwd, projectTrusted: false, agent });
+    assert.deepEqual(manifest.map((entry) => [entry.id, entry.optional]), [['large', true]]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

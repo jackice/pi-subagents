@@ -26,6 +26,8 @@ export interface AgentDefinition {
   };
   contextInstructions?: string;
   inheritedSkills?: string;
+  /** optionalSkill 缺失等非阻断诊断，不得影响委托成功。 */
+  skillDiagnostics?: readonly string[];
   sourcePath: string;
 }
 
@@ -106,7 +108,7 @@ export function parseAgentMarkdown(text: string, file = '<memory>'): AgentDefini
   const context = {
     inheritProjectContext: fields.inheritProjectContext === undefined ? true : fields.inheritProjectContext === 'true',
     inheritGlobalContext: fields.inheritGlobalContext === 'true',
-    inheritSkills: fields.inheritSkills === 'true',
+    inheritSkills: fields.inheritSkills === undefined ? true : fields.inheritSkills === 'true',
   };
   return {
     id,
@@ -262,14 +264,18 @@ function contextInstructions(agentDir: string, cwd: string, projectTrusted: bool
   return sections.join('\n\n');
 }
 
-function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[], tools: readonly string[]): string | undefined {
-  if (names.length === 0) return undefined;
+function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted: boolean, names: readonly string[], tools: readonly string[]): { instructions?: string; diagnostics: string[] } {
+  if (names.length === 0) return { diagnostics: [] };
   if (!tools.includes('read')) throw new AgentDefinitionError('optional skills require the read tool', 'OPTIONAL_SKILLS_NEED_READ');
   const roots = skillRoots(agentDir, cwd, projectTrusted);
   const lines: string[] = [];
+  const diagnostics: string[] = [];
   for (const name of names) {
     const skill = resolveSkill(roots, name, 'optional');
-    if (skill === undefined) throw new AgentDefinitionError(`optional skill not found: ${name}`, 'SKILL_NOT_FOUND');
+    if (skill === undefined) {
+      diagnostics.push(`optional skill not found: ${name}`);
+      continue;
+    }
     const found = skill.file;
     const text = skill.text;
     const frontmatter = text.match(/^---\n([\s\S]*?)\n---/);
@@ -283,7 +289,10 @@ function optionalSkillInstructions(agentDir: string, cwd: string, projectTrusted
     }
     lines.push(`- ${name}: ${description}${description.length === 0 ? '' : ' '}(${found})`);
   }
-  return `## Optional skills\n\n${lines.join('\n')}`;
+  return {
+    ...(lines.length === 0 ? {} : { instructions: `## Optional skills\n\n${lines.join('\n')}` }),
+    diagnostics,
+  };
 }
 
 function skillCatalog(agentDir: string, cwd: string, projectTrusted: boolean): string | undefined {
@@ -431,7 +440,8 @@ function applySettings(definitions: AgentDefinition[], agentDir: string, cwd: st
       ...definition,
       ...(models === undefined ? {} : { allowedModels: models }),
       ...(instructions === undefined ? {} : { skillInstructions: instructions }),
-      ...(optional === undefined ? {} : { optionalSkillInstructions: optional }),
+      ...(optional.instructions === undefined ? {} : { optionalSkillInstructions: optional.instructions }),
+      ...(optional.diagnostics.length === 0 ? {} : { skillDiagnostics: optional.diagnostics }),
       ...(context === undefined ? {} : { contextInstructions: context }),
       ...(catalog === undefined ? {} : { inheritedSkills: catalog }),
     };
@@ -601,6 +611,10 @@ function resolveSkillEntry(
     if (kind === 'required') throw new AgentDefinitionError(`required skill not found: ${id}`, 'SKILL_NOT_FOUND');
     return undefined;
   }
+  if (optional) {
+    // 可选 Skill 只记录描述与正文摘要；完整资源和正文按需加载，不因体积上限阻断委托。
+    return { id, source: skillSource(skill.file, cwd), digest: sha256Hex(skill.text), optional: true };
+  }
   const content = skillContent(id, skillSource(skill.file, cwd), optional, skill);
   return { id: content.id, source: content.source, digest: content.digest, optional: content.optional };
 }
@@ -652,6 +666,7 @@ export function agentDigest(agent: AgentDefinition, skillManifest?: readonly Ski
     optionalSkillInstructions: agent.optionalSkillInstructions ?? null,
     contextInstructions: agent.contextInstructions ?? null,
     inheritedSkills: agent.inheritedSkills ?? null,
+    skillDiagnostics: agent.skillDiagnostics === undefined ? null : [...agent.skillDiagnostics],
     requiredSkillManifest: skillManifest === undefined ? null : skillManifest.map(({ id, source, digest, optional }) => ({ id, source, digest, optional })),
   });
 }
