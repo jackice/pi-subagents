@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteFile, ensurePrivateDir } from '../storage/atomic.ts';
 import { isAlive, processStart } from './process-tree.ts';
-import { withRuntimeLock, withRuntimeLockAsync } from './lock.ts';
+import { RuntimeLockError, withRuntimeLock, withRuntimeLockAsync } from './lock.ts';
+
+/** reserve() 抛错分类：仅短暂的跨进程锁竞争可重试，其余按容量故障显式失败。 */
+export function classifyCapacityReserveFailure(error: unknown): 'retry-lock' | 'fail' {
+  return error instanceof RuntimeLockError && error.code === 'LOCK_HELD' ? 'retry-lock' : 'fail';
+}
 
 export interface AttemptRef {
   runId: string;

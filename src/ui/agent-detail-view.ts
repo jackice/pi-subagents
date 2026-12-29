@@ -89,7 +89,7 @@ function statusHeader(
   theme: UiTheme,
   identity: string,
   presentation: { icon: string; label: string },
-  tone: string,
+  tone: StateTone,
   meta: string,
   width: number,
 ): string {
@@ -100,7 +100,7 @@ function statusHeader(
   const available = Math.max(1, width - (metaWidth > 0 ? metaWidth + 1 : 0));
   const identityBudget = Math.max(1, available - stateWidth - 3);
   const identityText = truncate(identity, identityBudget);
-  const left = `${identityText} · ${theme.fg(tone as never, stateText)}`;
+  const left = `${identityText} · ${theme.fg(tone, stateText)}`;
   const gap = Math.max(0, width - displayWidth(left) - metaWidth);
   return `${left}${' '.repeat(gap)}${metaText}`;
 }

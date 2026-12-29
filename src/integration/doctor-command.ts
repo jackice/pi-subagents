@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { doctorLaunch, type LaunchDoctorReport } from '../runtime/doctor.ts';
 import { planRepair } from '../runtime/repair.ts';
+import { formatFailureDiagnostic } from '../runtime/error-codes.ts';
 
 export const DOCTOR_USAGE = 'Usage: /subagents doctor [--launch <launchDir>]';
 
@@ -97,7 +98,7 @@ export function formatRuntimeReport(agentDir?: string): string {
   for (const slot of plan.slots) byAction.set(slot.action, (byAction.get(slot.action) ?? 0) + 1);
   lines.push(`slots: ${plan.slots.length === 0 ? 'none' : [...byAction.entries()].map(([action, count]) => `${action}=${count}`).join(' ')}`);
   for (const ref of plan.remainingUnknown) lines.push(`unknown cleanup: ${ref}`);
-  for (const blocker of plan.blockers) lines.push(`blocker: ${blocker}`);
+  for (const blocker of plan.blockers) lines.push(`blocker: ${formatFailureDiagnostic(blocker)}`);
   if (plan.lock.exists || plan.slots.length > 0) {
     lines.push('repair (offline; stop every Pi/Runner using this agentDir first):');
     lines.push(`  pi-subagents-repair --agent-dir ${dir} --dry-run`);

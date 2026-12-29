@@ -2,11 +2,9 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Value } from 'typebox/value';
 import {
   DefaultResourceLoader,
   SessionManager,
-  SettingsManager,
   createAgentSession,
   ModelRuntime,
   type ExtensionContext,
@@ -17,6 +15,7 @@ import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './mod
 import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
 import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 import { READ_ONLY_TOOLS, isPathAllowed, pathFromToolInput, readScopeRoots } from './read-scope.ts';
+import { sdkCheckSchema, sdkInMemorySettings, sdkSessionMessages } from './sdk-compat.ts';
 
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
@@ -101,7 +100,7 @@ export class SdkRunBackend implements RunBackend {
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir,
-      settingsManager: SettingsManager.inMemory(this.settings as never),
+      settingsManager: sdkInMemorySettings(this.settings),
       noExtensions: true,
       noSkills: true,
       noPromptTemplates: true,
@@ -154,7 +153,7 @@ export class SdkRunBackend implements RunBackend {
       ...(modelRuntime === undefined ? {} : { modelRuntime }),
       resourceLoader: loader,
       sessionManager,
-      settingsManager: SettingsManager.inMemory(this.settings as never),
+      settingsManager: sdkInMemorySettings(this.settings),
     });
     const { session, extensionsResult } = created;
     let collectedModelInfo: AttemptModelInfo | undefined;
@@ -215,16 +214,16 @@ export class SdkRunBackend implements RunBackend {
       throw error;
     }
 
-    const baseline = captureMessageBaseline(session.state.messages as unknown[]);
+    const baseline = captureMessageBaseline(sdkSessionMessages(session.state));
     let abortRequested = false;
     session.subscribe((event) => {
       if (event.type === 'tool_execution_start') input.onTool?.(event.toolName, 'start');
       else if (event.type === 'tool_execution_end') input.onTool?.(event.toolName, 'end', event.isError);
       else if (event.type === 'message_end') {
         try {
-          const usage = usageSince(messagesSince(session.state.messages as never, baseline));
+          const usage = usageSince(messagesSince(sdkSessionMessages(session.state), baseline));
           if (usage.completeness !== 'unknown') input.onUsage?.(usage);
-          const observed = observedModelSince(session.state.messages as unknown[], baseline);
+          const observed = observedModelSince(sdkSessionMessages(session.state), baseline);
           if (observed !== undefined) {
             const key = `${observed.provider ?? ''}/${observed.modelId}`;
             if (key !== lastObservedKey) {
@@ -245,9 +244,9 @@ export class SdkRunBackend implements RunBackend {
         try {
           await session.prompt(input.task, { expandPromptTemplates: false });
           await session.waitForIdle();
-          const fresh = messagesSince(session.state.messages as never, baseline);
+          const fresh = messagesSince(sdkSessionMessages(session.state), baseline);
           try {
-            const observed = observedModelSince(fresh as unknown[], baseline);
+            const observed = observedModelSince(fresh, baseline);
             if (observed !== undefined) {
               const key = `${observed.provider ?? ''}/${observed.modelId}`;
               if (key !== lastObservedKey) {
@@ -256,18 +255,18 @@ export class SdkRunBackend implements RunBackend {
               }
             }
           } catch { /* 可选模型观测失败不影响结果 */ }
-          const usage = usageSince(fresh as never);
+          const usage = usageSince(fresh);
           const sessionPath = sessionManager.getSessionFile();
           const endAnchor = leafId();
           reportObservation(endAnchor === undefined ? {} : { endAnchor });
-          const freshOutput = finalAssistantSince(session.state.messages as never, baseline);
+          const freshOutput = finalAssistantSince(sdkSessionMessages(session.state), baseline);
           const output = freshOutput === undefined ? '' : capOutput(freshOutput);
           const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }), ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }) };
           if (abortRequested) {
             resolve({ ...base, error: 'cancelled' });
             return;
           }
-          const providerError = lastAssistantError(fresh as never);
+          const providerError = lastAssistantError(fresh);
           if (providerError !== undefined) {
             resolve({ ...base, error: providerError });
             return;
@@ -296,7 +295,7 @@ export class SdkRunBackend implements RunBackend {
             resolve({ ...base, error: 'structured output is not valid JSON' });
             return;
           }
-          if (!Value.Check(input.outputSchema as never, structured)) {
+          if (!sdkCheckSchema(input.outputSchema, structured)) {
             resolve({ ...base, error: 'structured output does not match schema' });
             return;
           }
@@ -512,10 +511,12 @@ function findApprovalGate(agentDir: string): string {
   throw new Error('bash agent requires an installed approval gate');
 }
 
-function lastAssistantError(messages: readonly Record<string, unknown>[]): string | undefined {
+function lastAssistantError(messages: readonly unknown[]): string | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message?.role !== 'assistant') continue;
+    const raw = messages[index];
+    if (raw === null || typeof raw !== 'object') continue;
+    const message = raw as Record<string, unknown>;
+    if (message.role !== 'assistant') continue;
     if (typeof message.errorMessage === 'string' && message.errorMessage.length > 0) return message.errorMessage;
     if (message.stopReason === 'error') {
       const diagnostics = Array.isArray(message.diagnostics) ? message.diagnostics : [];
@@ -569,7 +570,7 @@ export function captureMessageBaseline(messages: readonly unknown[]): MessageBas
 
 /** 本轮新增消息：按对象身份排除基线；compaction 导致数组变短/重排也不会把历史算进来。 */
 export function messagesSince<T>(messages: readonly T[], baseline: MessageBaseline): T[] {
-  return messages.filter((message) => !(message !== null && typeof message === 'object' && baseline.objects.has(message as unknown as object)));
+  return messages.filter((message) => !(message !== null && typeof message === 'object' && baseline.objects.has(message)));
 }
 
 interface UsageMessage {
@@ -578,14 +579,26 @@ interface UsageMessage {
   stopReason?: unknown;
 }
 
+function asAssistantUsage(value: unknown): UsageMessage | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.role !== 'assistant') return undefined;
+  const usage = record.usage;
+  return {
+    role: 'assistant',
+    stopReason: record.stopReason,
+    ...(usage !== null && typeof usage === 'object' ? { usage: usage as Record<string, unknown> } : {}),
+  };
+}
+
 /**
  * 只统计本轮可观察的 assistant usage：
  * - 无新增 assistant → `unknown`（不补零）
  * - 每条都有数值 usage 且无 error/length 终止 → `complete`
  * - 缺失或异常终止 → `partial`，保留已观察值
  */
-export function usageSince(messages: readonly UsageMessage[]): RunUsage {
-  const assistants = messages.filter((message) => message.role === 'assistant');
+export function usageSince(messages: readonly unknown[]): RunUsage {
+  const assistants = messages.map(asAssistantUsage).filter((message): message is UsageMessage => message !== undefined);
   if (assistants.length === 0) return { completeness: 'unknown' };
   let observed = 0;
   let abnormal = false;
@@ -618,12 +631,18 @@ export function usageSince(messages: readonly UsageMessage[]): RunUsage {
 }
 
 /** 本轮新增的最后一条 assistant 文本；没有新增 assistant 返回 undefined。 */
-export function finalAssistantSince(messages: readonly { role: string; content: readonly { type: string; text?: string }[] }[], baseline: MessageBaseline): string | undefined {
+export function finalAssistantSince(messages: readonly unknown[], baseline: MessageBaseline): string | undefined {
   const fresh = messagesSince(messages, baseline);
   for (let index = fresh.length - 1; index >= 0; index -= 1) {
-    const message = fresh[index];
-    if (message?.role !== 'assistant') continue;
-    return message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
+    const raw = fresh[index];
+    if (raw === null || typeof raw !== 'object') continue;
+    const message = raw as { role?: unknown; content?: unknown };
+    if (message.role !== 'assistant') continue;
+    const content = Array.isArray(message.content) ? message.content : [];
+    return content
+      .filter((block): block is { type?: unknown; text?: unknown } => block !== null && typeof block === 'object' && (block as { type?: unknown }).type === 'text')
+      .map((block) => typeof block.text === 'string' ? block.text : '')
+      .join('');
   }
   return undefined;
 }

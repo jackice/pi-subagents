@@ -2,17 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
-import type { GlobalCapacity, Reservation } from './capacity.ts';
+import { classifyCapacityReserveFailure, type GlobalCapacity, type Reservation } from './capacity.ts';
 import { AdmissionStore, type AdmissionOwner, type AdmissionRecord, type CommitResult } from '../storage/admission-store.ts';
 import type { ControlState, ControlTarget } from '../storage/control-store.ts';
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
+import { RuntimeLockError } from './lock.ts';
+import { FAILURE_CODES, capacityErrorDetail } from './error-codes.ts';
+import { buildRunRecord, copyRun, isTerminalRunState } from './run-policy.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
 import type { OperationMember, OperationStore } from '../storage/operation-store.ts';
 import type { AccessClaim, ManagedWorkspaces, WorkspaceRef } from '../worktree/managed.ts';
 import { InputStagingError, stageInputs, type InputSpec } from './input-staging.ts';
-import { REVIEW_SCHEMA, isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
-import { mergeModelInfo, normalizeModelInfo, selectionModelInfo, type AttemptModelInfo } from './model-info.ts';
+import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
+import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './model-info.ts';
 import { mergeObservationBinding } from '../observation/observation-file.ts';
 import { WRITE_TOOLS } from './read-scope.ts';
 
@@ -31,6 +34,9 @@ export type RunMode = 'foreground' | 'background';
 export type RunCleanup = 'pending' | 'confirmed' | 'unknown';
 
 export const MISSING_ADMISSION_EXECUTION = 'admission member has no live or persisted execution record; not re-dispatched';
+
+const CAPACITY_POLL_MS = 1000;
+const CAPACITY_RETRY_MIN_MS = 50;
 
 export interface RunUsage {
   completeness: 'complete' | 'partial' | 'unknown';
@@ -352,16 +358,6 @@ function sameOperationRefs(receipt: readonly OperationMember[], admission: reado
   });
 }
 
-function copyRun(run: AgentRun): AgentRun {
-  const { modelInfo: rawModelInfo, ...rest } = run;
-  const modelInfo = normalizeModelInfo(rawModelInfo);
-  return {
-    ...rest,
-    usage: { ...run.usage },
-    ...(modelInfo === undefined ? {} : { modelInfo }),
-  };
-}
-
 export class SubagentService {
   private readonly backend: RunBackend;
   private readonly maxConcurrent: number;
@@ -378,6 +374,7 @@ export class SubagentService {
   private readonly queuedCount: (() => number) | undefined;
   private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
+  private capacityRetryDelayMs = CAPACITY_RETRY_MIN_MS;
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pendingReleases = new Map<string, Job>();
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
@@ -415,7 +412,13 @@ export class SubagentService {
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     const job: Job = { run, agent: input.agent, settled: promise, resolve, reject, ...(input.revalidateAgent === undefined ? {} : { revalidateAgent: input.revalidateAgent }) };
     this.jobs.set(run.runId, job);
-    onCreate?.(copyRun(run));
+    try {
+      onCreate?.(copyRun(run));
+    } catch (error) {
+      // 注册回调失败必须结算该 job，不能留下无法推进的悬挂记录（与 admitBatch 一致）。
+      this.terminal(job, 'failed', `registration failed: ${error instanceof Error ? error.message : String(error)}`);
+      return copyRun(run);
+    }
     this.queue.push(job);
     this.emit(job);
     this.pump();
@@ -685,38 +688,7 @@ export class SubagentService {
   }
 
   private buildRun(input: RunInput): AgentRun {
-    const now = Date.now();
-    const modelInfo = selectionModelInfo(input.agent, input.resolvedModel, input.resolvedThinking);
-    const run: AgentRun = {
-      runId: input.runId ?? randomUUID(),
-      attemptId: input.attemptId ?? randomUUID(),
-      agentId: input.agent.id,
-      task: input.task,
-      mode: input.mode,
-      state: 'queued',
-      cwd: input.cwd,
-      tools: input.agent.tools,
-      queuedAt: now,
-      ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
-      ...(input.parentRunId === undefined ? {} : { parentRunId: input.parentRunId }),
-      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
-      ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
-      ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
-      ...(input.worktreeLease === undefined ? {} : { worktreeLease: input.worktreeLease }),
-      ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
-      ...(input.workspaceRef === undefined ? {} : { workspaceRef: input.workspaceRef }),
-      ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
-      ...(input.nodeId === undefined ? {} : { nodeId: input.nodeId }),
-      ...(input.agentDigest === undefined ? {} : { agentDigest: input.agentDigest }),
-      ...((input.genericSchema === true ? input.outputSchema : input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? (input.genericSchema === true ? undefined : REVIEW_SCHEMA) }),
-      ...(input.genericSchema === true ? { genericSchema: true } : {}),
-      ...(input.inputPaths === undefined ? {} : { inputPaths: [...input.inputPaths] }),
-      ...(modelInfo === undefined ? {} : { modelInfo }),
-      usage: { completeness: 'unknown' },
-      cleanup: 'pending',
-      revision: 1,
-    };
-    return run;
+    return buildRunRecord(input);
   }
 
   registerUnknown(run: AgentRun, reason: string): void {
@@ -768,7 +740,7 @@ export class SubagentService {
     if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
     if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') copy.state = handle.snapshot.state;
     const attached: Reservation | undefined = existing === undefined ? reservation : { ...existing };
-    const job: Job = { run: copy, handle, settled: promise, resolve, reject, ...(attached === undefined ? {} : { reservation: attached, reservationToken: attached.token } as never) };
+    const job: Job = { run: copy, handle, settled: promise, resolve, reject, ...(attached === undefined ? {} : { reservation: attached }) };
     this.jobs.set(copy.runId, job);
     this.active += 1;
     handle.subscribe?.((event) => this.applyRemoteEvent(job, event));
@@ -1270,6 +1242,21 @@ export class SubagentService {
     }
   }
 
+  private scheduleCapacityRetry(delayMs: number): void {
+    if (this.capacityTimer !== undefined) return;
+    this.capacityTimer = setTimeout(() => {
+      this.capacityTimer = undefined;
+      this.pump();
+    }, delayMs);
+    this.capacityTimer.unref?.();
+  }
+
+  private nextCapacityRetryDelay(): number {
+    const delay = this.capacityRetryDelayMs;
+    this.capacityRetryDelayMs = Math.min(delay * 2, CAPACITY_POLL_MS);
+    return delay;
+  }
+
   private scheduleReleaseRetry(job: Job): void {
     // 只重试"确实待释放"的 job，绝不影响仍在运行的任务。
     this.pendingReleases.set(job.run.runId, job);
@@ -1292,17 +1279,24 @@ export class SubagentService {
       if (this.capacity !== undefined) {
         try {
           reservation = this.capacity.reserve({ runId: job.run.runId, attemptId: job.run.attemptId });
-        } catch {
-          reservation = undefined;
+        } catch (error) {
+          if (classifyCapacityReserveFailure(error) === 'retry-lock') {
+            // 短暂跨进程锁竞争：保持 queued，短退避重试，不当作容量耗尽。
+            this.scheduleCapacityRetry(this.nextCapacityRetryDelay());
+            return;
+          }
+          // 不可恢复的容量故障不能被当作"槽位已满"静默轮询。
+          this.queue.shift();
+          this.capacityRetryDelayMs = CAPACITY_RETRY_MIN_MS;
+          this.terminal(job, 'failed', `${FAILURE_CODES.capacityFailed}: ${capacityErrorDetail(error)}`);
+          continue;
         }
         if (reservation === undefined) {
           // 无可用槽：保持 queued，慢轮询等待其它进程释放（不忙轮询）。
-          if (this.capacityTimer === undefined) {
-            this.capacityTimer = setTimeout(() => { this.capacityTimer = undefined; this.pump(); }, 1000);
-            this.capacityTimer.unref?.();
-          }
+          this.scheduleCapacityRetry(CAPACITY_POLL_MS);
           return;
         }
+        this.capacityRetryDelayMs = CAPACITY_RETRY_MIN_MS;
       }
       if (reservation !== undefined) {
         job.reservation = reservation;
@@ -1474,8 +1468,9 @@ export class SubagentService {
     try {
       this.onPersist?.(snapshot);
     } catch (error) {
+      const persistError = `persist failed: ${error instanceof Error ? error.message : String(error)}`;
       job.run.state = 'failed';
-      job.run.error = `persist failed: ${error instanceof Error ? error.message : String(error)}`;
+      job.run.error = job.run.error === undefined ? persistError : `${job.run.error}; ${persistError}`;
       job.run.cleanup = 'unknown';
       job.run.revision += 1;
       snapshot = copyRun(job.run);
@@ -1486,7 +1481,7 @@ export class SubagentService {
   }
 
   private isTerminal(job: Job): boolean {
-    return ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state);
+    return isTerminalRunState(job.run.state);
   }
 
   private emit(job: Job): void {

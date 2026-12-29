@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
+import type { GlobalCapacity } from '../../src/runtime/capacity.ts';
+import { RuntimeLockError } from '../../src/runtime/lock.ts';
 import {
   SubagentRuntimeError,
   SubagentService,
@@ -361,4 +363,79 @@ test('[H6] observation binding is exposed before the run settles', async () => {
   live.finish({ output: 'ok', usage: { completeness: 'partial' } });
   await pending;
   assert.equal(service.get(live.input.runId)?.observation?.sessionPath, '/tmp/subagents/sessions/child.jsonl');
+});
+
+test('[P1-01] create settles the job when the registration callback throws', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' }, () => { throw new Error('ui sink failed'); });
+  assert.equal(run.state, 'failed');
+  assert.match(run.error ?? '', /registration failed: ui sink failed/);
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'failed');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.starts.length, 0);
+  // 后续任务不被悬挂记录阻塞
+  const next = service.create({ agent, task: 'next', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fake.starts.length, 1);
+  fake.handles[0]?.finish({ output: 'ok' });
+  await service.wait(next.runId);
+});
+
+function stubCapacity(reserve: () => unknown): GlobalCapacity {
+  return {
+    reserve,
+    verify: () => true,
+    releaseAsync: async () => true,
+    markUnknownAsync: async () => true,
+  } as unknown as GlobalCapacity;
+}
+
+test('[P1-02] a briefly held runtime lock keeps the job queued instead of failing it', async () => {
+  const fake = controlledBackend();
+  let held = 1;
+  let calls = 0;
+  const capacity = stubCapacity(() => {
+    calls += 1;
+    if (held > 0) {
+      held -= 1;
+      throw new RuntimeLockError('runtime lock is held by another process', 'LOCK_HELD');
+    }
+    return { slot: 0, token: `token-${calls}`, ref: { runId: 'r', attemptId: 'a' }, state: 'reserved', pid: process.pid, start: null, createdAt: 1, updatedAt: 1 };
+  });
+  const service = new SubagentService({ backend: fake.backend, capacity, maxConcurrent: 2 });
+  const first = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(service.get(first.runId)?.state, 'queued');
+  assert.equal(fake.starts.length, 0);
+  // 后续入口触发重试，锁释放后原任务应启动
+  service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(fake.starts.length >= 1);
+  assert.ok(fake.starts.some((start) => start.runId === first.runId));
+});
+
+test('[P1-02] a capacity I/O failure fails the job explicitly with a diagnosable code', async () => {
+  const fake = controlledBackend();
+  let calls = 0;
+  const capacity = stubCapacity(() => {
+    calls += 1;
+    if (calls === 1) {
+      const error = new Error('EACCES: permission denied, open slot') as NodeJS.ErrnoException;
+      error.code = 'EACCES';
+      throw error;
+    }
+    return { slot: 0, token: `token-${calls}`, ref: { runId: 'r', attemptId: 'a' }, state: 'reserved', pid: process.pid, start: null, createdAt: 1, updatedAt: 1 };
+  });
+  const service = new SubagentService({ backend: fake.backend, capacity, maxConcurrent: 2 });
+  const first = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  const second = service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp' });
+  await new Promise((resolve) => setImmediate(resolve));
+  const settled = await service.wait(first.runId);
+  assert.equal(settled.state, 'failed');
+  assert.match(settled.error ?? '', /^CAPACITY_FAILED: .*EACCES/);
+  // 队首已被移除：第二个任务继续推进
+  assert.equal(fake.starts.length, 1);
+  assert.ok(['starting', 'running'].includes(service.get(second.runId)?.state ?? ''));
 });

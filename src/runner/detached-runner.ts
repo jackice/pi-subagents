@@ -1,11 +1,10 @@
-import { ChildProcess, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
-import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { createUdsServer, ProtocolError, type UdsRequestContext } from '../transport/uds.ts';
 import { assertLease, type LeaseRecord } from '../runtime/lease.ts';
 import { LaunchStore } from '../runtime/launch.ts';
@@ -17,7 +16,9 @@ import { mergeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts'
 import { mergeObservationBinding } from '../observation/observation-file.ts';
 import type { ObservationBinding } from '../runtime/subagent-service.ts';
 import { claimReservation } from '../runtime/claim.ts';
-import { killDescendants, killProcessGroups, processStart } from '../runtime/process-tree.ts';
+import { killDescendants, killProcessGroups } from '../runtime/process-tree.ts';
+import { trackDetachedChildren } from '../runtime/child-process-tracking.ts';
+import { sdkExtensionContext } from '../runtime/sdk-compat.ts';
 
 interface DetachedManifest {
   runId: string;
@@ -78,17 +79,7 @@ if (manifestPath === undefined) {
   process.exit(2);
 }
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DetachedManifest;
-const detachedChildGroups = new Map<number, string>();
-const spawnHost = ChildProcess.prototype as unknown as { spawn: (options: any) => any };
-const originalPrototypeSpawn = spawnHost.spawn;
-spawnHost.spawn = function patchedSpawn(this: any, options: any) {
-  const result = originalPrototypeSpawn.call(this, options);
-  if (this.pid !== undefined && options?.detached === true) {
-    const start = processStart(this.pid);
-    if (start !== null) detachedChildGroups.set(this.pid, start);
-  }
-  return result;
-};
+const childTracker = trackDetachedChildren();
 function currentLease(): LeaseRecord {
   return JSON.parse(readFileSync(manifest.leasePath, 'utf8')) as LeaseRecord;
 }
@@ -100,7 +91,7 @@ const commandJournal = new CommandJournal(manifest.commandsPath);
 let state: 'starting' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted' = 'starting';
 
 async function cleanupShellProcesses(): Promise<void> {
-  await killProcessGroups(detachedChildGroups.keys(), { expectedStarts: detachedChildGroups });
+  await killProcessGroups(childTracker.tracked.keys(), { expectedStarts: childTracker.tracked });
   await killDescendants(process.pid, { expectedStart: start });
 }
 
@@ -126,13 +117,13 @@ async function main(): Promise<void> {
   const model = runtime.getModel(manifest.model.provider, manifest.model.id);
   if (model === undefined) throw new Error(`model not found: ${manifest.model.provider}/${manifest.model.id}`);
   const registry = new ModelRegistry(runtime);
-  const ctx = {
+  const ctx = sdkExtensionContext({
     model,
     modelRegistry: registry,
     thinkingLevel: manifest.thinkingLevel,
     cwd: manifest.cwd,
     isProjectTrusted: () => false,
-  } as never as ExtensionContext;
+  });
   // runner 必须先 claim 父进程的容量 token；撤销或过期的 token 一律拒绝执行。
   const claimed = await claimReservation({
     agentDir: manifest.agentDir,
