@@ -57,9 +57,9 @@ const FENCE_RETRY_MIN_MS = 10;
 const FENCE_RETRY_MAX_MS = 100;
 
 function sleepMs(ms: number): Promise<void> {
+  // 运行时任务推进的等待（栅栏重试/容量轮询）不能 unref：没有其它句柄时进程会提前退出，任务永不结算。
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    timer.unref?.();
+    setTimeout(resolve, ms);
   });
 }
 
@@ -1336,7 +1336,6 @@ export class SubagentService {
       this.capacityTimer = undefined;
       this.pump();
     }, delayMs);
-    this.capacityTimer.unref?.();
   }
 
   private nextCapacityRetryDelay(): number {
