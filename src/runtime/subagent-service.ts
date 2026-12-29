@@ -1238,20 +1238,33 @@ export class SubagentService {
     }
   }
 
-  /** 启动栅栏锁竞争：有界退避重试，超过预算按明确失败处理。 */
-  private async retrySlotFence(job: Job): Promise<{ ok: true } | { ok: false; error: string }> {
+  /** 启动栅栏锁竞争：有界退避重试；等待期间取消/终态立即停止。 */
+  private async retrySlotFence(job: Job): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; cancelled: true }> {
     const deadline = Date.now() + FENCE_WAIT_BUDGET_MS;
     let delay = FENCE_RETRY_MIN_MS;
     for (;;) {
+      if (this.isFenceAborted(job)) return { ok: false, cancelled: true };
       if (Date.now() >= deadline) {
         return { ok: false, error: `${FAILURE_CODES.slotFenceLost}: runtime lock busy while verifying reservation` };
       }
       await sleepMs(delay);
       delay = Math.min(delay * 2, FENCE_RETRY_MAX_MS);
+      if (this.isFenceAborted(job)) return { ok: false, cancelled: true };
       const next = this.verifySlotFenceOnce(job);
       if (next.ok) return { ok: true };
       if (!next.retryable) return { ok: false, error: next.error };
     }
+  }
+
+  private isFenceAborted(job: Job): boolean {
+    return this.isTerminal(job) || job.run.state === 'cancelling';
+  }
+
+  /** 尚未启动 Backend 的取消/终态：按未执行事实释放资源，不产生执行。 */
+  private settleCancelledBeforeStart(job: Job): void {
+    job.run.startedAt = undefined;
+    this.releaseWorkspace(job, true);
+    if (!this.isTerminal(job)) this.terminal(job, 'cancelled');
   }
 
   private async releaseSlot(job: Job, fromRetry = false): Promise<void> {
@@ -1455,6 +1468,10 @@ export class SubagentService {
     const fence = this.verifySlotFenceOnce(job);
     if (!fence.ok) {
       const settledFence = fence.retryable ? await this.retrySlotFence(job) : fence;
+      if ('cancelled' in settledFence) {
+        this.settleCancelledBeforeStart(job);
+        return;
+      }
       if (!settledFence.ok) {
         // 尚未启动执行：按未执行事实处理容量与工作区资源。
         job.run.startedAt = undefined;
@@ -1462,6 +1479,10 @@ export class SubagentService {
         this.terminal(job, 'failed', settledFence.error);
         return;
       }
+    }
+    if (this.isFenceAborted(job)) {
+      this.settleCancelledBeforeStart(job);
+      return;
     }
     try {
       const handle = await this.backend.start({

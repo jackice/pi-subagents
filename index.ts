@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { CommandJournal } from './src/runtime/command-journal.ts';
 import type { LaunchDoctorReport } from './src/runtime/doctor.ts';
-import { SubagentRuntimeError, SubagentService, type AgentRun } from './src/runtime/subagent-service.ts';
+import { SubagentRuntimeError, SubagentService, type AgentRun, type CapacityContentionDiagnostic } from './src/runtime/subagent-service.ts';
 import { ROOT_ANCHOR } from './src/runtime/identity.ts';
 import { createSdkRunBackend } from './src/runtime/sdk-backend.ts';
 import { reattachDetachedRun, startDetachedRun } from './src/runtime/detached-backend.ts';
@@ -15,6 +15,7 @@ import { assertAttemptController, currentAttemptScope, isVisibleAttempt, listVis
 import { dispatchAttemptControl } from './src/integration/attempt-control.ts';
 import { createSubagentFacadeV2 } from './src/api/facade-v2.ts';
 import { RunStore, isTerminalState } from './src/storage/run-store.ts';
+import { createPersistTransition } from './src/storage/persist-transition.ts';
 import { AdmissionStore, type AdmissionRecord } from './src/storage/admission-store.ts';
 import { OperationStore } from './src/storage/operation-store.ts';
 import { ControlStore, type ControlTarget } from './src/storage/control-store.ts';
@@ -196,7 +197,7 @@ async function reconcile(args: string, ctx: ExtensionCommandContext): Promise<vo
   await confirmAndExecute(request, journalPath, ctx);
 }
 
-async function doctor(args: string, ctx: ExtensionCommandContext): Promise<void> {
+async function doctor(args: string, ctx: ExtensionCommandContext, capacityDiagnostics?: () => readonly CapacityContentionDiagnostic[]): Promise<void> {
   if (!ctx.hasUI) {
     ctx.ui.notify('doctor requires an interactive Pi TUI', 'error');
     return;
@@ -221,7 +222,7 @@ async function doctor(args: string, ctx: ExtensionCommandContext): Promise<void>
     } else {
       const discovered = discoverLaunchDirs();
       if (discovered.length === 0) {
-        ctx.ui.notify(formatRuntimeReport(), 'info');
+        ctx.ui.notify(formatRuntimeReport(undefined, { ...(capacityDiagnostics === undefined ? {} : { capacityContention: capacityDiagnostics() }) }), 'info');
         return;
       }
       if (discovered.length === 1) {
@@ -691,13 +692,11 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   }
   const worktrees = new WorktreeManager(path.join(agentDirectory(), 'worktrees'));
   const capacity = new GlobalCapacity(agentDirectory(), 2);
-  // 只有状态转移才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
-  const persistedState = new Map<string, string>();
+  // 只有状态转移/清理/错误变化才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
+  // 去重签名只在写入成功后推进，写入不确定性（DURABILITY_UNCERTAIN）的标记可在重试时落盘。
+  const persistRun = createPersistTransition(store);
   function persistTransition(run: AgentRun, force = false): void {
-    const key = `${run.runId}/${run.attemptId}`;
-    if (!force && persistedState.get(key) === run.state) return;
-    persistedState.set(key, run.state);
-    store.save(run, { index: isTerminalState(run.state) });
+    if (!persistRun(run, force)) return;
     const scope = currentAttemptScope(hudContext?.sessionManager);
     if (scope !== undefined && isVisibleAttempt(run, scope)) {
       const existing = cachedLatest.get(run.runId);
@@ -1031,7 +1030,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       if (route.kind !== 'command') return;
       switch (route.name) {
         case 'doctor':
-          await doctor(route.args, ctx);
+          await doctor(route.args, ctx, () => service.capacityDiagnostics());
           return;
         case 'cleanup':
           await cleanup(route.args, ctx);

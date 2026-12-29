@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 /** H1-04：只读委派的路径作用域。 */
@@ -17,8 +17,18 @@ export function readScopeRoots(roots: readonly string[]): Promise<string[]> {
   }));
 }
 
-/** 解析真实路径；目标不存在时解析最近的已存在祖先（如新建文件），保留剩余路径。 */
-function canonical(target: string): string {
+/** 真实缺失（可安全向上找祖先）：ENOENT 表示不存在，ENOTDIR 表示父路径不是目录。 */
+function isMissingEntryError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/**
+ * 解析真实路径；目标确实不存在时解析最近的已存在祖先（如新建文件），保留剩余路径。
+ * 已存在的条目却无法解析真实路径（悬空 symlink、权限错误、symlink 循环）时返回 undefined：
+ * 不可验证就拒绝，不能当作普通缺失路径继续向上回落。
+ */
+function canonical(target: string): string | undefined {
   const absolute = path.resolve(target);
   let current = absolute;
   const missing: string[] = [];
@@ -27,8 +37,15 @@ function canonical(target: string): string {
       const resolved = realpathSync(current);
       return missing.length === 0 ? resolved : path.join(resolved, ...missing.reverse());
     } catch {
+      let missingEntry = false;
+      try {
+        lstatSync(current);
+      } catch (error) {
+        missingEntry = isMissingEntryError(error);
+      }
+      if (!missingEntry) return undefined;
       const parent = path.dirname(current);
-      if (parent === current) return absolute;
+      if (parent === current) return undefined;
       missing.push(path.basename(current));
       current = parent;
     }
@@ -37,8 +54,11 @@ function canonical(target: string): string {
 
 export function isPathAllowed(roots: readonly string[], target: string): boolean {
   const resolved = canonical(target);
+  if (resolved === undefined) return false;
   return roots.some((root) => {
-    const relative = path.relative(canonical(root), resolved);
+    const resolvedRoot = canonical(root);
+    if (resolvedRoot === undefined) return false;
+    const relative = path.relative(resolvedRoot, resolved);
     return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
   });
 }

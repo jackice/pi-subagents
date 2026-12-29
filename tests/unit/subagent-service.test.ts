@@ -440,6 +440,14 @@ test('[P1-02] a capacity I/O failure fails the job explicitly with a diagnosable
   assert.ok(['starting', 'running'].includes(service.get(second.runId)?.state ?? ''));
 });
 
+async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error('timed out waiting for condition');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 function capacityStub(overrides: Partial<Record<'reserve' | 'verify' | 'releaseAsync' | 'markUnknownAsync', (...args: never[]) => unknown>> = {}): GlobalCapacity {
   const base = {
     reserve: () => ({ slot: 0, token: `token-${Math.random()}`, ref: { runId: 'r', attemptId: 'a' }, state: 'reserved', pid: process.pid, start: null, createdAt: 1, updatedAt: 1 }),
@@ -464,9 +472,8 @@ test('[P1-05] a fence lock contention retries and still starts the job', async (
     }),
   });
   const run = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  assert.ok(verifyCalls >= 3, `expected retries, got ${verifyCalls}`);
-  assert.equal(fake.handles.length, 1);
+  await waitFor(() => verifyCalls >= 3);
+  await waitFor(() => fake.handles.length === 1);
   fake.handles[0]?.finish({ output: 'ok' });
   const settled = await service.wait(run.runId);
   assert.equal(settled.state, 'succeeded');
@@ -498,11 +505,10 @@ test('[P1-05] a fence I/O failure settles failed, leaves no unhandled rejection 
     const settled = await service.wait(first.runId);
     assert.equal(settled.state, 'failed');
     assert.match(settled.error ?? '', /^SLOT_FENCE_LOST: .*EACCES/);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await waitFor(() => calls.release >= 1, 2000);
     assert.equal(calls.unknown, 0, 'never-started job must not mark the slot unknown');
-    assert.ok(calls.release >= 1, 'never-started job must release its slot');
     // 后续任务不受影响
-    assert.equal(fake.handles.length, 1);
+    await waitFor(() => fake.handles.length === 1);
     assert.ok(fake.starts.some((start) => start.runId === second.runId));
     fake.handles[0]?.finish({ output: 'ok' });
     assert.equal((await service.wait(second.runId)).state, 'succeeded');
@@ -525,8 +531,7 @@ test('[P2] sustained runtime lock contention is diagnosable and retries on the t
     }),
   });
   const run = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
-  await new Promise((resolve) => setTimeout(resolve, 180));
-  assert.ok(reserveCalls >= 2, `expected timer retries, got ${reserveCalls}`);
+  await waitFor(() => reserveCalls >= 2);
   assert.equal(fake.starts.length, 0);
   const diagnostics = service.capacityDiagnostics();
   assert.equal(diagnostics.length, 1);
@@ -536,9 +541,57 @@ test('[P2] sustained runtime lock contention is diagnosable and retries on the t
   assert.match(diagnostics[0]?.recovery ?? '', /retry/);
 
   locked = false;
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  assert.equal(fake.starts.length, 1);
-  assert.equal(service.capacityDiagnostics().length, 0);
+  await waitFor(() => fake.starts.length === 1);
+  await waitFor(() => service.capacityDiagnostics().length === 0);
   fake.handles[0]?.finish({ output: 'ok' });
   assert.equal((await service.wait(run.runId)).state, 'succeeded');
+});
+
+test('[P1-08] cancelling during fence retry never starts the backend', async () => {
+  const fake = controlledBackend();
+  let locked = true;
+  const service = new SubagentService({
+    backend: fake.backend,
+    capacity: capacityStub({
+      verify: () => {
+        if (locked) throw new RuntimeLockError('runtime lock is held by another process', 'LOCK_HELD');
+        return true;
+      },
+    }),
+  });
+  const run = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  const accepted = await service.cancel(run.runId);
+  assert.equal(accepted.state, 'cancelling');
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'cancelled');
+  assert.equal(fake.starts.length, 0, 'backend must not start after cancel during fence retry');
+  locked = false;
+  const next = service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => fake.starts.length === 1);
+  fake.handles[0]?.finish({ output: 'ok' });
+  assert.equal((await service.wait(next.runId)).state, 'succeeded');
+});
+
+test('[P1-08] a fence retry timeout settles failed and keeps later tasks runnable', async () => {
+  const fake = controlledBackend();
+  let locked = true;
+  const service = new SubagentService({
+    backend: fake.backend,
+    capacity: capacityStub({
+      verify: () => {
+        if (locked) throw new RuntimeLockError('runtime lock is held by another process', 'LOCK_HELD');
+        return true;
+      },
+    }),
+  });
+  const first = service.create({ agent, task: 'a', mode: 'background', cwd: '/tmp' });
+  const settled = await service.wait(first.runId);
+  assert.equal(settled.state, 'failed');
+  assert.match(settled.error ?? '', /SLOT_FENCE_LOST: runtime lock busy/);
+  assert.equal(fake.starts.length, 0);
+  locked = false;
+  const second = service.create({ agent, task: 'b', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => fake.starts.length === 1);
+  fake.handles[0]?.finish({ output: 'ok' });
+  assert.equal((await service.wait(second.runId)).state, 'succeeded');
 });

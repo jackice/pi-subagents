@@ -59,3 +59,27 @@ test('[P1-07] read scope resolves existing ancestors for new files under symlink
     await rm(base, { recursive: true, force: true });
   }
 });
+
+test('[P1-09] dangling symlinks and unverifiable paths are rejected', async () => {
+  const base = await mkdtemp(path.join(realpathSync(tmpdir()), 'read-scope-dangling-'));
+  try {
+    const root = path.join(base, 'root');
+    const outside = path.join(base, 'outside');
+    await mkdir(root, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    const roots = await readScopeRoots([root]);
+    // 悬空 symlink → 工作区外尚不存在的文件
+    await symlink(path.join(outside, 'new.txt'), path.join(root, 'dangling-file.txt'));
+    assert.equal(isPathAllowed(roots, path.join(root, 'dangling-file.txt')), false);
+    // 悬空 symlink 作为中间目录
+    await symlink(path.join(outside, 'missing-dir'), path.join(root, 'dangling-dir'));
+    assert.equal(isPathAllowed(roots, path.join(root, 'dangling-dir', 'new.txt')), false);
+    // symlink 指向工作区外已存在目录 + 新文件
+    await symlink(outside, path.join(root, 'outside-link'));
+    assert.equal(isPathAllowed(roots, path.join(root, 'outside-link', 'new.txt')), false);
+    // 普通不存在的新文件仍允许
+    assert.equal(isPathAllowed(roots, path.join(root, 'ok', 'new.txt')), true);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});

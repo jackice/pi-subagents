@@ -47,3 +47,19 @@ test('[P2-2] formatFailureDiagnostic preserves the original detail after the cod
   const line = formatFailureDiagnostic('CONTROL_UNREADABLE:/tmp/control.json');
   assert.match(line, /^CONTROL_UNREADABLE:\/tmp\/control\.json \[persistence, recoverable\] → /);
 });
+
+test('[P2] runtime doctor reports capacity lock contention diagnostics', async () => {
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'p2-doctor-contention-'));
+  try {
+    const { formatRuntimeReport } = await import('../../src/integration/doctor-command.ts');
+    const report = formatRuntimeReport(agentDir, {
+      capacityContention: [{
+        runId: 'run-c', attemptId: 'att-c', attempts: 3, since: 1, nextDelayMs: 100,
+        code: 'LOCK_HELD', recovery: 'retry after the active runtime lock holder finishes',
+      }],
+    });
+    assert.match(report, /capacity contention: run-c\/att-c attempts=3 wait=100ms code=LOCK_HELD → retry after/);
+  } finally {
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});
