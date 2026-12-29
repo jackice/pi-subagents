@@ -8,7 +8,7 @@ import type { ControlState, ControlTarget } from '../storage/control-store.ts';
 import { StorageError } from '../storage/atomic.ts';
 import { processStart } from './process-tree.ts';
 import { RuntimeLockError } from './lock.ts';
-import { FAILURE_CODES, capacityErrorDetail } from './error-codes.ts';
+import { FAILURE_CODES, capacityErrorDetail, describeFailure, errorCodeOf } from './error-codes.ts';
 import { buildRunRecord, copyRun, isTerminalRunState } from './run-policy.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
 import type { OperationMember, OperationStore } from '../storage/operation-store.ts';
@@ -35,8 +35,33 @@ export type RunCleanup = 'pending' | 'confirmed' | 'unknown';
 
 export const MISSING_ADMISSION_EXECUTION = 'admission member has no live or persisted execution record; not re-dispatched';
 
+/** 容量锁竞争诊断：排队任务因运行时锁被占用而等待时的只读视图。 */
+export interface CapacityContentionDiagnostic {
+  readonly runId: string;
+  readonly attemptId: string;
+  /** 连续遇到锁竞争的尝试次数 */
+  readonly attempts: number;
+  /** 首次进入竞争等待的时间戳 */
+  readonly since: number;
+  /** 最近一次安排的退避延迟（毫秒） */
+  readonly nextDelayMs: number;
+  readonly code: 'LOCK_HELD';
+  /** 可执行的恢复建议 */
+  readonly recovery: string;
+}
+
 const CAPACITY_POLL_MS = 1000;
 const CAPACITY_RETRY_MIN_MS = 50;
+const FENCE_WAIT_BUDGET_MS = 2000;
+const FENCE_RETRY_MIN_MS = 10;
+const FENCE_RETRY_MAX_MS = 100;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+}
 
 export interface RunUsage {
   completeness: 'complete' | 'partial' | 'unknown';
@@ -377,6 +402,7 @@ export class SubagentService {
   private capacityRetryDelayMs = CAPACITY_RETRY_MIN_MS;
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pendingReleases = new Map<string, Job>();
+  private readonly capacityContention = new Map<string, CapacityContentionDiagnostic>();
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -1198,6 +1224,36 @@ export class SubagentService {
     }));
   }
 
+  /** 启动栅栏单次校验：异常不外抛；仅短暂锁竞争标记为可重试。 */
+  private verifySlotFenceOnce(job: Job): { ok: true } | { ok: false; retryable: boolean; error: string } {
+    if (job.reservation === undefined || this.capacity === undefined) return { ok: true };
+    try {
+      return this.capacity.verify({ runId: job.run.runId, attemptId: job.run.attemptId }, job.reservation.token)
+        ? { ok: true }
+        : { ok: false, retryable: false, error: `${FAILURE_CODES.slotFenceLost}: reservation no longer owned at start` };
+    } catch (error) {
+      const detail = capacityErrorDetail(error);
+      if (classifyCapacityReserveFailure(error) === 'retry-lock') return { ok: false, retryable: true, error: `${FAILURE_CODES.slotFenceLost}: ${detail}` };
+      return { ok: false, retryable: false, error: `${FAILURE_CODES.slotFenceLost}: ${detail}` };
+    }
+  }
+
+  /** 启动栅栏锁竞争：有界退避重试，超过预算按明确失败处理。 */
+  private async retrySlotFence(job: Job): Promise<{ ok: true } | { ok: false; error: string }> {
+    const deadline = Date.now() + FENCE_WAIT_BUDGET_MS;
+    let delay = FENCE_RETRY_MIN_MS;
+    for (;;) {
+      if (Date.now() >= deadline) {
+        return { ok: false, error: `${FAILURE_CODES.slotFenceLost}: runtime lock busy while verifying reservation` };
+      }
+      await sleepMs(delay);
+      delay = Math.min(delay * 2, FENCE_RETRY_MAX_MS);
+      const next = this.verifySlotFenceOnce(job);
+      if (next.ok) return { ok: true };
+      if (!next.retryable) return { ok: false, error: next.error };
+    }
+  }
+
   private async releaseSlot(job: Job, fromRetry = false): Promise<void> {
     if (job.activeReleased !== true) {
       job.activeReleased = true;
@@ -1233,13 +1289,32 @@ export class SubagentService {
     if (!fromRetry) this.pump();
   }
 
-  private releaseWorkspace(job: Job): void {
-    if (job.workspaceClaim === undefined || this.workspaces === undefined || job.run.cleanup !== 'confirmed' || job.run.workspaceRef === undefined) return;
+  private releaseWorkspace(job: Job, force = false): void {
+    if (job.workspaceClaim === undefined || this.workspaces === undefined || job.run.workspaceRef === undefined) return;
+    if (!force && job.run.cleanup !== 'confirmed') return;
     try {
       this.workspaces.releaseAccess({ operationId: `${job.run.runId}-${job.run.attemptId}-workspace-release`, ref: job.run.workspaceRef, claimToken: job.workspaceClaim.token });
     } catch {
       // 释放失败保留 claim；离线 repair 负责对账。
     }
+  }
+
+  /** 当前因运行时锁竞争而等待的排队任务诊断（无竞争时为空）。 */
+  capacityDiagnostics(): readonly CapacityContentionDiagnostic[] {
+    return [...this.capacityContention.values()].map((entry) => ({ ...entry }));
+  }
+
+  private recordCapacityContention(job: Job, delayMs: number): void {
+    const existing = this.capacityContention.get(job.run.runId);
+    this.capacityContention.set(job.run.runId, {
+      runId: job.run.runId,
+      attemptId: job.run.attemptId,
+      attempts: (existing?.attempts ?? 0) + 1,
+      since: existing?.since ?? Date.now(),
+      nextDelayMs: delayMs,
+      code: FAILURE_CODES.lockHeld,
+      recovery: describeFailure(FAILURE_CODES.lockHeld).action,
+    });
   }
 
   private scheduleCapacityRetry(delayMs: number): void {
@@ -1282,7 +1357,9 @@ export class SubagentService {
         } catch (error) {
           if (classifyCapacityReserveFailure(error) === 'retry-lock') {
             // 短暂跨进程锁竞争：保持 queued，短退避重试，不当作容量耗尽。
-            this.scheduleCapacityRetry(this.nextCapacityRetryDelay());
+            const delayMs = this.nextCapacityRetryDelay();
+            this.recordCapacityContention(job, delayMs);
+            this.scheduleCapacityRetry(delayMs);
             return;
           }
           // 不可恢复的容量故障不能被当作"槽位已满"静默轮询。
@@ -1297,6 +1374,7 @@ export class SubagentService {
           return;
         }
         this.capacityRetryDelayMs = CAPACITY_RETRY_MIN_MS;
+        this.capacityContention.delete(job.run.runId);
       }
       if (reservation !== undefined) {
         job.reservation = reservation;
@@ -1304,9 +1382,14 @@ export class SubagentService {
       }
       this.queue.shift();
       this.active += 1;
-      void this.execute(job).finally(() => {
-        void this.releaseSlot(job).catch(() => undefined);
+      const running = this.execute(job);
+      running.catch((error) => {
+        // 兜底：从 execute 逃逸的异常不得成为未处理 rejection，也不得让任务悬挂。
+        this.terminal(job, 'failed', `${FAILURE_CODES.executionFailed}: ${error instanceof Error ? error.message : String(error)}`);
       });
+      running.finally(() => {
+        void this.releaseSlot(job).catch(() => undefined);
+      }).catch(() => undefined);
     }
   }
 
@@ -1365,13 +1448,20 @@ export class SubagentService {
       this.onBeforeStart?.(copyRun(job.run));
     } catch (error) {
       job.run.startedAt = undefined;
+      this.releaseWorkspace(job, true);
       this.terminal(job, 'failed', `PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    if (job.reservation !== undefined && this.capacity !== undefined
-      && !this.capacity.verify({ runId: job.run.runId, attemptId: job.run.attemptId }, job.reservation.token)) {
-      this.terminal(job, 'failed', 'SLOT_FENCE_LOST: reservation no longer owned at start');
-      return;
+    const fence = this.verifySlotFenceOnce(job);
+    if (!fence.ok) {
+      const settledFence = fence.retryable ? await this.retrySlotFence(job) : fence;
+      if (!settledFence.ok) {
+        // 尚未启动执行：按未执行事实处理容量与工作区资源。
+        job.run.startedAt = undefined;
+        this.releaseWorkspace(job, true);
+        this.terminal(job, 'failed', settledFence.error);
+        return;
+      }
     }
     try {
       const handle = await this.backend.start({
@@ -1458,6 +1548,7 @@ export class SubagentService {
 
   private terminal(job: Job, state: RunState, error?: string): void {
     if (this.isTerminal(job)) return;
+    this.capacityContention.delete(job.run.runId);
     if (job.cancelTimer !== undefined) clearTimeout(job.cancelTimer);
     job.run.state = state;
     job.run.endedAt = Date.now();
@@ -1468,9 +1559,16 @@ export class SubagentService {
     try {
       this.onPersist?.(snapshot);
     } catch (error) {
-      const persistError = `persist failed: ${error instanceof Error ? error.message : String(error)}`;
-      job.run.state = 'failed';
-      job.run.error = job.run.error === undefined ? persistError : `${job.run.error}; ${persistError}`;
+      const detail = error instanceof Error ? error.message : String(error);
+      if (errorCodeOf(error) === FAILURE_CODES.durabilityUncertain) {
+        // rename 已提交（磁盘已是该终态）：不改写执行结论，只标记持久性未确认。
+        const marker = `${FAILURE_CODES.durabilityUncertain}: ${detail}`;
+        job.run.error = job.run.error === undefined ? marker : `${job.run.error}; ${marker}`;
+      } else {
+        const persistError = `persist failed: ${detail}`;
+        job.run.state = 'failed';
+        job.run.error = job.run.error === undefined ? persistError : `${job.run.error}; ${persistError}`;
+      }
       job.run.cleanup = 'unknown';
       job.run.revision += 1;
       snapshot = copyRun(job.run);

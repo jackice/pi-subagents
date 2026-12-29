@@ -344,30 +344,46 @@ export class RunStore {
     }
   }
 
-  /** 结果文件存在时把执行证据并入快照（H2 会收紧为严格 schema + 所有权校验）。 */
+  private recordCorrupt(path: string, reason: string): void {
+    if (this.corruptReports.some((report) => report.path === path && report.reason === reason)) return;
+    this.corruptReports.push({ path, reason });
+  }
+
+  private readManifestNonce(manifestPath: string): string | undefined {
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { nonce?: unknown };
+      return typeof manifest.nonce === 'string' && manifest.nonce.length > 0 ? manifest.nonce : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * 结果文件存在时把执行证据并入快照。
+   * 与 detached 恢复路径（reattachDetachedRun）保持同一规则：必须用 manifest nonce
+   * 验证结果身份；缺失/损坏/不匹配一律不采纳，交由恢复流程判 interrupted/unknown。
+   */
   private adoptResultIfPresent(run: AgentRun): void {
     if (isTerminalState(run.state)) return;
     const resultPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
     if (!existsSync(resultPath)) return;
     const manifestPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'manifest.json');
-    let nonce: string | undefined;
-    try {
-      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { nonce?: unknown };
-      if (typeof manifest.nonce === 'string' && manifest.nonce.length > 0) nonce = manifest.nonce;
-    } catch {
-      nonce = undefined;
+    const nonce = this.readManifestNonce(manifestPath);
+    if (nonce === undefined) {
+      this.recordCorrupt(resultPath, 'result exists without a verifiable manifest nonce');
+      return;
     }
     let result: BackendResult;
     try {
-      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId, ...(nonce === undefined ? {} : { nonce }) });
+      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId, nonce });
       if (!parsed.ok) {
         // 不合格结果证据不能产生成功：保持非终态，交由恢复流程判 interrupted/unknown。
-        this.corruptReports.push({ path: resultPath, reason: parsed.reason });
+        this.recordCorrupt(resultPath, parsed.reason);
         return;
       }
       result = parsed.result;
     } catch (error) {
-      this.corruptReports.push({ path: resultPath, reason: `unreadable result: ${error instanceof Error ? error.message : String(error)}` });
+      this.recordCorrupt(resultPath, `unreadable result: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
     run.state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';

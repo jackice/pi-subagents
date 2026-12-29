@@ -225,10 +225,12 @@ test('[O1-Q06/Q08] result envelope 的 modelInfo/observation 在恢复时并入�
     };
     store.save(run);
     const dir = path.join(agentDir, 'subagents', 'runs', 'run-adopt', 'attempts', 'attempt-adopt');
+    await writeFile(path.join(dir, 'manifest.json'), JSON.stringify({ nonce: 'nonce-adopt' }));
     await writeFile(path.join(dir, 'result.json'), JSON.stringify({
       version: 1,
       runId: 'run-adopt',
       attemptId: 'attempt-adopt',
+      nonce: 'nonce-adopt',
       output: 'ok',
       usage: { completeness: 'partial', input: 3, output: 4, modelRequests: 1 },
       modelInfo: { resolved: { provider: 'openai', modelId: 'actual', thinkingLevel: 'high' }, observed: { provider: 'openai', modelId: 'actual' } },

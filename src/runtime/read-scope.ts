@@ -17,12 +17,21 @@ export function readScopeRoots(roots: readonly string[]): Promise<string[]> {
   }));
 }
 
+/** 解析真实路径；目标不存在时解析最近的已存在祖先（如新建文件），保留剩余路径。 */
 function canonical(target: string): string {
   const absolute = path.resolve(target);
-  try {
-    return realpathSync(absolute);
-  } catch {
-    return absolute;
+  let current = absolute;
+  const missing: string[] = [];
+  for (;;) {
+    try {
+      const resolved = realpathSync(current);
+      return missing.length === 0 ? resolved : path.join(resolved, ...missing.reverse());
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return absolute;
+      missing.push(path.basename(current));
+      current = parent;
+    }
   }
 }
 

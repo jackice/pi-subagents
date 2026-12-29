@@ -51,6 +51,7 @@ interface DetachedManifest {
   outputSchema?: Record<string, unknown>;
   genericSchema?: boolean;
   inputPaths?: readonly string[];
+  allowedRoots?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;
   socketPath: string;
@@ -169,6 +170,7 @@ async function main(): Promise<void> {
     ...(manifest.outputSchema === undefined ? {} : { outputSchema: manifest.outputSchema }),
     ...(manifest.genericSchema === true ? { genericSchema: true } : {}),
     ...(manifest.inputPaths === undefined ? {} : { inputPaths: manifest.inputPaths }),
+    ...(manifest.allowedRoots === undefined ? {} : { allowedRoots: manifest.allowedRoots }),
     onObservation: (binding) => {
       observationState = mergeObservationBinding(observationState, binding);
       const dir = path.join(manifest.agentDir, 'subagents', 'runs', manifest.runId, 'attempts', manifest.attemptId);

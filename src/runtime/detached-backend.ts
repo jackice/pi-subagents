@@ -35,6 +35,8 @@ export interface DetachedManifest {
   outputSchema?: Record<string, unknown>;
   genericSchema?: boolean;
   inputPaths?: readonly string[];
+  /** 托管工作区允许根（与 inline 使用同一 SDK 路径检查）。 */
+  allowedRoots?: readonly string[];
   model: { provider: string; id: string };
   thinkingLevel: string;
   socketPath: string;
@@ -165,6 +167,7 @@ export async function startDetachedRun(
     ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
     ...(input.genericSchema === true ? { genericSchema: true } : {}),
     ...(input.inputPaths === undefined ? {} : { inputPaths: input.inputPaths }),
+    ...(input.allowedRoots === undefined ? {} : { allowedRoots: [...input.allowedRoots] }),
     model: testModel ?? { provider: model.provider, id: model.id },
     thinkingLevel,
     socketPath,
