@@ -46,6 +46,7 @@ export class RunStore {
   private readonly cache = new Map<string, AgentRun>();
   private readonly corruptReports: CorruptionReport[] = [];
   private loaded = false;
+  private resultsAdopted = false;
 
   constructor(agentDir: string) {
     this.agentDir = agentDir;
@@ -66,6 +67,7 @@ export class RunStore {
     assertSafeId(runId, 'runId');
     assertSafeId(attemptId, 'attemptId');
     this.ensureLoaded();
+    this.ensureResultsAdopted();
     return this.cache.get(keyOf(runId, attemptId));
   }
 
@@ -73,12 +75,14 @@ export class RunStore {
   getLatest(runId: string): AgentRun | undefined {
     assertSafeId(runId, 'runId');
     this.ensureLoaded();
+    this.ensureResultsAdopted();
     return latestOf(this.attemptsOf(runId));
   }
 
   listAttempts(runId: string): AgentRun[] {
     assertSafeId(runId, 'runId');
     this.ensureLoaded();
+    this.ensureResultsAdopted();
     return [...this.attemptsOf(runId)].sort((left, right) => compareAttempts(left, right));
   }
 
@@ -155,6 +159,7 @@ export class RunStore {
   /** 每个 run 的最新 attempt，按 queuedAt 倒序（同值以 runId 稳定排序）。 */
   list(visible?: (attempt: AgentRun) => boolean): AgentRun[] {
     this.ensureLoaded();
+    this.ensureResultsAdopted();
     const latest = new Map<string, AgentRun>();
     for (const run of this.cache.values()) {
       if (visible !== undefined && !visible(run)) continue;
@@ -186,7 +191,7 @@ export class RunStore {
       ensureRunDir(this.runsRoot, run.runId, run.attemptId);
       atomicWriteFile(target, JSON.stringify(resolved, null, 2));
       this.cache.set(key, copyRun(resolved));
-      this.adoptResultIfPresent(resolved);
+      this.adoptResultIfPresentLocked(run.runId, run.attemptId);
     });
     // runs.json 是可重建的兼容索引；运行中的中间态不必每次 fsync，终结态再刷新。
     if (options.index !== false) this.writeIndexBestEffort();
@@ -209,6 +214,7 @@ export class RunStore {
     this.cache.clear();
     this.corruptReports.length = 0;
     this.loaded = false;
+    this.resultsAdopted = false;
     this.ensureLoaded();
     this.writeIndexBestEffort();
     return this.list();
@@ -216,9 +222,15 @@ export class RunStore {
 
   /** 当前处于某个状态的最新 attempt 数量（每 run 只算一次）。 */
   countByState(state: AgentRun['state']): number {
-    // 跨进程计数：重读磁盘（含状态变化），再统计。
+    // Cross-process count without triggering result adoption (safe inside runtime locks).
+    this.ensureLoaded();
     this.refreshFromDisk();
-    return this.list().filter((run) => run.state === state).length;
+    const latest = new Map<string, AgentRun>();
+    for (const run of this.cache.values()) {
+      const current = latest.get(run.runId);
+      if (current === undefined || compareAttempts(current, run) < 0) latest.set(run.runId, run);
+    }
+    return [...latest.values()].filter((run) => run.state === state).length;
   }
 
   /** 用磁盘记录刷新缓存：只接受更新的 revision（终态保护由 revision 保证）。 */
@@ -276,7 +288,14 @@ export class RunStore {
   /** 显式修复派生索引，返回是否写成功。 */
   writeIndex(): boolean {
     this.ensureLoaded();
+    this.ensureResultsAdopted();
     return this.writeIndexBestEffort();
+  }
+
+  private ensureResultsAdopted(): void {
+    if (this.resultsAdopted) return;
+    this.resultsAdopted = true;
+    this.adoptStoredResults();
   }
 
   private ensureLoaded(): void {
@@ -306,14 +325,15 @@ export class RunStore {
         this.loadAttempt(runDirName, attemptDirName);
       }
     }
-    this.adoptStoredResults();
   }
 
-  /** 载入后把已存在的执行结果并入非终态记录（H2 会改为严格 schema + 所有权校验）。 */
+  /** Adopt stored results through one locked, authoritative commit boundary per attempt. */
   private adoptStoredResults(): void {
     for (const run of [...this.cache.values()]) {
       if (isTerminalState(run.state)) continue;
-      this.adoptResultIfPresent(run);
+      const resultPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
+      if (!existsSync(resultPath)) continue;
+      withRuntimeLockRetry(this.agentDir, () => this.adoptResultIfPresentLocked(run.runId, run.attemptId));
     }
   }
 
@@ -362,15 +382,20 @@ export class RunStore {
   }
 
   /**
-   * 结果文件存在时把执行证据并入快照。
-   * 与 detached 恢复路径（reattachDetachedRun）保持同一规则：必须用 manifest nonce
-   * 验证结果身份；缺失/损坏/不匹配一律不采纳，交由恢复流程判 interrupted/unknown。
+   * Adopt result evidence only under the runtime lock, re-reading the authoritative run first.
+   * Caller must already hold the runtime lock (save and adoptStoredResults wrap this call).
    */
-  private adoptResultIfPresent(run: AgentRun): void {
-    if (isTerminalState(run.state)) return;
-    const resultPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
+  private adoptResultIfPresentLocked(runId: string, attemptId: string): void {
+    const key = keyOf(runId, attemptId);
+    const authoritative = this.readAttemptFromDisk(runId, attemptId);
+    if (authoritative === undefined) return;
+    if (isTerminalState(authoritative.state)) {
+      this.cache.set(key, copyRun(authoritative));
+      return;
+    }
+    const resultPath = path.join(this.agentDir, 'subagents', 'runs', runId, 'attempts', attemptId, 'result.json');
     if (!existsSync(resultPath)) return;
-    const manifestPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'manifest.json');
+    const manifestPath = path.join(this.agentDir, 'subagents', 'runs', runId, 'attempts', attemptId, 'manifest.json');
     const nonce = this.readManifestNonce(manifestPath);
     if (nonce === undefined) {
       this.recordCorrupt(resultPath, 'result exists without a verifiable manifest nonce');
@@ -379,11 +404,10 @@ export class RunStore {
     let result: BackendResult;
     try {
       const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, {
-        runId: run.runId, attemptId: run.attemptId, nonce,
-        ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }),
+        runId, attemptId, nonce,
+        ...(authoritative.outputSchema === undefined ? {} : { outputSchema: authoritative.outputSchema }),
       });
       if (!parsed.ok) {
-        // 不合格结果证据不能产生成功：保持非终态，交由恢复流程判 interrupted/unknown。
         this.recordCorrupt(resultPath, parsed.reason);
         return;
       }
@@ -392,24 +416,24 @@ export class RunStore {
       this.recordCorrupt(resultPath, `unreadable result: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    const decision = decideAdoptedTerminal(run.state, result);
-    run.state = decision.state;
+    const decision = decideAdoptedTerminal(authoritative.state, result);
+    const next = copyRun(authoritative);
+    next.state = decision.state;
     if (decision.adoptResult) {
-      run.output = result.output;
-      run.structured = result.structured;
-      run.error = result.error;
-      run.sessionPath = result.sessionPath;
-      if (result.modelInfo !== undefined) run.modelInfo = mergeModelInfo(run.modelInfo, result.modelInfo);
-      if (result.observation !== undefined) run.observation = result.observation;
-      run.usage = { completeness: 'partial', ...result.usage };
+      next.output = result.output;
+      next.structured = result.structured;
+      next.error = result.error;
+      next.sessionPath = result.sessionPath;
+      if (result.modelInfo !== undefined) next.modelInfo = mergeModelInfo(next.modelInfo, result.modelInfo);
+      if (result.observation !== undefined) next.observation = result.observation;
+      next.usage = { completeness: 'partial', ...result.usage };
     }
-    run.cleanup = result.cleanup ?? (decision.state === 'succeeded' ? 'confirmed' : 'unknown');
-    run.endedAt = Date.now();
-    run.revision += 1;
-    const key = keyOf(run.runId, run.attemptId);
-    const snapshot = copyRun(run);
+    next.cleanup = result.cleanup ?? (decision.state === 'succeeded' ? 'confirmed' : 'unknown');
+    next.endedAt = Date.now();
+    next.revision = authoritative.revision + 1;
+    const snapshot = copyRun(next);
     this.cache.set(key, snapshot);
-    atomicWriteFile(this.attemptFile(run.runId, run.attemptId), JSON.stringify(snapshot, null, 2));
+    atomicWriteFile(this.attemptFile(runId, attemptId), JSON.stringify(snapshot, null, 2));
   }
 
   private attemptsOf(runId: string): AgentRun[] {

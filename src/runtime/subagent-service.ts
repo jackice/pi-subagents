@@ -20,6 +20,7 @@ import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './model-info.ts';
 import { mergeObservationBinding } from '../observation/observation-file.ts';
 import { WRITE_TOOLS } from './read-scope.ts';
+import { decideAdoptedTerminal } from './result-envelope.ts';
 
 export type RunState =
   | 'queued'
@@ -186,9 +187,12 @@ export function workspaceContentFingerprint(root: string): string | undefined {
     if (untracked.length > FINGERPRINT_MAX_FILES) return undefined;
     let total = 0;
     const untrackedHashes = untracked.map((file) => {
-      const bytes = readFileSync(path.join(root, file));
-      total += bytes.length;
+      const absolute = path.join(root, file);
+      const info = lstatSync(absolute);
+      if (!info.isFile()) return `${file}:special`;
+      total += info.size;
       if (total > FINGERPRINT_MAX_BYTES) throw new Error('fingerprint size limit');
+      const bytes = readFileSync(absolute);
       return `${file}:${createHash('sha256').update(bytes).digest('hex')}`;
     });
     return digestOf({ head, diff, untrackedHashes });
@@ -455,7 +459,6 @@ interface Job {
   reservation?: Reservation;
   workspaceClaim?: { claim: AccessClaim; token: string };
   cancelTimer?: NodeJS.Timeout;
-  legacyCancel?: boolean;
   startingCancel?: AttemptControlCommand;
   cancelDispatch?: Promise<AttemptControlOutcome>;
 }
@@ -949,6 +952,13 @@ export class SubagentService {
     this.emit(job);
   }
 
+  private observeTerminalHandle(job: Job, handle: BackendHandle): void {
+    void handle.result.then(
+      (result) => { this.applyLateCleanup(job, result.cleanup); },
+      (error) => { this.applyLateCleanup(job, cleanupFromError(error)); },
+    );
+  }
+
   private applyLateCleanup(job: Job, cleanup?: 'confirmed' | 'unknown'): void {
     if (cleanup !== 'confirmed' || job.run.cleanup === 'confirmed' || !this.isTerminal(job)) return;
     job.run.cleanup = 'confirmed';
@@ -966,33 +976,42 @@ export class SubagentService {
     void this.releaseSlot(job, true).catch(() => undefined);
   }
 
+  private settleFromResult(job: Job, result: BackendResult): void {
+    if (this.isTerminal(job)) {
+      this.applyLateCleanup(job, result.cleanup);
+      return;
+    }
+    if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
+    if (result.modelInfo !== undefined) job.run.modelInfo = mergeModelInfo(job.run.modelInfo, result.modelInfo);
+    const decision = decideAdoptedTerminal(job.run.state, result);
+    if (decision.adoptResult) {
+      job.run.output = result.output;
+      job.run.structured = result.structured;
+      if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
+      if (decision.state === 'succeeded') {
+        if (job.run.genericSchema === true) {
+          // Generic caller schemas never derive an engineering verdict.
+        } else if (result.verdict !== undefined) job.run.verdict = result.verdict;
+        else if (result.structured !== undefined && isReviewRole(job.run.agentId)) {
+          const verdict = reviewVerdictOf(result.structured);
+          if (verdict !== undefined) job.run.verdict = verdict;
+        }
+      }
+    }
+    this.terminal(job, decision.state, result.error, result.cleanup);
+  }
+
   private watch(job: Job, handle: BackendHandle): void {
     void (async () => {
       try {
         const result = await handle.result;
-        if (this.isTerminal(job)) {
-          this.applyLateCleanup(job, result.cleanup);
-          return;
-        }
-        if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
-        if (job.legacyCancel && result.error !== 'interrupted') {
-          this.terminal(job, 'cancelled', undefined, result.cleanup);
-          return;
-        }
-        if (job.run.state === 'cancelling' && result.error === undefined) {
-          this.terminal(job, 'cancelled', undefined, result.cleanup);
-          return;
-        }
-        if (result.error === 'interrupted') {
-          this.terminal(job, 'interrupted', result.error, result.cleanup);
-          return;
-        }
-        job.run.output = result.output;
-        if (result.structured !== undefined) job.run.structured = result.structured;
-        if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
-        this.terminal(job, result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error, result.cleanup);
+        this.settleFromResult(job, result);
       } catch (error) {
         const cleanup = cleanupFromError(error);
+        if (this.isTerminal(job)) {
+          this.applyLateCleanup(job, cleanup);
+          return;
+        }
         this.terminal(job, 'failed', error instanceof Error ? error.message : String(error), cleanup);
       } finally {
         this.releaseSlot(job);
@@ -1125,6 +1144,19 @@ export class SubagentService {
       throw new SubagentRuntimeError('workspace content changed since the source attempt', 'NOT_REUSABLE');
     }
     if (current === undefined) throw new SubagentRuntimeError('workspace content is no longer verifiable', 'NOT_REUSABLE');
+    if (source.inputPaths !== undefined && source.inputPaths.length > 0) {
+      if (source.inputDigests === undefined || source.inputDigests.length !== source.inputPaths.length) {
+        throw new SubagentRuntimeError('source inputs have no verifiable digest manifest', 'NOT_REUSABLE');
+      }
+      if (source.inputDigests.some((item, index) => item.path !== source.inputPaths?.[index])) {
+        throw new SubagentRuntimeError('source input digest manifest does not match inputPaths', 'NOT_REUSABLE');
+      }
+      try {
+        verifyStagedInputs(source.inputDigests);
+      } catch (error) {
+        throw new SubagentRuntimeError(`source staged inputs changed or are missing: ${error instanceof Error ? error.message : String(error)}`, 'NOT_REUSABLE');
+      }
+    }
     if (source.outputSchema !== undefined) {
       let payload: unknown = source.structured;
       if (payload === undefined && source.output !== undefined) {
@@ -1153,6 +1185,8 @@ export class SubagentService {
       structured: source.structured,
       ...(source.verdict === undefined ? {} : { verdict: source.verdict }),
       outputSchema: source.outputSchema,
+      ...(source.inputPaths === undefined ? {} : { inputPaths: [...source.inputPaths] }),
+      ...(source.inputDigests === undefined ? {} : { inputDigests: source.inputDigests.map((item) => ({ ...item })) }),
       sessionPath: source.sessionPath,
       reusedFrom: { runId: source.runId, attemptId: source.attemptId },
       reuseKey: digestOf({ sourceRun: source.runId, sourceAttempt: source.attemptId, taskDigest, schemaDigest, agentDigest, node: evidence.node ?? null }),
@@ -1372,7 +1406,6 @@ export class SubagentService {
     }
     if (job.cancelTimer !== undefined) return job.handle === undefined ? copyRun(job.run) : job.settled;
     const handle = job.handle;
-    job.legacyCancel = true;
     this.latchCancel(job);
     if (handle === undefined) return copyRun(job.run);
     // 旧包装仍等待原 attempt 的结果或取消超时，不替换 job，也不重复 abort。
@@ -1582,8 +1615,9 @@ export class SubagentService {
   }
 
   private verifyRunInputs(run: AgentRun): string | undefined {
-    if (run.inputDigests === undefined) return undefined;
     const paths = run.inputPaths ?? [];
+    if (paths.length > 0 && run.inputDigests === undefined) return 'input paths have no verifiable digest manifest';
+    if (run.inputDigests === undefined) return undefined;
     if (paths.length !== run.inputDigests.length || run.inputDigests.some((item, index) => item.path !== paths[index])) {
       return 'input digest manifest does not match inputPaths';
     }
@@ -1720,8 +1754,13 @@ export class SubagentService {
       job.handle = handle;
       handle.subscribe?.((event) => this.applyRemoteEvent(job, event));
       if (this.isTerminal(job)) {
-        if (job.startingCancel !== undefined) await this.deliverControl(job, handle, job.startingCancel);
-        else try { await handle.abort(); } catch { /* 迟到的 handle 不能恢复执行 */ }
+        if (job.startingCancel !== undefined) {
+          void this.deliverControl(job, handle, job.startingCancel).catch(() => undefined);
+        } else {
+          try { void handle.abort().catch(() => undefined); } catch { /* late handle cannot resume execution */ }
+        }
+        // Even after a terminal cancel timeout, keep consuming cleanup proof from this exact handle.
+        this.observeTerminalHandle(job, handle);
         return;
       }
       if ((job.run.state as RunState) === 'cancelling') {
@@ -1732,42 +1771,14 @@ export class SubagentService {
         this.emit(job);
       }
       const result = await handle.result;
-      if (this.isTerminal(job)) {
-        this.applyLateCleanup(job, result.cleanup);
-        return;
-      }
-      if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
-      if (result.modelInfo !== undefined) job.run.modelInfo = mergeModelInfo(job.run.modelInfo, result.modelInfo);
-      if (job.legacyCancel && result.error !== 'interrupted') {
-        this.terminal(job, 'cancelled', undefined, result.cleanup);
-        return;
-      }
-      if ((job.run.state as RunState) === 'cancelling' && result.error === undefined) {
-        this.terminal(job, 'cancelled', undefined, result.cleanup);
-        return;
-      }
-      if (result.error !== undefined) {
-        job.run.output = result.output;
-        if (result.structured !== undefined) job.run.structured = result.structured;
-        this.terminal(job, result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error, result.cleanup);
-        return;
-      }
-      job.run.output = result.output;
-      if (result.structured !== undefined) job.run.structured = result.structured;
-      if (job.run.genericSchema === true) {
-        // H1-04：通用 caller schema 不派生任何工程 verdict。
-      } else if (result.verdict !== undefined) job.run.verdict = result.verdict;
-      else if (result.structured !== undefined && isReviewRole(job.run.agentId)) {
-        // detached 结果信封不携带 verdict；审查角色的结构化结果必须在这里归一出两轴语义。
-        const verdict = reviewVerdictOf(result.structured);
-        if (verdict !== undefined) job.run.verdict = verdict;
-      }
-      if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
-      this.terminal(job, 'succeeded', undefined, result.cleanup);
+      this.settleFromResult(job, result);
     } catch (error) {
       const cleanup = cleanupFromError(error);
-      if (job.legacyCancel) this.terminal(job, 'cancelled', undefined, cleanup);
-      else this.terminal(job, 'failed', error instanceof Error ? error.message : String(error), cleanup);
+      if (this.isTerminal(job)) {
+        this.applyLateCleanup(job, cleanup);
+        return;
+      }
+      this.terminal(job, 'failed', error instanceof Error ? error.message : String(error), cleanup);
     }
   }
 
@@ -1777,7 +1788,8 @@ export class SubagentService {
     if (job.cancelTimer !== undefined) clearTimeout(job.cancelTimer);
     job.run.state = state;
     job.run.endedAt = Date.now();
-    job.run.cleanup = cleanup ?? (state === 'succeeded' ? 'confirmed' : 'unknown');
+    // A job that never got past admission (startedAt undefined) owns no execution resources.
+    job.run.cleanup = cleanup ?? (state === 'succeeded' || job.run.startedAt === undefined ? 'confirmed' : 'unknown');
     if (error !== undefined) job.run.error = error;
     if (state === 'succeeded') {
       job.run.workspaceFingerprint = currentWorkspaceFingerprint(job.run.cwd);

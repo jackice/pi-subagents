@@ -387,3 +387,33 @@ test('[RR-03] restart adoption honours a persisted accepted-cancel intent', asyn
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[RR-01] result adoption re-reads authoritative cancel state under lock and never regresses revision', async () => {
+  const { withRuntimeLockRetry } = await import('../../src/runtime/lock.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
+  try {
+    const base: AgentRun = {
+      ...run, state: 'running', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 1,
+    };
+    const storeA = new RunStore(dir);
+    storeA.save(base);
+    storeA.get(base.runId, base.attemptId); // load stale running revision 1 into storeA cache
+    const baseDir = path.join(dir, 'subagents', 'runs', base.runId, 'attempts', base.attemptId);
+    await mkdir(baseDir, { recursive: true });
+    await writeFile(path.join(baseDir, 'manifest.json'), JSON.stringify({ nonce: 'nonce-race' }), 'utf8');
+    await writeFile(path.join(baseDir, 'result.json'), JSON.stringify({
+      version: 1, runId: base.runId, attemptId: base.attemptId, nonce: 'nonce-race', output: 'late success', cleanup: 'confirmed',
+    }), 'utf8');
+    // Another controller persists an accepted-cancel state after storeA cached the old running snapshot.
+    new RunStore(dir).save({ ...base, state: 'cancelling', revision: 3, cleanup: 'pending' });
+    withRuntimeLockRetry(dir, () => {
+      (storeA as unknown as { adoptResultIfPresentLocked(runId: string, attemptId: string): void }).adoptResultIfPresentLocked(base.runId, base.attemptId);
+    });
+    const disk = new RunStore(dir).get(base.runId, base.attemptId);
+    assert.equal(disk?.state, 'cancelled');
+    assert.equal(disk?.output, undefined);
+    assert.ok((disk?.revision ?? 0) >= 4, 'revision must advance from the authoritative record');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

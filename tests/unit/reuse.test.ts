@@ -152,3 +152,35 @@ test('[RR-05] reuse rejects gitignored changes and plain-cwd content changes wit
     await rm(plain, { recursive: true, force: true });
   }
 });
+
+test('[RR-03b] reuse refuses when admitted staged input bytes have changed', async () => {
+  const { writeFileSync } = await import('node:fs');
+  const { sha256Hex } = await import('../../src/runtime/identity.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'reuse-input-'));
+  const stagedDir = await mkdtemp(path.join(tmpdir(), 'reuse-staged-'));
+  try {
+    const staged = path.join(stagedDir, 'staged.txt');
+    writeFileSync(staged, 'ORIGINAL\n');
+    const digest = sha256Hex('ORIGINAL\n');
+    const svc = service(dir);
+    const fingerprint = currentWorkspaceFingerprint(dir);
+    assert.ok(fingerprint);
+    const sourceWithInput: AgentRun = {
+      ...source, cwd: dir, workspaceFingerprint: fingerprint,
+      inputPaths: [staged],
+      inputDigests: [{ path: staged, sha256: digest, files: 1, kind: 'file' }],
+    };
+    const reused = svc.reuse(sourceWithInput, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: 'attempt-src' });
+    assert.equal(reused.output, 'RESULT');
+    assert.deepEqual(reused.inputDigests, sourceWithInput.inputDigests);
+    writeFileSync(staged, 'TAMPERED\n');
+    assert.throws(
+      () => svc.reuse(sourceWithInput, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: 'attempt-src' }),
+      (error: unknown) => error instanceof SubagentRuntimeError && /staged inputs changed/.test(error.message),
+    );
+    await svc.dispose();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(stagedDir, { recursive: true, force: true });
+  }
+});

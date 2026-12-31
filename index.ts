@@ -843,16 +843,18 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees,
     ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces, activeWorkspaceClaims: (ownerRef: string) => managedWorkspaces.activeClaimCount(ownerRef) }),
     ownerBusyReason: (ownerRef: string) => {
+      // Runs inside OwnerStore.close's runtime lock: read authoritative files without nested locking or adoption.
       const freshStore = new RunStore(agentDirectory());
-      const runs = freshStore.list();
+      const runs = freshStore.readonlySnapshot().attempts;
       const active = runs.filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state));
       if (active.length > 0) return `owner ${ownerRef} still has ${active.length} active run(s)`;
       const unconfirmed = runs.filter((run) => run.sessionId === ownerRef && isTerminalState(run.state) && run.cleanup !== 'confirmed');
       if (unconfirmed.length > 0) return `owner ${ownerRef} still has ${unconfirmed.length} run(s) with unconfirmed cleanup`;
+      const durableAttempts = new Set(runs.map((run) => `${run.runId}/${run.attemptId}`));
       const freshAdmissions = new AdmissionStore(agentDirectory(), 'v2');
       for (const admission of freshAdmissions.listBySession(ownerRef)) {
         for (const member of admission.members) {
-          if (freshStore.get(member.runId, member.initialAttemptId) === undefined) {
+          if (!durableAttempts.has(`${member.runId}/${member.initialAttemptId}`)) {
             return `owner ${ownerRef} still has admitted member ${member.runId}/${member.initialAttemptId} without a durable run record`;
           }
         }

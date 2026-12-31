@@ -81,6 +81,7 @@ export class AdmissionStore {
   readonly dir: string;
   readonly quarantineRoot: string;
   private readonly agentDir: string;
+  private readonly memberCache = new Map<string, ReadonlyArray<{ runId: string; attemptId: string }>>();
   private readonly corruptReports: AdmissionCorruption[] = [];
 
   constructor(agentDir: string, generation: StorageGeneration = 'v1') {
@@ -106,18 +107,33 @@ export class AdmissionStore {
       }
       const resident = quota.residentIds?.() ?? new Set<string>();
       let unmaterialized = 0;
-      for (const admission of this.listAll()) {
-        for (const member of admission.members) {
-          if (resident.has(`${member.runId}/${member.initialAttemptId}`)) continue;
-          if (this.hasRunRecord(member.runId, member.initialAttemptId)) continue;
-          unmaterialized += 1;
-        }
+      for (const member of this.pendingMemberRefs()) {
+        if (resident.has(`${member.runId}/${member.attemptId}`)) continue;
+        if (this.hasRunRecord(member.runId, member.attemptId)) continue;
+        unmaterialized += 1;
       }
       if (quota.used() + unmaterialized + record.members.length > quota.limit) {
         throw new StorageError('subagent queue is full', 'QUEUE_FULL');
       }
       return this.commit(record);
     });
+  }
+
+  private pendingMemberRefs(): Array<{ runId: string; attemptId: string }> {
+    const refs: Array<{ runId: string; attemptId: string }> = [];
+    for (const name of this.listNames()) {
+      if (!name.endsWith('.json')) continue;
+      const admissionId = name.slice(0, -'.json'.length);
+      let cached = this.memberCache.get(admissionId);
+      if (cached === undefined) {
+        const record = this.read(admissionId);
+        if (record === undefined) continue;
+        cached = record.members.map((member) => ({ runId: member.runId, attemptId: member.initialAttemptId }));
+        this.memberCache.set(admissionId, cached);
+      }
+      for (const ref of cached) refs.push(ref);
+    }
+    return refs;
   }
 
   private hasRunRecord(runId: string, attemptId: string): boolean {

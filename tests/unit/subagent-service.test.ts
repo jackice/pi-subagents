@@ -9,6 +9,7 @@ import {
   type BackendHandle,
   type BackendInput,
   type BackendResult,
+  type AgentRun,
 } from '../../src/runtime/subagent-service.ts';
 
 const agent = parseAgentMarkdown('---\nname: worker\ndescription: work\ntools: read\n---\nwork\n', '/a.md');
@@ -791,9 +792,9 @@ test('[RR-06] late verified cleanup settles resources without mutating terminal 
   });
   const run = service.create({ agent, task: 'timeout', mode: 'background', cwd: '/tmp' });
   await waitFor(() => service.get(run.runId)?.state === 'running');
-  const settled = await service.cancel(run.runId);
-  assert.equal(settled.state, 'interrupted');
-  assert.equal(settled.cleanup, 'unknown');
+  await service.cancel(run.runId);
+  await waitFor(() => service.get(run.runId)?.state === 'interrupted');
+  assert.equal(service.get(run.runId)?.cleanup, 'unknown');
   const before = service.get(run.runId);
   assert.equal(before?.lastTool, undefined);
   toolCallback?.('late-read', 'start');
@@ -807,4 +808,106 @@ test('[RR-06] late verified cleanup settles resources without mutating terminal 
   assert.equal(final?.structured, undefined);
   assert.equal(final?.lastTool, undefined);
   assert.equal(calls.release, 1, 'late verified cleanup must release the slot');
+});
+
+test('[RR-02b] cancelling a never-started queued task settles with confirmed cleanup', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend, maxConcurrent: 1 });
+  const running = service.create({ agent, task: 'blocker', mode: 'background', cwd: '/tmp' });
+  const queued = service.create({ agent, task: 'queued', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => fake.handles.length === 1);
+  const cancelled = await service.cancel(queued.runId);
+  assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.startedAt, undefined);
+  assert.equal(cancelled.cleanup, 'confirmed', 'never-started cancel must not require manual cleanup reconciliation');
+  fake.handles[0]?.finish({ output: 'ok', cleanup: 'confirmed' });
+  await service.wait(running.runId);
+  await service.dispose();
+});
+
+test('[RR-02c] late start handle after cancel timeout still settles verified cleanup', async () => {
+  const { promise: startPromise, resolve: resolveStart } = Promise.withResolvers<BackendHandle>();
+  const { promise: resultPromise, resolve: resolveResult } = Promise.withResolvers<BackendResult>();
+  let aborts = 0;
+  const backend = {
+    async start(): Promise<BackendHandle> {
+      return startPromise;
+    },
+  };
+  const calls = { release: 0, unknown: 0 };
+  const service = new SubagentService({
+    backend,
+    cancelTimeoutMs: 20,
+    capacity: capacityStub({
+      releaseAsync: async () => { calls.release += 1; return true; },
+      markUnknownAsync: async () => { calls.unknown += 1; return true; },
+    }),
+  });
+  const run = service.create({ agent, task: 'start-late', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => service.get(run.runId)?.startedAt !== undefined);
+  await service.cancel(run.runId);
+  await waitFor(() => service.get(run.runId)?.state === 'interrupted');
+  assert.equal(service.get(run.runId)?.cleanup, 'unknown');
+  resolveStart({
+    steer: async () => undefined,
+    abort: async () => { aborts += 1; },
+    result: resultPromise,
+  });
+  await waitFor(() => aborts === 1);
+  resolveResult({ output: 'late output', cleanup: 'confirmed' });
+  await waitFor(() => service.get(run.runId)?.cleanup === 'confirmed');
+  await waitFor(() => calls.release === 1);
+  const final = service.get(run.runId);
+  assert.equal(final?.state, 'interrupted');
+  assert.equal(final?.output, undefined);
+  assert.equal(final?.cleanup, 'confirmed');
+  assert.equal(calls.release, 1);
+});
+
+test('[RR-10] legacy cancel and control cancel settle provider failure identically', async () => {
+  async function settle(useControl: boolean) {
+    const { promise, resolve } = Promise.withResolvers<BackendResult>();
+    const backend = {
+      async start(): Promise<BackendHandle> {
+        return {
+          steer: async () => undefined,
+          abort: async () => undefined,
+          ...(useControl ? { control: async () => ({ state: 'accepted' as const, reason: 'CONTROL_ACCEPTED' }) } : {}),
+          result: promise,
+        };
+      },
+    };
+    const service = new SubagentService({ backend, cancelTimeoutMs: 5000 });
+    const run = service.create({ agent, task: 'cancel', mode: 'background', cwd: '/tmp' });
+    while (service.get(run.runId)?.state !== 'running') await new Promise((r) => setImmediate(r));
+    let settled: Promise<AgentRun>;
+    if (useControl) {
+      const receipt = await service.cancelExact({ runId: run.runId, attemptId: run.attemptId }, { commandId: 'rr10', onReceipt: () => undefined });
+      assert.equal(receipt.state, 'cancelling');
+      settled = service.wait(run.runId);
+    } else {
+      settled = service.cancel(run.runId);
+      while (service.get(run.runId)?.state !== 'cancelling') await new Promise((r) => setImmediate(r));
+    }
+    resolve({ error: 'provider failed', output: 'partial', cleanup: 'confirmed' });
+    return settled;
+  }
+  const legacy = await settle(false);
+  const control = await settle(true);
+  assert.deepEqual(
+    { state: legacy.state, error: legacy.error, output: legacy.output, cleanup: legacy.cleanup },
+    { state: control.state, error: control.error, output: control.output, cleanup: control.cleanup },
+  );
+  assert.equal(legacy.state, 'failed');
+  assert.equal(legacy.output, 'partial');
+});
+
+test('[RR-11] legacy inputPaths without a digest manifest fail closed before execution', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  const run = service.create({ agent, task: 'legacy-input', mode: 'background', cwd: '/tmp', inputPaths: ['/tmp/legacy-input.txt'] });
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'failed');
+  assert.match(settled.error ?? '', /INPUT_TAMPERED/);
+  assert.equal(fake.starts.length, 0);
 });

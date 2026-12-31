@@ -163,9 +163,16 @@ export class SdkRunBackend implements RunBackend {
         },
       }],
     });
-    const sessionManager = await (async () => {
+    await (async () => {
       try {
         await loader.reload();
+      } catch (error) {
+        // Extension loading may have executed module side effects; do not claim confirmed cleanup.
+        throw startupError(error instanceof Error ? error : String(error), 'unknown');
+      }
+    })();
+    const sessionManager = await (async () => {
+      try {
         const sessionDir = path.join(agentDir, 'subagents', 'sessions');
         return input.sessionPath === undefined
           ? SessionManager.create(input.cwd, sessionDir)

@@ -47,7 +47,7 @@ workspace.recoverClaim, workspace.close
 
 - Mutating methods require the current session epoch and, when an owner is active, its `controllerToken`; workspace operations and queued runs are bound to the owner and admitted controller generation.
 - `spawn` accepts `worktree: true`. `delegate` accepts `{ operationId (UUID), goal, mode, workspace?, tasks: [{ agent, task, name?, access: read|write, outputSchema?, inputs?, expectedAgentDigest? }] }`; request digests bind workspace id+generation, access, schema, and inputs.
-- `workspace.open(operationId, baseOid)` is idempotent per owner+operation; `closed` is terminal. `workspace.claim`/`releaseClaim` replay by operation id without reacquiring released permissions. `workspace.recoverClaim` requires owner, exact bound attempt, terminal state, and confirmed cleanup. `workspace.close` accepts `disposition: retain | remove_clean`; `remove_clean` refuses dirty trees, active claims, or delivered commits (`WORKSPACE_DIRTY`/`WORKSPACE_CLAIMED`).
+- `workspace.open(operationId, baseOid)` is idempotent per owner+operation; `closed` is terminal, and replaying `open` for a `ready` record whose root is missing/unregistered fails with `WORKSPACE_OPEN_FAILED` (recover via `workspace.close` replay). `workspace.claim`/`releaseClaim` replay by operation id without reacquiring released permissions. `workspace.recoverClaim` requires owner, exact bound attempt, terminal state, and confirmed cleanup. `workspace.close` accepts `disposition: retain | remove_clean`; `remove_clean` refuses dirty trees, active claims, or delivered commits (`WORKSPACE_DIRTY`/`WORKSPACE_CLAIMED`).
 - `hello.capabilities` advertises `exactAttempt`, `durableReceipt`, `genericSchema`, `ownerFence`, `readOnlyArtifactInput`, `managedWorkspace`, `managedArtifactInput`.
 
 ## Agent frontmatter
@@ -84,7 +84,7 @@ runId, attemptId, state, structuredOutput?, verdict?, recordedAt
 ## Execution evidence
 
 - Attempt results are strict envelopes: `{ version: 1, runId, attemptId, nonce, output?, structured?, error?, sessionPath?, usage?, cleanup?, modelInfo? }`; success envelopes require non-empty output and schema-valid `structured` matching `output`.
-- Terminal attempt snapshots are immutable. Only cleanup evidence may upgrade monotonically; late result content and late tool events never rewrite formal terminal output/state.
+- Terminal attempt snapshots are immutable. Only cleanup evidence may upgrade monotonically; late result content and late tool events never rewrite formal terminal output/state. Accepted cancel (`cancelling`) settles a successful/no-error result as `cancelled` without adopting output; a genuine provider error settles as `failed` and is adopted consistently across live, control, reattach, and restart recovery.
 - Backend results report cleanup `confirmed` only after verified disposal/exit; unproven cleanup keeps the capacity slot `unknown` until confirmed.
-- `resume`/`follow_up` re-verify staged input digests before dispatch; modified staged bytes fail with `INPUT_TAMPERED`.
+- `resume`/`follow_up` re-verify staged input digests before dispatch; modified staged bytes fail with `INPUT_TAMPERED`, and legacy input paths without a digest manifest fail closed before dispatch.
 - Reuse requires a matching workspace content fingerprint (tracked diff plus untracked files excluding `node_modules/` and `.git/`) and a schema-valid source result.

@@ -43,6 +43,7 @@ export interface AccessClaim {
   state: 'active' | 'released';
   readonly acquiredAt: number;
   releasedAt?: number;
+  releaseOperationId?: string;
 }
 
 export type WorkspaceErrorCode =
@@ -141,20 +142,25 @@ export class ManagedWorkspaces {
       this.writeRecord(intent);
       return undefined;
     });
-    if (existing !== undefined && existing.state === 'ready') return { record: existing, created: false };
+    const listed = (target: string): boolean => git(this.repoRoot, ['worktree', 'list', '--porcelain']).includes(target);
+    if (existing !== undefined && existing.state === 'ready') {
+      if (!existsSync(existing.canonicalRoot) || !listed(existing.canonicalRoot)) {
+        throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `workspace root is missing or not registered: ${existing.canonicalRoot}`);
+      }
+      return { record: existing, created: false };
+    }
     if (existing !== undefined && existing.state === 'closed') {
       throw new WorkspaceError('WORKSPACE_CLOSED', `workspace ${workspaceId} is closed; open a new operation`);
     }
 
-    const listed = () => git(this.repoRoot, ['worktree', 'list', '--porcelain']).includes(root);
-    if (!listed()) {
+    if (!listed(root)) {
       if (existsSync(root) && readdirSync(root).length > 0) throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `workspace path exists but is not a registered worktree: ${root}`);
       if (existsSync(root)) rmSync(root, { recursive: true, force: true });
       try {
         ensurePrivateDir(this.paths.worktreesRoot);
         git(this.repoRoot, ['worktree', 'add', '--detach', root, input.baseOid]);
       } catch {
-        if (!listed()) throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `git worktree add failed for ${root}`);
+        if (!listed(root)) throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `git worktree add failed for ${root}`);
       }
     }
     const record = withRuntimeLock(this.agentDir, () => {
@@ -225,6 +231,13 @@ export class ManagedWorkspaces {
         this.writeClaim(next);
         return { claim: next, token };
       }
+      const priorOperation = this.listClaims(input.ref.workspaceId).find((claim) => claim.operationId === input.operationId && claim.ownerRef === input.ownerRef);
+      if (priorOperation !== undefined) {
+        if (priorOperation.state === 'released') throw new WorkspaceError('CLAIM_CONFLICT', `claim operation ${input.operationId} was already released; use a new operationId`);
+        if (priorOperation.access !== input.access || priorOperation.controllerGeneration !== input.controllerGeneration || (priorOperation.subjectRef ?? null) !== (input.subjectRef ?? null)) {
+          throw new WorkspaceError('CLAIM_CONFLICT', `operation ${input.operationId} already owns a different claim`);
+        }
+      }
       if (input.access === 'write' && active.length > 0) throw new WorkspaceError('CLAIM_CONFLICT', 'write access requires an exclusive workspace');
       if (input.access === 'read' && active.some((claim) => claim.access === 'write')) throw new WorkspaceError('CLAIM_CONFLICT', 'workspace has an active writer');
       const token = randomUUID();
@@ -261,20 +274,36 @@ export class ManagedWorkspaces {
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
       if (input.ownerRef !== undefined && record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
+      const allClaims = this.listClaims(input.ref.workspaceId);
       const prior = this.readClaimOperation(input.ref.workspaceId, 'release', opKey);
       if (prior !== undefined) {
         if (prior.requestDigest !== digest) throw new WorkspaceError('CLAIM_CONFLICT', `release operation ${input.operationId} was recorded with different parameters`);
-        const claim = this.listClaims(input.ref.workspaceId).find((entry) => entry.claimRef === prior.claimRef);
+        const claim = allClaims.find((entry) => entry.claimRef === prior.claimRef);
         if (claim === undefined) throw new WorkspaceError('CORRUPT_WORKSPACE', `release operation ${input.operationId} references a missing claim`);
+        if (claim.state === 'active') {
+          // Crash after intent write but before claim transition: finish the idempotent release.
+          if (claim.tokenHash !== tokenHash) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match the recorded release intent');
+          const completed: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now(), releaseOperationId: input.operationId };
+          this.writeClaim(completed);
+          return completed;
+        }
         return claim;
       }
-      const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
+      const active = allClaims.filter((claim) => claim.state === 'active');
       const claim = active.find((candidate) => candidate.tokenHash === tokenHash);
-      if (claim === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match an active claim');
+      if (claim === undefined) {
+        // Crash prefix where the release receipt was not written yet: a matching released token is historical success.
+        const historical = allClaims.find((candidate) => candidate.state === 'released' && candidate.tokenHash === tokenHash && candidate.releaseOperationId === input.operationId);
+        if (historical === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match an active claim');
+        if (historical.workspaceGeneration !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'claim belongs to another workspace generation');
+        this.writeClaimOperation(input.ref.workspaceId, 'release', opKey, input.operationId, digest, historical.claimRef);
+        return historical;
+      }
       if (claim.workspaceGeneration !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'claim belongs to another workspace generation');
-      const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
+      // Write-ahead intent before mutating the claim so every crash prefix converges on replay.
+      this.writeClaimOperation(input.ref.workspaceId, 'release', opKey, input.operationId, digest, claim.claimRef);
+      const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now(), releaseOperationId: input.operationId };
       this.writeClaim(released);
-      this.writeClaimOperation(input.ref.workspaceId, 'release', opKey, input.operationId, digest, released.claimRef);
       return released;
     });
   }
@@ -304,7 +333,7 @@ export class ManagedWorkspaces {
       if (claim.subjectRef !== `${evidence.runId}/${evidence.attemptId}`) {
         throw new WorkspaceError('RECOVERY_UNPROVEN', 'claim is not bound to the exact attempt in the recovery evidence');
       }
-      const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
+      const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now(), releaseOperationId: input.operationId };
       this.writeClaim(released);
       return released;
     });
@@ -328,14 +357,23 @@ export class ManagedWorkspaces {
       if (blocking.length > 0) throw new WorkspaceError('WORKSPACE_CLAIMED', 'workspace still has active claims');
       if (finalClaim !== undefined) this.writeClaim({ ...finalClaim, state: 'released', releasedAt: Date.now() });
       if (input.disposition === 'remove_clean') {
-        const status = git(record.canonicalRoot, ['status', '--porcelain=v1', '--untracked-files=all']).trim();
-        if (status.length > 0) throw new WorkspaceError('WORKSPACE_DIRTY', 'workspace has uncommitted or untracked changes');
-        const head = git(record.canonicalRoot, ['rev-parse', 'HEAD']).trim();
-        if (head !== record.baseOid) throw new WorkspaceError('WORKSPACE_DIRTY', 'workspace has undelivered commits');
-        try {
-          git(this.repoRoot, ['worktree', 'remove', record.canonicalRoot]);
-        } catch {
-          throw new WorkspaceError('CLOSE_FAILED', `git worktree remove failed: ${record.canonicalRoot}`);
+        if (existsSync(record.canonicalRoot)) {
+          // Include ignored files: gitignored outputs are still undelivered user data.
+          const status = git(record.canonicalRoot, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored=matching']).trim();
+          if (status.length > 0) throw new WorkspaceError('WORKSPACE_DIRTY', 'workspace has uncommitted, untracked or ignored data');
+          const head = git(record.canonicalRoot, ['rev-parse', 'HEAD']).trim();
+          if (head !== record.baseOid) throw new WorkspaceError('WORKSPACE_DIRTY', 'workspace has undelivered commits');
+          try {
+            git(this.repoRoot, ['worktree', 'remove', record.canonicalRoot]);
+          } catch {
+            throw new WorkspaceError('CLOSE_FAILED', `git worktree remove failed: ${record.canonicalRoot}`);
+          }
+        } else {
+          // Crash prefix recovery: tree may already be physically removed before the record was marked closed.
+          const listed = git(this.repoRoot, ['worktree', 'list', '--porcelain']);
+          if (listed.split('\n').some((line) => line === `worktree ${record.canonicalRoot}`)) {
+            throw new WorkspaceError('CLOSE_FAILED', `workspace path is missing but still registered: ${record.canonicalRoot}`);
+          }
         }
       }
       const closed: WorkspaceRecord = { ...record, state: 'closed', updatedAt: Date.now() };

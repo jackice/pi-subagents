@@ -124,8 +124,19 @@ export class OwnerStore {
     return withRuntimeLockRetry(this.agentDir, () => {
       const existing = this.readStored(input.ownerRef);
       if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
-      if (existing.state === 'active') throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} is still active`);
       if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
+      const sameAcquire = existing.acquireOperationId === input.operationId && existing.nonce === input.nonce;
+      if (existing.state === 'released' && sameAcquire) {
+        throw new OwnerError('OWNER_RELEASED', `acquire operation ${input.operationId} was already released; use a new operationId`);
+      }
+      if (existing.state === 'active') {
+        if (!sameAcquire) throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} is still active`);
+        // Lost-ACK recovery for the same acquire generation: rotate the controller token without advancing generation.
+        const token = randomUUID();
+        const record: StoredOwner = { ...existing, tokenHash: hashToken(token), updatedAt: Date.now() };
+        this.write(record);
+        return { record: this.publicRecord(record), token, created: false };
+      }
       const token = randomUUID();
       const record: StoredOwner = {
         ...existing,

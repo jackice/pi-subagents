@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -248,6 +248,94 @@ test('[RR-04] released claim operations cannot be reacquired by replay; release 
       (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT',
     );
     workspaces.releaseAccess({ operationId: 'release-b', ref, claimToken: fresh.token, ownerRef: 'session-1' });
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[RR-01b] release replay converges from claim-released-without-receipt and intent-without-claim prefixes', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-release-crash-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-crash-rel', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const acquired = workspaces.acquireAccess({ operationId: 'claim-crash', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    // Prefix A: claim already released but release operation receipt lost.
+    const firstRelease = workspaces.releaseAccess({ operationId: 'release-crash', ref, claimToken: acquired.token, ownerRef: 'session-1' });
+    const opDir = path.join(workspaces.paths.claimsRoot, 'operations', ref.workspaceId, 'release');
+    for (const name of readdirSync(opDir)) rmSync(path.join(opDir, name));
+    const replayA = workspaces.releaseAccess({ operationId: 'release-crash', ref, claimToken: acquired.token, ownerRef: 'session-1' });
+    assert.equal(replayA.state, 'released');
+    assert.equal(replayA.claimRef, firstRelease.claimRef);
+    // Prefix B: release intent exists but claim is still active (crash before claim write); replay must complete release.
+    const second = workspaces.acquireAccess({ operationId: 'claim-crash-2', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    const released2 = workspaces.releaseAccess({ operationId: 'release-crash-2', ref, claimToken: second.token, ownerRef: 'session-1' });
+    // Move claim file back to active to simulate crash after intent but before claim write.
+    const claimFile = path.join(workspaces.paths.claimsRoot, ref.workspaceId, `${released2.claimRef}.json`);
+    const activeClaim = JSON.parse(readFileSync(claimFile, 'utf8')) as Record<string, unknown>;
+    delete activeClaim.releasedAt;
+    activeClaim.state = 'active';
+    writeFileSync(claimFile, JSON.stringify(activeClaim));
+    const replayB = workspaces.releaseAccess({ operationId: 'release-crash-2', ref, claimToken: second.token, ownerRef: 'session-1' });
+    assert.equal(replayB.state, 'released');
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 0);
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[RR-02] remove_clean refuses ignored user data and recovers a removed-tree crash prefix', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-ignored-'));
+  try {
+    execFileSync('git', ['-C', env.dir, 'config', 'core.excludesFile', '/dev/null']);
+    writeFileSync(path.join(env.dir, '.gitignore'), 'ignored-output/\n');
+    execFileSync('git', ['-C', env.dir, 'add', '.gitignore']);
+    execFileSync('git', ['-C', env.dir, 'commit', '-qm', 'ignore']);
+    const baseOid = execFileSync('git', ['-C', env.dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-ignored', ownerRef: 'session-1', baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    mkdirSync(path.join(record.canonicalRoot, 'ignored-output'), { recursive: true });
+    writeFileSync(path.join(record.canonicalRoot, 'ignored-output', 'artifact.txt'), 'USER RESULT\n');
+    assert.throws(
+      () => workspaces.close({ operationId: 'close-ignored', ref, disposition: 'remove_clean', ownerRef: 'session-1' }),
+      (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_DIRTY',
+    );
+    assert.equal(existsSync(path.join(record.canonicalRoot, 'ignored-output', 'artifact.txt')), true, 'ignored output must not be deleted');
+    rmSync(path.join(record.canonicalRoot, 'ignored-output'), { recursive: true, force: true });
+    // Simulate crash after physical removal but before the record was marked closed.
+    execFileSync('git', ['-C', env.dir, 'worktree', 'remove', record.canonicalRoot]);
+    const closed = workspaces.close({ operationId: 'close-ignored', ref, disposition: 'remove_clean', ownerRef: 'session-1' });
+    assert.equal(closed.state, 'closed');
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});
+
+test('[RR-10] open replay of a ready workspace with a physically missing root fails closed and close replay recovers', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-open-missing-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const opened = workspaces.open({ operationId: 'op-open-missing', ownerRef: 'session-1', baseOid: env.baseOid });
+    execFileSync('git', ['-C', env.dir, 'worktree', 'remove', opened.record.canonicalRoot]);
+    assert.equal(existsSync(opened.record.canonicalRoot), false);
+    assert.throws(
+      () => workspaces.open({ operationId: 'op-open-missing', ownerRef: 'session-1', baseOid: env.baseOid }),
+      (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_OPEN_FAILED',
+    );
+    const closed = workspaces.close({
+      operationId: 'close-recover-missing',
+      ref: { workspaceId: opened.record.workspaceId, generation: opened.record.generation },
+      disposition: 'remove_clean',
+      ownerRef: 'session-1',
+    });
+    assert.equal(closed.state, 'closed');
   } finally {
     rmSync(agentDir, { recursive: true, force: true });
     env.cleanup();

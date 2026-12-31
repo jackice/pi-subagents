@@ -1220,3 +1220,36 @@ test('[RR-08b] workspace.close remove_clean refuses dirty trees and removes clea
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[RR-04] owner.acquire lost-ACK replay through facade returns a valid token without advancing generation', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-rr04-'));
+  try {
+    const { OwnerStore: OwnerStoreClass } = await import('../../src/storage/owner-store.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const owners = new OwnerStoreClass(agentDir);
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      owners,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('owner.open', { operationId: 'op-open', nonce: 'n1' });
+    const openToken = (opened.result as { token: string }).token;
+    await h.request('owner.release', { token: openToken });
+    const acquired = await h.requestWithId('acquire-1', 'owner.acquire', { operationId: 'op-acquire', nonce: 'n2' });
+    assert.equal(acquired.ok, true, JSON.stringify(acquired.error));
+    const firstToken = (acquired.result as { token: string }).token;
+    assert.equal((acquired.result as { generation: number }).generation, 2);
+    const replay = await h.requestWithId('acquire-1', 'owner.acquire', { operationId: 'op-acquire', nonce: 'n2' });
+    assert.equal(replay.ok, true, JSON.stringify(replay.error));
+    const replayToken = (replay.result as { token: string }).token;
+    assert.equal((replay.result as { generation: number }).generation, 2);
+    assert.notEqual(replayToken, firstToken);
+    assert.equal(owners.authenticate('test-session', replayToken), true);
+    assert.equal(owners.authenticate('test-session', firstToken), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

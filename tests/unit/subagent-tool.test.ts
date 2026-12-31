@@ -10,6 +10,7 @@ import { ControlStore } from '../../src/storage/control-store.ts';
 import { OwnerStore } from '../../src/storage/owner-store.ts';
 import { SubagentService, type BackendHandle, type BackendInput, type BackendResult } from '../../src/runtime/subagent-service.ts';
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
+import { sha256Hex } from '../../src/runtime/identity.ts';
 
 const WORKER = '---\nname: worker\ndescription: Work\ntools: read\n---\nWork.\n';
 const WRITER = '---\nname: writer\ndescription: Write\ntools: read,edit\n---\nWrite.\n';
@@ -775,10 +776,13 @@ test('[DR-02] resume inherits the source effective tool/access/schema spec (no s
     }).find((agent) => agent.id === 'writer');
     assert.ok(writerDef);
     const effective = { ...writerDef, tools: ['read'] as readonly string[] };
+    const stagedInput = path.join(env.dir, 'staged-input.txt');
+    await writeFile(stagedInput, 'staged evidence\n', 'utf8');
+    const inputDigests = [{ path: stagedInput, sha256: sha256Hex('staged evidence\n'), files: 1, kind: 'file' as const }];
     const created = env.service.create({
       agent: effective, task: 'first', mode: 'foreground', cwd: env.workDir,
       sessionId: 'test-session', branchId: 'entry-1',
-      access: 'read', genericSchema: true, inputPaths: ['/tmp/staged-input.txt'],
+      access: 'read', genericSchema: true, inputPaths: [stagedInput], inputDigests,
     });
     while (env.fake.handles.length === 0) await new Promise((r) => setTimeout(r, 5));
     env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/session.jsonl', cleanup: 'confirmed' as const });
@@ -791,7 +795,7 @@ test('[DR-02] resume inherits the source effective tool/access/schema spec (no s
     assert.ok(resumedInput);
     assert.deepEqual([...resumedInput.agent.tools], ['read'], 'resume must not regain edit from the role definition');
     assert.equal(resumedInput.genericSchema, true, 'generic schema must be inherited');
-    assert.deepEqual(resumedInput.inputPaths, ['/tmp/staged-input.txt'], 'staged input roots must be inherited');
+    assert.deepEqual(resumedInput.inputPaths, [stagedInput], 'staged input roots must be inherited');
     assert.equal(resumedInput.runId, created.runId, 'resume keeps runId and creates a new attempt');
     assert.notEqual(resumedInput.attemptId, created.attemptId, 'resume derives a new attemptId');
     env.fake.handles[1]?.finish({ output: 'again', sessionPath: '/tmp/session.jsonl', cleanup: 'confirmed' });

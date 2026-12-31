@@ -131,3 +131,35 @@ test('[DR-04] closed owner cannot be reopened', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[RR-04b] owner.acquire lost-ACK replay recovers the current generation token; released replay cannot reacquire', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-acquire-lost-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    store.release({ ownerRef: 'session-1', token: first.token as string });
+    const acquired = store.acquire({ ownerRef: 'session-1', operationId: 'op-acquire', nonce: 'nonce-2' });
+    assert.equal(acquired.record.generation, 2);
+    const replay = store.acquire({ ownerRef: 'session-1', operationId: 'op-acquire', nonce: 'nonce-2' });
+    assert.equal(replay.record.generation, 2, 'lost-ACK replay must not advance generation');
+    assert.equal(replay.record.state, 'active');
+    assert.ok(replay.token);
+    assert.notEqual(replay.token, acquired.token);
+    assert.equal(store.authenticate('session-1', replay.token as string), true);
+    assert.equal(store.authenticate('session-1', acquired.token as string), false);
+    assert.throws(
+      () => store.acquire({ ownerRef: 'session-1', operationId: 'other-op', nonce: 'nonce-3' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_ACTIVE',
+    );
+    store.release({ ownerRef: 'session-1', token: replay.token as string });
+    assert.throws(
+      () => store.acquire({ ownerRef: 'session-1', operationId: 'op-acquire', nonce: 'nonce-2' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_RELEASED',
+      'historical acquire replay after release must not create a new generation',
+    );
+    const next = store.acquire({ ownerRef: 'session-1', operationId: 'op-next', nonce: 'nonce-4' });
+    assert.equal(next.record.generation, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
