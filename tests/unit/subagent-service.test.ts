@@ -1348,3 +1348,192 @@ test('[T06] restored claim failure diagnostic is preserved after capacity releas
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[U02] pending terminal keeps late confirmed cleanup and settles only after lock release', async () => {
+  const { spawn } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-u02-'));
+  const lockModule = fileURLToPath(new URL('../../src/runtime/lock.ts', import.meta.url));
+  const childScript = `import { withRuntimeLockRetry } from ${JSON.stringify(lockModule)};\nimport { readFileSync } from 'node:fs';\nwithRuntimeLockRetry(process.argv[1], () => { process.stdout.write('LOCKED\\n'); readFileSync(0); });\n`;
+  let child: ReturnType<typeof spawn> | undefined;
+  try {
+    const store = new RunStore(dir);
+    const capacity = new GlobalCapacity(dir, 2);
+    const otherRef = { runId: 'other-run', attemptId: 'other-attempt' };
+    const otherToken = capacity.reserve(otherRef);
+    assert.ok(otherToken);
+    const fake = controlledBackend();
+    let firstFailure: (() => void) | undefined;
+    const failedOnce = new Promise<void>((resolve) => { firstFailure = resolve; });
+    let settledCalls = 0;
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      capacity,
+      cancelTimeoutMs: 20,
+      onBeforeStart: (run) => store.save(run, { index: false }),
+      onUpdate: (run) => { store.save(run); },
+      onPersist: (run) => {
+        try { return store.save(run); }
+        catch (error) { firstFailure?.(); throw error; }
+      },
+      onSettled: () => { settledCalls += 1; },
+    });
+    const run = service.create({ agent, task: 'cancel-pending', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    child = spawn(process.execPath, ['--input-type=module', '-e', childScript, dir], { stdio: ['pipe', 'pipe', 'inherit'] });
+    await new Promise<void>((resolve, reject) => {
+      child?.stdout?.on('data', (chunk: Buffer) => { if (chunk.toString().includes('LOCKED')) resolve(); });
+      child?.on('error', reject);
+    });
+    let waitSettled = false;
+    const waitPromise = service.wait(run.runId).then((value) => { waitSettled = true; return value; }, (error) => { waitSettled = true; throw error; });
+    const cancelPromise = service.cancel(run.runId).catch(() => undefined);
+    await failedOnce;
+    await new Promise((r) => setTimeout(r, 40));
+    fake.handles[0]?.finish({ output: 'late success', cleanup: 'confirmed' });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(waitSettled, false);
+    assert.equal(settledCalls, 0);
+    assert.equal(new RunStore(dir).get(run.runId, run.attemptId)?.state, 'running');
+    child.stdin?.end();
+    await new Promise<void>((resolve) => child?.on('exit', () => resolve()));
+    child = undefined;
+    const settled = await waitPromise;
+    await cancelPromise;
+    assert.notEqual(settled.state, 'succeeded');
+    assert.equal(settled.cleanup, 'confirmed');
+    assert.equal(settledCalls, 1);
+    const disk = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(disk?.cleanup, 'confirmed');
+    assert.notEqual(disk?.state, 'succeeded');
+    while (capacity.list().some((slot) => slot.ref.runId === run.runId)) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(capacity.get(otherRef)?.token, otherToken.token);
+  } finally {
+    if (child !== undefined) {
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[U03] transient ENOSPC is retried automatically and settles once without restarting execution', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-u03-'));
+  try {
+    const store = new RunStore(dir);
+    const capacity = new GlobalCapacity(dir, 1);
+    const fake = controlledBackend();
+    let persistCalls = 0;
+    let settledCalls = 0;
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      capacity,
+      onBeforeStart: (run) => store.save(run, { index: false }),
+      onPersist: (run) => {
+        persistCalls += 1;
+        if (!run.runId.startsWith('u03') && !run.task.includes('ENOSPC')) return store.save(run);
+        // Terminal commit for the U03 attempt fails with transient ENOSPC once; progress writes succeed.
+        if (run.state === 'succeeded' && persistCalls >= 2) {
+          throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+        }
+        return store.save(run);
+      },
+      onSettled: () => { settledCalls += 1; },
+    });
+    let failOnce = true;
+    const service2 = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      capacity,
+      onBeforeStart: (run) => store.save(run, { index: false }),
+      onUpdate: (run) => { store.save(run); },
+      onPersist: (run) => {
+        if (run.state === 'succeeded' && failOnce) {
+          failOnce = false;
+          throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+        }
+        return store.save(run);
+      },
+      onSettled: () => { settledCalls += 1; },
+    });
+    void service;
+    const run = service2.create({ agent, task: 'ENOSPC', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    fake.handles[0]?.finish({ output: 'U03_OK', cleanup: 'confirmed' });
+    const settled = await service2.wait(run.runId);
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(settled.output, 'U03_OK');
+    assert.equal(settled.cleanup, 'confirmed');
+    assert.equal(settledCalls, 1);
+    assert.equal(fake.starts.length, 1);
+    const disk = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(disk?.state, 'succeeded');
+    assert.equal(disk?.output, 'U03_OK');
+    while (capacity.list().length > 0) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(capacity.list().length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[U03b] persistent terminal persistence failure recovers automatically after storage heals without re-execution', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-u03b-'));
+  try {
+    const store = new RunStore(dir);
+    const capacity = new GlobalCapacity(dir, 1);
+    const fake = controlledBackend();
+    let broken = true;
+    let settledCalls = 0;
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      capacity,
+      onBeforeStart: (run) => store.save(run, { index: false }),
+      onUpdate: (run) => { store.save(run); },
+      onPersist: (run) => {
+        if (run.state === 'succeeded' && broken) {
+          throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+        }
+        return store.save(run);
+      },
+      onSettled: () => { settledCalls += 1; },
+    });
+    const run = service.create({ agent, task: 'ENOSPC persistent', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    fake.handles[0]?.finish({ output: 'RECOVERED', cleanup: 'confirmed' });
+    await assert.rejects(() => service.wait(run.runId), /PERSISTENCE_PENDING/u);
+    assert.equal(settledCalls, 0);
+    assert.equal(fake.starts.length, 1);
+    const before = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(before?.state, 'running');
+    assert.notEqual(before?.state, 'succeeded');
+    broken = false;
+    await waitFor(() => new RunStore(dir).get(run.runId, run.attemptId)?.state === 'succeeded', 3500);
+    const settled = await service.wait(run.runId);
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(settled.output, 'RECOVERED');
+    assert.equal(settled.cleanup, 'confirmed');
+    assert.equal(settledCalls, 1);
+    assert.equal(fake.starts.length, 1);
+    while (capacity.list().length > 0) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(capacity.list().length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

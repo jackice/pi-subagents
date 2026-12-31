@@ -478,7 +478,7 @@ interface Job {
   slotReleaseDeferred?: boolean | undefined;
 }
 
-const MAX_TERMINAL_PERSIST_ATTEMPTS = 10;
+const MAX_TERMINAL_PERSIST_ATTEMPTS = 7;
 const MAX_TERMINAL_SLOW_RETRY_MS = 1000;
 
 export class SubagentRuntimeError extends Error {
@@ -994,6 +994,10 @@ export class SubagentService {
   }
 
   private applyLateCleanup(job: Job, cleanup?: 'confirmed' | 'unknown'): void {
+    if (cleanup === 'confirmed' && job.pendingTerminal !== undefined) {
+      // Cleanup evidence is monotonic even while the terminal outcome awaits durable persistence.
+      job.pendingTerminal.cleanup = 'confirmed';
+    }
     if (cleanup !== 'confirmed' || job.run.cleanup === 'confirmed' || !this.isTerminal(job)) return;
     job.run.cleanup = 'confirmed';
     job.run.revision += 1;
@@ -1013,6 +1017,11 @@ export class SubagentService {
   }
 
   private settleFromResult(job: Job, result: BackendResult): void {
+    if (job.pendingTerminal !== undefined) {
+      // Keep the locked terminal intent; only merge monotonic cleanup evidence into the pending proposal.
+      if (result.cleanup === 'confirmed') job.pendingTerminal.cleanup = 'confirmed';
+      return;
+    }
     if (this.isTerminal(job)) {
       this.applyLateCleanup(job, result.cleanup);
       return;
@@ -2022,7 +2031,8 @@ export class SubagentService {
       let proposal = copyRun(desired);
       returned = this.onPersist?.(proposal);
       for (let rebase = 0; returned !== undefined && !isTerminalRunState(returned.state) && rebase < 3; rebase += 1) {
-        proposal = { ...copyRun(desired), revision: Math.max(desired.revision, returned.revision + 1) };
+        // The rebase must target the authority's current revision so expectedRevision CAS can succeed.
+        proposal = { ...copyRun(desired), revision: returned.revision + 1 };
         returned = this.onPersist?.(copyRun(proposal));
       }
     } catch (error) {
@@ -2036,14 +2046,14 @@ export class SubagentService {
         this.finishTerminal(job, final);
         return;
       }
-      if ((code === 'LOCK_HELD' || code === 'RUNTIME_BUSY') && attempt < MAX_TERMINAL_PERSIST_ATTEMPTS) {
+      if (attempt < MAX_TERMINAL_PERSIST_ATTEMPTS) {
         this.scheduleTerminalRetry(job, desired, attempt + 1);
         return;
       }
       this.rejectPendingTerminal(
         job,
         new SubagentRuntimeError(`PERSISTENCE_PENDING: terminal outcome was not persisted: ${detail}`, 'PERSISTENCE_PENDING', code ?? undefined),
-        code === 'LOCK_HELD' || code === 'RUNTIME_BUSY',
+        true,
       );
       return;
     }

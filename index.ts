@@ -696,8 +696,8 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   // 只有状态转移/清理/错误变化才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
   // 去重签名只在写入成功后推进，写入不确定性（DURABILITY_UNCERTAIN）的标记可在重试时落盘。
   const persistRun = createPersistTransition(store);
-  function persistTransition(run: AgentRun, force = false): AgentRun {
-    const result = persistRun.commit(run, force);
+  function persistTransition(run: AgentRun, force = false, options: { expectedRevision?: number; trustedTerminal?: boolean } = {}): AgentRun {
+    const result = persistRun.commit(run, force, options);
     const authoritative = result.run;
     if (!result.written) return authoritative;
     const scope = currentAttemptScope(hudContext?.sessionManager);
@@ -745,7 +745,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       persistTransition(run);
       renderHud();
     },
-    onPersist: (run) => persistTransition(run, true),
+    onPersist: (run) => persistTransition(run, true, { trustedTerminal: ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state) }),
     onSettled: (run) => {
       persistedObservationStarts.delete(`${run.runId}/${run.attemptId}`);
       if (run.worktreeLease !== undefined && run.cleanup === 'confirmed') {
@@ -792,7 +792,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     if (run.mode !== 'background') {
       service.restore([run]);
       const restored = service.get(run.runId);
-      if (restored !== undefined) store.save(restored);
+      if (restored !== undefined) store.save(restored, { expectedRevision: run.revision });
       continue;
     }
     try {
@@ -820,12 +820,12 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           revision: run.revision + 1,
         };
         // Publish only the authoritative snapshot returned by the commit transaction.
-        const committed = store.commit(proposed).run;
+        const committed = store.commit(proposed, { trustedTerminal: true }).run;
         service.restore([committed]);
       } else if (attachment.kind === 'dead') {
         service.restore([run]);
         const restored = service.get(run.runId);
-        if (restored !== undefined) store.save(restored);
+        if (restored !== undefined) store.save(restored, { expectedRevision: run.revision });
       } else if (attachment.kind === 'unknown') {
         service.registerUnknown(run, attachment.reason);
       }

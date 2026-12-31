@@ -179,9 +179,10 @@ export class RunStore {
 
   /**
    * Commit one attempt snapshot and return the authoritative post-transaction snapshot.
-   * Conflict/current receipts carry the snapshot currently on disk, never the stale incoming memory copy.
+   * Ordinary writes are snapshot CAS transactions carrying their read revision; trusted terminal results
+   * reduce the current authority while preserving authoritative resource references.
    */
-  commit(run: AgentRun, options: { index?: boolean } = {}): RunCommitReceipt {
+  commit(run: AgentRun, options: { index?: boolean; expectedRevision?: number; trustedTerminal?: boolean } = {}): RunCommitReceipt {
     assertSafeId(run.runId, 'runId');
     assertSafeId(run.attemptId, 'attemptId');
     this.ensureLoaded();
@@ -191,7 +192,16 @@ export class RunStore {
     withRuntimeLockRetry(this.agentDir, () => {
       const disk = this.readAttemptFromDisk(run.runId, run.attemptId);
       const existing = disk ?? this.cache.get(key);
-      const resolved = resolvePersisted(existing, run);
+      const expected = options.expectedRevision;
+      if (expected !== undefined) {
+        if (existing === undefined ? expected !== 0 : existing.revision !== expected) {
+          const current = existing ?? run;
+          if (existing !== undefined) this.cache.set(key, copyRun(existing));
+          receipt = { status: 'conflict', run: copyRun(current) };
+          return;
+        }
+      }
+      const resolved = resolvePersisted(existing, run, options.trustedTerminal === true);
       if (resolved.run === undefined) {
         const current = existing ?? run;
         this.cache.set(key, copyRun(current));
@@ -211,7 +221,7 @@ export class RunStore {
     return receipt as RunCommitReceipt;
   }
 
-  save(run: AgentRun, options: { index?: boolean } = {}): AgentRun {
+  save(run: AgentRun, options: { index?: boolean; expectedRevision?: number; trustedTerminal?: boolean } = {}): AgentRun {
     return this.commit(run, options).run;
   }
 
@@ -552,7 +562,22 @@ interface PersistedResolution {
  * Terminal content is immutable; cancel intent cannot regress to running or succeed;
  * only verified cleanup evidence upgrades monotonically on an existing terminal record.
  */
-function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): PersistedResolution {
+function preserveAuthority(existing: AgentRun, merged: AgentRun): AgentRun {
+  const next = copyRun(merged);
+  if (existing.reservation !== undefined) next.reservation = { ...existing.reservation };
+  if (existing.workspaceRef !== undefined) next.workspaceRef = { ...existing.workspaceRef };
+  if (existing.workspaceClaimRef !== undefined) next.workspaceClaimRef = existing.workspaceClaimRef;
+  if (existing.ownerGeneration !== undefined) next.ownerGeneration = existing.ownerGeneration;
+  if (existing.lastTool !== undefined) next.lastTool = existing.lastTool;
+  if (existing.sessionId !== undefined) next.sessionId = existing.sessionId;
+  if (existing.branchId !== undefined) next.branchId = existing.branchId;
+  // Preserve quota/resource identity fields from the authoritative record.
+  next.queuedAt = existing.queuedAt;
+  next.startedAt = existing.startedAt ?? next.startedAt;
+  return next;
+}
+
+function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun, trustedTerminal = false): PersistedResolution {
   if (existing === undefined) return { status: 'committed', run: incoming };
   if (isTerminalState(existing.state)) {
     if (incoming.state !== existing.state) return { status: 'conflict' };
@@ -588,8 +613,15 @@ function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): P
     if (incoming.revision === existing.revision) return { status: 'current' };
     return { status: 'committed', run: incoming };
   }
-  // Ordinary snapshot CAS must never let a stale restore inference replace newer authority.
-  if (incoming.revision < existing.revision) return { status: 'conflict' };
+  if (!trustedTerminal) {
+    // An untrusted terminal proposal must advance past the current authority revision;
+    // equal or older snapshots (including stale recovery inference) are rejected by CAS.
+    if (incoming.revision <= existing.revision) return { status: 'conflict' };
+    if (existing.state === 'cancelling' && incoming.state === 'succeeded') {
+      return { status: 'committed', run: preserveAuthority(existing, { ...incoming, state: 'cancelled', output: undefined, structured: undefined, error: undefined, revision: Math.max(existing.revision + 1, incoming.revision) }) };
+    }
+    return { status: 'committed', run: preserveAuthority(existing, { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) }) };
+  }
   if (existing.state === 'cancelling' && incoming.state === 'succeeded') {
     const cancelled: AgentRun = {
       ...existing,
@@ -601,12 +633,9 @@ function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): P
       endedAt: incoming.endedAt ?? Date.now(),
       revision: Math.max(existing.revision + 1, incoming.revision),
     };
-    return { status: 'committed', run: cancelled };
+    return { status: 'committed', run: preserveAuthority(existing, cancelled) };
   }
-  if (existing.state === 'cancelling') {
-    return { status: 'committed', run: { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) } };
-  }
-  return { status: 'committed', run: { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) } };
+  return { status: 'committed', run: preserveAuthority(existing, { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) }) };
 }
 
 function compareAttempts(left: AgentRun, right: AgentRun): number {

@@ -27,3 +27,21 @@ test('[P1-04] atomicWriteFile reports DURABILITY_UNCERTAIN after rename when the
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[P1-04] failure before rename leaves the target untouched and cleans its temp file', async () => {
+  const dir = await mkdtemp(path.join(realpathSync(tmpdir()), 'atomic-before-rename-'));
+  const target = path.join(dir, 'run.json');
+  try {
+    const { mkdirSync, readdirSync } = await import('node:fs');
+    mkdirSync(target);
+    assert.throws(() => atomicWriteFile(target, '{"state":"succeeded"}'), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.notEqual((error as { code?: string }).code, 'DURABILITY_UNCERTAIN');
+      return true;
+    });
+    assert.deepEqual(readdirSync(dir), ['run.json'], 'temporary file must be removed before rename');
+    assert.equal((await import('node:fs')).statSync(target).isDirectory(), true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

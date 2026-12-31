@@ -534,3 +534,47 @@ test('[T04] stale restore inference cannot overwrite newer running authority or 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[U01] expectedRevision CAS rejects adjacent and larger stale restore snapshots; matching commit succeeds', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-u01-'));
+  try {
+    for (const runningRevision of [2, 3, 10]) {
+      const runId = `u01-${runningRevision}`;
+      const attemptId = 'a1';
+      const base: AgentRun = {
+        ...run, runId, attemptId, state: 'queued', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 1,
+      };
+      new RunStore(dir).save(base);
+      new RunStore(dir).save({
+        ...base, state: 'running', startedAt: 2, revision: runningRevision, reservation: { slot: 1, token: `token-${runningRevision}` }, lastTool: 'read',
+      }, { expectedRevision: 1 });
+      const inferred: AgentRun = {
+        ...base, state: 'interrupted', cleanup: 'unknown', error: 'parent session ended before completion', endedAt: 3, revision: 2,
+      };
+      const receipt = new RunStore(dir).commit(inferred);
+      assert.equal(receipt.status, 'conflict', `rev ${runningRevision}`);
+      assert.equal(receipt.run.state, 'running');
+      assert.equal(receipt.run.revision, runningRevision);
+      assert.deepEqual(receipt.run.reservation, { slot: 1, token: `token-${runningRevision}` });
+      assert.equal(receipt.run.lastTool, 'read');
+      const disk = new RunStore(dir).get(runId, attemptId);
+      assert.equal(disk?.state, 'running');
+      assert.equal(disk?.revision, runningRevision);
+      assert.deepEqual(disk?.reservation, { slot: 1, token: `token-${runningRevision}` });
+    }
+    const legal: AgentRun = {
+      ...run, runId: 'u01-legal', attemptId: 'a1', state: 'queued', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 1,
+    };
+    new RunStore(dir).save(legal);
+    const committed = new RunStore(dir).commit({ ...legal, state: 'running', startedAt: 2, revision: 2 }, { expectedRevision: 1 });
+    assert.equal(committed.status, 'committed');
+    assert.equal(committed.run.state, 'running');
+    const wrong = new RunStore(dir).commit({ ...legal, state: 'succeeded', output: 'X', cleanup: 'confirmed', revision: 3 }, { expectedRevision: 1 });
+    assert.equal(wrong.status, 'conflict');
+    const legalDisk = new RunStore(dir).get('u01-legal', 'a1');
+    assert.equal(legalDisk?.state, 'running');
+    assert.equal(legalDisk?.revision, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
