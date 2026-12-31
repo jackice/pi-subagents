@@ -182,7 +182,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     return { admission, members: lookup.receipt.members.map((member) => ({ runId: member.runId, attemptId: member.attemptId })) };
   };
 
-  const spawn = (ctx: ExtensionContext, params: Record<string, unknown>, requestIdRaw: string): AgentRun => {
+  const spawn = (ctx: ExtensionContext, params: Record<string, unknown>, requestIdRaw: string, controllerToken?: string): AgentRun => {
     const agent = findAgent(definitions(ctx), params.agent);
     const task = textParam(params.task, 'task', 64 * 1024);
     const mode = (params.mode ?? 'background') as RunMode;
@@ -220,6 +220,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestId: requestIdRaw,
         operationId: requestIdRaw,
         ownerRef: sessionId ?? 'unknown-session',
+        ...(controllerToken === undefined ? {} : { controllerToken }),
         requestDigest,
         goal: task.length > 1024 ? `${task.slice(0, 1021)}…` : task,
         mode,
@@ -382,6 +383,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestId: delegateRequest.operationId,
         operationId: delegateRequest.operationId,
         ownerRef: sessionId,
+        ...(controllerToken === undefined ? {} : { controllerToken }),
         requestDigest,
         ...(inputRoots.length === 0 ? {} : { inputRoots }),
         goal: delegateRequest.goal,
@@ -434,7 +436,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     if (method === 'spawn') {
       strictKeys(params, ['agent', 'task', 'mode', 'outputSchema', 'worktree'], 'spawn params');
       assertMutationOwner(params);
-      return serialize(spawn(ctx, params, requestIdRaw));
+      return serialize(spawn(ctx, params, requestIdRaw, controllerToken));
     }
     if (method === 'spawnMany') {
       strictKeys(params, ['tasks', 'mode'], 'spawnMany params');
@@ -479,6 +481,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       }
       const admitted = deps.service.admitBatch({
         delegationId, requestId: requestIdRaw, operationId: requestIdRaw, ownerRef: sessionId ?? 'unknown-session', requestDigest, goal: 'Delegated tasks', mode,
+        ...(controllerToken === undefined ? {} : { controllerToken }),
         owner: ownerOf(ctx),
         items: inputs,
       }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
@@ -560,6 +563,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestId,
         operationId: requestId,
         ownerRef: sessionId ?? 'unknown-session',
+        ...(controllerToken === undefined ? {} : { controllerToken }),
         requestDigest,
         goal: `resume ${previous.runId}`.slice(0, 1024),
         mode,
@@ -642,11 +646,25 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
       const ownerRecord = deps.owners?.read(ownerRef);
       if (ownerRecord !== undefined && ownerRecord.state !== 'active') throw new ApiError('FORBIDDEN', `owner ${ownerRef} is ${ownerRecord.state}, not active`);
+      const authorizeWorkspace = (expectedGeneration?: number): void => {
+        const owners = deps.owners;
+        if (owners === undefined) return;
+        // Runs inside the workspace runtime lock so owner release/acquire/close cannot interleave with the mutation.
+        const current = owners.read(ownerRef);
+        if (current === undefined) return;
+        if (current.state !== 'active') throw new ApiError('FORBIDDEN', `owner ${ownerRef} is ${current.state}, not active`);
+        if (controllerToken === undefined || !owners.authenticate(ownerRef, controllerToken)) {
+          throw new ApiError('FORBIDDEN', 'active owner requires a matching controllerToken for workspace mutations');
+        }
+        if (expectedGeneration !== undefined && current.generation !== expectedGeneration) {
+          throw new ApiError('FORBIDDEN', `owner generation changed from ${expectedGeneration} to ${current.generation}`);
+        }
+      };
       if (method === 'workspace.open') {
         strictKeys(params, ['operationId', 'baseOid'], 'workspace.open params');
         const operationId = textParam(params.operationId, 'operationId', 128);
         const baseOid = textParam(params.baseOid, 'baseOid', 128);
-        const opened = workspaces.open({ operationId, ownerRef, baseOid });
+        const opened = workspaces.open({ operationId, ownerRef, baseOid }, { authorize: () => authorizeWorkspace(ownerRecord?.generation) });
         return { workspaceRef: { workspaceId: opened.record.workspaceId, generation: opened.record.generation }, root: opened.record.canonicalRoot, created: opened.created };
       }
       if (method === 'workspace.inspect') {
@@ -688,7 +706,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const recovered = workspaces.recoverClaim({
           operationId, ref, claimRef, ownerRef,
           evidence: { runId: evidenceRunId, attemptId: evidenceAttemptId, terminal: true, cleanup: 'confirmed' },
-        });
+        }, { authorize: () => authorizeWorkspace(ownerRecord?.generation) });
         return { recovered: recovered !== undefined, claimRef, state: recovered?.state };
       }
       if (method === 'workspace.claim' || method === 'workspace.releaseClaim') {
@@ -702,7 +720,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
             operationId, ref: { workspaceId, generation: params.generation as number }, access: params.access, ownerRef,
             controllerGeneration: ownerRecord?.generation ?? 1,
             ...(typeof params.subjectRef === 'string' ? { subjectRef: textParam(params.subjectRef, 'subjectRef', 128) } : {}),
-          });
+          }, { authorize: () => authorizeWorkspace(ownerRecord?.generation) });
           const workspaceRecord = workspaces.inspect({ workspaceId, generation: params.generation as number }, ownerRef).record;
           const receipt = {
             version: 1,
@@ -724,7 +742,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
         if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
         const claimToken = textParam(params.claimToken, 'claimToken', 256);
-        const released = workspaces.releaseAccess({ operationId, ref: { workspaceId, generation: params.generation as number }, claimToken, ownerRef });
+        const released = workspaces.releaseAccess({ operationId, ref: { workspaceId, generation: params.generation as number }, claimToken, ownerRef }, { authorize: () => authorizeWorkspace(ownerRecord?.generation) });
         return { claimRef: released.claimRef, state: released.state };
       }
       strictKeys(params, ['operationId', 'workspaceId', 'generation', 'disposition'], 'workspace.close params');
@@ -735,7 +753,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         throw new ApiError('INVALID_REQUEST', 'disposition must be retain or remove_clean');
       }
       const disposition = params.disposition === 'remove_clean' ? 'remove_clean' : 'retain';
-      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition, ownerRef });
+      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition, ownerRef }, { authorize: () => authorizeWorkspace(ownerRecord?.generation) });
       return { workspaceId: record.workspaceId, generation: record.generation, state: record.state };
     }
     if (method.startsWith('owner.')) {

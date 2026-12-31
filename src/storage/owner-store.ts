@@ -41,6 +41,7 @@ export type OwnerErrorCode =
   | 'OWNER_UNKNOWN'
   | 'OWNER_BUSY'
   | 'OWNER_OPERATION_CONFLICT'
+  | 'OWNER_MIGRATION_REQUIRED'
   | 'CORRUPT_OWNER';
 
 export class OwnerError extends Error {
@@ -68,6 +69,8 @@ type OwnerOperations = Record<string, OwnerOperationEntry>;
 interface StoredOwner extends OwnerRecord {
   readonly tokenHash: string | null;
   readonly operations: OwnerOperations;
+  /** True for pre-history schema records; new control acquisitions must fail closed until a new owner/epoch is initialized. */
+  readonly legacy?: boolean;
 }
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
@@ -137,6 +140,7 @@ export class OwnerStore {
         return { record: this.publicRecord(record), token, created: true };
       }
       if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
+      if (existing.legacy === true) throw new OwnerError('OWNER_MIGRATION_REQUIRED', `owner ${input.ownerRef} predates operation history; initialize a new ownerRef/epoch`);
       const key = operationKey('open', input.operationId);
       const prior = existing.operations[key];
       if (prior !== undefined) {
@@ -176,6 +180,7 @@ export class OwnerStore {
       const existing = this.readStored(input.ownerRef);
       if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
       if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
+      if (existing.legacy === true) throw new OwnerError('OWNER_MIGRATION_REQUIRED', `owner ${input.ownerRef} predates operation history; initialize a new ownerRef/epoch`);
       const key = operationKey('acquire', input.operationId);
       const prior = existing.operations[key];
       if (prior !== undefined) {
@@ -313,7 +318,7 @@ export class OwnerStore {
   }
 
   private publicRecord(stored: StoredOwner): OwnerRecord {
-    const { tokenHash: _tokenHash, operations: _operations, ...record } = stored;
+    const { tokenHash: _tokenHash, operations: _operations, legacy: _legacy, ...record } = stored;
     return record;
   }
 
@@ -334,6 +339,7 @@ export class OwnerStore {
     if (typeof value.nonce !== 'string' || typeof value.openOperationId !== 'string') throw new OwnerError('CORRUPT_OWNER', 'owner identity is invalid');
     if (value.state === 'active' && typeof value.tokenHash !== 'string') throw new OwnerError('CORRUPT_OWNER', 'active owner has no token hash');
     if (typeof value.createdAt !== 'number' || typeof value.updatedAt !== 'number') throw new OwnerError('CORRUPT_OWNER', 'owner timestamps are invalid');
+    const legacy = value.legacy === true || value.operations === undefined;
     const operations: OwnerOperations = {};
     if (value.operations !== undefined) {
       if (typeof value.operations !== 'object' || value.operations === null || Array.isArray(value.operations)) {
@@ -370,6 +376,7 @@ export class OwnerStore {
       updatedAt: value.updatedAt,
       tokenHash: typeof value.tokenHash === 'string' ? value.tokenHash : null,
       operations,
+      ...(legacy ? { legacy: true } : {}),
     };
   }
 

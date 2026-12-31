@@ -1290,3 +1290,65 @@ test('[R10] facade rejects historical owner.acquire replays and accepts a new op
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[S01/S02] workspace claim revalidates owner token and active state inside the workspace lock', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-s01-'));
+  try {
+    const { ManagedWorkspaces } = await import('../../src/worktree/managed.ts');
+    const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 's01@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'S01'], { cwd: root });
+    await writeFile(path.join(root, 'a.txt'), 'base');
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
+    const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
+    const owners = new OwnerStore(agentDir);
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      owners, workspaces,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const owner = owners.open({ ownerRef: 'test-session', operationId: 's01-open', nonce: 'n1' });
+    const opened = workspaces.open({ operationId: 's01-ws', ownerRef: 'test-session', baseOid });
+    const ref = { workspaceId: opened.record.workspaceId, generation: opened.record.generation };
+    const originalAcquire = workspaces.acquireAccess.bind(workspaces);
+    let hook: (() => void) | undefined;
+    workspaces.acquireAccess = (input, options) => {
+      const current = hook;
+      hook = undefined;
+      current?.();
+      return originalAcquire(input, options);
+    };
+    // S01: release + acquire another generation between facade check and claim commit.
+    let nextToken = '';
+    hook = () => {
+      owners.release({ ownerRef: 'test-session', token: owner.token as string });
+      nextToken = owners.acquire({ ownerRef: 'test-session', operationId: 's01-acq-2', nonce: 'n2' }).token as string;
+    };
+    const race1 = await h.request('workspace.claim', {
+      operationId: 's01-claim-1', workspaceId: ref.workspaceId, generation: ref.generation, access: 'write',
+    }, { controllerToken: owner.token });
+    assert.equal(race1.ok, false, JSON.stringify(race1));
+    assert.equal(workspaces.inspect(ref, 'test-session').claims.filter((entry) => entry.state === 'active').length, 0);
+    // S02: release + close owner between facade check and claim commit.
+    hook = () => {
+      owners.release({ ownerRef: 'test-session', token: nextToken });
+      owners.close({ ownerRef: 'test-session', token: nextToken });
+    };
+    const race2 = await h.request('workspace.claim', {
+      operationId: 's01-claim-2', workspaceId: ref.workspaceId, generation: ref.generation, access: 'write',
+    }, { controllerToken: nextToken });
+    assert.equal(race2.ok, false, JSON.stringify(race2));
+    assert.equal(owners.read('test-session')?.state, 'closed');
+    assert.equal(workspaces.inspect(ref, 'test-session').claims.filter((entry) => entry.state === 'active').length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -1020,3 +1020,123 @@ test('[R07b] restored terminal cleanup-confirmed attempt releases its previously
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[S03] late success against newer cancelling revision settles as cancelled, never non-terminal', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-s03-'));
+  try {
+    const storeA = new RunStore(dir);
+    const storeB = new RunStore(dir);
+    const fake = controlledBackend();
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      onBeforeStart: (run) => storeA.save(run, { index: false }),
+      onPersist: (run) => storeA.save(run),
+    });
+    const run = service.create({ agent, task: 'late', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    const live = service.get(run.runId);
+    assert.ok(live);
+    storeB.save({ ...live, state: 'cancelling', cleanup: 'pending', revision: live.revision + 10 });
+    storeB.save({ ...live, state: 'cancelling', cleanup: 'pending', revision: live.revision + 20 });
+    fake.handles[0]?.finish({ output: 'late success', cleanup: 'confirmed' });
+    const settled = await service.wait(run.runId);
+    const disk = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(settled.state, 'cancelled');
+    assert.equal(settled.output, undefined);
+    assert.equal(settled.cleanup, 'confirmed');
+    assert.equal(disk?.state, 'cancelled');
+    assert.equal(disk?.output, undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[S03b] a terminal proposal whose authority stays non-terminal is never resolved as settled', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({
+    backend: fake.backend,
+    onPersist: (run) => ({ ...run, state: 'running', cleanup: 'pending', endedAt: undefined, revision: run.revision }),
+  });
+  const run = service.create({ agent, task: 'pending', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => fake.handles.length === 1);
+  fake.handles[0]?.finish({ output: 'late', cleanup: 'confirmed' });
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'failed');
+  assert.equal(settled.cleanup, 'unknown');
+  assert.match(settled.error ?? '', /PERSISTENCE_CONFLICT/);
+});
+
+test('[S05] restored terminal capacity release retries transient lock failures and is idempotent', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-s05-'));
+  try {
+    const ref = { runId: 's05-run', attemptId: 's05-attempt' };
+    const capacity = new GlobalCapacity(dir, 1);
+    const held = capacity.reserve(ref);
+    assert.ok(held);
+    assert.equal(capacity.claim(ref, held.token, { pid: 999999, start: 'dead-controller' }), true);
+    const original = capacity.releaseAsync.bind(capacity);
+    let calls = 0;
+    capacity.releaseAsync = async (target, token, options) => {
+      calls += 1;
+      if (calls <= 4) throw Object.assign(new Error('runtime lock is held by another process'), { code: 'LOCK_HELD' });
+      return original(target, token, options);
+    };
+    const service = new SubagentService({ backend: { async start() { throw new Error('must not restart'); } }, capacity, agentDir: dir });
+    const run = {
+      runId: ref.runId, attemptId: ref.attemptId, agentId: 'worker', task: 'x', mode: 'background' as const, state: 'cancelled' as const,
+      cwd: '/tmp', tools: ['read'], queuedAt: 1, startedAt: 2, endedAt: 3, error: 'cancelled',
+      usage: { completeness: 'complete' as const }, cleanup: 'confirmed' as const, revision: 4,
+      reservation: { slot: held.slot, token: held.token },
+    };
+    service.restore([run]);
+    while (service.restoredCleanupDiagnostics().length === 0) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(capacity.list().length, 1, 'bounded retry exhaustion keeps the slot for a later restore');
+    service.restore([run]);
+    while (capacity.list().length > 0 || service.restoredCleanupDiagnostics().length > 0) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(calls >= 5, 'second restore must retry reconciliation');
+    assert.deepEqual(service.restoredCleanupDiagnostics(), []);
+    const callsAfterRelease = calls;
+    service.restore([run]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(calls, callsAfterRelease, 'already released slot must not be released again');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[S05b] restored terminal cleanup never releases a capacity slot owned by another token', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-s05b-'));
+  try {
+    const ref = { runId: 's05b-run', attemptId: 's05b-attempt' };
+    const capacity = new GlobalCapacity(dir, 1);
+    const held = capacity.reserve(ref);
+    assert.ok(held);
+    assert.equal(capacity.claim(ref, held.token, { pid: 999999, start: 'other-owner' }), true);
+    const service = new SubagentService({ backend: { async start() { throw new Error('must not restart'); } }, capacity, agentDir: dir });
+    service.restore([{
+      runId: ref.runId, attemptId: ref.attemptId, agentId: 'worker', task: 'x', mode: 'background', state: 'cancelled',
+      cwd: '/tmp', tools: ['read'], queuedAt: 1, startedAt: 2, endedAt: 3, error: 'cancelled',
+      usage: { completeness: 'complete' }, cleanup: 'confirmed', revision: 4,
+      reservation: { slot: held.slot, token: 'foreign-token' },
+    }]);
+    await new Promise((r) => setTimeout(r, 20));
+    const slots = capacity.list();
+    assert.equal(slots.length, 1);
+    assert.equal(slots[0]?.token, held.token);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -41,7 +41,7 @@ test('[P1-04] persist dedup only advances after a successful save and tracks cle
     assert.equal(persist(uncertain), true);
     const reloaded = new RunStore(agentDir).get(running.runId, running.attemptId);
     assert.equal(reloaded?.state, 'succeeded');
-    assert.equal(reloaded?.cleanup, 'unknown');
+    assert.equal(reloaded?.cleanup, 'confirmed', 'confirmed cleanup is monotonic even when a durability uncertainty marker is recorded');
     assert.match(reloaded?.error ?? '', /DURABILITY_UNCERTAIN/);
   } finally {
     await chmod(attemptDir, 0o700).catch(() => undefined);

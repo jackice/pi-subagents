@@ -5,7 +5,7 @@ import type { RunMode } from '../runtime/subagent-service.ts';
 import { RuntimePaths, type StorageGeneration } from '../runtime/paths.ts';
 import { StorageError, assertNotSymlink, assertSafeId, ensurePrivateDir, readJsonFile, writeOnceFile } from './atomic.ts';
 import { withRuntimeLockRetry } from '../runtime/lock.ts';
-import { OwnerStore } from './owner-store.ts';
+import { OwnerError, OwnerStore } from './owner-store.ts';
 import type { StagedInputDigest } from '../runtime/input-staging.ts';
 
 /** 单批最大成员数（已签收 4）。 */
@@ -96,13 +96,28 @@ export class AdmissionStore {
    * Atomic quota check + admission commit inside the shared runtime lock.
    * Pending committed admissions without a durable run record still occupy quota.
    */
-  commitWithQuota(record: AdmissionRecord, quota: { limit: number; used: () => number; residentIds?: () => ReadonlySet<string> }): CommitResult {
+  commitWithQuota(record: AdmissionRecord, quota: {
+    limit: number;
+    used: () => number;
+    residentIds?: () => ReadonlySet<string>;
+    ownerToken?: string;
+    ownerGeneration?: number;
+  }): CommitResult {
     return withRuntimeLockRetry(this.agentDir, () => {
       const ownerRef = record.owner.sessionId;
       if (ownerRef !== undefined) {
-        const owner = new OwnerStore(this.agentDir).read(ownerRef);
+        const ownerStore = new OwnerStore(this.agentDir);
+        const owner = ownerStore.read(ownerRef);
         if (owner !== undefined && owner.state !== 'active') {
           throw new StorageError(`owner ${ownerRef} is ${owner.state}; admission rejected`, owner.state === 'closed' ? 'OWNER_CLOSED' : 'OWNER_NOT_ACTIVE');
+        }
+        if (quota.ownerToken !== undefined) {
+          if (owner === undefined || owner.state !== 'active' || !ownerStore.authenticate(ownerRef, quota.ownerToken)) {
+            throw new OwnerError('OWNER_TOKEN', `active owner ${ownerRef} requires a matching controllerToken for admission`);
+          }
+        }
+        if (quota.ownerGeneration !== undefined && (owner === undefined || owner.generation !== quota.ownerGeneration)) {
+          throw new OwnerError('OWNER_TOKEN', `owner ${ownerRef} generation changed during admission`);
         }
       }
       const resident = quota.residentIds?.() ?? new Set<string>();

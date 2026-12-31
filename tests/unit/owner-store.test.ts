@@ -198,3 +198,37 @@ test('[R04/R10] historical acquire operations cannot revive across generations o
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[S06] legacy owner records without operation history fail closed until a new owner is initialized', async () => {
+  const { readdirSync, readFileSync, writeFileSync } = await import('node:fs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-legacy-'));
+  try {
+    const store = new OwnerStore(dir);
+    const opened = open(store);
+    store.release({ ownerRef: 'session-1', token: opened.token as string });
+    const second = store.acquire({ ownerRef: 'session-1', operationId: 'op-2', nonce: 'nonce-2' });
+    store.release({ ownerRef: 'session-1', token: second.token as string });
+    const third = store.acquire({ ownerRef: 'session-1', operationId: 'op-3', nonce: 'nonce-3' });
+    store.release({ ownerRef: 'session-1', token: third.token as string });
+    const root = path.join(dir, 'subagents', 'runtime-v2', 'owners');
+    const file = path.join(root, readdirSync(root)[0] as string);
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    delete raw.operations;
+    writeFileSync(file, JSON.stringify(raw));
+    const upgraded = new OwnerStore(dir);
+    assert.throws(
+      () => upgraded.acquire({ ownerRef: 'session-1', operationId: 'op-2', nonce: 'nonce-2' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_MIGRATION_REQUIRED',
+    );
+    assert.throws(
+      () => upgraded.acquire({ ownerRef: 'session-1', operationId: 'op-4', nonce: 'nonce-4' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_MIGRATION_REQUIRED',
+    );
+    assert.equal(upgraded.read('session-1')?.generation, 3, 'legacy record remains readable');
+    const fresh = upgraded.open({ ownerRef: 'session-2', operationId: 'op-new', nonce: 'n1' });
+    assert.equal(fresh.created, true);
+    assert.equal(upgraded.authenticate('session-2', fresh.token as string), true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

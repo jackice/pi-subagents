@@ -415,6 +415,10 @@ export interface AdmissionRequest {
   inputRoots?: readonly string[];
   /** 可信 owner 引用（真实 sessionId 或 opaque ownerRef）；缺省取 owner.sessionId。 */
   ownerRef?: string;
+  /** Active controller token validated inside the admission commit lock. */
+  controllerToken?: string;
+  /** Expected controller generation validated inside the admission commit lock. */
+  ownerGeneration?: number;
   owner?: AdmissionOwner;
   admissionId?: string;
   items: ReadonlyArray<RunInput & { name?: string }>;
@@ -505,6 +509,7 @@ export class SubagentService {
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pendingReleases = new Map<string, Job>();
   private readonly capacityContention = new Map<string, CapacityContentionDiagnostic>();
+  private readonly restoredCleanupIssues = new Map<string, string>();
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => AgentRun | void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -720,7 +725,13 @@ export class SubagentService {
     if (this.admissions !== undefined) {
       try {
         const residentIds = new Set([...this.jobs.values()].map((job) => `${job.run.runId}/${job.run.attemptId}`));
-        committedAdmission = this.admissions.commitWithQuota(record, { limit: this.maxQueued, used: () => this.queuedTotal(), residentIds: () => residentIds });
+        committedAdmission = this.admissions.commitWithQuota(record, {
+          limit: this.maxQueued,
+          used: () => this.queuedTotal(),
+          residentIds: () => residentIds,
+          ...(request.controllerToken === undefined ? {} : { ownerToken: request.controllerToken }),
+          ...(request.ownerGeneration === undefined ? {} : { ownerGeneration: request.ownerGeneration }),
+        });
       } catch (error) {
         if (error instanceof StorageError && error.code === 'QUEUE_FULL') throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
         const causeCode = error instanceof StorageError || error instanceof SubagentRuntimeError ? (error as { code?: string }).code : undefined;
@@ -982,7 +993,7 @@ export class SubagentService {
       job.run.revision -= 1;
       return;
     }
-    try { this.emit(job); } catch { /* UI callbacks must not change cleanup settlement */ }
+    try { this.emit(job, false); } catch { /* UI callbacks must not change cleanup settlement */ }
     try { this.onSettled?.(snapshot); } catch { /* UI callbacks must not change cleanup settlement */ }
     void this.releaseSlot(job, true).catch(() => undefined);
   }
@@ -1054,24 +1065,69 @@ export class SubagentService {
 
   restore(runs: readonly AgentRun[]): void {
     for (const saved of runs) {
-      if (this.jobs.has(saved.runId)) continue;
       const run = copyRun(saved);
-      if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) {
-        run.state = 'interrupted';
-        run.cleanup = 'unknown';
-        run.endedAt = Date.now();
-        run.error = 'parent session ended before completion';
-        run.revision += 1;
+      if (!this.jobs.has(run.runId)) {
+        if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) {
+          run.state = 'interrupted';
+          run.cleanup = 'unknown';
+          run.endedAt = Date.now();
+          run.error = 'parent session ended before completion';
+          run.revision += 1;
+        }
+        const { promise, resolve } = Promise.withResolvers<AgentRun>();
+        resolve(copyRun(run));
+        this.jobs.set(run.runId, { run, settled: promise, resolve, reject: () => undefined });
       }
-      const { promise, resolve } = Promise.withResolvers<AgentRun>();
-      resolve(copyRun(run));
-      this.jobs.set(run.runId, { run, settled: promise, resolve, reject: () => undefined });
+      // Repeated restore calls also retry reconciled terminal resources; release/recover are token/ref idempotent.
       if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) this.releaseRestoredTerminal(run);
     }
   }
 
+  /** Reconciliation diagnostics for restored terminal resources that could not be settled yet. */
+  restoredCleanupDiagnostics(): ReadonlyArray<{ runId: string; attemptId: string; error: string }> {
+    return [...this.restoredCleanupIssues.entries()].map(([key, error]) => {
+      const [runId = '', attemptId = ''] = key.split('/');
+      return { runId, attemptId, error };
+    });
+  }
+
+  private reconcileRestoredCapacity(runId: string, attemptId: string, token: string, retriesLeft = 3): void {
+    const capacity = this.capacity;
+    if (capacity === undefined) return;
+    const key = `${runId}/${attemptId}`;
+    const ref = { runId, attemptId };
+    void capacity.releaseAsync(ref, token).then((released) => {
+      if (released) {
+        this.restoredCleanupIssues.delete(key);
+        return;
+      }
+      const current = capacity.get(ref);
+      if (current === undefined || current.token !== token) {
+        this.restoredCleanupIssues.delete(key);
+        return;
+      }
+      if (retriesLeft <= 0) {
+        this.restoredCleanupIssues.set(key, 'capacity release did not remove the matching claimed slot');
+        return;
+      }
+      this.reconcileRestoredCapacity(runId, attemptId, token, retriesLeft - 1);
+    }, (error: unknown) => {
+      const current = capacity.get(ref);
+      if (current === undefined || current.token !== token) {
+        this.restoredCleanupIssues.delete(key);
+        return;
+      }
+      if (retriesLeft <= 0) {
+        this.restoredCleanupIssues.set(key, error instanceof Error ? error.message : String(error));
+        return;
+      }
+      this.reconcileRestoredCapacity(runId, attemptId, token, retriesLeft - 1);
+    });
+  }
+
   /** Reconcile durable resources left by a terminal attempt adopted after a controller crash/restart. */
   private releaseRestoredTerminal(run: AgentRun): void {
+    const issueKey = `${run.runId}/${run.attemptId}`;
     if (run.cleanup === 'confirmed' && this.agentDir !== undefined) {
       const leaseDir = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'lease');
       if (existsSync(path.join(leaseDir, 'controller.json'))) {
@@ -1079,8 +1135,8 @@ export class SubagentService {
           const store = new ControllerLeaseStore(leaseDir);
           const current = store.read();
           if (current !== undefined) store.release(current.leaseId);
-        } catch {
-          // A malformed or concurrently replaced lease is left for offline repair.
+        } catch (error) {
+          this.restoredCleanupIssues.set(issueKey, `lease: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
     }
@@ -1093,19 +1149,27 @@ export class SubagentService {
           ownerRef: run.sessionId,
           evidence: { runId: run.runId, attemptId: run.attemptId, terminal: true, cleanup: 'confirmed' },
         });
-      } catch {
-        // Claim remains for offline repair if exact recovery evidence cannot be applied here.
+      } catch (error) {
+        this.restoredCleanupIssues.set(issueKey, `claim: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     const reservation = run.reservation;
     if (this.capacity === undefined || reservation === undefined) return;
     const ref = { runId: run.runId, attemptId: run.attemptId };
     if (run.cleanup === 'confirmed') {
-      void this.capacity.releaseAsync(ref, reservation.token).catch(() => undefined);
+      const current = this.capacity.get(ref);
+      if (current === undefined) {
+        this.restoredCleanupIssues.delete(issueKey);
+        return;
+      }
+      if (current.token !== reservation.token) return;
+      this.reconcileRestoredCapacity(run.runId, run.attemptId, reservation.token);
       return;
     }
     if (this.capacity.get(ref)?.state === 'claimed') {
-      void this.capacity.markUnknownAsync(ref, reservation.token, `restored terminal ${run.state} has ${run.cleanup} cleanup`).catch(() => undefined);
+      void this.capacity.markUnknownAsync(ref, reservation.token, `restored terminal ${run.state} has ${run.cleanup} cleanup`).catch((error: unknown) => {
+        this.restoredCleanupIssues.set(issueKey, `capacity: ${error instanceof Error ? error.message : String(error)}`);
+      });
     }
   }
 
@@ -1410,7 +1474,7 @@ export class SubagentService {
       job.run.revision -= 1;
       throw new SubagentRuntimeError(`cleanup persistence failed: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED');
     }
-    this.emit(job);
+    this.emit(job, false);
     this.onSettled?.(snapshot);
     // 人工确认清理后按原 ref/token 幂等释放 retained unknown 槽（#10）。
     void this.releaseConfirmedSlot(job).catch(() => undefined);
@@ -1730,6 +1794,12 @@ export class SubagentService {
           ownerRef: job.run.sessionId ?? 'unknown-session',
           controllerGeneration: job.run.ownerGeneration ?? 1,
           subjectRef: `${job.run.runId}/${job.run.attemptId}`,
+        }, {
+          authorize: () => {
+            if (this.verifyOwnerGeneration === undefined || job.run.sessionId === undefined) return;
+            const rejection = this.verifyOwnerGeneration(job.run.sessionId, job.run.ownerGeneration ?? 1);
+            if (rejection !== undefined) throw new SubagentRuntimeError(`owner fence changed: ${rejection}`, 'OWNER_GENERATION_CHANGED');
+          },
         });
         job.workspaceClaim = claim;
         job.run.workspaceClaimRef = claim.claim.claimRef;
@@ -1853,10 +1923,31 @@ export class SubagentService {
     }
     job.run.revision += 1;
     let snapshot = copyRun(job.run);
+    const desired = copyRun(snapshot);
     try {
-      const returned = this.onPersist?.(snapshot);
-      const adopted = this.adoptPersisted(job, returned);
-      if (adopted !== undefined) snapshot = adopted;
+      let returned = this.onPersist?.(snapshot);
+      for (let attempt = 0; returned !== undefined && !isTerminalRunState(returned.state) && attempt < 3; attempt += 1) {
+        const rebased: AgentRun = {
+          ...desired,
+          revision: Math.max(desired.revision, returned.revision + 1),
+        };
+        returned = this.onPersist?.(copyRun(rebased));
+      }
+      if (returned !== undefined && !isTerminalRunState(returned.state)) {
+        // Never publish an unresolved non-terminal authority as a settled result.
+        this.adoptPersisted(job, returned);
+        job.run = {
+          ...copyRun(job.run),
+          state: 'failed',
+          cleanup: 'unknown',
+          error: `PERSISTENCE_CONFLICT: terminal outcome was not persisted; authoritative state is ${returned.state}`,
+          revision: returned.revision + 1,
+        };
+        snapshot = copyRun(job.run);
+      } else {
+        const adopted = this.adoptPersisted(job, returned);
+        if (adopted !== undefined) snapshot = adopted;
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       if (errorCodeOf(error) === FAILURE_CODES.durabilityUncertain) {
@@ -1873,7 +1964,7 @@ export class SubagentService {
       snapshot = copyRun(job.run);
     }
     job.resolve(snapshot);
-    try { this.emit(job); } catch { /* UI callbacks must not change run settlement */ }
+    try { this.emit(job, false); } catch { /* UI callbacks must not change run settlement */ }
     try { this.onSettled?.(snapshot); } catch { /* UI callbacks must not change run settlement */ }
   }
 
@@ -1881,8 +1972,8 @@ export class SubagentService {
     return isTerminalRunState(job.run.state);
   }
 
-  private emit(job: Job): void {
-    job.run.revision += 1;
+  private emit(job: Job, bumpRevision = true): void {
+    if (bumpRevision) job.run.revision += 1;
     const snapshot = copyRun(job.run);
     try { this.onUpdate?.(snapshot); } catch { /* UI callbacks must not change run state */ }
     if (this.attemptListeners.size === 0) return;

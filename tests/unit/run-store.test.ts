@@ -489,3 +489,20 @@ test('[R07] terminal interrupted/unknown upgrades only cleanup from verified res
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[S04] confirmed terminal cleanup cannot be downgraded by a higher-revision stale message', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-s04-'));
+  try {
+    const confirmed: AgentRun = { ...run, state: 'cancelled', output: undefined, error: 'cancelled', cleanup: 'confirmed', revision: 3 };
+    const store = new RunStore(dir);
+    store.save(confirmed);
+    const receipt = store.commit({ ...confirmed, cleanup: 'unknown', revision: 4 });
+    assert.equal(receipt.run.cleanup, 'confirmed');
+    assert.equal(receipt.run.revision, 3);
+    const disk = new RunStore(dir).get(confirmed.runId, confirmed.attemptId);
+    assert.equal(disk?.cleanup, 'confirmed');
+    assert.equal(disk?.revision, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

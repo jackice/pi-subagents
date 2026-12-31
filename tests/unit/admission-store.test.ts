@@ -137,3 +137,33 @@ test('[T03] committed admissions survive without the derived run index', async (
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[S01-admission] admission owner token is revalidated inside the atomic quota commit', async () => {
+  const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+  const { RuntimePaths } = await import('../../src/runtime/paths.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-token-'));
+  void RuntimePaths;
+  try {
+    const owners = new OwnerStore(dir);
+    const opened = owners.open({ ownerRef: 'session-1', operationId: 'open-1', nonce: 'n1' });
+    const oldToken = opened.token as string;
+    owners.release({ ownerRef: 'session-1', token: oldToken });
+    const next = owners.acquire({ ownerRef: 'session-1', operationId: 'acq-2', nonce: 'n2' });
+    const store = new AdmissionStore(dir);
+    const base = record({
+      admissionId: 'adm-token', requestId: 'req-token', requestDigest: 'digest-token', delegationId: 'del-token',
+      members: [{ index: 0, agentId: 'worker', runId: 'run-token', initialAttemptId: 'attempt-token', task: 't', cwd: '/tmp', tools: ['read'] }],
+    });
+    assert.throws(
+      () => store.commitWithQuota(base, { limit: 8, used: () => 0, ownerToken: oldToken, ownerGeneration: 1 }),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'OWNER_TOKEN',
+    );
+    const committed = store.commitWithQuota(
+      { ...base, admissionId: 'adm-token-2', requestId: 'req-token-2', requestDigest: 'digest-token-2', delegationId: 'del-token-2' },
+      { limit: 8, used: () => 0, ownerToken: next.token as string, ownerGeneration: 2 },
+    );
+    assert.equal(committed.created, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

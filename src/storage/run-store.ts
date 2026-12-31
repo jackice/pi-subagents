@@ -557,8 +557,18 @@ function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): P
   if (isTerminalState(existing.state)) {
     if (incoming.state !== existing.state) return { status: 'conflict' };
     if (incoming.revision < existing.revision) return { status: 'conflict' };
-    if (existing.cleanup === 'confirmed' && incoming.cleanup === 'confirmed') return { status: 'current' };
-    if (incoming.cleanup === 'confirmed' && existing.cleanup !== 'confirmed') {
+    if (existing.cleanup === 'confirmed') {
+      const uncertainty = (incoming.error ?? '').includes('DURABILITY_UNCERTAIN');
+      if (!uncertainty) return { status: 'current' };
+      const marker: AgentRun = {
+        ...existing,
+        ...(incoming.error === undefined ? {} : { error: incoming.error }),
+        revision: Math.max(existing.revision, incoming.revision),
+      };
+      if (marker.error === existing.error && marker.revision === existing.revision) return { status: 'current' };
+      return { status: 'committed', run: marker };
+    }
+    if (incoming.cleanup === 'confirmed') {
       return { status: 'committed', run: { ...existing, cleanup: 'confirmed', revision: Math.max(existing.revision, incoming.revision) } };
     }
     const next: AgentRun = {
@@ -578,7 +588,7 @@ function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): P
     if (incoming.revision === existing.revision) return { status: 'current' };
     return { status: 'committed', run: incoming };
   }
-  if (incoming.revision < existing.revision) return { status: 'conflict' };
+  // Terminal outcome settles the same attempt even if another writer advanced progress revision.
   if (existing.state === 'cancelling' && incoming.state === 'succeeded') {
     const cancelled: AgentRun = {
       ...existing,
@@ -595,7 +605,7 @@ function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): P
   if (existing.state === 'cancelling') {
     return { status: 'committed', run: { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) } };
   }
-  return { status: 'committed', run: incoming };
+  return { status: 'committed', run: { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) } };
 }
 
 function compareAttempts(left: AgentRun, right: AgentRun): number {
