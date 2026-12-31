@@ -32,7 +32,7 @@ export interface OwnerReceipt {
   readonly created: boolean;
 }
 
-export type OwnerErrorCode = 'OWNER_ACTIVE' | 'OWNER_CLOSED' | 'OWNER_RELEASED' | 'OWNER_TOKEN' | 'OWNER_UNKNOWN' | 'CORRUPT_OWNER';
+export type OwnerErrorCode = 'OWNER_ACTIVE' | 'OWNER_CLOSED' | 'OWNER_RELEASED' | 'OWNER_TOKEN' | 'OWNER_UNKNOWN' | 'OWNER_BUSY' | 'CORRUPT_OWNER';
 
 export class OwnerError extends Error {
   readonly code: OwnerErrorCode;
@@ -156,13 +156,16 @@ export class OwnerStore {
     });
   }
 
-  close(input: { ownerRef: string; token: string }): OwnerRecord {
+  close(input: { ownerRef: string; token: string; guard?: () => string | undefined }): OwnerRecord {
     return withRuntimeLockRetry(this.agentDir, () => {
       const existing = this.readStored(input.ownerRef);
       if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
       if (existing.state === 'closed') return this.publicRecord(existing);
       if (existing.state === 'active') throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} must be released before close`);
       if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'released owner token does not match');
+      // Busy check and close commit share one runtime lock with admission commits.
+      const busy = input.guard?.();
+      if (busy !== undefined) throw new OwnerError('OWNER_BUSY', busy);
       const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
       this.write(record);
       return this.publicRecord(record);

@@ -218,3 +218,38 @@ test('[DR-03] another owner cannot inspect, claim or release a workspace', () =>
     assert.equal(workspaces.inspect(ref, 'session-a').claims.filter((entry) => entry.state === 'active').length, 1);
   } finally { rmSync(agentDir, { recursive: true, force: true }); env.cleanup(); }
 });
+
+test('[RR-04] released claim operations cannot be reacquired by replay; release replays are idempotent', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-claim-op-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-claim-replay', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const acquired = workspaces.acquireAccess({ operationId: 'claim-a', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    const released = workspaces.releaseAccess({ operationId: 'release-a', ref, claimToken: acquired.token, ownerRef: 'session-1' });
+    assert.equal(released.state, 'released');
+    const releaseReplay = workspaces.releaseAccess({ operationId: 'release-a', ref, claimToken: acquired.token, ownerRef: 'session-1' });
+    assert.equal(releaseReplay.claimRef, acquired.claim.claimRef);
+    assert.equal(releaseReplay.state, 'released');
+    assert.throws(
+      () => workspaces.releaseAccess({ operationId: 'release-a', ref, claimToken: 'other-token', ownerRef: 'session-1' }),
+      (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT',
+    );
+    assert.throws(
+      () => workspaces.acquireAccess({ operationId: 'claim-a', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 }),
+      (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT',
+    );
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 0);
+    const fresh = workspaces.acquireAccess({ operationId: 'claim-b', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 1);
+    assert.throws(
+      () => workspaces.acquireAccess({ operationId: 'claim-b', ref, access: 'read', ownerRef: 'session-1', controllerGeneration: 1 }),
+      (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT',
+    );
+    workspaces.releaseAccess({ operationId: 'release-b', ref, claimToken: fresh.token, ownerRef: 'session-1' });
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});

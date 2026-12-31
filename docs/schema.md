@@ -1,21 +1,23 @@
 # Public schemas
 
-## `subagent` tool
+## `task` tool
 
 ```text
-action: list | run | status | wait | cancel | steer | resume | follow_up | parallel
-agent?: string
-task?: string
-mode?: foreground | background
-runId?: string
-message?: string
-tasks?: Array<{ agent: string; task: string; name?: string; nodeId?: string }>
-workspaceRef?: { workspaceId: string; generation: number }
+action: list | run | status | wait | cancel | steer | resume | follow_up
+goal?: string              # required for run
+mode?: foreground | background   # required for run; optional for resume/follow_up
+runId?: string             # status/wait/cancel/steer/resume/follow_up
+attemptId?: string         # exact-attempt selection for status/wait/cancel/steer/resume/follow_up
+message?: string           # steer
+tasks?: Array<{ agent: string; task: string; name?: string }>  # run: 1..4 items
+workspaceRef?: { workspaceId: string; generation: number }     # optional run target
 ```
 
 - `tools` frontmatter is mandatory for an agent.
-- Foreground runs return the terminal snapshot; background runs return the queued/running snapshot.
-- `parallel` rejects agents containing `edit`, `write`, or `bash`.
+- `run` foreground returns the terminal snapshot; background returns queued/running snapshots. Foreground wait cancellation persists a cancel command for each exact attempt and waits for settlement; a pre-aborted call performs no admission.
+- `resume`/`follow_up` inherit the source attempt's effective tools/access/schema/workspace/input roots (narrowing only), keep `runId`, and create a new `attemptId`. Reused virtual result handles cannot be followed up.
+- Mutating tasks require an independent worktree or managed `workspaceRef` (background and multi-item batches included). An active owner blocks mutating native Task dispatch without a controller token.
+- Result-envelope success requires normal turn completion (`stopReason=stop`), non-empty output, and schema match; `aborted`/`length`/`error`/`toolUse` never settle as success.
 
 ## Event bus facade
 
@@ -36,12 +38,17 @@ jackice:subagents:v2:reply:<callId>
 Methods:
 
 ```text
-hello, listAgents, spawn, spawnMany, list, inspect, wait, cancel, steer,
-reuse, resume, followUp, reattach, confirmCleanup, owner.open, owner.acquire,
-owner.release, owner.close, workspace.open, workspace.close
+hello, listAgents, spawn, spawnMany, delegate, getByOperation, list, inspect,
+wait, cancel, steer, reuse, resume, followUp, reattach, confirmCleanup,
+owner.open, owner.acquire, owner.release, owner.close,
+workspace.open, workspace.inspect, workspace.claim, workspace.releaseClaim,
+workspace.recoverClaim, workspace.close
 ```
 
-Owner checks apply to run-targeted methods. `spawn` accepts `worktree: true`.
+- Mutating methods require the current session epoch and, when an owner is active, its `controllerToken`; workspace operations and queued runs are bound to the owner and admitted controller generation.
+- `spawn` accepts `worktree: true`. `delegate` accepts `{ operationId (UUID), goal, mode, workspace?, tasks: [{ agent, task, name?, access: read|write, outputSchema?, inputs?, expectedAgentDigest? }] }`; request digests bind workspace id+generation, access, schema, and inputs.
+- `workspace.open(operationId, baseOid)` is idempotent per owner+operation; `closed` is terminal. `workspace.claim`/`releaseClaim` replay by operation id without reacquiring released permissions. `workspace.recoverClaim` requires owner, exact bound attempt, terminal state, and confirmed cleanup. `workspace.close` accepts `disposition: retain | remove_clean`; `remove_clean` refuses dirty trees, active claims, or delivered commits (`WORKSPACE_DIRTY`/`WORKSPACE_CLAIMED`).
+- `hello.capabilities` advertises `exactAttempt`, `durableReceipt`, `genericSchema`, `ownerFence`, `readOnlyArtifactInput`, `managedWorkspace`, `managedArtifactInput`.
 
 ## Agent frontmatter
 
@@ -72,4 +79,12 @@ nodeId, deliveryId, role, schemaSha256, correlation,
 runId, attemptId, state, structuredOutput?, verdict?, recordedAt
 ```
 
-Nodes append to `.pi/sdd/<deliveryId>/runtime-nodes.jsonl`.
+ Nodes append to `.pi/sdd/<deliveryId>/runtime-nodes.jsonl`.
+
+## Execution evidence
+
+- Attempt results are strict envelopes: `{ version: 1, runId, attemptId, nonce, output?, structured?, error?, sessionPath?, usage?, cleanup?, modelInfo? }`; success envelopes require non-empty output and schema-valid `structured` matching `output`.
+- Terminal attempt snapshots are immutable. Only cleanup evidence may upgrade monotonically; late result content and late tool events never rewrite formal terminal output/state.
+- Backend results report cleanup `confirmed` only after verified disposal/exit; unproven cleanup keeps the capacity slot `unknown` until confirmed.
+- `resume`/`follow_up` re-verify staged input digests before dispatch; modified staged bytes fail with `INPUT_TAMPERED`.
+- Reuse requires a matching workspace content fingerprint (tracked diff plus untracked files excluding `node_modules/` and `.git/`) and a schema-valid source result.

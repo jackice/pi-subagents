@@ -149,41 +149,84 @@ interface ScopeResult {
 }
 
 const INDEX_MAX_IDS = 100_000;
+const MAX_INDEXED_LINE_BYTES = 64 * 1024 * 1024;
+const INDEX_PREFIX_BYTES = 4096;
+
+class StaleIndexError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaleIndexError';
+  }
+}
+
+interface IndexEntry {
+  readonly offset: number;
+  readonly length: number;
+  readonly parentId: string | null;
+}
+
+interface OffsetIndex {
+  readonly entries: Map<string, IndexEntry>;
+  readonly truncated: boolean;
+}
 
 function offsetIndexFile(agentDir: string, canonical: string): string {
   return path.join(agentDir, 'subagents', 'runtime', 'transcript-offsets', `${createHash('sha256').update(canonical).digest('hex')}.json`);
 }
 
-/** 有界持久 offset index：增量扫描会话文件，记录 entry id → 行起始字节偏移。 */
-async function loadOffsetIndex(file: FileFingerprint, agentDir: string): Promise<Map<string, number>> {
+async function prefixHashOf(handle: { read: (buffer: Buffer, offset: number, length: number, position: number) => Promise<{ bytesRead: number }> }, size: number): Promise<string> {
+  const length = Math.min(INDEX_PREFIX_BYTES, size);
+  const buffer = Buffer.alloc(length);
+  if (length > 0) await handle.read(buffer, 0, length, 0);
+  return createHash('sha256').update(buffer.subarray(0, length)).digest('hex');
+}
+
+/** Bounded persistent offset index with entry metadata (offset, length, parentId) for attempt paging. */
+async function loadOffsetIndex(file: FileFingerprint, agentDir: string, rebuild = false): Promise<OffsetIndex> {
   const target = offsetIndexFile(agentDir, file.canonical);
-  const offsets = new Map<string, number>();
+  const entries = new Map<string, IndexEntry>();
   let completeThrough = 0;
-  try {
-    const stored = JSON.parse(await readFile(target, 'utf8')) as { version?: unknown; canonical?: unknown; dev?: unknown; ino?: unknown; completeThrough?: unknown; offsets?: unknown };
-    if (stored.version === 1 && stored.canonical === file.canonical && stored.dev === file.dev && stored.ino === file.ino
-      && typeof stored.completeThrough === 'number' && Number.isInteger(stored.completeThrough) && stored.completeThrough >= 0
-      && stored.completeThrough <= file.size && stored.offsets !== null && typeof stored.offsets === 'object') {
-      completeThrough = stored.completeThrough;
-      for (const [id, offset] of Object.entries(stored.offsets as Record<string, unknown>)) {
-        if (typeof offset === 'number' && Number.isInteger(offset) && offset >= 0) offsets.set(id, offset);
+  let truncated = false;
+  let storedPrefix = '';
+  if (!rebuild) {
+    try {
+      const stored = JSON.parse(await readFile(target, 'utf8')) as { version?: unknown; canonical?: unknown; dev?: unknown; ino?: unknown; completeThrough?: unknown; prefixHash?: unknown; truncated?: unknown; entries?: unknown };
+      if (stored.version === 2 && stored.canonical === file.canonical && stored.dev === file.dev && stored.ino === file.ino
+        && typeof stored.completeThrough === 'number' && Number.isInteger(stored.completeThrough) && stored.completeThrough >= 0
+        && stored.completeThrough <= file.size && typeof stored.prefixHash === 'string' && stored.entries !== null && typeof stored.entries === 'object') {
+        completeThrough = stored.completeThrough;
+        storedPrefix = stored.prefixHash;
+        truncated = stored.truncated === true;
+        for (const [id, value] of Object.entries(stored.entries as Record<string, unknown>)) {
+          if (value === null || typeof value !== 'object') continue;
+          const item = value as Record<string, unknown>;
+          if (typeof item.offset !== 'number' || !Number.isInteger(item.offset) || typeof item.length !== 'number' || !Number.isInteger(item.length) || item.length <= 0) continue;
+          const parentId = typeof item.parentId === 'string' ? item.parentId : null;
+          entries.set(id, { offset: item.offset, length: item.length, parentId });
+        }
       }
+    } catch {
+      // no index or corrupt -> rebuild
     }
-  } catch {
-    // 无索引或损坏 → 从头建立
   }
   const handle = await open(file.canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  let prefix = '';
+  let size = file.size;
   try {
     const info = await handle.stat({ bigint: true });
     if (!info.isFile() || String(info.dev) !== file.dev || String(info.ino) !== file.ino) {
       completeThrough = 0;
-      offsets.clear();
+      entries.clear();
+      truncated = false;
     }
-    const size = Number(info.size);
-    if (completeThrough > size) {
+    size = Number(info.size);
+    prefix = await prefixHashOf(handle, size);
+    if (completeThrough > size || (storedPrefix.length > 0 && storedPrefix !== prefix)) {
       completeThrough = 0;
-      offsets.clear();
+      entries.clear();
+      truncated = false;
     }
+    const beforeScan = completeThrough;
     let position = completeThrough;
     let pending = Buffer.alloc(0);
     let pendingStart = completeThrough;
@@ -200,10 +243,17 @@ async function loadOffsetIndex(file: FileFingerprint, agentDir: string): Promise
         const line = data.subarray(start, newline).toString('utf8');
         if (line.trim().length > 0) {
           try {
-            const id = recordId(JSON.parse(line) as unknown);
-            if (id !== undefined && !offsets.has(id) && offsets.size < INDEX_MAX_IDS) offsets.set(id, pendingStart + start);
+            const parsed = JSON.parse(line) as unknown;
+            const id = recordId(parsed);
+            if (id !== undefined && !entries.has(id)) {
+              if (entries.size < INDEX_MAX_IDS) {
+                entries.set(id, { offset: pendingStart + start, length: newline - start + 1, parentId: recordParent(parsed) });
+              } else {
+                truncated = true;
+              }
+            }
           } catch {
-            // 损坏行不进入索引，由窗口解析报告
+            // malformed line is reported by window parsing
           }
         }
         start = newline + 1;
@@ -212,19 +262,142 @@ async function loadOffsetIndex(file: FileFingerprint, agentDir: string): Promise
       pendingStart += start;
       completeThrough = pendingStart;
     }
+    const scanned = completeThrough !== beforeScan;
+    if (scanned || rebuild || storedPrefix !== prefix || storedPrefix.length === 0) {
+      try {
+        ensurePrivateDir(path.dirname(target));
+        atomicWriteFile(target, JSON.stringify({
+          version: 2, canonical: file.canonical, dev: file.dev, ino: file.ino,
+          prefixHash: prefix, completeThrough, truncated,
+          entries: Object.fromEntries(entries),
+        }));
+      } catch {
+        // index is a cache; write failure does not affect reads
+      }
+    }
   } finally {
     await handle.close();
   }
-  try {
-    ensurePrivateDir(path.dirname(target));
-    atomicWriteFile(target, JSON.stringify({ version: 1, canonical: file.canonical, dev: file.dev, ino: file.ino, completeThrough, offsets: Object.fromEntries(offsets) }));
-  } catch {
-    // 索引是缓存，写失败不影响读取
-  }
-  return offsets;
+  return { entries, truncated };
 }
 
-/** 找到某偏移开始的一行结束位置（限制搜索长度避免被超长行拖垮）。 */
+function capRecordText(record: unknown): unknown {
+  if (record === null || typeof record !== 'object') return record;
+  const entry = record as Record<string, unknown>;
+  const message = entry.message;
+  if (message === null || typeof message !== 'object') return record;
+  const msg = message as Record<string, unknown>;
+  if (typeof msg.content === 'string') {
+    msg.content = cap(msg.content, MAX_TEXT_BYTES);
+  } else if (Array.isArray(msg.content)) {
+    for (const block of msg.content) {
+      if (block !== null && typeof block === 'object') {
+        const value = block as Record<string, unknown>;
+        if (typeof value.text === 'string') value.text = cap(value.text, MAX_TEXT_BYTES);
+      }
+    }
+  }
+  return record;
+}
+
+/** Read one indexed line and verify it still belongs to the indexed id and parent. */
+async function readExactRecord(handle: { read: (buffer: Buffer, offset: number, length: number, position: number) => Promise<{ bytesRead: number }> }, id: string, entry: IndexEntry): Promise<unknown> {
+  if (entry.length > MAX_INDEXED_LINE_BYTES) throw new StaleIndexError(`indexed line too large for ${id}`);
+  const buffer = Buffer.alloc(entry.length);
+  const { bytesRead } = await handle.read(buffer, 0, entry.length, entry.offset);
+  if (bytesRead <= 0) throw new StaleIndexError(`indexed line unreadable for ${id}`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(buffer.subarray(0, bytesRead).toString('utf8'));
+  } catch {
+    throw new StaleIndexError(`indexed line is not JSON for ${id}`);
+  }
+  if (recordId(parsed) !== id || (recordParent(parsed) ?? null) !== entry.parentId) {
+    throw new StaleIndexError(`indexed line identity mismatch for ${id}`);
+  }
+  return capRecordText(parsed);
+}
+
+interface IndexedSlice {
+  readonly records: readonly unknown[];
+  readonly omitted: boolean;
+  readonly startOffset: number;
+}
+
+async function readIndexedSlice(file: FileFingerprint, options: TranscriptReadOptions, limitRecords: number, index: OffsetIndex): Promise<IndexedSlice | undefined> {
+  const start = options.startAnchor;
+  const target = options.currentAnchor ?? options.endAnchor;
+  let leaf: string | undefined;
+  if (typeof target === 'string') {
+    leaf = target;
+  } else if (target === undefined || target === null) {
+    let last: string | undefined;
+    for (const id of index.entries.keys()) last = id;
+    leaf = last;
+  }
+  if (leaf === undefined || !index.entries.has(leaf)) return undefined;
+  const chain: string[] = [];
+  const seen = new Set<string>();
+  let current: string | null | undefined = leaf;
+  let reachedStart = false;
+  while (current !== null && current !== undefined) {
+    if (typeof start === 'string' && current === start) {
+      reachedStart = true;
+      break;
+    }
+    if (start === null && current === undefined) break;
+    if (seen.has(current)) return undefined;
+    seen.add(current);
+    const entry = index.entries.get(current);
+    if (entry === undefined) return undefined;
+    chain.push(current);
+    const parent = entry.parentId;
+    if (parent === null) {
+      if (start === null) {
+        reachedStart = true;
+      }
+      current = undefined;
+      break;
+    }
+    current = parent;
+  }
+  if (!reachedStart) return undefined;
+  chain.reverse();
+  if (chain.length === 0) {
+    return { records: [], omitted: false, startOffset: 0 };
+  }
+  const selectedCount = Math.min(chain.length, limitRecords);
+  const omitted = chain.length > selectedCount;
+  const firstSelectedIndex = chain.length - selectedCount;
+  const selected = new Set(chain.slice(firstSelectedIndex));
+  const startOffset = index.entries.get(chain[firstSelectedIndex] as string)?.offset ?? 0;
+  const records: unknown[] = [];
+  const handle = await open(file.canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const info = await handle.stat({ bigint: true });
+    if (String(info.dev) !== file.dev || String(info.ino) !== file.ino) throw new StaleIndexError('transcript was replaced while reading');
+    if (options.startAnchor === null || startOffset > 0) {
+      const headerEnd = await lineEndOffset(file.canonical, 0, file.size, 64 * 1024);
+      const headerRead = await readLineRange(file, 0, headerEnd);
+      for (const record of headerRead.records) {
+        if (recordType(record) === 'session') records.push(record);
+      }
+    }
+    for (const id of chain) {
+      const entry = index.entries.get(id) as IndexEntry;
+      if (selected.has(id)) {
+        records.push(await readExactRecord(handle, id, entry));
+      } else {
+        records.push({ type: 'omitted', id, parentId: entry.parentId });
+      }
+    }
+  } finally {
+    await handle.close();
+  }
+  return { records, omitted, startOffset };
+}
+
+/** Find end offset of a line starting at offset (bounded search). */
 async function lineEndOffset(canonical: string, offset: number, size: number, searchLimit = 1024 * 1024): Promise<number> {
   const handle = await open(canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
@@ -394,31 +567,26 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
   let sliceWarnings: string[] = [];
   let sliceStart = 0;
   let indexedSlice = false;
+  let omittedOlder = false;
   if (options.sessionOnly !== true && file.size > maxBytes && (typeof options.startAnchor === 'string' || options.startAnchor === null)
     && (typeof targetAnchor === 'string' || targetAnchor === null || targetAnchor === undefined)) {
-    try {
-      const offsets = await loadOffsetIndex(file, options.agentDir);
-      const startAt = options.startAnchor === null ? 0 : offsets.get(options.startAnchor as string);
-      const targetAt = typeof targetAnchor === 'string' ? offsets.get(targetAnchor) : undefined;
-      if (startAt !== undefined && (targetAnchor === undefined || targetAnchor === null || targetAt !== undefined)) {
-        const endAt = targetAt === undefined ? file.size : await lineEndOffset(file.canonical, targetAt, file.size);
-        const range = await readLineRange(file, startAt, Math.min(endAt, startAt + MAX_TRANSCRIPT_BYTES));
-        let records = [...range.records];
-        if (startAt > 0) {
-          const headerEnd = await lineEndOffset(file.canonical, 0, file.size, 64 * 1024);
-          const header = await readLineRange(file, 0, headerEnd);
-          records = [...header.records.filter((record) => recordType(record) === 'session'), ...records];
-        }
-        const attempted = scopeRecords(records, options);
+    for (let attempt = 0; attempt < 2 && scoped === undefined; attempt += 1) {
+      try {
+        const index = await loadOffsetIndex(file, options.agentDir, attempt > 0);
+        const slice = await readIndexedSlice(file, options, limitRecords, index);
+        if (slice === undefined) break;
+        const attempted = scopeRecords(slice.records, options);
         if (attempted.completeness !== 'unknown') {
           scoped = attempted;
-          sliceWarnings = range.warnings;
-          sliceStart = startAt;
+          sliceStart = slice.startOffset;
           indexedSlice = true;
+          omittedOlder = slice.omitted;
+          if (slice.omitted) sliceWarnings.push('earlier transcript records omitted; load older pages to extend');
         }
+      } catch (error) {
+        if (error instanceof StaleIndexError && attempt === 0) continue;
+        break;
       }
-    } catch {
-      // 索引失败时回退到尾部窗口路径
     }
   }
   let windowWarnings: readonly string[] = [];
@@ -443,7 +611,7 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
     ? 'session-only'
     : scoped.completeness === 'unknown' ? 'unavailable' : 'exact';
   const optionsAll = options.sessionOnly === true && startOffset > 0;
-  const truncated = optionsAll || projected.truncated;
+  const truncated = optionsAll || projected.truncated || omittedOlder;
   return {
     coverage,
     live: options.live ?? 'live',
@@ -453,7 +621,7 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
     revision: hashFingerprint(file),
     sourceBytes: file.size,
     completeness: scoped.completeness,
-    hasOlder: !recordCap && (optionsAll || projected.truncated),
+    hasOlder: !recordCap && (optionsAll || projected.truncated || omittedOlder),
   };
 }
 

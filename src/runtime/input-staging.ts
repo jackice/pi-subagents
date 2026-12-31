@@ -22,6 +22,31 @@ export interface StagedInput {
   readonly sha256: string;
   readonly bytes: number;
   readonly files: number;
+  readonly kind: 'file' | 'directory';
+}
+
+export interface StagedInputDigest {
+  readonly path: string;
+  readonly sha256: string;
+  readonly files: number;
+  readonly kind: 'file' | 'directory';
+}
+
+/** Re-verify that staged artifacts still match their admitted bytes and kind. */
+export function verifyStagedInputs(expected: readonly StagedInputDigest[]): void {
+  for (const item of expected) {
+    let info;
+    try {
+      info = lstatSync(item.path);
+    } catch {
+      throw new InputStagingError('INPUT_TAMPERED', `staged input is missing: ${item.path}`);
+    }
+    if (info.isSymbolicLink()) throw new InputStagingError('INPUT_TAMPERED', `staged input became a symlink: ${item.path}`);
+    const kind = info.isFile() ? 'file' : info.isDirectory() ? 'directory' : undefined;
+    if (kind === undefined || kind !== item.kind) throw new InputStagingError('INPUT_TAMPERED', `staged input kind changed: ${item.path}`);
+    const digest = kind === 'file' ? sha256(readFileSync(item.path)) : treeDigest(item.path);
+    if (digest !== item.sha256) throw new InputStagingError('INPUT_TAMPERED', `staged input bytes changed: ${item.path}`);
+  }
 }
 
 export type InputStagingCode = 'INPUT_LIMIT' | 'INPUT_OUTSIDE_SCOPE' | 'INPUT_SYMLINK' | 'INPUT_TAMPERED' | 'INPUT_UNREADABLE';
@@ -131,23 +156,22 @@ export function stageInputs(options: {
     walk(real, roots, state);
     total += state.bytes;
     if (total > MAX_TOTAL_BYTES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_TOTAL_BYTES} bytes`);
-    const digest = sha256(Buffer.from(`${state.hashes.join('\n')}\n`));
-    const fileDigest = state.files === 1 ? sha256(readFileSync(real)) : digest;
+    const kind: 'file' | 'directory' = lstatSync(real).isFile() ? 'file' : 'directory';
+    const fileDigest = kind === 'file' ? sha256(readFileSync(real)) : treeDigest(real);
     if (input.sha256 !== undefined && input.sha256 !== fileDigest) throw new InputStagingError('INPUT_TAMPERED', `input digest mismatch: ${input.path}`);
-    const sourceTree = state.files === 1 ? undefined : treeDigest(real);
     const target = path.join(destinationRoot, `${index}-${path.basename(real)}`);
     mkdirSync(destinationRoot, { recursive: true, mode: 0o700 });
     copy(real, target);
-    // 摘要绑定实际复制的字节：复制后再核验，避免校验与复制之间的替换。
-    const copiedDigest = state.files === 1 ? sha256(readFileSync(target)) : treeDigest(target);
-    if (state.files === 1) {
+    // Bind digest to the copied bytes; directory kind is decided by type, not file count.
+    const copiedDigest = kind === 'file' ? sha256(readFileSync(target)) : treeDigest(target);
+    if (kind === 'file') {
       if (input.sha256 !== undefined && copiedDigest !== input.sha256) {
         throw new InputStagingError('INPUT_TAMPERED', `staged bytes changed during copy: ${input.path}`);
       }
-    } else if (sourceTree !== copiedDigest) {
+    } else if (fileDigest !== copiedDigest) {
       throw new InputStagingError('INPUT_TAMPERED', `staged bytes changed during copy: ${input.path}`);
     }
-    staged.push({ index, source: real, staged: target, sha256: copiedDigest, bytes: state.bytes, files: state.files });
+    staged.push({ index, source: real, staged: target, sha256: copiedDigest, bytes: state.bytes, files: state.files, kind });
   });
   atomicWriteFile(path.join(destinationRoot, 'manifest.json'), `${JSON.stringify({
     version: 1,
@@ -158,6 +182,7 @@ export function stageInputs(options: {
       sha256: item.sha256,
       bytes: item.bytes,
       files: item.files,
+      kind: item.kind,
     })),
   }, null, 2)}\n`);
   return staged;

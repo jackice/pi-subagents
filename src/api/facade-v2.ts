@@ -57,8 +57,8 @@ export interface FacadeDeps {
   controls?: ControlStore | undefined;
   owners?: OwnerStore | undefined;
   activeWorkspaceClaims?: ((ownerRef: string) => number) | undefined;
-  /** 从持久存储查询该 owner 仍活跃的 run 数（owner.close 不只看内存）。 */
-  activeOwnerRuns?: ((ownerRef: string) => number) | undefined;
+  /** Authoritative persisted busy check run inside the owner close critical section. */
+  ownerBusyReason?: ((ownerRef: string) => string | undefined) | undefined;
   readAttempt?: ((ref: { runId: string; attemptId: string }) => AgentRun | undefined) | undefined;
   /** H1-04：可信只读附件 resolver；缺省时 Facade inputs 返回 UNAVAILABLE。 */
   resolveInputs?: ArtifactInputResolver | undefined;
@@ -580,6 +580,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           ...(previous.workspaceRef === undefined ? {} : { workspaceRef: previous.workspaceRef }),
           ...(previous.genericSchema === true ? { genericSchema: true } : {}),
           ...(previous.inputPaths === undefined ? {} : { inputPaths: previous.inputPaths }),
+          ...(previous.inputDigests === undefined ? {} : { inputDigests: previous.inputDigests }),
           ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
           ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
           ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
@@ -730,8 +731,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const operationId = textParam(params.operationId, 'operationId', 128);
       const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
       if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
-      if (params.disposition !== undefined && params.disposition !== 'retain') throw new ApiError('INVALID_REQUEST', 'only retain disposition is supported over the API');
-      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition: 'retain', ownerRef });
+      if (params.disposition !== undefined && params.disposition !== 'retain' && params.disposition !== 'remove_clean') {
+        throw new ApiError('INVALID_REQUEST', 'disposition must be retain or remove_clean');
+      }
+      const disposition = params.disposition === 'remove_clean' ? 'remove_clean' : 'retain';
+      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition, ownerRef });
       return { workspaceId: record.workspaceId, generation: record.generation, state: record.state };
     }
     if (method.startsWith('owner.')) {
@@ -748,13 +752,20 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       strictKeys(params, ['token'], `${method} params`);
       const token = textParam(params.token, 'token', 256);
       if (method === 'owner.release') return { released: owners.release({ ownerRef, token }) };
-      const activeRunCount = Math.max(
-        deps.service.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state)).length,
-        deps.activeOwnerRuns?.(ownerRef) ?? 0,
-      );
-      if (activeRunCount > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has ${activeRunCount} active run(s)`);
-      if ((deps.activeWorkspaceClaims?.(ownerRef) ?? 0) > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has active workspace claims`);
-      return owners.close({ ownerRef, token });
+      const guard = (): string | undefined => {
+        const persisted = deps.ownerBusyReason?.(ownerRef);
+        if (persisted !== undefined) return persisted;
+        const activeRunCount = deps.service.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state)).length;
+        if (activeRunCount > 0) return `owner ${ownerRef} still has ${activeRunCount} active run(s)`;
+        if ((deps.activeWorkspaceClaims?.(ownerRef) ?? 0) > 0) return `owner ${ownerRef} still has active workspace claims`;
+        return undefined;
+      };
+      try {
+        return owners.close({ ownerRef, token, guard });
+      } catch (error) {
+        if (error instanceof OwnerError && error.code === 'OWNER_BUSY') throw new ApiError('OWNER_BUSY', error.message);
+        throw error;
+      }
     }
     throw new ApiError('UNKNOWN_METHOD', `unknown method: ${method}`);
   };
@@ -795,8 +806,9 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         if (['delegate', 'spawn', 'spawnMany', 'cancel', 'steer'].includes(method) || method.startsWith('workspace.')) {
           assertAttemptController(deps.owners, requestOwner.sessionId ?? 'unknown-session', controllerToken);
         }
-        // 对受作用域保护的读取重新授权；控制重放仅使用授权后的持久命令记录。
-        const cacheable = !['inspect', 'list', 'wait', 'cancel', 'steer'].includes(method);
+        // Owner/workspace operations must consult their durable state on replay; other duplicate envelopes keep request-level replay.
+        const cacheable = !method.startsWith('owner.') && !method.startsWith('workspace.')
+          && !['inspect', 'list', 'wait', 'cancel', 'steer', 'confirmCleanup'].includes(method);
         const paramsDigest = digestOf((raw.params ?? {}) as Record<string, unknown>);
         const cacheKey = JSON.stringify([epoch, requestOwner.sessionId, requestOwner.branchId, method, id, paramsDigest, controllerToken ?? null]);
         if (cacheable) {

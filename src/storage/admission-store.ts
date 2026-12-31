@@ -5,12 +5,16 @@ import type { RunMode } from '../runtime/subagent-service.ts';
 import { RuntimePaths, type StorageGeneration } from '../runtime/paths.ts';
 import { StorageError, assertNotSymlink, assertSafeId, ensurePrivateDir, readJsonFile, writeOnceFile } from './atomic.ts';
 import { withRuntimeLockRetry } from '../runtime/lock.ts';
+import { OwnerStore } from './owner-store.ts';
+import type { StagedInputDigest } from '../runtime/input-staging.ts';
 
 /** 单批最大成员数（已签收 4）。 */
 export const MAX_BATCH = 4;
 
 const MODES: readonly RunMode[] = ['foreground', 'background'];
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const GOAL_LIMIT_BYTES = 1024;
+const SHA256 = /^[0-9a-f]{64}$/u;
 
 export interface AdmissionMember {
   index: number;
@@ -24,6 +28,7 @@ export interface AdmissionMember {
   tools: readonly string[];
   /** H1-04：已暂存输入的私有路径。 */
   inputPaths?: readonly string[];
+  inputDigests?: readonly StagedInputDigest[];
   /** H3 managed workspace 引用。 */
   workspaceRef?: { readonly workspaceId: string; readonly generation: number };
   access?: 'read' | 'write';
@@ -86,14 +91,39 @@ export class AdmissionStore {
     ensurePrivateDir(this.dir);
   }
 
-  /** 在单一全局锁内原子完成"检查 maxQueued → 提交 admission"，跨进程不再竞争超限。 */
-  commitWithQuota(record: AdmissionRecord, quota: { limit: number; used: () => number }): CommitResult {
+  /**
+   * Atomic quota check + admission commit inside the shared runtime lock.
+   * Pending committed admissions without a durable run record still occupy quota.
+   */
+  commitWithQuota(record: AdmissionRecord, quota: { limit: number; used: () => number; residentIds?: () => ReadonlySet<string> }): CommitResult {
     return withRuntimeLockRetry(this.agentDir, () => {
-      if (quota.used() + record.members.length > quota.limit) {
+      const ownerRef = record.owner.sessionId;
+      if (ownerRef !== undefined) {
+        const owner = new OwnerStore(this.agentDir).read(ownerRef);
+        if (owner !== undefined && owner.state !== 'active') {
+          throw new StorageError(`owner ${ownerRef} is ${owner.state}; admission rejected`, owner.state === 'closed' ? 'OWNER_CLOSED' : 'OWNER_NOT_ACTIVE');
+        }
+      }
+      const resident = quota.residentIds?.() ?? new Set<string>();
+      let unmaterialized = 0;
+      for (const admission of this.listAll()) {
+        for (const member of admission.members) {
+          if (resident.has(`${member.runId}/${member.initialAttemptId}`)) continue;
+          if (this.hasRunRecord(member.runId, member.initialAttemptId)) continue;
+          unmaterialized += 1;
+        }
+      }
+      if (quota.used() + unmaterialized + record.members.length > quota.limit) {
         throw new StorageError('subagent queue is full', 'QUEUE_FULL');
       }
       return this.commit(record);
     });
+  }
+
+  private hasRunRecord(runId: string, attemptId: string): boolean {
+    if (!SAFE_ID.test(runId) || !SAFE_ID.test(attemptId) || runId.includes('..') || attemptId.includes('..')) return false;
+    // RunStore always persists attempts under <agentDir>/subagents/runs regardless of runtime generation.
+    return existsSync(path.join(this.agentDir, 'subagents', 'runs', runId, 'attempts', attemptId, 'run.json'));
   }
 
   get corrupt(): readonly AdmissionCorruption[] {
@@ -230,6 +260,18 @@ export function validateAdmission(record: AdmissionRecord): void {
     if (typeof member.cwd !== 'string' || !path.isAbsolute(member.cwd)) invalid(`member ${member.index} cwd must be absolute`);
     if (!Array.isArray(member.tools)) invalid(`member ${member.index} tools must be an array`);
     if (member.inputPaths !== undefined && (!Array.isArray(member.inputPaths) || member.inputPaths.some((item) => typeof item !== 'string' || !path.isAbsolute(item)))) invalid(`member ${member.index} inputPaths must be absolute paths`);
+    if (member.inputDigests !== undefined) {
+      if (!Array.isArray(member.inputDigests)) invalid(`member ${member.index} inputDigests must be an array`);
+      if (member.inputPaths === undefined || member.inputDigests.length !== member.inputPaths.length) invalid(`member ${member.index} inputDigests must match inputPaths`);
+      member.inputDigests.forEach((item, digestIndex) => {
+        const expectedPath = member.inputPaths?.[digestIndex];
+        if (item === null || typeof item !== 'object') invalid(`member ${member.index} input digest must be an object`);
+        if (!path.isAbsolute(item.path) || item.path !== expectedPath) invalid(`member ${member.index} input digest path mismatch`);
+        if (typeof item.sha256 !== 'string' || !SHA256.test(item.sha256)) invalid(`member ${member.index} input digest sha256 is invalid`);
+        if (!Number.isInteger(item.files) || item.files < 0) invalid(`member ${member.index} input digest files is invalid`);
+        if (item.kind !== 'file' && item.kind !== 'directory') invalid(`member ${member.index} input digest kind is invalid`);
+      });
+    }
     if (member.access !== undefined && member.access !== 'read' && member.access !== 'write') invalid(`member ${member.index} access must be read or write`);
     if (member.workspaceRef !== undefined) {
       if (typeof member.workspaceRef.workspaceId !== 'string' || member.workspaceRef.workspaceId.length === 0) invalid(`member ${member.index} workspaceId is required`);
@@ -263,7 +305,7 @@ function canonical(record: AdmissionRecord): unknown {
     goal: record.goal,
     mode: record.mode,
     owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
-    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], workspaceRef: member.workspaceRef, access: member.access, nodeId: member.nodeId, agentDigest: member.agentDigest })),
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], inputDigests: member.inputDigests === undefined ? undefined : member.inputDigests.map((item) => ({ ...item })), workspaceRef: member.workspaceRef, access: member.access, nodeId: member.nodeId, agentDigest: member.agentDigest })),
     createdAt: record.createdAt,
   };
 }

@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,7 +95,7 @@ export function hostToolPath(raw: string, cwd: string, homeDir: string = homedir
 export type ToolPathVerdict = { ok: true; path: string } | { ok: false; reason: string };
 
 /** 授权宿主工具实际目标：先按宿主语义规范化，再 canonicalize；无法证明等价的输入 fail closed。 */
-export function authorizeToolPath(roots: readonly string[], raw: string, cwd: string): ToolPathVerdict {
+export function authorizeToolPath(roots: readonly string[], raw: string, cwd: string, options: { requireExisting?: boolean } = {}): ToolPathVerdict {
   if (raw.length === 0 || raw.includes('\0')) return { ok: false, reason: 'path is empty or contains NUL' };
   let target: string;
   try {
@@ -105,6 +105,10 @@ export function authorizeToolPath(roots: readonly string[], raw: string, cwd: st
   }
   const resolved = canonical(target);
   if (resolved === undefined) return { ok: false, reason: `path cannot be canonicalized: ${raw}` };
+  if (options.requireExisting === true && !existsSync(resolved)) {
+    // Read tools retry name variants when the exact target is missing; only authorize existing targets so Pi cannot fall back elsewhere.
+    return { ok: false, reason: `read target does not exist: ${raw}` };
+  }
   const allowed = roots.some((root) => {
     const resolvedRoot = canonical(root);
     if (resolvedRoot === undefined) return false;

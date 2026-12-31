@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from 'nod
 import path from 'node:path';
 import { RuntimePaths } from '../runtime/paths.ts';
 import { withRuntimeLock } from '../runtime/lock.ts';
-import { canonicalJson, TASK_NAMESPACE, uuidV5 } from '../runtime/identity.ts';
+import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from '../runtime/identity.ts';
 import { atomicWriteFile, ensurePrivateDir, writeOnceFile } from '../storage/atomic.ts';
 
 export type WorkspaceState = 'creating' | 'ready' | 'closed';
@@ -190,21 +190,40 @@ export class ManagedWorkspaces {
   }): { claim: AccessClaim; token: string } {
     safeId(input.operationId, 'operationId');
     safeId(input.ownerRef, 'ownerRef');
+    const digest = digestOf({
+      kind: 'claim', workspaceId: input.ref.workspaceId, generation: input.ref.generation, ownerRef: input.ownerRef,
+      operationId: input.operationId, access: input.access, controllerGeneration: input.controllerGeneration,
+      subjectRef: input.subjectRef ?? null,
+    });
+    const opKey = createHash('sha256').update(`claim\0${input.ownerRef}\0${input.operationId}`).digest('hex');
     return withRuntimeLock(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
       if (record.state !== 'ready') throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace is ${record.state}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
+      const prior = this.readClaimOperation(input.ref.workspaceId, 'claim', opKey);
+      if (prior !== undefined) {
+        if (prior.requestDigest !== digest) throw new WorkspaceError('CLAIM_CONFLICT', `operation ${input.operationId} was recorded with different claim parameters`);
+        const claim = this.listClaims(input.ref.workspaceId).find((entry) => entry.claimRef === prior.claimRef);
+        if (claim === undefined) throw new WorkspaceError('CORRUPT_WORKSPACE', `claim operation ${input.operationId} references a missing claim`);
+        if (claim.state !== 'active') throw new WorkspaceError('CLAIM_CONFLICT', `claim operation ${input.operationId} was already released; use a new operationId`);
+        const token = randomUUID();
+        const next = { ...claim, tokenHash: hashToken(token) };
+        this.writeClaim(next);
+        return { claim: next, token };
+      }
       const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
-      const existingClaim = active.find((claim) => claim.operationId === input.operationId);
-      if (existingClaim !== undefined) {
-        if (existingClaim.access !== input.access || existingClaim.ownerRef !== input.ownerRef || existingClaim.controllerGeneration !== input.controllerGeneration) {
+      const legacyClaim = active.find((claim) => claim.operationId === input.operationId && claim.ownerRef === input.ownerRef);
+      if (legacyClaim !== undefined) {
+        if (legacyClaim.access !== input.access || legacyClaim.controllerGeneration !== input.controllerGeneration || (legacyClaim.subjectRef ?? null) !== (input.subjectRef ?? null)) {
           throw new WorkspaceError('CLAIM_CONFLICT', `operation ${input.operationId} already owns a different claim`);
         }
+        this.writeClaimOperation(input.ref.workspaceId, 'claim', opKey, input.operationId, digest, legacyClaim.claimRef);
         const token = randomUUID();
-        this.writeClaim({ ...existingClaim, tokenHash: hashToken(token) });
-        return { claim: { ...existingClaim, tokenHash: hashToken(token) }, token };
+        const next = { ...legacyClaim, tokenHash: hashToken(token) };
+        this.writeClaim(next);
+        return { claim: next, token };
       }
       if (input.access === 'write' && active.length > 0) throw new WorkspaceError('CLAIM_CONFLICT', 'write access requires an exclusive workspace');
       if (input.access === 'read' && active.some((claim) => claim.access === 'write')) throw new WorkspaceError('CLAIM_CONFLICT', 'workspace has an active writer');
@@ -224,22 +243,38 @@ export class ManagedWorkspaces {
         acquiredAt: Date.now(),
       };
       this.writeClaim(claim);
+      this.writeClaimOperation(input.ref.workspaceId, 'claim', opKey, input.operationId, digest, claim.claimRef);
       return { claim, token };
     });
   }
 
   releaseAccess(input: { operationId: string; ref: WorkspaceRef; claimToken: string; ownerRef?: string }): AccessClaim {
+    safeId(input.operationId, 'operationId');
+    const tokenHash = hashToken(input.claimToken);
+    const digest = digestOf({
+      kind: 'release', workspaceId: input.ref.workspaceId, generation: input.ref.generation,
+      ownerRef: input.ownerRef ?? null, operationId: input.operationId, claimTokenHash: tokenHash,
+    });
+    const opKey = createHash('sha256').update(`release\0${input.operationId}`).digest('hex');
     return withRuntimeLock(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
       if (input.ownerRef !== undefined && record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
+      const prior = this.readClaimOperation(input.ref.workspaceId, 'release', opKey);
+      if (prior !== undefined) {
+        if (prior.requestDigest !== digest) throw new WorkspaceError('CLAIM_CONFLICT', `release operation ${input.operationId} was recorded with different parameters`);
+        const claim = this.listClaims(input.ref.workspaceId).find((entry) => entry.claimRef === prior.claimRef);
+        if (claim === undefined) throw new WorkspaceError('CORRUPT_WORKSPACE', `release operation ${input.operationId} references a missing claim`);
+        return claim;
+      }
       const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
-      const claim = active.find((candidate) => candidate.tokenHash === hashToken(input.claimToken));
+      const claim = active.find((candidate) => candidate.tokenHash === tokenHash);
       if (claim === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match an active claim');
       if (claim.workspaceGeneration !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'claim belongs to another workspace generation');
       const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
       this.writeClaim(released);
+      this.writeClaimOperation(input.ref.workspaceId, 'release', opKey, input.operationId, digest, released.claimRef);
       return released;
     });
   }
@@ -336,6 +371,32 @@ export class ManagedWorkspaces {
   private claimDir(workspaceId: string): string {
     safeId(workspaceId, 'workspaceId');
     return path.join(this.paths.claimsRoot, workspaceId);
+  }
+
+  private claimOperationPath(workspaceId: string, kind: 'claim' | 'release', key: string): string {
+    safeId(workspaceId, 'workspaceId');
+    return path.join(this.paths.claimsRoot, 'operations', workspaceId, kind, `${key}.json`);
+  }
+
+  private readClaimOperation(workspaceId: string, kind: 'claim' | 'release', key: string): { operationId: string; requestDigest: string; claimRef: string } | undefined {
+    const file = this.claimOperationPath(workspaceId, kind, key);
+    if (!existsSync(file)) return undefined;
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      if (parsed.version !== 1 || parsed.kind !== kind || parsed.workspaceId !== workspaceId
+        || typeof parsed.operationId !== 'string' || typeof parsed.requestDigest !== 'string' || typeof parsed.claimRef !== 'string') {
+        throw new Error('identity mismatch');
+      }
+      return { operationId: parsed.operationId, requestDigest: parsed.requestDigest, claimRef: parsed.claimRef };
+    } catch {
+      throw new WorkspaceError('CORRUPT_WORKSPACE', `claim operation record is corrupt: ${key}`);
+    }
+  }
+
+  private writeClaimOperation(workspaceId: string, kind: 'claim' | 'release', key: string, operationId: string, requestDigest: string, claimRef: string): void {
+    const file = this.claimOperationPath(workspaceId, kind, key);
+    ensurePrivateDir(path.dirname(file));
+    atomicWriteFile(file, `${JSON.stringify({ version: 1, kind, workspaceId, operationId, requestDigest, claimRef, createdAt: Date.now() }, null, 2)}\n`);
   }
 
   private readRecord(workspaceId: string): WorkspaceRecord | undefined {

@@ -68,6 +68,7 @@ export function buildRunRecord(input: RunInput): AgentRun {
     ...((input.genericSchema === true ? input.outputSchema : input.outputSchema ?? (isReviewRole(input.agent.id) ? REVIEW_SCHEMA : undefined)) === undefined ? {} : { outputSchema: input.outputSchema ?? (input.genericSchema === true ? undefined : REVIEW_SCHEMA) }),
     ...(input.genericSchema === true ? { genericSchema: true } : {}),
     ...(input.inputPaths === undefined ? {} : { inputPaths: [...input.inputPaths] }),
+    ...(input.inputDigests === undefined ? {} : { inputDigests: input.inputDigests.map((item) => ({ ...item })) }),
     ...(modelInfo === undefined ? {} : { modelInfo }),
     usage: { completeness: 'unknown' },
     cleanup: 'pending',

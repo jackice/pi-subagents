@@ -159,7 +159,6 @@ export async function startDetachedRun(
   const base = path.join(agentDir, 'subagents', 'runs', input.runId, 'attempts', input.attemptId);
   const launchDir = path.join(base, 'launch');
   const socketDir = await mkdtemp(path.join(tmpdir(), 'pi-sub-'));
-  await chmod(socketDir, 0o700);
   const socketPath = path.join(socketDir, 's.sock');
   const manifestPath = path.join(base, 'manifest.json');
   const readyPath = path.join(base, 'ready.json');
@@ -167,54 +166,69 @@ export async function startDetachedRun(
   const resultPath = path.join(base, 'result.json');
   const eventsPath = path.join(base, 'events.jsonl');
   const commandsPath = path.join(base, 'commands.jsonl');
-  const leaseStore = new ControllerLeaseStore(path.join(base, 'lease'));
-  const lease: LeaseRecord = leaseStore.acquire({
-    leaseId: `lease-${input.runId}`,
-    epoch: 1,
-    sessionId: input.runId,
-    nonce: randomUUID(),
-    ownerPid: process.pid,
-    ...(processStart(process.pid) === null ? {} : { ownerStart: processStart(process.pid) as string }),
-  });
-  const nonce = randomUUID();
-  await mkdir(base, { recursive: true, mode: 0o700 });
-  new LaunchStore(launchDir).createIntent({ runId: input.runId, attemptId: input.attemptId, nonce, manifestPath });
-  const manifest: DetachedManifest = {
-    runId: input.runId,
-    attemptId: input.attemptId,
-    agent: input.agent,
-    task: input.task,
-    cwd: input.cwd,
-    agentDir,
-    ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
-    ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
-    ...(input.genericSchema === true ? { genericSchema: true } : {}),
-    ...(input.inputPaths === undefined ? {} : { inputPaths: input.inputPaths }),
-    ...(input.allowedRoots === undefined ? {} : { allowedRoots: [...input.allowedRoots] }),
-    model: testModel ?? { provider: model.provider, id: model.id },
-    thinkingLevel,
-    socketPath,
-    readyPath,
-    identityPath,
-    resultPath,
-    eventsPath,
-    commandsPath,
-    launchDir,
-    leasePath: path.join(base, 'lease', 'controller.json'),
-    nonce,
-    ...(input.reservation === undefined ? {} : { reservationToken: input.reservation.token }),
-    ...(!testHooks || process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
-    ...(launch.hostBinding === undefined ? {} : { hostBinding: launch.hostBinding }),
-  };
-  await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: 'utf8', mode: 0o600 });
-  const child = spawn(process.execPath, [launch.entry, manifestPath], {
-    cwd: base,
-    detached: true,
-    stdio: 'ignore',
-    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, NODE_USE_ENV_PROXY: '1' },
-  });
-  child.unref();
-  const childStart = child.pid === undefined ? null : processStart(child.pid);
+  const setup = await (async () => {
+    let leaseStore: ControllerLeaseStore | undefined;
+    let lease: LeaseRecord | undefined;
+    try {
+      await chmod(socketDir, 0o700);
+      leaseStore = new ControllerLeaseStore(path.join(base, 'lease'));
+      lease = leaseStore.acquire({
+        leaseId: `lease-${input.runId}`,
+        epoch: 1,
+        sessionId: input.runId,
+        nonce: randomUUID(),
+        ownerPid: process.pid,
+        ...(processStart(process.pid) === null ? {} : { ownerStart: processStart(process.pid) as string }),
+      });
+      const nonce = randomUUID();
+      await mkdir(base, { recursive: true, mode: 0o700 });
+      new LaunchStore(launchDir).createIntent({ runId: input.runId, attemptId: input.attemptId, nonce, manifestPath });
+      const manifest: DetachedManifest = {
+        runId: input.runId,
+        attemptId: input.attemptId,
+        agent: input.agent,
+        task: input.task,
+        cwd: input.cwd,
+        agentDir,
+        ...(input.sessionPath === undefined ? {} : { sessionPath: input.sessionPath }),
+        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+        ...(input.genericSchema === true ? { genericSchema: true } : {}),
+        ...(input.inputPaths === undefined ? {} : { inputPaths: input.inputPaths }),
+        ...(input.allowedRoots === undefined ? {} : { allowedRoots: [...input.allowedRoots] }),
+        model: testModel ?? { provider: model.provider, id: model.id },
+        thinkingLevel,
+        socketPath,
+        readyPath,
+        identityPath,
+        resultPath,
+        eventsPath,
+        commandsPath,
+        launchDir,
+        leasePath: path.join(base, 'lease', 'controller.json'),
+        nonce,
+        ...(input.reservation === undefined ? {} : { reservationToken: input.reservation.token }),
+        ...(!testHooks || process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE === undefined ? {} : { testProviderModule: process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE }),
+        ...(launch.hostBinding === undefined ? {} : { hostBinding: launch.hostBinding }),
+      };
+      await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { encoding: 'utf8', mode: 0o600 });
+      const child = spawn(process.execPath, [launch.entry, manifestPath], {
+        cwd: base,
+        detached: true,
+        stdio: 'ignore',
+        env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, NODE_USE_ENV_PROXY: '1' },
+      });
+      child.unref();
+      const childStart = child.pid === undefined ? null : processStart(child.pid);
+      return { leaseStore, lease, nonce, child, childStart };
+    } catch (error) {
+      // Pre-spawn failure: no child process exists yet, so cleanup is provably confirmed.
+      if (lease !== undefined) {
+        try { leaseStore?.release(lease.leaseId); } catch { /* best effort */ }
+      }
+      throw withCleanup(error, 'confirmed');
+    }
+  })();
+  const { leaseStore, lease, nonce, child, childStart } = setup;
   await waitForReady(readyPath, child, 15_000).catch(async (error) => {
     let gone = true;
     if (child.pid !== undefined && childStart !== null && processStart(child.pid) === childStart) {

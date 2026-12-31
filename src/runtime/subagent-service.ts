@@ -15,7 +15,7 @@ import { buildRunRecord, copyRun, isTerminalRunState } from './run-policy.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from './identity.ts';
 import type { OperationMember, OperationStore } from '../storage/operation-store.ts';
 import type { AccessClaim, ManagedWorkspaces, WorkspaceRef } from '../worktree/managed.ts';
-import { InputStagingError, stageInputs, type InputSpec } from './input-staging.ts';
+import { InputStagingError, stageInputs, verifyStagedInputs, type InputSpec, type StagedInputDigest } from './input-staging.ts';
 import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
 import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './model-info.ts';
 import { mergeObservationBinding } from '../observation/observation-file.ts';
@@ -109,6 +109,8 @@ export interface AgentRun {
   genericSchema?: boolean | undefined;
   /** H1-04：只读 path guard 允许的额外受信根。 */
   inputPaths?: readonly string[] | undefined;
+  /** Admitted staged input digests re-verified before every backend start. */
+  inputDigests?: readonly StagedInputDigest[] | undefined;
   error?: string | undefined;
   sessionPath?: string | undefined;
   /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
@@ -165,21 +167,69 @@ export interface BackendResult {
   cleanup?: 'confirmed' | 'unknown' | undefined;
 }
 
-/** 计算工作区内容指纹：HEAD + diff + 未跟踪文件内容；不可验证返回 undefined。 */
-function workspaceContentFingerprint(root: string): string | undefined {
+const FINGERPRINT_MAX_FILES = 2000;
+const FINGERPRINT_MAX_BYTES = 64 * 1024 * 1024;
+// Explicit ignored-file scope: dependency and VCS metadata trees are not result evidence.
+const FINGERPRINT_IGNORED_PREFIXES = ['node_modules/', '.git/'];
+
+function ignoredForFingerprint(relative: string): boolean {
+  return FINGERPRINT_IGNORED_PREFIXES.some((prefix) => relative === prefix.slice(0, -1) || relative.startsWith(prefix));
+}
+
+/** Content fingerprint over tracked diff + all untracked (including ignored, except dependency/VCS trees). */
+export function workspaceContentFingerprint(root: string): string | undefined {
   try {
-    const git = (args: readonly string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const git = (args: readonly string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
     const head = git(['rev-parse', 'HEAD']).trim();
     const diff = git(['diff', '--binary', 'HEAD']);
-    const untracked = git(['ls-files', '--others', '--exclude-standard', '--full-name']).split('\n').filter((line) => line.length > 0).sort();
+    const untracked = git(['ls-files', '--others', '--full-name']).split('\n').filter((line) => line.length > 0 && !ignoredForFingerprint(line)).sort();
+    if (untracked.length > FINGERPRINT_MAX_FILES) return undefined;
+    let total = 0;
     const untrackedHashes = untracked.map((file) => {
       const bytes = readFileSync(path.join(root, file));
+      total += bytes.length;
+      if (total > FINGERPRINT_MAX_BYTES) throw new Error('fingerprint size limit');
       return `${file}:${createHash('sha256').update(bytes).digest('hex')}`;
     });
     return digestOf({ head, diff, untrackedHashes });
   } catch {
     return undefined;
   }
+}
+
+function filesystemContentFingerprint(root: string): string | undefined {
+  const files: string[] = [];
+  let totalBytes = 0;
+  const visit = (dir: string, prefix: string): void => {
+    for (const name of readdirSync(dir).sort()) {
+      const relative = prefix.length === 0 ? name : `${prefix}/${name}`;
+      if (ignoredForFingerprint(relative)) continue;
+      const absolute = path.join(dir, name);
+      const info = lstatSync(absolute);
+      if (info.isSymbolicLink()) {
+        files.push(`${relative}:link:${realpathSync(absolute)}`);
+        continue;
+      }
+      if (info.isDirectory()) {
+        visit(absolute, relative);
+        continue;
+      }
+      if (!info.isFile()) continue;
+      totalBytes += info.size;
+      if (files.length >= FINGERPRINT_MAX_FILES || totalBytes > FINGERPRINT_MAX_BYTES) throw new Error('fingerprint limit');
+      files.push(`${relative}:${createHash('sha256').update(readFileSync(absolute)).digest('hex')}`);
+    }
+  };
+  try {
+    visit(root, '');
+    return digestOf({ files });
+  } catch {
+    return undefined;
+  }
+}
+
+export function currentWorkspaceFingerprint(root: string): string | undefined {
+  return workspaceContentFingerprint(root) ?? filesystemContentFingerprint(root);
 }
 
 function cleanupFromError(error: unknown): 'confirmed' | 'unknown' | undefined {
@@ -263,6 +313,7 @@ export interface RunInput {
   outputSchema?: Record<string, unknown> | undefined;
   genericSchema?: boolean | undefined;
   inputPaths?: readonly string[] | undefined;
+  inputDigests?: readonly StagedInputDigest[] | undefined;
   agentDigest?: string | undefined;
   revalidateAgent?: (() => string) | undefined;
   /** 受信 resolver 提供的输入声明；只在 admission 前暂存，不进入 run 记录。 */
@@ -381,6 +432,8 @@ export interface SubagentServiceOptions {
   workspaces?: ManagedWorkspaces;
   /** 跨进程排队计数（来自持久化记录）；缺省只统计本进程队列。 */
   queuedCount?: () => number;
+  /** Verify the admitted owner generation is still the active controller before starting. */
+  verifyOwnerGeneration?: ((ownerRef: string, expectedGeneration: number) => string | undefined) | undefined;
   /** 启动前的强制持久化（失败则不得启动执行）。 */
   onBeforeStart?: (run: AgentRun) => void;
   onObservation?: (run: AgentRun) => void;
@@ -440,6 +493,7 @@ export class SubagentService {
   private readonly agentDir: string | undefined;
   private readonly workspaces: ManagedWorkspaces | undefined;
   private readonly queuedCount: (() => number) | undefined;
+  private readonly verifyOwnerGeneration: ((ownerRef: string, expectedGeneration: number) => string | undefined) | undefined;
   private readonly onBeforeStart: ((run: AgentRun) => void) | undefined;
   private capacityTimer: ReturnType<typeof setTimeout> | undefined;
   private capacityRetryDelayMs = CAPACITY_RETRY_MIN_MS;
@@ -468,6 +522,7 @@ export class SubagentService {
     this.agentDir = options.agentDir;
     this.workspaces = options.workspaces;
     this.queuedCount = options.queuedCount;
+    this.verifyOwnerGeneration = options.verifyOwnerGeneration;
     this.onBeforeStart = options.onBeforeStart;
     this.onUpdate = options.onUpdate;
     this.onPersist = options.onPersist;
@@ -576,7 +631,10 @@ export class SubagentService {
       if (this.agentDir === undefined) throw new SubagentRuntimeError('PERSISTENCE_FAILED: input staging requires agentDir', 'PERSISTENCE_FAILED', 'INPUT_STAGING_UNAVAILABLE');
       try {
         const staged = stageInputs({ agentDir: this.agentDir, runId: run.runId, attemptId: run.attemptId, allowedRoot: request.inputRoots !== undefined && request.inputRoots.length > 0 ? request.inputRoots : run.cwd, inputs });
-        if (staged.length > 0) run.inputPaths = staged.map((item) => item.staged);
+        if (staged.length > 0) {
+          run.inputPaths = staged.map((item) => item.staged);
+          run.inputDigests = staged.map((item) => ({ path: item.staged, sha256: item.sha256, files: item.files, kind: item.kind }));
+        }
       } catch (error) {
         if (error instanceof InputStagingError) throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error.message}`, 'PERSISTENCE_FAILED', error.code);
         throw error;
@@ -632,6 +690,7 @@ export class SubagentService {
         cwd: run.cwd,
         tools: [...run.tools],
         ...(run.inputPaths === undefined ? {} : { inputPaths: [...run.inputPaths] }),
+        ...(run.inputDigests === undefined ? {} : { inputDigests: run.inputDigests.map((item) => ({ ...item })) }),
         ...(run.workspaceRef === undefined ? {} : { workspaceRef: run.workspaceRef }),
         ...(run.access === undefined ? {} : { access: run.access }),
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
@@ -655,7 +714,8 @@ export class SubagentService {
     let committedAdmission: CommitResult | undefined;
     if (this.admissions !== undefined) {
       try {
-        committedAdmission = this.admissions.commitWithQuota(record, { limit: this.maxQueued, used: () => this.queuedTotal() });
+        const residentIds = new Set([...this.jobs.values()].map((job) => `${job.run.runId}/${job.run.attemptId}`));
+        committedAdmission = this.admissions.commitWithQuota(record, { limit: this.maxQueued, used: () => this.queuedTotal(), residentIds: () => residentIds });
       } catch (error) {
         if (error instanceof StorageError && error.code === 'QUEUE_FULL') throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
         const causeCode = error instanceof StorageError || error instanceof SubagentRuntimeError ? (error as { code?: string }).code : undefined;
@@ -737,6 +797,7 @@ export class SubagentService {
       cwd: member.cwd,
       tools: [...member.tools],
       ...(member.inputPaths === undefined ? {} : { inputPaths: [...member.inputPaths] }),
+      ...(member.inputDigests === undefined ? {} : { inputDigests: member.inputDigests.map((item) => ({ ...item })) }),
       ...(member.workspaceRef === undefined ? {} : { workspaceRef: member.workspaceRef }),
       ...(member.access === undefined ? {} : { access: member.access }),
       queuedAt: admission.createdAt,
@@ -807,7 +868,7 @@ export class SubagentService {
     }
     const copy = copyRun(run);
     if (existing !== undefined) copy.reservation = { slot: existing.slot, token: existing.token };
-    copy.state = 'running';
+    copy.state = run.state === 'cancelling' ? 'cancelling' : 'running';
     copy.cleanup = 'pending';
     copy.error = undefined;
     copy.endedAt = undefined;
@@ -817,7 +878,9 @@ export class SubagentService {
     copy.revision += 1;
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
     if (handle.snapshot?.lastTool !== undefined) copy.lastTool = handle.snapshot.lastTool;
-    if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') copy.state = handle.snapshot.state;
+    if (handle.snapshot?.state === 'running' || handle.snapshot?.state === 'starting' || handle.snapshot?.state === 'cancelling') {
+      if (copy.state !== 'cancelling') copy.state = handle.snapshot.state;
+    }
     const attached: Reservation | undefined = existing === undefined ? reservation : { ...existing };
     const job: Job = { run: copy, handle, settled: promise, resolve, reject, ...(attached === undefined ? {} : { reservation: attached }) };
     this.jobs.set(copy.runId, job);
@@ -886,11 +949,31 @@ export class SubagentService {
     this.emit(job);
   }
 
+  private applyLateCleanup(job: Job, cleanup?: 'confirmed' | 'unknown'): void {
+    if (cleanup !== 'confirmed' || job.run.cleanup === 'confirmed' || !this.isTerminal(job)) return;
+    job.run.cleanup = 'confirmed';
+    job.run.revision += 1;
+    const snapshot = copyRun(job.run);
+    try {
+      this.onPersist?.(snapshot);
+    } catch {
+      job.run.cleanup = 'unknown';
+      job.run.revision -= 1;
+      return;
+    }
+    try { this.emit(job); } catch { /* UI callbacks must not change cleanup settlement */ }
+    try { this.onSettled?.(snapshot); } catch { /* UI callbacks must not change cleanup settlement */ }
+    void this.releaseSlot(job, true).catch(() => undefined);
+  }
+
   private watch(job: Job, handle: BackendHandle): void {
     void (async () => {
       try {
         const result = await handle.result;
-        if (this.isTerminal(job)) return;
+        if (this.isTerminal(job)) {
+          this.applyLateCleanup(job, result.cleanup);
+          return;
+        }
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         if (job.legacyCancel && result.error !== 'interrupted') {
           this.terminal(job, 'cancelled', undefined, result.cleanup);
@@ -1036,13 +1119,12 @@ export class SubagentService {
         throw new SubagentRuntimeError('run worktree evidence is invalid', 'NOT_REUSABLE');
       }
     }
-    if (source.worktreePath !== undefined || source.workspaceRef !== undefined) {
-      if (source.workspaceFingerprint === undefined) throw new SubagentRuntimeError('source workspace has no verifiable content fingerprint', 'NOT_REUSABLE');
-      const current = workspaceContentFingerprint(source.cwd);
-      if (current === undefined || current !== source.workspaceFingerprint) {
-        throw new SubagentRuntimeError('workspace content changed since the source attempt', 'NOT_REUSABLE');
-      }
+    if (source.workspaceFingerprint === undefined) throw new SubagentRuntimeError('source workspace has no verifiable content fingerprint', 'NOT_REUSABLE');
+    const current = currentWorkspaceFingerprint(source.cwd);
+    if (current !== undefined && current !== source.workspaceFingerprint) {
+      throw new SubagentRuntimeError('workspace content changed since the source attempt', 'NOT_REUSABLE');
     }
+    if (current === undefined) throw new SubagentRuntimeError('workspace content is no longer verifiable', 'NOT_REUSABLE');
     if (source.outputSchema !== undefined) {
       let payload: unknown = source.structured;
       if (payload === undefined && source.output !== undefined) {
@@ -1499,6 +1581,20 @@ export class SubagentService {
     }
   }
 
+  private verifyRunInputs(run: AgentRun): string | undefined {
+    if (run.inputDigests === undefined) return undefined;
+    const paths = run.inputPaths ?? [];
+    if (paths.length !== run.inputDigests.length || run.inputDigests.some((item, index) => item.path !== paths[index])) {
+      return 'input digest manifest does not match inputPaths';
+    }
+    try {
+      verifyStagedInputs(run.inputDigests);
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
   private async execute(job: Job): Promise<void> {
     if (this.isTerminal(job) || job.agent === undefined) return;
     if (job.revalidateAgent !== undefined) {
@@ -1513,6 +1609,20 @@ export class SubagentService {
         job.run.startedAt = undefined;
         job.run.usage = { completeness: 'unknown' };
         this.terminal(job, 'failed', 'ROLE_DRIFT: agent digest changed after admission', 'confirmed');
+        return;
+      }
+    }
+    const inputProblem = this.verifyRunInputs(job.run);
+    if (inputProblem !== undefined) {
+      job.run.startedAt = undefined;
+      this.terminal(job, 'failed', `INPUT_TAMPERED: ${inputProblem}`, 'confirmed');
+      return;
+    }
+    if (this.verifyOwnerGeneration !== undefined && job.run.sessionId !== undefined) {
+      const rejection = this.verifyOwnerGeneration(job.run.sessionId, job.run.ownerGeneration ?? 1);
+      if (rejection !== undefined) {
+        job.run.startedAt = undefined;
+        this.terminal(job, 'failed', `OWNER_GENERATION_CHANGED: ${rejection}`, 'confirmed');
         return;
       }
     }
@@ -1583,6 +1693,7 @@ export class SubagentService {
         ...(job.run.workspaceRef === undefined || this.workspaces === undefined ? {} : { allowedRoots: [this.workspaces.inspect(job.run.workspaceRef).record.canonicalRoot] }),
         ...(job.reservation === undefined ? {} : { reservation: { token: job.reservation.token } }),
         onTool: (toolName, phase) => {
+          if (this.isTerminal(job)) return;
           if (phase === 'start') job.run.lastTool = toolName;
           this.emit(job);
         },
@@ -1621,7 +1732,10 @@ export class SubagentService {
         this.emit(job);
       }
       const result = await handle.result;
-      if (this.isTerminal(job)) return;
+      if (this.isTerminal(job)) {
+        this.applyLateCleanup(job, result.cleanup);
+        return;
+      }
       if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.modelInfo !== undefined) job.run.modelInfo = mergeModelInfo(job.run.modelInfo, result.modelInfo);
       if (job.legacyCancel && result.error !== 'interrupted') {
@@ -1665,8 +1779,8 @@ export class SubagentService {
     job.run.endedAt = Date.now();
     job.run.cleanup = cleanup ?? (state === 'succeeded' ? 'confirmed' : 'unknown');
     if (error !== undefined) job.run.error = error;
-    if (state === 'succeeded' && (job.run.worktreePath !== undefined || job.run.workspaceRef !== undefined)) {
-      job.run.workspaceFingerprint = workspaceContentFingerprint(job.run.cwd);
+    if (state === 'succeeded') {
+      job.run.workspaceFingerprint = currentWorkspaceFingerprint(job.run.cwd);
     }
     job.run.revision += 1;
     let snapshot = copyRun(job.run);

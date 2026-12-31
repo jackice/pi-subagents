@@ -52,7 +52,7 @@ export class SdkRunBackend implements RunBackend {
     if (context === undefined) throw startupError('child context not registered');
     if (input.mode === 'background') {
       if (this.runnerPath === undefined || this.detachedStarter === undefined) {
-        throw new Error('background execution is unavailable: detached runner is missing; refusing to fall back to inline');
+        throw startupError('background execution is unavailable: detached runner is missing; refusing to fall back to inline');
       }
       return this.detachedStarter(input, context.ctx, context.agentDir, this.runnerPath);
     }
@@ -77,32 +77,40 @@ export class SdkRunBackend implements RunBackend {
     const context = this.contexts.get(input.runId);
     if (context === undefined) throw startupError('child context not registered');
     const { ctx, agentDir } = context;
-    const model = resolveModel(ctx, input.agent);
-    const thinkingLevel = resolveThinking(input.agent, ctx);
-    // 测试进程限定：允许 inline child 使用与 detached 相同的确定性 provider，
-    // 用于真实 TUI 的前台成功/partial 验收。生产默认关闭。
-    let modelRuntime = this.modelRuntime;
-    const testProviderModule = process.env.PI_SUBAGENTS_TEST_HOOKS === '1' ? process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE : undefined;
-    if (modelRuntime === undefined && testProviderModule !== undefined) {
-      const runtime = await ModelRuntime.create({
-        authPath: path.join(agentDir, 'auth.json'),
-        allowModelNetwork: false,
-        refreshOnCreate: false,
-        ...(existsSync(path.join(agentDir, 'models.json')) ? { modelsPath: path.join(agentDir, 'models.json') } : { modelsPath: null }),
-      });
-      const module = await import(pathToFileURL(testProviderModule).href) as { register(runtime: ModelRuntime, manifest: unknown): Promise<void> | void };
-      await module.register(runtime, { model: { provider: model.provider, id: model.id }, agent: { id: input.agent.id }, cwd: input.cwd });
-      modelRuntime = runtime;
-    }
-    const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
-    const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
     const generic = input.genericSchema === true;
-    if (generic && input.agent.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool))) {
-      throw startupError(`generic read-only delegation cannot use tools: ${input.agent.tools.filter((tool) => !READ_ONLY_TOOLS.includes(tool)).join(', ')}`);
-    }
-    const scopeRoots = generic ? await readScopeRoots([input.cwd, ...(input.inputPaths ?? [])]) : [];
-    const workspaceRoots = input.allowedRoots === undefined ? undefined : await readScopeRoots(input.allowedRoots);
-    const review = generic ? undefined : await prepareReviewEvidence(input, agentDir);
+    const validation = await (async () => {
+      try {
+        const model = resolveModel(ctx, input.agent);
+        const thinkingLevel = resolveThinking(input.agent, ctx);
+        let modelRuntime = this.modelRuntime;
+        // Test hook: lets inline children use the same deterministic provider as detached runs.
+        const testProviderModule = process.env.PI_SUBAGENTS_TEST_HOOKS === '1' ? process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE : undefined;
+        if (modelRuntime === undefined && testProviderModule !== undefined) {
+          const runtime = await ModelRuntime.create({
+            authPath: path.join(agentDir, 'auth.json'),
+            allowModelNetwork: false,
+            refreshOnCreate: false,
+            ...(existsSync(path.join(agentDir, 'models.json')) ? { modelsPath: path.join(agentDir, 'models.json') } : { modelsPath: null }),
+          });
+          const module = await import(pathToFileURL(testProviderModule).href) as { register(runtime: ModelRuntime, manifest: unknown): Promise<void> | void };
+          await module.register(runtime, { model: { provider: model.provider, id: model.id }, agent: { id: input.agent.id }, cwd: input.cwd });
+          modelRuntime = runtime;
+        }
+        const gatePath = input.agent.tools.includes('bash') ? findApprovalGate(agentDir) : undefined;
+        const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
+        if (generic && input.agent.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool))) {
+          throw new Error(`generic read-only delegation cannot use tools: ${input.agent.tools.filter((tool) => !READ_ONLY_TOOLS.includes(tool)).join(', ')}`);
+        }
+        const scopeRoots = generic ? await readScopeRoots([input.cwd, ...(input.inputPaths ?? [])]) : [];
+        const workspaceRoots = input.allowedRoots === undefined ? undefined : await readScopeRoots(input.allowedRoots);
+        const review = generic ? undefined : await prepareReviewEvidence(input, agentDir);
+        return { model, thinkingLevel, modelRuntime, gatePath, extensionPaths, scopeRoots, workspaceRoots, review };
+      } catch (error) {
+        // Pure pre-session validation failure: no child session exists, cleanup is provably confirmed.
+        throw startupError(error instanceof Error ? error : String(error), 'confirmed');
+      }
+    })();
+    const { model, thinkingLevel, modelRuntime, gatePath, extensionPaths, scopeRoots, workspaceRoots, review } = validation;
     const loader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir,
@@ -133,7 +141,7 @@ export class SdkRunBackend implements RunBackend {
               const target = pathFromToolInput(event.toolName, event.input);
               const effective = target ?? (READ_ONLY_TOOLS.includes(event.toolName) ? input.cwd : undefined);
               if (effective === undefined) return { block: true, reason: `${label}: ${event.toolName} requires a path` };
-              const verdict = authorizeToolPath(roots, effective, input.cwd);
+              const verdict = authorizeToolPath(roots, effective, input.cwd, { requireExisting: READ_ONLY_TOOLS.includes(event.toolName) });
               if (!verdict.ok) return { block: true, reason: `path outside the ${label}: ${verdict.reason}` };
               if (target !== undefined) Object.assign(event.input, { path: verdict.path });
               return undefined;
@@ -155,23 +163,45 @@ export class SdkRunBackend implements RunBackend {
         },
       }],
     });
-    await loader.reload();
-    const sessionDir = path.join(agentDir, 'subagents', 'sessions');
-    const sessionManager = input.sessionPath === undefined
-      ? SessionManager.create(input.cwd, sessionDir)
-      : SessionManager.open(input.sessionPath, sessionDir, input.cwd);
-    const created = await createAgentSession({
-      cwd: input.cwd,
-      agentDir,
-      model,
-      thinkingLevel,
-      tools: [...input.agent.tools],
-      ...(modelRuntime === undefined ? {} : { modelRuntime }),
-      resourceLoader: loader,
-      sessionManager,
-      settingsManager: sdkInMemorySettings(this.settings),
-    });
+    const sessionManager = await (async () => {
+      try {
+        await loader.reload();
+        const sessionDir = path.join(agentDir, 'subagents', 'sessions');
+        return input.sessionPath === undefined
+          ? SessionManager.create(input.cwd, sessionDir)
+          : SessionManager.open(input.sessionPath, sessionDir, input.cwd);
+      } catch (error) {
+        throw startupError(error instanceof Error ? error : String(error), 'confirmed');
+      }
+    })();
+    const created = await (async () => {
+      try {
+        return await createAgentSession({
+          cwd: input.cwd,
+          agentDir,
+          model,
+          thinkingLevel,
+          tools: [...input.agent.tools],
+          ...(modelRuntime === undefined ? {} : { modelRuntime }),
+          resourceLoader: loader,
+          sessionManager,
+          settingsManager: sdkInMemorySettings(this.settings),
+        });
+      } catch (error) {
+        // Session creation may have allocated resources we cannot dispose reliably.
+        throw startupError(error instanceof Error ? error : String(error), 'unknown');
+      }
+    })();
     const { session, extensionsResult } = created;
+    const failAfterSession = (error: Error | string): never => {
+      let cleanup: 'confirmed' | 'unknown' = 'confirmed';
+      try {
+        session.dispose();
+      } catch {
+        cleanup = 'unknown';
+      }
+      throw startupError(error, cleanup);
+    };
     let collectedModelInfo: AttemptModelInfo | undefined;
     let lastObservedKey = '';
     const reportModel = (patch: AttemptModelInfo): void => {
@@ -203,31 +233,30 @@ export class SdkRunBackend implements RunBackend {
     } catch { /* 可选观测绑定失败不改变执行 */ }
     const extensionErrors = extensionsResult.errors ?? [];
     if (extensionErrors.length > 0) {
-      session.dispose();
-      throw startupError(`child extension load failed: ${extensionErrors.map(formatError).join('; ')}`);
+      failAfterSession(`child extension load failed: ${extensionErrors.map(formatError).join('; ')}`);
     }
     if (input.agent.tools.includes('bash') && !extensionsResult.extensions.some((extension) => { try { return realpathSync(extension.path) === realpathSync(gatePath as string); } catch { return false; } })) {
-      session.dispose();
-      throw startupError('bash requires the approval gate extension');
+      failAfterSession('bash requires the approval gate extension');
     }
     const runtimeErrors: unknown[] = [];
-    await session.bindExtensions({ mode: 'print', onError: (error) => { runtimeErrors.push(error); } });
+    try {
+      await session.bindExtensions({ mode: 'print', onError: (error) => { runtimeErrors.push(error); } });
+    } catch (error) {
+      failAfterSession(error instanceof Error ? error : String(error));
+    }
     if (runtimeErrors.length > 0) {
-      session.dispose();
-      throw startupError(`child extension runtime failed: ${runtimeErrors.map(formatError).join('; ')}`);
+      failAfterSession(`child extension runtime failed: ${runtimeErrors.map(formatError).join('; ')}`);
     }
     const active = session.getActiveToolNames();
     const missing = input.agent.tools.filter((tool) => !active.includes(tool));
     if (missing.length > 0) {
-      session.dispose();
-      throw startupError(`child tools unavailable: ${missing.join(', ')}`);
+      failAfterSession(`child tools unavailable: ${missing.join(', ')}`);
     }
     try {
       assertToolIsolation({ active, callable: session.getCallableToolNames(), allowlist: new Set(input.agent.tools) });
       assertToolSources(session, new Set(input.agent.tools), extensionPaths);
     } catch (error) {
-      session.dispose();
-      throw startupError(error instanceof Error ? error : String(error));
+      failAfterSession(error instanceof Error ? error : String(error));
     }
 
     const baseline = captureMessageBaseline(sdkSessionMessages(session.state));

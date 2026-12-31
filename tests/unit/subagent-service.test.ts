@@ -702,7 +702,7 @@ test('[DR-01b] late result after interrupt cannot mutate terminal content', asyn
   assert.equal(final?.output, undefined);
   assert.equal(final?.structured, undefined);
   assert.equal(final?.sessionPath, undefined);
-  assert.equal(final?.cleanup, 'unknown');
+  assert.equal(final?.cleanup, 'confirmed', 'verified late cleanup evidence is recorded monotonically');
 });
 
 test('[DR-01c] late remote state/observation cannot regress a terminal snapshot', async () => {
@@ -729,4 +729,82 @@ test('[DR-01c] late remote state/observation cannot regress a terminal snapshot'
   assert.equal(final?.state, 'succeeded');
   assert.equal(final?.output, 'done');
   assert.equal(final?.usage.output, undefined);
+});
+
+test('[RR-04] modified staged artifact cannot start execution without re-verification', async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { createHash } = await import('node:crypto');
+  const root = await mkdtemp(path.join(tmpdir(), 'service-rr04-'));
+  try {
+    const work = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(work, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const source = path.join(work, 'artifact.txt');
+    await writeFile(source, 'ORIGINAL\n', 'utf8');
+    const digest = createHash('sha256').update('ORIGINAL\n').digest('hex');
+    const fake = controlledBackend();
+    const service = new SubagentService({ backend: fake.backend, maxConcurrent: 1, agentDir });
+    const admitted = service.admitBatch({
+      delegationId: 'del-rr04', goal: 'g', mode: 'background', requestId: 'req-rr04', requestDigest: 'dig-rr04',
+      owner: { sessionId: 'session-1' },
+      items: [
+        { agent, task: 'blocker', mode: 'background', cwd: work },
+        { agent, task: 'consumer', mode: 'background', cwd: work, inputs: [{ path: source, sha256: digest }] },
+      ],
+    });
+    while (fake.handles.length < 1) await new Promise((r) => setTimeout(r, 5));
+    const consumer = admitted.runs[1]!;
+    const staged = service.get(consumer.runId)?.inputPaths?.[0];
+    assert.ok(staged, 'consumer must have a staged input path');
+    await writeFile(staged, 'TAMPERED\n', 'utf8');
+    fake.handles[0]?.finish({ output: 'blocker done', cleanup: 'confirmed' });
+    const settled = await service.wait(consumer.runId);
+    assert.equal(settled.state, 'failed');
+    assert.match(settled.error ?? '', /INPUT_TAMPERED/);
+    assert.equal(fake.handles.length, 1, 'tampered input must fail before backend.start');
+    await service.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[RR-06] late verified cleanup settles resources without mutating terminal snapshot metadata', async () => {
+  const { promise, resolve } = Promise.withResolvers<BackendResult>();
+  let toolCallback: BackendInput['onTool'];
+  const backend = {
+    async start(input: BackendInput): Promise<BackendHandle> {
+      toolCallback = input.onTool;
+      return { steer: async () => undefined, abort: async () => undefined, result: promise };
+    },
+  };
+  const calls = { release: 0, unknown: 0 };
+  const service = new SubagentService({
+    backend,
+    cancelTimeoutMs: 20,
+    capacity: capacityStub({
+      releaseAsync: async () => { calls.release += 1; return true; },
+      markUnknownAsync: async () => { calls.unknown += 1; return true; },
+    }),
+  });
+  const run = service.create({ agent, task: 'timeout', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => service.get(run.runId)?.state === 'running');
+  const settled = await service.cancel(run.runId);
+  assert.equal(settled.state, 'interrupted');
+  assert.equal(settled.cleanup, 'unknown');
+  const before = service.get(run.runId);
+  assert.equal(before?.lastTool, undefined);
+  toolCallback?.('late-read', 'start');
+  assert.equal(service.get(run.runId)?.lastTool, undefined, 'late tool events must not mutate a terminal snapshot');
+  assert.equal(service.get(run.runId)?.revision, before?.revision, 'late tool events must not bump terminal revision');
+  resolve({ output: 'late success', structured: { late: true }, cleanup: 'confirmed' });
+  await waitFor(() => service.get(run.runId)?.cleanup === 'confirmed');
+  const final = service.get(run.runId);
+  assert.equal(final?.state, 'interrupted');
+  assert.equal(final?.output, undefined);
+  assert.equal(final?.structured, undefined);
+  assert.equal(final?.lastTool, undefined);
+  assert.equal(calls.release, 1, 'late verified cleanup must release the slot');
 });

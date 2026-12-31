@@ -86,3 +86,41 @@ test('[DR-07] staging resolves inputs against any allowed root, not only the fir
     await rm(base, { recursive: true, force: true });
   }
 });
+
+test('[RR-03b] directory inputs of any cardinality stage without EISDIR and bind tree digests', async () => {
+  const env = await setup();
+  try {
+    const empty = path.join(env.work, 'empty-dir');
+    const singleDir = path.join(env.work, 'single-dir');
+    const multi = path.join(env.work, 'multi-dir');
+    await mkdir(empty, { recursive: true });
+    await mkdir(path.join(singleDir, 'nested'), { recursive: true });
+    await writeFile(path.join(singleDir, 'nested', 'only.txt'), 'same');
+    await mkdir(path.join(multi, 'nested'), { recursive: true });
+    await writeFile(path.join(multi, 'nested', 'only.txt'), 'same');
+    await writeFile(path.join(multi, 'other.txt'), 'other');
+    const treeDigest = (() => {
+      const lines = ['nested/only.txt:' + sha('same')];
+      return createHash('sha256').update(`${lines.join('\n')}\n`).digest('hex');
+    })();
+    const staged = stageInputs({
+      agentDir: env.agentDir, runId: 'r-dir', attemptId: 'a-dir', allowedRoot: env.work,
+      inputs: [
+        { path: empty },
+        { path: singleDir, sha256: treeDigest },
+        { path: multi },
+      ],
+    });
+    assert.equal(staged.length, 3);
+    assert.equal(staged[0]?.kind, 'directory');
+    assert.equal(staged[0]?.files, 0);
+    assert.equal(staged[1]?.kind, 'directory');
+    assert.equal(staged[1]?.files, 1);
+    assert.equal(staged[1]?.sha256, treeDigest, 'directory digest is over relative paths and bytes, not file count');
+    assert.notEqual(staged[1]?.sha256, staged[2]?.sha256, 'same content under different relative trees must differ');
+    // Digest mismatch for a directory is rejected.
+    assert.throws(() => stageInputs({ agentDir: env.agentDir, runId: 'r-dir2', attemptId: 'a2', allowedRoot: env.work, inputs: [{ path: singleDir, sha256: '0'.repeat(64) }] }), (error: unknown) => error instanceof InputStagingError && error.code === 'INPUT_TAMPERED');
+  } finally {
+    await env.cleanup();
+  }
+});

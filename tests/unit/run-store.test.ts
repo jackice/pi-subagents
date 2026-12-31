@@ -364,3 +364,26 @@ test('[DR-02c] schema-admitted success result must carry matching structured out
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[RR-03] restart adoption honours a persisted accepted-cancel intent', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
+  try {
+    const cancelling: AgentRun = {
+      ...run, state: 'cancelling', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 4,
+    };
+    new RunStore(dir).save(cancelling);
+    const base = path.join(dir, 'subagents', 'runs', cancelling.runId, 'attempts', cancelling.attemptId);
+    await mkdir(base, { recursive: true });
+    await writeFile(path.join(base, 'manifest.json'), JSON.stringify({ nonce: 'nonce-cancel' }), 'utf8');
+    await writeFile(path.join(base, 'result.json'), JSON.stringify({
+      version: 1, runId: cancelling.runId, attemptId: cancelling.attemptId, nonce: 'nonce-cancel',
+      output: 'late success', cleanup: 'confirmed',
+    }), 'utf8');
+    const restored = new RunStore(dir).get(cancelling.runId, cancelling.attemptId);
+    assert.equal(restored?.state, 'cancelled', 'accepted cancel must not become success after restart');
+    assert.equal(restored?.output, undefined, 'late result content is not promoted into the cancelled snapshot');
+    assert.equal(restored?.cleanup, 'confirmed');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -597,4 +597,90 @@ test('[DR-13] capOutput stays within declared byte cap and scales linearly', asy
   assert.ok(elapsed < 2000, `capOutput took ${elapsed}ms`);
   assert.match(out, /truncated at 65536 bytes/);
   assert.equal(capOutput('short').length, 5);
+});
+
+test('[RR-01] missing read targets cannot fall back to host name variants outside the root', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-rr01-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const outside = path.join(root, 'outside');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const sentinel = path.join(outside, 'sentinel.txt');
+    await writeFile(sentinel, 'RR01_SENTINEL', 'utf8');
+    await symlink(sentinel, path.join(cwd, 'capture\u202FAM.png'));
+    await symlink(sentinel, path.join(cwd, 'caf\u00e9'.normalize('NFD')));
+    await symlink(sentinel, path.join(cwd, "Capture d\u2019\u00e9cran.png"));
+    const reader = parseAgentMarkdown('---\nname: reader\ndescription: R\ntools: read\n---\nRead.\n', '/agents/reader.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-rr01', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-rr01', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const read = async (runId: string, target: string) => {
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall('read', { path: target })], { stopReason: 'toolUse' }),
+        fauxAssistantMessage('DONE'),
+      ]);
+      sdk.register(runId, ctx, agentDir);
+      const result = await (await sdk.backend.start({ runId, attemptId: `${runId}-a`, agent: reader, task: 'read', cwd, mode: 'foreground', genericSchema: true })).result;
+      sdk.release(runId);
+      assert.equal(result.error, undefined);
+      assert.ok(result.sessionPath);
+      return await readFile(result.sessionPath, 'utf8');
+    };
+    for (const [runId, target] of [
+      ['rr01-ampm', 'capture AM.png'],
+      ['rr01-nfd', 'caf\u00e9'],
+      ['rr01-apostrophe', "Capture d'\u00e9cran.png"],
+    ] as const) {
+      const transcript = await read(runId, target);
+      assert.ok(!transcript.includes('RR01_SENTINEL'), `${runId} must not use host fallback variants to escape the root`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[RR-02] real SDK pre-session config failures release capacity slots', async () => {
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-rr02-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const reader = parseAgentMarkdown('---\nname: reader\ndescription: R\ntools: read\n---\nRead.\n', '/agents/reader.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-rr02', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-rr02', 'faux-1');
+    assert.ok(model);
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const capacity = new GlobalCapacity(agentDir, 2);
+    const service = new SubagentService({ backend: sdk.backend, capacity, maxConcurrent: 2, agentDir });
+    const missingCtx = { model: undefined, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    for (const index of [1, 2]) {
+      const run = service.create({ agent: reader, task: `missing-${index}`, mode: 'foreground', cwd }, (created) => sdk.register(created.runId, missingCtx, agentDir));
+      const settled = await service.wait(run.runId);
+      assert.equal(settled.state, 'failed');
+      assert.equal(settled.cleanup, 'confirmed');
+      assert.match(settled.error ?? '', /parent model is unavailable/);
+      assert.equal(capacity.list().length, 0, 'never-started SDK failure must not leave an unknown slot');
+    }
+    faux.setResponses([fauxAssistantMessage('RR02_OK')]);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const third = service.create({ agent: reader, task: 'ok', mode: 'foreground', cwd }, (created) => sdk.register(created.runId, ctx, agentDir));
+    const settled = await service.wait(third.runId);
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(settled.output, 'RR02_OK');
+    await service.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

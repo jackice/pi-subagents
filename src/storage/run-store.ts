@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { BackendResult } from '../runtime/subagent-service.ts';
 import { StorageError, assertNotSymlink, assertSafeId, atomicWriteFile, ensurePrivateDir, fsyncDir } from './atomic.ts';
-import { parseResultEnvelope } from '../runtime/result-envelope.ts';
+import { decideAdoptedTerminal, parseResultEnvelope } from '../runtime/result-envelope.ts';
 import { freezeJsonClone } from '../runtime/run-policy.ts';
 import { mergeModelInfo, normalizeModelInfo } from '../runtime/model-info.ts';
 import { withRuntimeLockRetry } from '../runtime/lock.ts';
@@ -392,15 +392,18 @@ export class RunStore {
       this.recordCorrupt(resultPath, `unreadable result: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    run.state = result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
-    run.output = result.output;
-    run.structured = result.structured;
-    run.error = result.error;
-    run.sessionPath = result.sessionPath;
-    if (result.modelInfo !== undefined) run.modelInfo = mergeModelInfo(run.modelInfo, result.modelInfo);
-    if (result.observation !== undefined) run.observation = result.observation;
-    run.usage = { completeness: 'partial', ...result.usage };
-    run.cleanup = result.cleanup ?? (result.error === undefined ? 'confirmed' : 'unknown');
+    const decision = decideAdoptedTerminal(run.state, result);
+    run.state = decision.state;
+    if (decision.adoptResult) {
+      run.output = result.output;
+      run.structured = result.structured;
+      run.error = result.error;
+      run.sessionPath = result.sessionPath;
+      if (result.modelInfo !== undefined) run.modelInfo = mergeModelInfo(run.modelInfo, result.modelInfo);
+      if (result.observation !== undefined) run.observation = result.observation;
+      run.usage = { completeness: 'partial', ...result.usage };
+    }
+    run.cleanup = result.cleanup ?? (decision.state === 'succeeded' ? 'confirmed' : 'unknown');
     run.endedAt = Date.now();
     run.revision += 1;
     const key = keyOf(run.runId, run.attemptId);

@@ -1,4 +1,4 @@
-import type { BackendResult } from './subagent-service.ts';
+import type { BackendResult, RunState } from './subagent-service.ts';
 import { normalizeModelInfo } from './model-info.ts';
 import { sdkCheckSchema } from './sdk-compat.ts';
 
@@ -89,6 +89,29 @@ function usageOf(value: unknown): string | undefined {
     }
   }
   return undefined;
+}
+
+export interface AdoptedTerminalDecision {
+  readonly state: RunState;
+  /** Whether late result content may become the formal attempt snapshot. */
+  readonly adoptResult: boolean;
+}
+
+/**
+ * Single reducer for durable/reattach adoption of a result file.
+ * An accepted cancel (persisted cancelling state) can never turn into success,
+ * and cancelled/interrupted attempts never replace their formal output.
+ */
+export function decideAdoptedTerminal(currentState: RunState, result: BackendResult): AdoptedTerminalDecision {
+  if (currentState === 'cancelled' || currentState === 'interrupted') {
+    return { state: currentState, adoptResult: false };
+  }
+  if (result.error !== undefined) {
+    const state = result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed';
+    return { state, adoptResult: true };
+  }
+  if (currentState === 'cancelling') return { state: 'cancelled', adoptResult: false };
+  return { state: 'succeeded', adoptResult: true };
 }
 
 /** optional 观测绑定：畸形只丢弃，不把执行结果判失败。 */

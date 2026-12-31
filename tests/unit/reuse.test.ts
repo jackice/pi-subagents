@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseAgentMarkdown } from '../../src/definitions/agents.ts';
 import { digestOf } from '../../src/runtime/identity.ts';
-import { SubagentRuntimeError, SubagentService, type AgentRun, type BackendHandle, type BackendResult } from '../../src/runtime/subagent-service.ts';
+import { SubagentRuntimeError, SubagentService, currentWorkspaceFingerprint, type AgentRun, type BackendHandle, type BackendResult } from '../../src/runtime/subagent-service.ts';
 
 const worker = parseAgentMarkdown('---\nname: worker\ndescription: W\ntools: read\n---\nWork.\n', '/agents/worker.md');
 
@@ -30,7 +30,12 @@ test('[T27] reuse copies the result with zero model requests and records the sou
   const dir = await mkdtemp(path.join(tmpdir(), 'reuse-ok-'));
   try {
     const svc = service(dir);
-    const reused = svc.reuse(source, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: 'attempt-src' });
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(path.join(dir, 'evidence.txt'), 'RESULT\n');
+    const fingerprint = currentWorkspaceFingerprint(dir);
+    assert.ok(fingerprint);
+    const liveSource: AgentRun = { ...source, cwd: dir, workspaceFingerprint: fingerprint };
+    const reused = svc.reuse(liveSource, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: 'attempt-src' });
     assert.equal(reused.output, 'RESULT');
     assert.deepEqual(reused.reusedFrom, { runId: 'run-src', attemptId: 'attempt-src' });
     assert.equal(reused.usage.modelRequests, 0);
@@ -95,5 +100,55 @@ test('[DR-08b] reuse rejects a worktree whose bytes changed after the source att
   } finally {
     await rm(repo, { recursive: true, force: true });
     await rm(agentDir, { recursive: true, force: true });
+  }
+});
+
+test('[RR-05] reuse rejects gitignored changes and plain-cwd content changes without matching evidence', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { writeFileSync, mkdirSync } = await import('node:fs');
+  const repo = await mkdtemp(path.join(tmpdir(), 'reuse-ignored-'));
+  const plain = await mkdtemp(path.join(tmpdir(), 'reuse-plain-'));
+  try {
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    execFileSync('git', ['config', 'user.email', 'r@example.com'], { cwd: repo });
+    execFileSync('git', ['config', 'user.name', 'R'], { cwd: repo });
+    writeFileSync(path.join(repo, '.gitignore'), 'ignored.txt\n');
+    writeFileSync(path.join(repo, 'a.txt'), 'base\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: repo });
+    writeFileSync(path.join(repo, 'ignored.txt'), 'IGNORED-1\n');
+    const runScript = async (cwd: string) => {
+      const { promise, resolve } = Promise.withResolvers<BackendResult>();
+      const svc = new SubagentService({ backend: { async start() { return { steer: async () => undefined, abort: async () => undefined, result: promise }; } } as never });
+      const run = svc.create({ agent: worker, task: 't', mode: 'foreground', cwd, sessionId: 'session-1', branchId: 'entry-1' });
+      resolve({ output: 'RESULT', cleanup: 'confirmed' });
+      const settled = await svc.wait(run.runId);
+      assert.equal(settled.state, 'succeeded');
+      assert.equal(typeof settled.workspaceFingerprint, 'string');
+      return { svc, settled };
+    };
+    const repoRun = await runScript(repo);
+    repoRun.svc.reuse(repoRun.settled, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: repoRun.settled.attemptId });
+    writeFileSync(path.join(repo, 'ignored.txt'), 'IGNORED-2\n');
+    assert.throws(
+      () => repoRun.svc.reuse(repoRun.settled, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: repoRun.settled.attemptId }),
+      (error: unknown) => error instanceof SubagentRuntimeError && /workspace content changed/.test(error.message),
+      'gitignored file change must invalidate reuse evidence',
+    );
+    await repoRun.svc.dispose();
+    mkdirSync(path.join(plain, 'src'), { recursive: true });
+    writeFileSync(path.join(plain, 'src', 'a.txt'), 'PLAIN-1\n');
+    const plainRun = await runScript(plain);
+    plainRun.svc.reuse(plainRun.settled, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: plainRun.settled.attemptId });
+    writeFileSync(path.join(plain, 'src', 'a.txt'), 'PLAIN-2\n');
+    assert.throws(
+      () => plainRun.svc.reuse(plainRun.settled, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: plainRun.settled.attemptId }),
+      (error: unknown) => error instanceof SubagentRuntimeError && /workspace content changed/.test(error.message),
+      'plain cwd reuse must verify evidence too',
+    );
+    await plainRun.svc.dispose();
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+    await rm(plain, { recursive: true, force: true });
   }
 });

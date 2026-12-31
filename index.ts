@@ -16,6 +16,7 @@ import { dispatchAttemptControl } from './src/integration/attempt-control.ts';
 import { createSubagentFacadeV2 } from './src/api/facade-v2.ts';
 import { RunStore, isTerminalState } from './src/storage/run-store.ts';
 import { createPersistTransition } from './src/storage/persist-transition.ts';
+import { decideAdoptedTerminal } from './src/runtime/result-envelope.ts';
 import { AdmissionStore, type AdmissionRecord } from './src/storage/admission-store.ts';
 import { OperationStore } from './src/storage/operation-store.ts';
 import { ControlStore, type ControlTarget } from './src/storage/control-store.ts';
@@ -727,6 +728,13 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     },
     operations: new OperationStore(agentDirectory()),
     queuedCount: () => store.countByState('queued'),
+    verifyOwnerGeneration: (ownerRef, expectedGeneration) => {
+      const owner = owners.read(ownerRef);
+      if (owner === undefined) return undefined;
+      if (owner.state !== 'active') return `owner ${ownerRef} is ${owner.state}`;
+      if (owner.generation !== expectedGeneration) return `owner generation ${owner.generation} does not match admitted generation ${expectedGeneration}`;
+      return undefined;
+    },
     onBeforeStart: (run) => store.save(run, { index: false }),
     backend: sdk.backend,
     ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }),
@@ -795,15 +803,18 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       if (attachment.kind === 'handle') {
         if (!service.reattach(run, attachment.handle)) attachment.handle.close?.();
       } else if (attachment.kind === 'terminal') {
+        const decision = decideAdoptedTerminal(run.state, attachment.result);
         const adopted = {
           ...run,
-          state: attachment.result.error === undefined ? 'succeeded' as const : attachment.result.error === 'cancelled' ? 'cancelled' as const : attachment.result.error === 'interrupted' ? 'interrupted' as const : 'failed' as const,
-          output: attachment.result.output,
-          structured: attachment.result.structured,
-          error: attachment.result.error,
-          sessionPath: attachment.result.sessionPath ?? run.sessionPath,
-          usage: { completeness: 'partial' as const, ...attachment.result.usage },
-          cleanup: attachment.result.cleanup ?? (attachment.result.error === undefined ? 'confirmed' as const : 'unknown' as const),
+          state: decision.state,
+          ...(decision.adoptResult ? {
+            output: attachment.result.output,
+            structured: attachment.result.structured,
+            error: attachment.result.error,
+            sessionPath: attachment.result.sessionPath ?? run.sessionPath,
+            usage: { completeness: 'partial' as const, ...attachment.result.usage },
+          } : {}),
+          cleanup: attachment.result.cleanup ?? (decision.state === 'succeeded' ? 'confirmed' as const : 'unknown' as const),
           endedAt: Date.now(),
           revision: run.revision + 1,
         };
@@ -831,7 +842,24 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     resolveInputs: artifactInputs,
     service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees,
     ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces, activeWorkspaceClaims: (ownerRef: string) => managedWorkspaces.activeClaimCount(ownerRef) }),
-    activeOwnerRuns: (ownerRef: string) => store.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state)).length });
+    ownerBusyReason: (ownerRef: string) => {
+      const freshStore = new RunStore(agentDirectory());
+      const runs = freshStore.list();
+      const active = runs.filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state));
+      if (active.length > 0) return `owner ${ownerRef} still has ${active.length} active run(s)`;
+      const unconfirmed = runs.filter((run) => run.sessionId === ownerRef && isTerminalState(run.state) && run.cleanup !== 'confirmed');
+      if (unconfirmed.length > 0) return `owner ${ownerRef} still has ${unconfirmed.length} run(s) with unconfirmed cleanup`;
+      const freshAdmissions = new AdmissionStore(agentDirectory(), 'v2');
+      for (const admission of freshAdmissions.listBySession(ownerRef)) {
+        for (const member of admission.members) {
+          if (freshStore.get(member.runId, member.initialAttemptId) === undefined) {
+            return `owner ${ownerRef} still has admitted member ${member.runId}/${member.initialAttemptId} without a durable run record`;
+          }
+        }
+      }
+      if (managedWorkspaces !== undefined && managedWorkspaces.activeClaimCount(ownerRef) > 0) return `owner ${ownerRef} still has active workspace claims`;
+      return undefined;
+    } });
   if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({
     service, sdk, admissions, controls, owners, readAttempt, getActiveSessionManager: () => hudContext?.sessionManager,
   }));

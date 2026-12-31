@@ -218,3 +218,85 @@ test('[DR-10] older attempt remains readable after a later branch grows far beyo
   assert.deepEqual(page.entries.map((entry) => entry.kind === 'assistant' ? entry.text : ''), ['A_ONE', 'A_TWO']);
   assert.equal(page.completeness, 'exact');
 });
+
+test('[RR-07] a single huge attempt is readable with bounded paging and does not mix other attempts', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-rr07-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'huge.jsonl');
+  const row = (value: unknown) => JSON.stringify(value);
+  const lines: string[] = [
+    row({ type: 'session', id: 'sess', timestamp: '2026-01-01T00:00:00Z', cwd: '/tmp' }),
+    row({ type: 'message', id: 'pre', parentId: null, message: { role: 'user', content: 'start' } }),
+  ];
+  let parent = 'pre';
+  for (let index = 1; index <= 12; index += 1) {
+    const id = `a${index}`;
+    const content = index === 6 ? `HUGE-${'X'.repeat(3_000_000)}` : `MSG_${index}`;
+    lines.push(row({ type: 'message', id, parentId: parent, message: { role: index === 6 ? 'assistant' : 'user', content } }));
+    parent = id;
+  }
+  // Another later branch must not bleed into this attempt.
+  lines.push(row({ type: 'message', id: 'b1', parentId: parent, message: { role: 'assistant', content: 'B1_SECRET' } }));
+  lines.push(row({ type: 'message', id: 'b2', parentId: 'b1', message: { role: 'assistant', content: `${'B'.repeat(200_000)}_B2_SECRET` } }));
+  await writeFile(file, `${lines.join('\n')}\n`, 'utf8');
+  const reader = new AttemptTranscriptReader({
+    sessionPath: file, agentDir: dir, startAnchor: 'pre', endAnchor: 'a12', nativeSessionId: 'sess',
+    limitRecords: 5, maxBytes: 64 * 1024,
+  });
+  const first = await reader.load();
+  assert.equal(first.coverage, 'exact', JSON.stringify(first.warnings));
+  assert.equal(first.entries.length, 5);
+  assert.ok(first.hasOlder, 'first page reports older content');
+  assert.ok(first.truncated);
+  assert.ok(!first.entries.some((entry) => entry.kind === 'assistant' && entry.text.includes('B1_SECRET')));
+  const second = await reader.loadOlder();
+  assert.equal(second.coverage, 'exact');
+  assert.ok(second.entries.length > first.entries.length, 'loadOlder extends the page from the offset index');
+  const third = await reader.loadOlder();
+  assert.ok(third.entries.length >= second.entries.length);
+  const huge = third.entries.find((entry) => entry.kind === 'assistant' && entry.text.startsWith('HUGE-'));
+  assert.ok(huge && huge.kind === 'assistant', 'huge attempt content remains visible');
+  assert.ok(Buffer.byteLength(huge.text, 'utf8') <= 64 * 1024 + 64);
+  // Rewrite same inode with different session; stale offsets must not leak old attempt content.
+  const rewritten = [
+    row({ type: 'session', id: 'sess2', timestamp: '2026-01-01T00:00:00Z', cwd: '/tmp' }),
+    row({ type: 'message', id: 'pre2', parentId: null, message: { role: 'user', content: 'NEW_START' } }),
+    row({ type: 'message', id: 'n1', parentId: 'pre2', message: { role: 'assistant', content: 'NEW_ATTEMPT_ONLY' } }),
+  ].join('\n') + '\n';
+  await writeFile(file, rewritten, 'utf8');
+  const afterRewrite = await readAttemptTranscript({
+    sessionPath: file, agentDir: dir, startAnchor: 'pre2', endAnchor: 'n1', nativeSessionId: 'sess2', limitRecords: 10, maxBytes: 64 * 1024,
+  });
+  assert.equal(afterRewrite.coverage, 'exact', JSON.stringify(afterRewrite.warnings));
+  assert.deepEqual(afterRewrite.entries.map((entry) => entry.kind === 'assistant' || entry.kind === 'user' ? entry.text : ''), ['NEW_ATTEMPT_ONLY']);
+});
+
+test('[RR-07b] offset index stays bounded at 100k ids', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-cap-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'cap.jsonl');
+  const row = (value: unknown) => JSON.stringify(value);
+  const chunks: string[] = [row({ type: 'session', id: 'sess', timestamp: '2026-01-01T00:00:00Z', cwd: '/tmp' })];
+  chunks.push(row({ type: 'message', id: 'pre', parentId: null, message: { role: 'user', content: 'start' } }));
+  let parent = 'pre';
+  for (let index = 0; index < 100_005; index += 1) {
+    const id = `m${index}`;
+    chunks.push(row({ type: 'message', id, parentId: parent, message: { role: 'user', content: `t${index}` } }));
+    parent = id;
+  }
+  await writeFile(file, `${chunks.join('\n')}\n`, 'utf8');
+  const page = await readAttemptTranscript({
+    sessionPath: file, agentDir: dir, startAnchor: 'pre', endAnchor: parent, nativeSessionId: 'sess', limitRecords: 10, maxBytes: 64 * 1024,
+  });
+  assert.ok(page.coverage === 'unavailable' || page.coverage === 'exact');
+  const indexDir = path.join(dir, 'subagents', 'runtime', 'transcript-offsets');
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const files = readdirSync(indexDir);
+  assert.equal(files.length, 1);
+  const stored = JSON.parse(readFileSync(path.join(indexDir, files[0] as string), 'utf8')) as { entries: Record<string, unknown> };
+  assert.ok(Object.keys(stored.entries).length <= 100_000, 'offset index must respect 100k id cap');
+});

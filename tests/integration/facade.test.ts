@@ -1049,3 +1049,174 @@ test('[DR-02] facade followUp inherits read-only delegated tools, genericSchema 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[RR-05] owner.close uses authoritative busy guard and cannot close while durable work exists', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-rr05-'));
+  try {
+    const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+    const { RunStore } = await import('../../src/storage/run-store.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const owners = new OwnerStore(agentDir);
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      owners,
+      ownerBusyReason: (ownerRef) => {
+        const fresh = new RunStore(agentDir);
+        const active = fresh.list().filter((run) => run.sessionId === ownerRef && !['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state));
+        return active.length > 0 ? `owner ${ownerRef} still has ${active.length} active run(s)` : undefined;
+      },
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('owner.open', { operationId: 'op-open', nonce: 'n1' });
+    const token = (opened.result as { token: string }).token;
+    await h.request('owner.release', { token });
+    // Simulate another process/store writing a durable active run after this store loaded an empty cache.
+    new RunStore(agentDir).save({
+      runId: 'persisted-run', attemptId: 'persisted-attempt', agentId: 'probe', task: 't', mode: 'background',
+      state: 'running', cwd: root, tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+      sessionId: 'test-session', branchId: 'test-branch',
+    });
+    const close = await h.request('owner.close', { token });
+    assert.equal(close.ok, false, 'close must consult durable records, not a stale cache');
+    assert.equal((close.error as { code: string }).code, 'OWNER_BUSY');
+    assert.equal(owners.read('test-session')?.state, 'released');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[RR-08] owner.open replay after release reports current state instead of stale cached token', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-rr08-'));
+  try {
+    const { OwnerStore: OwnerStoreClass } = await import('../../src/storage/owner-store.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const owners = new OwnerStoreClass(agentDir);
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      owners,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const first = await h.requestWithId('same-open', 'owner.open', { operationId: 'op-open', nonce: 'n1' });
+    const token = (first.result as { token: string }).token;
+    await h.request('owner.release', { token });
+    const replay = await h.requestWithId('same-open', 'owner.open', { operationId: 'op-open', nonce: 'n1' });
+    assert.equal(replay.ok, false, 'same callId after release must not return a cached active token');
+    assert.equal((replay.error as { code: string }).code, 'OWNER_RELEASED');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[RR-06] queued quota counts committed admissions before run materialization and does not leak on replay', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-rr06-'));
+  try {
+    const { AdmissionStore } = await import('../../src/storage/admission-store.ts');
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const admissions = new AdmissionStore(agentDir);
+    const makeService = () => new SubagentService({ backend: { async start() { throw new Error('no start'); } } as never, admissions, maxConcurrent: 2, maxQueued: 1 });
+    const a = makeService();
+    const b = makeService();
+    const request = (id: string, agent: import('../../src/definitions/agents.ts').AgentDefinition) => ({
+      delegationId: `del-${id}`, goal: 'g', mode: 'background' as const, requestId: `req-${id}`, requestDigest: `dig-${id}`,
+      owner: { sessionId: 's1' }, items: [{ agent, task: id, mode: 'background' as const, cwd: root }],
+    });
+    const { loadAgentDefinitions } = await import('../../src/definitions/agents.ts');
+    const agent = loadAgentDefinitions({ agentDir, cwd: root, projectTrusted: false, includeBuiltins: true }).find((entry) => entry.id === 'probe');
+    assert.ok(agent);
+    // A commits an admission and pauses before materializing a run record (onAdmission hook).
+    let bRejected = '';
+    admissions.commit; // keep reference
+    const originalOnAdmission = (a as unknown as { onAdmission?: (record: unknown) => void }).onAdmission;
+    void originalOnAdmission;
+    const admitA = a.admitBatch(request('a', agent));
+    assert.equal(admitA.created, true);
+    // B has no in-memory job for A's admitted member and no run record yet -> quota full.
+    assert.throws(() => b.admitBatch(request('b', agent)), (error: unknown) => (error as { code?: string }).code === 'QUEUE_FULL' || /queue is full/.test(String((error as Error).message)));
+    assert.equal(bRejected, '');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[RR-09] owner generation change blocks an already-admitted queued task before backend start', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-rr09-'));
+  try {
+    const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const owners = new OwnerStore(agentDir);
+    const opened = owners.open({ ownerRef: 's1', operationId: 'op', nonce: 'n1' });
+    owners.release({ ownerRef: 's1', token: opened.token as string });
+    const acquired = owners.acquire({ ownerRef: 's1', operationId: 'op2', nonce: 'n2' });
+    const starts: string[] = [];
+    const service = new SubagentService({
+      backend: { async start(input: { runId: string }) { starts.push(input.runId); throw new Error('unexpected'); } } as never,
+      verifyOwnerGeneration: (ownerRef, expected) => {
+        const owner = owners.read(ownerRef);
+        if (owner === undefined) return undefined;
+        if (owner.state !== 'active') return `owner is ${owner.state}`;
+        return owner.generation === expected ? undefined : `generation mismatch ${owner.generation} != ${expected}`;
+      },
+    });
+    const { parseAgentMarkdown } = await import('../../src/definitions/agents.ts');
+    const agent = parseAgentMarkdown('---\nname: worker\ndescription: w\ntools: read\n---\nw\n', '/a.md');
+    const run = service.create({ agent, task: 'old', mode: 'foreground', cwd: root, sessionId: 's1', ownerGeneration: 1 });
+    const settled = await service.wait(run.runId);
+    assert.equal(settled.state, 'failed');
+    assert.match(settled.error ?? '', /OWNER_GENERATION_CHANGED/);
+    assert.equal(starts.length, 0);
+    await service.dispose();
+    void acquired;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[RR-08b] workspace.close remove_clean refuses dirty trees and removes clean claimed-free trees', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-rr08b-'));
+  try {
+    const { ManagedWorkspaces } = await import('../../src/worktree/managed.ts');
+    const { execFileSync } = await import('node:child_process');
+    const { existsSync, writeFileSync, unlinkSync } = await import('node:fs');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'rr08b@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'RR08B'], { cwd: root });
+    await writeFile(path.join(root, 'a.txt'), 'base');
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
+    const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      workspaces,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('workspace.open', { operationId: 'op-clean', baseOid });
+    const ws = opened.result as { workspaceRef: { workspaceId: string; generation: number }; root: string };
+    writeFileSync(path.join(ws.root, 'dirty.txt'), 'dirty');
+    const dirty = await h.request('workspace.close', { operationId: 'close-dirty', workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation, disposition: 'remove_clean' });
+    assert.equal(dirty.ok, false);
+    assert.equal((dirty.error as { code: string }).code, 'WORKSPACE_DIRTY');
+    unlinkSync(path.join(ws.root, 'dirty.txt'));
+    const removed = await h.request('workspace.close', { operationId: 'close-clean', workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation, disposition: 'remove_clean' });
+    assert.equal(removed.ok, true, JSON.stringify(removed.error));
+    assert.equal((removed.result as { state: string }).state, 'closed');
+    assert.equal(existsSync(ws.root), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

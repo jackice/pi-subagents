@@ -378,6 +378,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
               ...(previous.workspaceRef === undefined ? {} : { workspaceRef: previous.workspaceRef }),
               ...(previous.genericSchema === true ? { genericSchema: true } : {}),
               ...(previous.inputPaths === undefined ? {} : { inputPaths: previous.inputPaths }),
+              ...(previous.inputDigests === undefined ? {} : { inputDigests: previous.inputDigests }),
               ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
               ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
               ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
