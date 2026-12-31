@@ -1,0 +1,26 @@
+Preparing worktree (detached HEAD 527ebf3)
+{
+  "allPassed": true,
+  "summary": {
+    "ownerOpenRace": {
+      "winnerGeneration": 1,
+      "contenderHasToken": false,
+      "contenderCreated": false
+    },
+    "ownerAcquireLostAck": {
+      "generation": 2,
+      "oldTokenValid": false,
+      "releasedReplay": "OWNER_RELEASED"
+    },
+    "admissionQuotaRace": {
+      "committed": 1,
+      "rejected": "QUEUE_FULL",
+      "durable": 1
+    },
+    "workspaceClaimRace": {
+      "winner": "3b6c828c-9f46-4c2d-ae94-063c06875ff8",
+      "loser": "CLAIM_CONFLICT",
+      "activeAfterRelease": 0
+    }
+  }
+}

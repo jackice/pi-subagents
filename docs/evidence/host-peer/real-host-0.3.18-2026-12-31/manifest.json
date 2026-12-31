@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "candidateVersion": "0.3.18",
+  "candidateTarball": "jackice-pi-subagents-0.3.18.tgz",
+  "candidateSha256": "923decd2f702812aa223e5e79d748e50f83c27affad9de4544ac1e1b0e63e754",
+  "sourceCodeCommit": "d830242337a3b593c296eca9356b66d8ded59408",
+  "releaseArtifactsCommit": "4441767712aadb64250482aba833d11738c52138",
+  "verifiedAt": "2026-12-31",
+  "model": "openai-codex/gpt-6-luna",
+  "thinking": "low",
+  "proxy": "127.0.0.1:7897",
+  "hosts": [
+    "Pi 1.12.0",
+    "Pi 1.6.1"
+  ],
+  "results": {
+    "host-1.12.0.json": "foreground and detached background real-model task runs succeeded; hostBinding=1.12.0; cleanup confirmed; runner/capacity/lease cleaned",
+    "host-1.6.1.json": "foreground and detached background real-model task runs succeeded; hostBinding=1.6.1; cleanup confirmed; runner/capacity/lease cleaned",
+    "cancel-restart-1.12.0.json": "parent SIGKILL left detached runner alive; restarted Pi cancelled exact attempt; state cancelled; cleanup confirmed; runner exited; capacity/claims/lease cleaned",
+    "background-restart-1.12.0.json": "parent SIGKILL did not interrupt detached runner; restarted Pi status adopted terminal result; succeeded/SLEPT_DONE/cleanup confirmed; capacity/claims/lease cleaned",
+    "multiprocess.txt": "two-process barrier: owner open race, lost-ACK acquire replay, admission quota race, managed workspace claim race all passed"
+  },
+  "notRerunForThisCandidate": [
+    "real-host pi-workflow packed integration with a real model",
+    "Ghostty GUI visual verification"
+  ]
+}

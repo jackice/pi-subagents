@@ -1,0 +1,47 @@
+{
+  "host": "1.12.0",
+  "piBin": "/Users/jackice/.bun/bin/pi",
+  "smoke": true,
+  "foreground": {
+    "runId": "c6388207-6ac8-5bd5-9e9c-a4afba1fdafa",
+    "attemptId": "0d66316c-5eae-5d96-b3ee-f6aa527ea9f3",
+    "state": "succeeded",
+    "output": "HOST112_TOKEN_7f3a",
+    "cleanup": "confirmed",
+    "modelInfo": {
+      "configured": {
+        "model": "inherit"
+      },
+      "planned": {
+        "provider": "openai-codex",
+        "modelId": "gpt-6-luna",
+        "thinkingLevel": "low"
+      },
+      "resolved": {
+        "provider": "openai-codex",
+        "modelId": "gpt-6-luna",
+        "thinkingLevel": "low"
+      },
+      "observed": {
+        "provider": "openai-codex",
+        "modelId": "gpt-6-luna"
+      }
+    }
+  },
+  "background": {
+    "runId": "3d383e0c-b869-5685-aebb-8d8b3c471965",
+    "attemptId": "920f0508-8509-5b6d-a1c2-da5cb2e96cda",
+    "state": "succeeded",
+    "output": "HOST112_TOKEN_7f3a",
+    "cleanup": "confirmed",
+    "hostBinding": {
+      "v": 1,
+      "cliRealPath": "/Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+      "packageRoot": "/Users/jackice/.bun/install/global/node_modules/@earendil-works/pi-coding-agent",
+      "piVersion": "1.12.0"
+    },
+    "runnerAlive": false,
+    "capacitySlots": 0,
+    "leaseExists": false
+  }
+}
