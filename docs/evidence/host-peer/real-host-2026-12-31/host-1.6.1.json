@@ -1,0 +1,47 @@
+{
+  "host": "1.6.1",
+  "piBin": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/node_modules/.bin/pi",
+  "smoke": true,
+  "foreground": {
+    "runId": "ad5b11d5-7a15-5462-91fa-b55f9c43ddd2",
+    "attemptId": "f6e7f66e-dc3e-5f1b-82ff-02eca1be788b",
+    "state": "succeeded",
+    "output": "HOST161_TOKEN_7f3a",
+    "cleanup": "confirmed",
+    "modelInfo": {
+      "configured": {
+        "model": "inherit"
+      },
+      "planned": {
+        "provider": "openai-codex",
+        "modelId": "gpt-6-luna",
+        "thinkingLevel": "low"
+      },
+      "resolved": {
+        "provider": "openai-codex",
+        "modelId": "gpt-6-luna",
+        "thinkingLevel": "low"
+      },
+      "observed": {
+        "provider": "openai-codex",
+        "modelId": "gpt-6-luna"
+      }
+    }
+  },
+  "background": {
+    "runId": "9282fa26-4fdf-5547-8e55-16d6e9c023b4",
+    "attemptId": "765149e2-a7b7-5012-8b80-b3ccaf27d7f1",
+    "state": "succeeded",
+    "output": "HOST161_TOKEN_7f3a",
+    "cleanup": "confirmed",
+    "hostBinding": {
+      "v": 1,
+      "cliRealPath": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+      "packageRoot": "/Users/jackice/dev/src/github.com/jackice/pi-subagents/node_modules/@earendil-works/pi-coding-agent",
+      "piVersion": "1.6.1"
+    },
+    "runnerAlive": false,
+    "capacitySlots": 0,
+    "leaseExists": false
+  }
+}

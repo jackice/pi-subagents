@@ -240,6 +240,7 @@ test('[T17] reattaches to a running detached runner and cancels it', async () =>
     assert.equal(result.error, 'cancelled');
     assert.ok(result.sessionPath, 'reattached cancelled run must keep its session');
     await original.result.catch(() => undefined);
+    assert.equal(existsSync(path.join(agentDir, 'subagents', 'runs', 'run-reattach', 'attempts', 'attempt-reattach', 'lease', 'controller.json')), false, 'reattached controller lease must be released on settlement');
   } finally {
     if (previousProvider === undefined) delete process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE;
     else process.env.PI_SUBAGENTS_TEST_PROVIDER_MODULE = previousProvider;

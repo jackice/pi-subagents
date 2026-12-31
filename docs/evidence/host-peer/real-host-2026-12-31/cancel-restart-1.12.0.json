@@ -1,0 +1,17 @@
+{
+  "runId": "54ba392a-3a12-5d56-9926-c0f95e249470",
+  "attemptId": "be1480ef-67e0-58b7-b236-eac83ac27475",
+  "parentPid": 92155,
+  "runnerPid": 93747,
+  "runnerAliveAfterParentKill": true,
+  "secondExit": 0,
+  "state": "cancelled",
+  "error": "cancelled",
+  "cleanup": "confirmed",
+  "output": "",
+  "runnerAliveFinal": false,
+  "capacitySlots": 0,
+  "activeClaims": [],
+  "leaseExists": false,
+  "secondOutput": "CANCEL_WAIT_DONE\n"
+}

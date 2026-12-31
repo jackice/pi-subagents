@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { RuntimePaths } from '../runtime/paths.ts';
-import { withRuntimeLock } from '../runtime/lock.ts';
+import { withRuntimeLockRetry } from '../runtime/lock.ts';
 import { canonicalJson, digestOf, TASK_NAMESPACE, uuidV5 } from '../runtime/identity.ts';
 import { atomicWriteFile, ensurePrivateDir, writeOnceFile } from '../storage/atomic.ts';
 
@@ -115,7 +115,7 @@ export class ManagedWorkspaces {
     // 操作身份只由 owner+operation 决定；baseOid 是冲突摘要，不产生第二个身份。
     const workspaceId = uuidV5(TASK_NAMESPACE, canonicalJson(['managed-workspace/v2', this.commonDir, this.topLevel, input.ownerRef, input.operationId]));
     const root = path.join(this.paths.worktreesRoot, workspaceId);
-    const existing = withRuntimeLock(this.agentDir, () => {
+    const existing = withRuntimeLockRetry(this.agentDir, () => {
       const current = this.readRecord(workspaceId);
       if (current !== undefined) {
         if (current.creationOperation !== input.operationId || current.ownerRef !== input.ownerRef) {
@@ -163,7 +163,7 @@ export class ManagedWorkspaces {
         if (!listed(root)) throw new WorkspaceError('WORKSPACE_OPEN_FAILED', `git worktree add failed for ${root}`);
       }
     }
-    const record = withRuntimeLock(this.agentDir, () => {
+    const record = withRuntimeLockRetry(this.agentDir, () => {
       const current = this.readRecord(workspaceId);
       if (current === undefined) throw new WorkspaceError('CORRUPT_WORKSPACE', 'workspace intent disappeared');
       const canonical = realpathSync(root);
@@ -202,7 +202,7 @@ export class ManagedWorkspaces {
       subjectRef: input.subjectRef ?? null,
     });
     const opKey = createHash('sha256').update(`claim\0${input.ownerRef}\0${input.operationId}`).digest('hex');
-    return withRuntimeLock(this.agentDir, () => {
+    return withRuntimeLockRetry(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
@@ -269,7 +269,7 @@ export class ManagedWorkspaces {
       ownerRef: input.ownerRef ?? null, operationId: input.operationId, claimTokenHash: tokenHash,
     });
     const opKey = createHash('sha256').update(`release\0${input.operationId}`).digest('hex');
-    return withRuntimeLock(this.agentDir, () => {
+    return withRuntimeLockRetry(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
@@ -323,7 +323,7 @@ export class ManagedWorkspaces {
     if (!evidence.terminal || evidence.cleanup !== 'confirmed') {
       throw new WorkspaceError('RECOVERY_UNPROVEN', 'claim recovery requires terminal attempt and confirmed cleanup');
     }
-    return withRuntimeLock(this.agentDir, () => {
+    return withRuntimeLockRetry(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
@@ -341,7 +341,7 @@ export class ManagedWorkspaces {
 
   close(input: { operationId: string; ref: WorkspaceRef; disposition: 'retain' | 'remove_clean'; finalReadClaimToken?: string; ownerRef?: string }): WorkspaceRecord {
     safeId(input.operationId, 'operationId');
-    return withRuntimeLock(this.agentDir, () => {
+    return withRuntimeLockRetry(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'workspace generation mismatch');

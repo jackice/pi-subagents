@@ -21,6 +21,7 @@ import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './mod
 import { mergeObservationBinding } from '../observation/observation-file.ts';
 import { WRITE_TOOLS } from './read-scope.ts';
 import { decideAdoptedTerminal } from './result-envelope.ts';
+import { ControllerLeaseStore } from './lease.ts';
 
 export type RunState =
   | 'queued'
@@ -1055,6 +1056,46 @@ export class SubagentService {
       const { promise, resolve } = Promise.withResolvers<AgentRun>();
       resolve(copyRun(run));
       this.jobs.set(run.runId, { run, settled: promise, resolve, reject: () => undefined });
+      if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state)) this.releaseRestoredTerminal(run);
+    }
+  }
+
+  /** Reconcile durable resources left by a terminal attempt adopted after a controller crash/restart. */
+  private releaseRestoredTerminal(run: AgentRun): void {
+    if (run.cleanup === 'confirmed' && this.agentDir !== undefined) {
+      const leaseDir = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'lease');
+      if (existsSync(path.join(leaseDir, 'controller.json'))) {
+        try {
+          const store = new ControllerLeaseStore(leaseDir);
+          const current = store.read();
+          if (current !== undefined) store.release(current.leaseId);
+        } catch {
+          // A malformed or concurrently replaced lease is left for offline repair.
+        }
+      }
+    }
+    if (run.cleanup === 'confirmed' && this.workspaces !== undefined && run.workspaceRef !== undefined && run.workspaceClaimRef !== undefined && run.sessionId !== undefined) {
+      try {
+        this.workspaces.recoverClaim({
+          operationId: `${run.runId}-${run.attemptId}-workspace-recover`,
+          ref: run.workspaceRef,
+          claimRef: run.workspaceClaimRef,
+          ownerRef: run.sessionId,
+          evidence: { runId: run.runId, attemptId: run.attemptId, terminal: true, cleanup: 'confirmed' },
+        });
+      } catch {
+        // Claim remains for offline repair if exact recovery evidence cannot be applied here.
+      }
+    }
+    const reservation = run.reservation;
+    if (this.capacity === undefined || reservation === undefined) return;
+    const ref = { runId: run.runId, attemptId: run.attemptId };
+    if (run.cleanup === 'confirmed') {
+      void this.capacity.releaseAsync(ref, reservation.token).catch(() => undefined);
+      return;
+    }
+    if (this.capacity.get(ref)?.state === 'claimed') {
+      void this.capacity.markUnknownAsync(ref, reservation.token, `restored terminal ${run.state} has ${run.cleanup} cleanup`).catch(() => undefined);
     }
   }
 

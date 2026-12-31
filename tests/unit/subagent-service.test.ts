@@ -911,3 +911,33 @@ test('[RR-11] legacy inputPaths without a digest manifest fail closed before exe
   assert.match(settled.error ?? '', /INPUT_TAMPERED/);
   assert.equal(fake.starts.length, 0);
 });
+
+test('[RR-12] terminal restore reconciles claimed capacity slot after controller restart', async () => {
+  const { mkdir, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-rr12-'));
+  try {
+    const capacity = new GlobalCapacity(dir, 1);
+    const ref = { runId: 'restored-run', attemptId: 'restored-attempt' };
+    const held = capacity.reserve(ref);
+    assert.ok(held);
+    assert.equal(capacity.claim(ref, held.token, { pid: 999999, start: 'dead-controller' }), true);
+    const leaseFile = path.join(dir, 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId, 'lease', 'controller.json');
+    await mkdir(path.dirname(leaseFile), { recursive: true });
+    await writeFile(leaseFile, JSON.stringify({ leaseId: 'lease-rr12', epoch: 1, sessionId: 's', nonce: 'n' }));
+    const service = new SubagentService({ backend: { async start() { throw new Error('must not restart'); } }, capacity, agentDir: dir });
+    service.restore([{
+      runId: ref.runId, attemptId: ref.attemptId, agentId: 'worker', task: 'x', mode: 'background', state: 'succeeded',
+      cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'complete' }, cleanup: 'confirmed', revision: 4,
+      reservation: { slot: held.slot, token: held.token }, endedAt: 2,
+    }]);
+    while (capacity.list().length > 0) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(capacity.list().length, 0, 'confirmed terminal restore must release its claimed slot');
+    assert.equal(existsSync(leaseFile), false, 'confirmed terminal restore must release the stale controller lease');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

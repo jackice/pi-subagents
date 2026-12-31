@@ -1,0 +1,15 @@
+{
+  "runId": "c2c7015f-3ee5-5f83-bfe9-6201a7ec4cef",
+  "attemptId": "cdb5b428-1ba2-5e82-b051-8873aeaaecb6",
+  "parentKilled": 92089,
+  "runnerPid": 93536,
+  "secondExit": 0,
+  "state": "succeeded",
+  "output": "SLEPT_DONE",
+  "error": null,
+  "cleanup": "confirmed",
+  "capacitySlots": 0,
+  "activeClaims": [],
+  "leaseExists": false,
+  "secondOutput": "RECOVERED_STATUS\n"
+}

@@ -469,6 +469,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
         } finally {
           events.stop();
           executor.closeWhenIdle();
+          leases.release(lease.leaseId);
         }
       })(),
       ...(typeof observedSnapshot?.state === 'string' ? { snapshot: { state: observedSnapshot.state, ...(typeof observedSnapshot.lastTool === 'string' ? { lastTool: observedSnapshot.lastTool } : {}), ...(typeof observedSnapshot.events === 'number' ? { events: observedSnapshot.events } : {}) } } : {}),
