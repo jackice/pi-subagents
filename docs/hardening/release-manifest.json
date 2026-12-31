@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "package": "@jackice/pi-subagents",
-  "candidateVersion": "0.3.18",
-  "baseCommit": "c98bfef76a3122baedf68f4948495bd872cd6ada",
+  "candidateVersion": "0.3.19",
+  "baseCommit": "96337d0d7ac0417a3323fa972fd24445529635ab",
   "baseline": {
     "piDev": "1.6.1",
     "piSupportedPeer": ">=1.6.1 <2",

@@ -3,7 +3,7 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Current candidate: `@jackice/pi-subagents@0.3.18` (see `package.json` and
+> Current candidate: `@jackice/pi-subagents@0.3.19` (see `package.json` and
 > `docs/hardening/release-manifest.json`). Earlier 0.1.2/P0–P6 status notes below
 > are retained as historical evidence only.
 
