@@ -220,7 +220,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestId: requestIdRaw,
         operationId: requestIdRaw,
         ownerRef: sessionId ?? 'unknown-session',
-        ...(controllerToken === undefined ? {} : { controllerToken }),
+        ...(controllerToken === undefined ? { ownerless: true } : { controllerToken }),
         requestDigest,
         goal: task.length > 1024 ? `${task.slice(0, 1021)}…` : task,
         mode,
@@ -383,7 +383,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestId: delegateRequest.operationId,
         operationId: delegateRequest.operationId,
         ownerRef: sessionId,
-        ...(controllerToken === undefined ? {} : { controllerToken }),
+        ...(controllerToken === undefined ? { ownerless: true } : { controllerToken }),
         requestDigest,
         ...(inputRoots.length === 0 ? {} : { inputRoots }),
         goal: delegateRequest.goal,
@@ -481,7 +481,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       }
       const admitted = deps.service.admitBatch({
         delegationId, requestId: requestIdRaw, operationId: requestIdRaw, ownerRef: sessionId ?? 'unknown-session', requestDigest, goal: 'Delegated tasks', mode,
-        ...(controllerToken === undefined ? {} : { controllerToken }),
+        ...(controllerToken === undefined ? { ownerless: true } : { controllerToken }),
         owner: ownerOf(ctx),
         items: inputs,
       }, (created) => deps.sdk.register(created.runId, ctx, deps.agentDir()));
@@ -563,7 +563,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestId,
         operationId: requestId,
         ownerRef: sessionId ?? 'unknown-session',
-        ...(controllerToken === undefined ? {} : { controllerToken }),
+        ...(controllerToken === undefined ? { ownerless: true } : { controllerToken }),
         requestDigest,
         goal: `resume ${previous.runId}`.slice(0, 1024),
         mode,

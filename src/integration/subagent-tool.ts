@@ -353,6 +353,7 @@ export function createTaskTool(deps: SubagentToolDeps) {
           const ownerGeneration = deps.owners?.read(origin.ownerSessionId)?.generation;
           const admitted = deps.service.admitBatch({
             delegationId, requestId, requestDigest,
+            ...(deps.owners?.read(origin.ownerSessionId)?.state === 'active' && priorAccess === 'read' ? { localReadOnly: true } : { ownerless: true }),
             goal: `${validated.kind} ${previous.runId}`.slice(0, 1024),
             mode,
             genericSchema: previous.genericSchema === true,
@@ -485,7 +486,8 @@ async function runBatch(
   const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent, ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }) })), validated.mode);
   if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
   const ownerRecord = deps.owners?.read(origin.ownerSessionId);
-  if (ownerRecord?.state === 'active' && resolvedItems.some((entry) => isMutating(entry.agent))) {
+  const readOnlyItems = resolvedItems.every((entry) => !isMutating(entry.agent));
+  if (ownerRecord?.state === 'active' && !readOnlyItems) {
     return errorText('FORBIDDEN: active owner requires the trusted Facade controller token for mutating tasks');
   }
   const delegationId = deriveDelegationId(origin, 'run');
@@ -505,6 +507,7 @@ async function runBatch(
       requestId,
       operationId: requestId,
       ...(origin.ownerSessionId === undefined ? {} : { ownerRef: origin.ownerSessionId }),
+      ...(ownerRecord?.state === 'active' && readOnlyItems ? { localReadOnly: true } : { ownerless: true }),
       requestDigest,
       owner: {
         ...(origin.ownerSessionId === undefined ? {} : { sessionId: origin.ownerSessionId }),

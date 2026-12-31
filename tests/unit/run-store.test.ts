@@ -506,3 +506,31 @@ test('[S04] confirmed terminal cleanup cannot be downgraded by a higher-revision
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[T04] stale restore inference cannot overwrite newer running authority or its resource references', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-t04-'));
+  try {
+    const queued: AgentRun = {
+      ...run, state: 'queued', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 1,
+    };
+    new RunStore(dir).save(queued);
+    const running: AgentRun = {
+      ...run, state: 'running', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 10,
+      startedAt: 2, lastTool: 'grep', reservation: { slot: 1, token: 'live-token' }, workspaceClaimRef: 'claim-live',
+    };
+    new RunStore(dir).save(running);
+    const staleStore = new RunStore(dir);
+    const inferred: AgentRun = { ...queued, state: 'interrupted', cleanup: 'unknown', endedAt: 11, error: 'parent session ended before completion', revision: 2 };
+    const receipt = staleStore.commit(inferred);
+    assert.equal(receipt.status, 'conflict');
+    assert.equal(receipt.run.state, 'running');
+    const disk = new RunStore(dir).get(queued.runId, queued.attemptId);
+    assert.equal(disk?.state, 'running');
+    assert.equal(disk?.revision, 10);
+    assert.deepEqual(disk?.reservation, { slot: 1, token: 'live-token' });
+    assert.equal(disk?.workspaceClaimRef, 'claim-live');
+    assert.equal(disk?.lastTool, 'grep');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -419,6 +419,10 @@ export interface AdmissionRequest {
   controllerToken?: string;
   /** Expected controller generation validated inside the admission commit lock. */
   ownerGeneration?: number;
+  /** Explicit trusted ownerless admission route used only when the owner is absent in the commit lock. */
+  ownerless?: boolean;
+  /** Explicit trusted local Task read-only route; active owner still blocks mutating admission. */
+  localReadOnly?: boolean;
   owner?: AdmissionOwner;
   admissionId?: string;
   items: ReadonlyArray<RunInput & { name?: string }>;
@@ -467,7 +471,15 @@ interface Job {
   cancelTimer?: NodeJS.Timeout;
   startingCancel?: AttemptControlCommand;
   cancelDispatch?: Promise<AttemptControlOutcome>;
+  pendingTerminal?: AgentRun | undefined;
+  terminalRetryTimer?: NodeJS.Timeout | undefined;
+  terminalRetryAttempts?: number | undefined;
+  terminalPendingError?: SubagentRuntimeError | undefined;
+  slotReleaseDeferred?: boolean | undefined;
 }
+
+const MAX_TERMINAL_PERSIST_ATTEMPTS = 10;
+const MAX_TERMINAL_SLOW_RETRY_MS = 1000;
 
 export class SubagentRuntimeError extends Error {
   code: string;
@@ -509,7 +521,7 @@ export class SubagentService {
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pendingReleases = new Map<string, Job>();
   private readonly capacityContention = new Map<string, CapacityContentionDiagnostic>();
-  private readonly restoredCleanupIssues = new Map<string, string>();
+  private readonly resourceIssues = new Map<string, Map<string, string>>();
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
   private readonly onPersist: ((run: AgentRun) => AgentRun | void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
@@ -551,7 +563,7 @@ export class SubagentService {
     } catch (error) {
       // 注册回调失败必须结算该 job，不能留下无法推进的悬挂记录（与 admitBatch 一致）。
       this.terminal(job, 'failed', `registration failed: ${error instanceof Error ? error.message : String(error)}`);
-      return copyRun(run);
+      return copyRun(job.run);
     }
     this.queue.push(job);
     this.emit(job);
@@ -731,6 +743,8 @@ export class SubagentService {
           residentIds: () => residentIds,
           ...(request.controllerToken === undefined ? {} : { ownerToken: request.controllerToken }),
           ...(request.ownerGeneration === undefined ? {} : { ownerGeneration: request.ownerGeneration }),
+          ownerless: request.ownerless === true || (request.controllerToken === undefined && request.localReadOnly !== true),
+          localReadOnly: request.localReadOnly === true,
         });
       } catch (error) {
         if (error instanceof StorageError && error.code === 'QUEUE_FULL') throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
@@ -1083,42 +1097,58 @@ export class SubagentService {
     }
   }
 
-  /** Reconciliation diagnostics for restored terminal resources that could not be settled yet. */
-  restoredCleanupDiagnostics(): ReadonlyArray<{ runId: string; attemptId: string; error: string }> {
-    return [...this.restoredCleanupIssues.entries()].map(([key, error]) => {
+  private recordResourceIssue(runId: string, attemptId: string, resource: string, error: string): void {
+    const key = `${runId}/${attemptId}`;
+    const resources = this.resourceIssues.get(key) ?? new Map<string, string>();
+    resources.set(resource, error);
+    this.resourceIssues.set(key, resources);
+  }
+
+  private clearResourceIssue(runId: string, attemptId: string, resource: string): void {
+    const key = `${runId}/${attemptId}`;
+    const resources = this.resourceIssues.get(key);
+    if (resources === undefined) return;
+    resources.delete(resource);
+    if (resources.size === 0) this.resourceIssues.delete(key);
+  }
+
+  /** Reconciliation diagnostics for terminal resources that could not be settled yet. */
+  restoredCleanupDiagnostics(): ReadonlyArray<{ runId: string; attemptId: string; resource: string; error: string }> {
+    const out: Array<{ runId: string; attemptId: string; resource: string; error: string }> = [];
+    for (const [key, resources] of this.resourceIssues) {
       const [runId = '', attemptId = ''] = key.split('/');
-      return { runId, attemptId, error };
-    });
+      for (const [resource, error] of resources) out.push({ runId, attemptId, resource, error });
+    }
+    return out;
   }
 
   private reconcileRestoredCapacity(runId: string, attemptId: string, token: string, retriesLeft = 3): void {
     const capacity = this.capacity;
     if (capacity === undefined) return;
-    const key = `${runId}/${attemptId}`;
     const ref = { runId, attemptId };
     void capacity.releaseAsync(ref, token).then((released) => {
       if (released) {
-        this.restoredCleanupIssues.delete(key);
+        this.clearResourceIssue(runId, attemptId, 'capacity');
         return;
       }
       const current = capacity.get(ref);
       if (current === undefined || current.token !== token) {
-        this.restoredCleanupIssues.delete(key);
+        this.clearResourceIssue(runId, attemptId, 'capacity');
         return;
       }
       if (retriesLeft <= 0) {
-        this.restoredCleanupIssues.set(key, 'capacity release did not remove the matching claimed slot');
+        this.recordResourceIssue(runId, attemptId, 'capacity', 'capacity release did not remove the matching claimed slot');
         return;
       }
       this.reconcileRestoredCapacity(runId, attemptId, token, retriesLeft - 1);
     }, (error: unknown) => {
       const current = capacity.get(ref);
       if (current === undefined || current.token !== token) {
-        this.restoredCleanupIssues.delete(key);
+        this.clearResourceIssue(runId, attemptId, 'capacity');
         return;
       }
       if (retriesLeft <= 0) {
-        this.restoredCleanupIssues.set(key, error instanceof Error ? error.message : String(error));
+        this.recordResourceIssue(runId, attemptId, 'capacity', error instanceof Error ? error.message : String(error));
         return;
       }
       this.reconcileRestoredCapacity(runId, attemptId, token, retriesLeft - 1);
@@ -1127,7 +1157,6 @@ export class SubagentService {
 
   /** Reconcile durable resources left by a terminal attempt adopted after a controller crash/restart. */
   private releaseRestoredTerminal(run: AgentRun): void {
-    const issueKey = `${run.runId}/${run.attemptId}`;
     if (run.cleanup === 'confirmed' && this.agentDir !== undefined) {
       const leaseDir = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'lease');
       if (existsSync(path.join(leaseDir, 'controller.json'))) {
@@ -1135,9 +1164,12 @@ export class SubagentService {
           const store = new ControllerLeaseStore(leaseDir);
           const current = store.read();
           if (current !== undefined) store.release(current.leaseId);
+          this.clearResourceIssue(run.runId, run.attemptId, 'lease');
         } catch (error) {
-          this.restoredCleanupIssues.set(issueKey, `lease: ${error instanceof Error ? error.message : String(error)}`);
+          this.recordResourceIssue(run.runId, run.attemptId, 'lease', error instanceof Error ? error.message : String(error));
         }
+      } else {
+        this.clearResourceIssue(run.runId, run.attemptId, 'lease');
       }
     }
     if (run.cleanup === 'confirmed' && this.workspaces !== undefined && run.workspaceRef !== undefined && run.workspaceClaimRef !== undefined && run.sessionId !== undefined) {
@@ -1149,8 +1181,9 @@ export class SubagentService {
           ownerRef: run.sessionId,
           evidence: { runId: run.runId, attemptId: run.attemptId, terminal: true, cleanup: 'confirmed' },
         });
+        this.clearResourceIssue(run.runId, run.attemptId, 'claim');
       } catch (error) {
-        this.restoredCleanupIssues.set(issueKey, `claim: ${error instanceof Error ? error.message : String(error)}`);
+        this.recordResourceIssue(run.runId, run.attemptId, 'claim', error instanceof Error ? error.message : String(error));
       }
     }
     const reservation = run.reservation;
@@ -1158,17 +1191,18 @@ export class SubagentService {
     const ref = { runId: run.runId, attemptId: run.attemptId };
     if (run.cleanup === 'confirmed') {
       const current = this.capacity.get(ref);
-      if (current === undefined) {
-        this.restoredCleanupIssues.delete(issueKey);
+      if (current === undefined || current.token !== reservation.token) {
+        this.clearResourceIssue(run.runId, run.attemptId, 'capacity');
         return;
       }
-      if (current.token !== reservation.token) return;
       this.reconcileRestoredCapacity(run.runId, run.attemptId, reservation.token);
       return;
     }
     if (this.capacity.get(ref)?.state === 'claimed') {
-      void this.capacity.markUnknownAsync(ref, reservation.token, `restored terminal ${run.state} has ${run.cleanup} cleanup`).catch((error: unknown) => {
-        this.restoredCleanupIssues.set(issueKey, `capacity: ${error instanceof Error ? error.message : String(error)}`);
+      void this.capacity.markUnknownAsync(ref, reservation.token, `restored terminal ${run.state} has ${run.cleanup} cleanup`).then(() => {
+        this.clearResourceIssue(run.runId, run.attemptId, 'capacity');
+      }, (error: unknown) => {
+        this.recordResourceIssue(run.runId, run.attemptId, 'capacity', error instanceof Error ? error.message : String(error));
       });
     }
   }
@@ -1403,6 +1437,10 @@ export class SubagentService {
       // 非终态的 unknown 不能当作可等待结果；终态快照（含重建成员）按 unavailable 返回。
       throw new SubagentRuntimeError(`run is not available: ${runId}`, 'RUN_UNAVAILABLE');
     }
+    // Subsequent waits must observe monotonic cleanup evidence rather than the first resolved snapshot.
+    if (this.isTerminal(job) && job.pendingTerminal === undefined && job.terminalPendingError === undefined) {
+      return copyRun(job.run);
+    }
     return job.settled;
   }
 
@@ -1482,14 +1520,21 @@ export class SubagentService {
   }
 
   private async releaseConfirmedSlot(job: Job): Promise<void> {
-    if (this.capacity === undefined) return;
     const reservation = job.reservation ?? (job.run.reservation === undefined ? undefined : { ref: { runId: job.run.runId, attemptId: job.run.attemptId }, token: job.run.reservation.token });
-    if (reservation === undefined) return;
+    if (this.capacity === undefined || reservation === undefined) {
+      const workspaceReleased = this.releaseWorkspace(job);
+      job.slotReleased = workspaceReleased;
+      if (workspaceReleased) this.pendingReleases.delete(job.run.runId);
+      else this.scheduleReleaseRetry(job);
+      this.pump();
+      return;
+    }
     try {
       await this.capacity.releaseAsync(reservation.ref, reservation.token);
-      this.releaseWorkspace(job);
-      job.slotReleased = true;
-      this.pendingReleases.delete(job.run.runId);
+      const workspaceReleased = this.releaseWorkspace(job);
+      job.slotReleased = workspaceReleased;
+      if (workspaceReleased) this.pendingReleases.delete(job.run.runId);
+      else this.scheduleReleaseRetry(job);
       this.pump();
     } catch {
       this.scheduleReleaseRetry(job);
@@ -1585,6 +1630,11 @@ export class SubagentService {
   }
 
   private async releaseSlot(job: Job, fromRetry = false): Promise<void> {
+    // Keep exact execution resources while a terminal outcome is pending authoritative persistence.
+    if (job.pendingTerminal !== undefined) {
+      job.slotReleaseDeferred = true;
+      return;
+    }
     if (job.activeReleased !== true) {
       job.activeReleased = true;
       this.active -= 1;
@@ -1596,8 +1646,10 @@ export class SubagentService {
     }
     const reservation = job.reservation;
     if (reservation === undefined || this.capacity === undefined) {
-      this.releaseWorkspace(job);
-      job.slotReleased = true;
+      const workspaceReleased = this.releaseWorkspace(job);
+      job.slotReleased = workspaceReleased;
+      if (workspaceReleased) this.pendingReleases.delete(job.run.runId);
+      else this.scheduleReleaseRetry(job);
       this.pump();
       return;
     }
@@ -1609,9 +1661,10 @@ export class SubagentService {
       } else {
         await this.capacity.markUnknownAsync(reservation.ref, reservation.token, `cleanup ${job.run.cleanup} after ${job.run.state}`);
       }
-      this.releaseWorkspace(job);
-      job.slotReleased = true;
-      this.pendingReleases.delete(job.run.runId);
+      const workspaceReleased = this.releaseWorkspace(job);
+      job.slotReleased = workspaceReleased;
+      if (workspaceReleased) this.pendingReleases.delete(job.run.runId);
+      else this.scheduleReleaseRetry(job);
     } catch {
       // 锁竞争/IO 失败：保留未释放状态，稍后只重试该 job；不得让异常从 finally 逃逸。
       this.scheduleReleaseRetry(job);
@@ -1619,17 +1672,18 @@ export class SubagentService {
     if (!fromRetry) this.pump();
   }
 
-  private releaseWorkspace(job: Job, force = false): void {
-    if (this.workspaces === undefined || job.run.workspaceRef === undefined) return;
-    if (!force && job.run.cleanup !== 'confirmed') return;
+  private releaseWorkspace(job: Job, force = false): boolean {
+    if (this.workspaces === undefined || job.run.workspaceRef === undefined) return true;
+    if (!force && job.run.cleanup !== 'confirmed') return true;
     try {
       if (job.workspaceClaim !== undefined) {
         this.workspaces.releaseAccess({ operationId: `${job.run.runId}-${job.run.attemptId}-workspace-release`, ref: job.run.workspaceRef, claimToken: job.workspaceClaim.token });
-        return;
+        this.clearResourceIssue(job.run.runId, job.run.attemptId, 'claim');
+        return true;
       }
       // 重新附着/恢复的 attempt 没有内存 token：仅在终态且清理已证实时按精确 attempt 证据回收。
-      if (job.run.workspaceClaimRef === undefined || job.run.sessionId === undefined) return;
-      if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state) || job.run.cleanup !== 'confirmed') return;
+      if (job.run.workspaceClaimRef === undefined || job.run.sessionId === undefined) return true;
+      if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state) || job.run.cleanup !== 'confirmed') return true;
       this.workspaces.recoverClaim({
         operationId: `${job.run.runId}-${job.run.attemptId}-workspace-recover`,
         ref: job.run.workspaceRef,
@@ -1637,8 +1691,11 @@ export class SubagentService {
         ownerRef: job.run.sessionId,
         evidence: { runId: job.run.runId, attemptId: job.run.attemptId, terminal: true, cleanup: 'confirmed' },
       });
-    } catch {
-      // 释放失败保留 claim；离线 repair 负责对账。
+      this.clearResourceIssue(job.run.runId, job.run.attemptId, 'claim');
+      return true;
+    } catch (error) {
+      this.recordResourceIssue(job.run.runId, job.run.attemptId, 'claim', error instanceof Error ? error.message : String(error));
+      return false;
     }
   }
 
@@ -1909,63 +1966,124 @@ export class SubagentService {
     }
   }
 
-  private terminal(job: Job, state: RunState, error?: string, cleanup?: RunCleanup): void {
-    if (this.isTerminal(job)) return;
-    this.capacityContention.delete(job.run.runId);
-    if (job.cancelTimer !== undefined) clearTimeout(job.cancelTimer);
-    job.run.state = state;
-    job.run.endedAt = Date.now();
-    // A job that never got past admission (startedAt undefined) owns no execution resources.
-    job.run.cleanup = cleanup ?? (state === 'succeeded' || job.run.startedAt === undefined ? 'confirmed' : 'unknown');
-    if (error !== undefined) job.run.error = error;
-    if (state === 'succeeded') {
-      job.run.workspaceFingerprint = currentWorkspaceFingerprint(job.run.cwd);
+  private finishTerminal(job: Job, snapshot: AgentRun): void {
+    if (job.terminalRetryTimer !== undefined) {
+      clearTimeout(job.terminalRetryTimer);
+      job.terminalRetryTimer = undefined;
     }
-    job.run.revision += 1;
-    let snapshot = copyRun(job.run);
-    const desired = copyRun(snapshot);
+    job.pendingTerminal = undefined;
+    job.terminalRetryAttempts = undefined;
+    const deferredRelease = job.slotReleaseDeferred === true;
+    job.slotReleaseDeferred = false;
+    job.run = copyRun(snapshot);
+    const final = copyRun(job.run);
+    if (job.terminalPendingError !== undefined) {
+      job.terminalPendingError = undefined;
+      job.settled = Promise.resolve(copyRun(final));
+    }
+    job.resolve(final);
+    try { this.emit(job, false); } catch { /* UI callbacks must not change run settlement */ }
+    try { this.onSettled?.(copyRun(final)); } catch { /* UI callbacks must not change run settlement */ }
+    if (deferredRelease) void this.releaseSlot(job).catch(() => undefined);
+  }
+
+  private rejectPendingTerminal(job: Job, error: SubagentRuntimeError, retryLater: boolean): void {
+    void job.settled.catch(() => undefined);
+    job.terminalPendingError = error;
+    job.reject(error);
+    if (retryLater) {
+      if (job.terminalRetryTimer !== undefined) clearTimeout(job.terminalRetryTimer);
+      const timer = setTimeout(() => {
+        job.terminalRetryTimer = undefined;
+        if (job.pendingTerminal === undefined || this.isTerminal(job)) return;
+        this.commitTerminalProposal(job, job.pendingTerminal, 0);
+      }, MAX_TERMINAL_SLOW_RETRY_MS);
+      timer.unref?.();
+      job.terminalRetryTimer = timer;
+    }
+  }
+
+  private scheduleTerminalRetry(job: Job, desired: AgentRun, attempt: number): void {
+    job.pendingTerminal = copyRun(desired);
+    job.terminalRetryAttempts = attempt;
+    if (job.terminalRetryTimer !== undefined) clearTimeout(job.terminalRetryTimer);
+    const delay = Math.min(25 * (2 ** Math.min(attempt - 1, 6)), MAX_TERMINAL_SLOW_RETRY_MS);
+    job.terminalRetryTimer = setTimeout(() => {
+      job.terminalRetryTimer = undefined;
+      if (job.pendingTerminal === undefined || this.isTerminal(job)) return;
+      this.commitTerminalProposal(job, job.pendingTerminal, attempt);
+    }, delay);
+  }
+
+  private commitTerminalProposal(job: Job, desired: AgentRun, attempt: number): void {
+    job.pendingTerminal = copyRun(desired);
+    let returned: AgentRun | void;
     try {
-      let returned = this.onPersist?.(snapshot);
-      for (let attempt = 0; returned !== undefined && !isTerminalRunState(returned.state) && attempt < 3; attempt += 1) {
-        const rebased: AgentRun = {
-          ...desired,
-          revision: Math.max(desired.revision, returned.revision + 1),
-        };
-        returned = this.onPersist?.(copyRun(rebased));
-      }
-      if (returned !== undefined && !isTerminalRunState(returned.state)) {
-        // Never publish an unresolved non-terminal authority as a settled result.
-        this.adoptPersisted(job, returned);
-        job.run = {
-          ...copyRun(job.run),
-          state: 'failed',
-          cleanup: 'unknown',
-          error: `PERSISTENCE_CONFLICT: terminal outcome was not persisted; authoritative state is ${returned.state}`,
-          revision: returned.revision + 1,
-        };
-        snapshot = copyRun(job.run);
-      } else {
-        const adopted = this.adoptPersisted(job, returned);
-        if (adopted !== undefined) snapshot = adopted;
+      let proposal = copyRun(desired);
+      returned = this.onPersist?.(proposal);
+      for (let rebase = 0; returned !== undefined && !isTerminalRunState(returned.state) && rebase < 3; rebase += 1) {
+        proposal = { ...copyRun(desired), revision: Math.max(desired.revision, returned.revision + 1) };
+        returned = this.onPersist?.(copyRun(proposal));
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      if (errorCodeOf(error) === FAILURE_CODES.durabilityUncertain) {
-        // rename 已提交（磁盘已是该终态）：不改写执行结论，只标记持久性未确认。
+      const code = errorCodeOf(error);
+      if (code === FAILURE_CODES.durabilityUncertain) {
+        // rename 已提交（磁盘已是该终态）：不改写执行结论，只追加持久性未确认标记，且不降级 confirmed cleanup。
         const marker = `${FAILURE_CODES.durabilityUncertain}: ${detail}`;
-        job.run.error = job.run.error === undefined ? marker : `${job.run.error}; ${marker}`;
-      } else {
-        const persistError = `persist failed: ${detail}`;
-        job.run.state = 'failed';
-        job.run.error = job.run.error === undefined ? persistError : `${job.run.error}; ${persistError}`;
+        const final = copyRun(desired);
+        final.error = final.error === undefined ? marker : `${final.error}; ${marker}`;
+        this.finishTerminal(job, final);
+        return;
       }
-      job.run.cleanup = 'unknown';
-      job.run.revision += 1;
-      snapshot = copyRun(job.run);
+      if ((code === 'LOCK_HELD' || code === 'RUNTIME_BUSY') && attempt < MAX_TERMINAL_PERSIST_ATTEMPTS) {
+        this.scheduleTerminalRetry(job, desired, attempt + 1);
+        return;
+      }
+      this.rejectPendingTerminal(
+        job,
+        new SubagentRuntimeError(`PERSISTENCE_PENDING: terminal outcome was not persisted: ${detail}`, 'PERSISTENCE_PENDING', code ?? undefined),
+        code === 'LOCK_HELD' || code === 'RUNTIME_BUSY',
+      );
+      return;
     }
-    job.resolve(snapshot);
-    try { this.emit(job, false); } catch { /* UI callbacks must not change run settlement */ }
-    try { this.onSettled?.(snapshot); } catch { /* UI callbacks must not change run settlement */ }
+    if (returned !== undefined) {
+      if (isTerminalRunState(returned.state)) {
+        const adopted = this.adoptPersisted(job, returned);
+        this.finishTerminal(job, adopted ?? copyRun(job.run));
+        return;
+      }
+      // Never resolve a non-terminal authority as settled; report an explicit pending failure.
+      this.rejectPendingTerminal(
+        job,
+        new SubagentRuntimeError(`PERSISTENCE_PENDING: terminal outcome was reduced to authoritative state ${returned.state}`, 'PERSISTENCE_PENDING'),
+        false,
+      );
+      return;
+    }
+    // No durable callback configured: preserve in-memory terminal settlement semantics.
+    this.finishTerminal(job, desired);
+  }
+
+  private terminal(job: Job, state: RunState, error?: string, cleanup?: RunCleanup): void {
+    if (this.isTerminal(job) || job.pendingTerminal !== undefined) return;
+    this.capacityContention.delete(job.run.runId);
+    clearTimeout(job.cancelTimer);
+    const desired = copyRun(job.run);
+    desired.state = state;
+    desired.endedAt = Date.now();
+    // A job that never got past admission (startedAt undefined) owns no execution resources.
+    desired.cleanup = cleanup ?? (state === 'succeeded' || desired.startedAt === undefined ? 'confirmed' : 'unknown');
+    if (error !== undefined) desired.error = error;
+    if (state === 'succeeded') {
+      desired.workspaceFingerprint = currentWorkspaceFingerprint(desired.cwd);
+    }
+    desired.revision += 1;
+    if (this.onPersist === undefined) {
+      this.finishTerminal(job, desired);
+      return;
+    }
+    this.commitTerminalProposal(job, desired, 0);
   }
 
   private isTerminal(job: Job): boolean {

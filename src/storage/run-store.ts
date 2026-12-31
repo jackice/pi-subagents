@@ -588,7 +588,8 @@ function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): P
     if (incoming.revision === existing.revision) return { status: 'current' };
     return { status: 'committed', run: incoming };
   }
-  // Terminal outcome settles the same attempt even if another writer advanced progress revision.
+  // Ordinary snapshot CAS must never let a stale restore inference replace newer authority.
+  if (incoming.revision < existing.revision) return { status: 'conflict' };
   if (existing.state === 'cancelling' && incoming.state === 'succeeded') {
     const cancelled: AgentRun = {
       ...existing,

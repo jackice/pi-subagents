@@ -102,6 +102,8 @@ export class AdmissionStore {
     residentIds?: () => ReadonlySet<string>;
     ownerToken?: string;
     ownerGeneration?: number;
+    ownerless?: boolean;
+    localReadOnly?: boolean;
   }): CommitResult {
     return withRuntimeLockRetry(this.agentDir, () => {
       const ownerRef = record.owner.sessionId;
@@ -111,13 +113,26 @@ export class AdmissionStore {
         if (owner !== undefined && owner.state !== 'active') {
           throw new StorageError(`owner ${ownerRef} is ${owner.state}; admission rejected`, owner.state === 'closed' ? 'OWNER_CLOSED' : 'OWNER_NOT_ACTIVE');
         }
-        if (quota.ownerToken !== undefined) {
-          if (owner === undefined || owner.state !== 'active' || !ownerStore.authenticate(ownerRef, quota.ownerToken)) {
+        if (owner === undefined) {
+          if (quota.ownerToken !== undefined) {
+            throw new OwnerError('OWNER_TOKEN', `owner ${ownerRef} is absent; controllerToken cannot authorize admission`);
+          }
+          if (quota.ownerless !== true && quota.localReadOnly !== true) {
+            throw new OwnerError('OWNER_TOKEN', `owner ${ownerRef} is absent; admission requires an explicit ownerless route`);
+          }
+        } else if (owner.state === 'active') {
+          if (quota.ownerToken !== undefined) {
+            if (!ownerStore.authenticate(ownerRef, quota.ownerToken)) {
+              throw new OwnerError('OWNER_TOKEN', `active owner ${ownerRef} requires a matching controllerToken for admission`);
+            }
+            if (quota.ownerGeneration !== undefined && owner.generation !== quota.ownerGeneration) {
+              throw new OwnerError('OWNER_TOKEN', `owner ${ownerRef} generation changed during admission`);
+            }
+          } else if (quota.localReadOnly === true && record.members.every((member) => member.access !== 'write')) {
+            // Explicit trusted local Task route: active owner blocks mutation, not read-only admission.
+          } else {
             throw new OwnerError('OWNER_TOKEN', `active owner ${ownerRef} requires a matching controllerToken for admission`);
           }
-        }
-        if (quota.ownerGeneration !== undefined && (owner === undefined || owner.generation !== quota.ownerGeneration)) {
-          throw new OwnerError('OWNER_TOKEN', `owner ${ownerRef} generation changed during admission`);
         }
       }
       const resident = quota.residentIds?.() ?? new Set<string>();

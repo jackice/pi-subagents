@@ -46,9 +46,7 @@ test('[P1-04] a terminal persist failure never re-dispatches the run after resta
       onPersist: persist,
     });
     const run = service.create({ agent, task: 'x', mode: 'background', cwd: root, sessionId: 's1' });
-    const settled = await service.wait(run.runId);
-    assert.equal(settled.state, 'failed');
-    assert.match(settled.error ?? '', /persist failed: ENOSPC/);
+    await assert.rejects(() => service.wait(run.runId), /PERSISTENCE_PENDING: terminal outcome was not persisted: ENOSPC/);
     assert.equal(started.length, 1);
 
     // 重启：磁盘只有旧的 running/starting 记录。恢复必须标记 interrupted/cleanup unknown，
@@ -102,7 +100,7 @@ test('[P1-04] DURABILITY_UNCERTAIN after rename keeps the executed state and fla
   assert.equal(settled.state, 'succeeded');
   assert.equal(settled.output, 'DONE');
   assert.match(settled.error ?? '', /DURABILITY_UNCERTAIN/);
-  assert.equal(settled.cleanup, 'unknown');
+  assert.equal(settled.cleanup, 'confirmed');
   assert.equal(fakeStarts.length, 1);
 });
 

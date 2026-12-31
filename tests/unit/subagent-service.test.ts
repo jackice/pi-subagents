@@ -195,15 +195,20 @@ test('cancelling during startup aborts the late backend handle', async () => {
   assert.equal(cancelled.sessionPath, '/tmp/late.jsonl');
 });
 
-test('a failed terminal persist does not report success', async () => {
+test('a failed terminal persist does not publish an uncommitted failed terminal', async () => {
   const fake = controlledBackend();
-  const service = new SubagentService({ backend: fake.backend, onPersist: () => { throw new Error('disk full'); } });
+  let settledCalls = 0;
+  const service = new SubagentService({
+    backend: fake.backend,
+    onPersist: () => { throw new Error('disk full'); },
+    onSettled: () => { settledCalls += 1; },
+  });
   const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' });
   await new Promise((resolve) => setImmediate(resolve));
   fake.handles[0]?.finish({ output: 'DONE' });
-  const settled = await service.wait(run.runId);
-  assert.equal(settled.state, 'failed');
-  assert.match(settled.error ?? '', /persist failed: disk full/);
+  await assert.rejects(() => service.wait(run.runId), /PERSISTENCE_PENDING: terminal outcome was not persisted: disk full/);
+  assert.equal(service.get(run.runId)?.state, 'running');
+  assert.equal(settledCalls, 0);
 });
 
 test('cancel deadline keeps cleanup unknown when abort hangs', async () => {
@@ -299,7 +304,10 @@ test('listFor isolates session owners and branches', () => {
 
 test('confirmCleanup rolls back when persistence fails', async () => {
   const fake = controlledBackend();
-  const service = new SubagentService({ backend: fake.backend, onPersist: () => { throw new Error('disk full'); } });
+  const service = new SubagentService({
+    backend: fake.backend,
+    onPersist: (run) => { if (run.cleanup === 'confirmed') throw new Error('disk full'); },
+  });
   const run = service.create({ agent, task: 'x', mode: 'background', cwd: '/tmp' });
   await new Promise((resolve) => setImmediate(resolve));
   fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/s.jsonl' });
@@ -1065,10 +1073,8 @@ test('[S03b] a terminal proposal whose authority stays non-terminal is never res
   const run = service.create({ agent, task: 'pending', mode: 'background', cwd: '/tmp' });
   await waitFor(() => fake.handles.length === 1);
   fake.handles[0]?.finish({ output: 'late', cleanup: 'confirmed' });
-  const settled = await service.wait(run.runId);
-  assert.equal(settled.state, 'failed');
-  assert.equal(settled.cleanup, 'unknown');
-  assert.match(settled.error ?? '', /PERSISTENCE_CONFLICT/);
+  await assert.rejects(() => service.wait(run.runId), /PERSISTENCE_PENDING: terminal outcome was reduced to authoritative state running/);
+  assert.equal(service.get(run.runId)?.state, 'running');
 });
 
 test('[S05] restored terminal capacity release retries transient lock failures and is idempotent', async () => {
@@ -1138,5 +1144,207 @@ test('[S05b] restored terminal cleanup never releases a capacity slot owned by a
     assert.equal(slots[0]?.token, held.token);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T05] a real runtime lock holder delays terminal publication until authority commits', async () => {
+  const { spawn } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-t05-'));
+  const lockModule = fileURLToPath(new URL('../../src/runtime/lock.ts', import.meta.url));
+  const childScript = `import { withRuntimeLockRetry } from ${JSON.stringify(lockModule)};\nimport { readFileSync } from 'node:fs';\nwithRuntimeLockRetry(process.argv[1], () => { process.stdout.write('LOCKED\\n'); readFileSync(0); });\n`;
+  let child: ReturnType<typeof spawn> | undefined;
+  try {
+    const store = new RunStore(dir);
+    const fake = controlledBackend();
+    let attempts = 0;
+    let firstFailure: (() => void) | undefined;
+    const failedOnce = new Promise<void>((resolve) => { firstFailure = resolve; });
+    let settledCalls = 0;
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      onBeforeStart: (run) => store.save(run, { index: false }),
+      onUpdate: (run) => { store.save(run); },
+      onPersist: (run) => {
+        attempts += 1;
+        try { return store.save(run); }
+        catch (error) { firstFailure?.(); throw error; }
+      },
+      onSettled: () => { settledCalls += 1; },
+    });
+    const run = service.create({ agent, task: 'lock', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    child = spawn(process.execPath, ['--input-type=module', '-e', childScript, dir], { stdio: ['pipe', 'pipe', 'inherit'] });
+    await new Promise<void>((resolve, reject) => {
+      child?.stdout?.on('data', (chunk: Buffer) => { if (chunk.toString().includes('LOCKED')) resolve(); });
+      child?.on('error', reject);
+    });
+    let waitSettled = false;
+    const waitPromise = service.wait(run.runId).then((value) => { waitSettled = true; return value; }, (error) => { waitSettled = true; throw error; });
+    fake.handles[0]?.finish({ output: 'T05_OK', cleanup: 'confirmed' });
+    await failedOnce;
+    await new Promise((r) => setImmediate(r));
+    assert.equal(waitSettled, false, 'wait must not resolve while the terminal commit is unpersisted');
+    assert.equal(settledCalls, 0);
+    assert.equal(new RunStore(dir).get(run.runId, run.attemptId)?.state, 'running');
+    child.stdin?.end();
+    await new Promise<void>((resolve) => child?.on('exit', () => resolve()));
+    child = undefined;
+    const settled = await waitPromise;
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(settled.output, 'T05_OK');
+    assert.equal(settled.cleanup, 'confirmed');
+    assert.equal(settledCalls, 1);
+    assert.ok(attempts >= 2);
+    const disk = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(disk?.state, 'succeeded');
+    assert.equal(disk?.output, 'T05_OK');
+  } finally {
+    if (child !== undefined) {
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T07] subsequent wait observes cleanup evidence upgraded after the first terminal snapshot', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-t07-'));
+  try {
+    const store = new RunStore(dir);
+    const fake = controlledBackend();
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      onBeforeStart: (run) => store.save(run, { index: false }),
+      onPersist: (run) => store.save(run),
+    });
+    const run = service.create({ agent, task: 'cleanup', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    fake.handles[0]?.finish({ error: 'failed', cleanup: 'unknown' });
+    const first = await service.wait(run.runId);
+    assert.equal(first.cleanup, 'unknown');
+    const confirmed = service.confirmCleanup(run.runId);
+    assert.equal(confirmed.cleanup, 'confirmed');
+    const second = await service.wait(run.runId);
+    assert.equal(second.cleanup, 'confirmed');
+    assert.equal(service.get(run.runId)?.cleanup, 'confirmed');
+    const disk = new RunStore(dir).get(run.runId, run.attemptId);
+    assert.equal(disk?.cleanup, 'confirmed');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[T02] live workspace claim release retries transient lock failure and clears diagnostics', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { ManagedWorkspaces } = await import('../../src/worktree/managed.ts');
+  const root = await mkdtemp(path.join(tmpdir(), 'service-t02-'));
+  try {
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 't02@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'T02'], { cwd: root });
+    await writeFile(path.join(root, 'a.txt'), 'base');
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
+    const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
+    const opened = workspaces.open({ operationId: 't02-open', ownerRef: 's1', baseOid });
+    const ref = { workspaceId: opened.record.workspaceId, generation: opened.record.generation };
+    const realRelease = workspaces.releaseAccess.bind(workspaces);
+    let releaseCalls = 0;
+    workspaces.releaseAccess = (input, options) => {
+      releaseCalls += 1;
+      if (releaseCalls === 1) throw new RuntimeLockError('runtime lock is held by another process', 'LOCK_HELD');
+      return realRelease(input, options);
+    };
+    const fake = controlledBackend();
+    const service = new SubagentService({ backend: fake.backend, agentDir, workspaces });
+    const run = service.create({ agent, task: 'write', mode: 'background', cwd: opened.record.canonicalRoot, workspaceRef: ref, access: 'write', sessionId: 's1' });
+    await waitFor(() => fake.handles.length === 1);
+    fake.handles[0]?.finish({ output: 'T02_OK', cleanup: 'confirmed' });
+    const settled = await service.wait(run.runId);
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(settled.cleanup, 'confirmed');
+    let active = workspaces.inspect(ref, 's1').claims.filter((claim) => claim.state === 'active').length;
+    const deadline = Date.now() + 2000;
+    while (active > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+      active = workspaces.inspect(ref, 's1').claims.filter((claim) => claim.state === 'active').length;
+    }
+    assert.equal(active, 0, 'transient release failure must be retried');
+    assert.ok(releaseCalls >= 2);
+    assert.deepEqual(service.restoredCleanupDiagnostics(), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[T06] restored claim failure diagnostic is preserved after capacity release succeeds and cleared on retry', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { ManagedWorkspaces } = await import('../../src/worktree/managed.ts');
+  const root = await mkdtemp(path.join(tmpdir(), 'service-t06-'));
+  try {
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 't06@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'T06'], { cwd: root });
+    await writeFile(path.join(root, 'a.txt'), 'base');
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
+    const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
+    const opened = workspaces.open({ operationId: 't06-open', ownerRef: 's1', baseOid });
+    const ref = { workspaceId: opened.record.workspaceId, generation: opened.record.generation };
+    const runId = 't06-run';
+    const attemptId = 't06-attempt';
+    const claimed = workspaces.acquireAccess({ operationId: 't06-claim', ref, access: 'write', ownerRef: 's1', controllerGeneration: 1, subjectRef: `${runId}/${attemptId}` });
+    const realRecover = workspaces.recoverClaim.bind(workspaces);
+    let recoverCalls = 0;
+    workspaces.recoverClaim = (input, options) => {
+      recoverCalls += 1;
+      if (recoverCalls === 1) throw new RuntimeLockError('runtime lock is held by another process', 'LOCK_HELD');
+      return realRecover(input, options);
+    };
+    const capacity = new GlobalCapacity(agentDir, 1);
+    const held = capacity.reserve({ runId, attemptId });
+    assert.ok(held);
+    const service = new SubagentService({ backend: { async start() { throw new Error('must not restart'); } }, agentDir, capacity, workspaces });
+    const run = {
+      runId, attemptId, agentId: 'writer', task: 't', mode: 'background' as const, state: 'cancelled' as const,
+      cwd: opened.record.canonicalRoot, tools: ['read'], queuedAt: 1, startedAt: 2, endedAt: 3, error: 'cancelled',
+      usage: { completeness: 'complete' as const }, cleanup: 'confirmed' as const, revision: 4,
+      sessionId: 's1', workspaceRef: ref, workspaceClaimRef: claimed.claim.claimRef,
+      reservation: { slot: held.slot, token: held.token },
+    };
+    service.restore([run]);
+    while (capacity.list().length > 0) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(workspaces.inspect(ref, 's1').claims.filter((claim) => claim.state === 'active').length, 1);
+    assert.ok(service.restoredCleanupDiagnostics().some((entry) => entry.resource === 'claim'), JSON.stringify(service.restoredCleanupDiagnostics()));
+    service.restore([run]);
+    while (service.restoredCleanupDiagnostics().length > 0) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(workspaces.inspect(ref, 's1').claims.filter((claim) => claim.state === 'active').length, 0);
+    assert.ok(recoverCalls >= 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

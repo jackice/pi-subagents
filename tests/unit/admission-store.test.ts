@@ -167,3 +167,46 @@ test('[S01-admission] admission owner token is revalidated inside the atomic quo
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[T01] active owner cannot be bypassed by an ownerless admission; absent owner requires the explicit ownerless route', async () => {
+  const { OwnerStore } = await import('../../src/storage/owner-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'admission-t01-'));
+  try {
+    const store = new AdmissionStore(dir);
+    const base = record({
+      admissionId: 'adm-ownerless', requestId: 'req-ownerless', requestDigest: 'digest-ownerless', delegationId: 'del-ownerless',
+      members: [{ index: 0, agentId: 'worker', runId: 'run-ownerless', initialAttemptId: 'attempt-ownerless', task: 't', cwd: '/tmp', tools: ['read'], access: 'read' }],
+    });
+    assert.throws(() => store.commitWithQuota(base, { limit: 8, used: () => 0 }), (error: unknown) => error instanceof Error && 'code' in error && error.code === 'OWNER_TOKEN');
+    const first = store.commitWithQuota(base, { limit: 8, used: () => 0, ownerless: true });
+    assert.equal(first.created, true);
+    const owners = new OwnerStore(dir);
+    owners.open({ ownerRef: 'session-1', operationId: 't01-open', nonce: 'n1' });
+    const race = record({
+      admissionId: 'adm-race', requestId: 'req-race', requestDigest: 'digest-race', delegationId: 'del-race',
+      members: [{ index: 0, agentId: 'worker', runId: 'run-race', initialAttemptId: 'attempt-race', task: 't', cwd: '/tmp', tools: ['read'], access: 'read' }],
+    });
+    assert.throws(() => store.commitWithQuota(race, { limit: 8, used: () => 0, ownerless: true }), (error: unknown) => error instanceof Error && 'code' in error && error.code === 'OWNER_TOKEN');
+    assert.equal(store.read('adm-race'), undefined);
+    const readOnly = store.commitWithQuota(
+      record({
+        admissionId: 'adm-local-read', requestId: 'req-local-read', requestDigest: 'digest-local-read', delegationId: 'del-local-read',
+        members: [{ index: 0, agentId: 'worker', runId: 'run-local-read', initialAttemptId: 'attempt-local-read', task: 't', cwd: '/tmp', tools: ['read'], access: 'read' }],
+      }),
+      { limit: 8, used: () => 1, localReadOnly: true },
+    );
+    assert.equal(readOnly.created, true);
+    assert.throws(
+      () => store.commitWithQuota(
+        record({
+          admissionId: 'adm-local-write', requestId: 'req-local-write', requestDigest: 'digest-local-write', delegationId: 'del-local-write',
+          members: [{ index: 0, agentId: 'writer', runId: 'run-local-write', initialAttemptId: 'attempt-local-write', task: 't', cwd: '/tmp', tools: ['edit'], access: 'write' }],
+        }),
+        { limit: 8, used: () => 2, localReadOnly: true },
+      ),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'OWNER_TOKEN',
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
