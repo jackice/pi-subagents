@@ -696,14 +696,17 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
   // 只有状态转移/清理/错误变化才落盘：纯工具更新留在内存/有界事件里，避免每个 tick 全量写盘。
   // 去重签名只在写入成功后推进，写入不确定性（DURABILITY_UNCERTAIN）的标记可在重试时落盘。
   const persistRun = createPersistTransition(store);
-  function persistTransition(run: AgentRun, force = false): void {
-    if (!persistRun(run, force)) return;
+  function persistTransition(run: AgentRun, force = false): AgentRun {
+    const result = persistRun.commit(run, force);
+    const authoritative = result.run;
+    if (!result.written) return authoritative;
     const scope = currentAttemptScope(hudContext?.sessionManager);
-    if (scope !== undefined && isVisibleAttempt(run, scope)) {
-      const existing = cachedLatest.get(run.runId);
-      if (existing === undefined || run.queuedAt >= existing.queuedAt) cachedLatest.set(run.runId, run);
-      rememberLineage(run, scope);
+    if (scope !== undefined && isVisibleAttempt(authoritative, scope)) {
+      const existing = cachedLatest.get(authoritative.runId);
+      if (existing === undefined || authoritative.queuedAt >= existing.queuedAt) cachedLatest.set(authoritative.runId, authoritative);
+      rememberLineage(authoritative, scope);
     }
+    return authoritative;
   }
   let managedWorkspaces: ManagedWorkspaces | undefined;
   try { managedWorkspaces = new ManagedWorkspaces({ agentDir: agentDirectory(), repoRoot: process.cwd() }); } catch { managedWorkspaces = undefined; }
@@ -742,9 +745,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
       persistTransition(run);
       renderHud();
     },
-    onPersist: (run) => {
-      persistTransition(run, true);
-    },
+    onPersist: (run) => persistTransition(run, true),
     onSettled: (run) => {
       persistedObservationStarts.delete(`${run.runId}/${run.attemptId}`);
       if (run.worktreeLease !== undefined && run.cleanup === 'confirmed') {
@@ -804,7 +805,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
         if (!service.reattach(run, attachment.handle)) attachment.handle.close?.();
       } else if (attachment.kind === 'terminal') {
         const decision = decideAdoptedTerminal(run.state, attachment.result);
-        const adopted = {
+        const proposed = {
           ...run,
           state: decision.state,
           ...(decision.adoptResult ? {
@@ -818,8 +819,9 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           endedAt: Date.now(),
           revision: run.revision + 1,
         };
-        store.save(adopted);
-        service.restore([adopted]);
+        // Publish only the authoritative snapshot returned by the commit transaction.
+        const committed = store.commit(proposed).run;
+        service.restore([committed]);
       } else if (attachment.kind === 'dead') {
         service.restore([run]);
         const restored = service.get(run.runId);

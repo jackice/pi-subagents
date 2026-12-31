@@ -443,7 +443,8 @@ export interface SubagentServiceOptions {
   onBeforeStart?: (run: AgentRun) => void;
   onObservation?: (run: AgentRun) => void;
   onUpdate?: (run: AgentRun) => void;
-  onPersist?: (run: AgentRun) => void;
+  /** Persist a snapshot; return the authoritative post-transaction snapshot when durable authority rejects or reduces it. */
+  onPersist?: (run: AgentRun) => AgentRun | void;
   onSettled?: (run: AgentRun) => void;
 }
 
@@ -505,7 +506,7 @@ export class SubagentService {
   private readonly pendingReleases = new Map<string, Job>();
   private readonly capacityContention = new Map<string, CapacityContentionDiagnostic>();
   private readonly onUpdate: ((run: AgentRun) => void) | undefined;
-  private readonly onPersist: ((run: AgentRun) => void) | undefined;
+  private readonly onPersist: ((run: AgentRun) => AgentRun | void) | undefined;
   private readonly onSettled: ((run: AgentRun) => void) | undefined;
   private readonly attemptListeners = new Set<{ refs: ReadonlySet<string>; listener: (run: AgentRun) => void }>();
   private readonly jobs = new Map<string, Job>();
@@ -960,13 +961,22 @@ export class SubagentService {
     );
   }
 
+  private adoptPersisted(job: Job, returned: AgentRun | void): AgentRun | undefined {
+    if (returned === undefined) return undefined;
+    if (returned.runId !== job.run.runId || returned.attemptId !== job.run.attemptId) return undefined;
+    job.run = copyRun(returned);
+    return copyRun(job.run);
+  }
+
   private applyLateCleanup(job: Job, cleanup?: 'confirmed' | 'unknown'): void {
     if (cleanup !== 'confirmed' || job.run.cleanup === 'confirmed' || !this.isTerminal(job)) return;
     job.run.cleanup = 'confirmed';
     job.run.revision += 1;
-    const snapshot = copyRun(job.run);
+    let snapshot = copyRun(job.run);
     try {
-      this.onPersist?.(snapshot);
+      const returned = this.onPersist?.(snapshot);
+      const adopted = this.adoptPersisted(job, returned);
+      if (adopted !== undefined) snapshot = adopted;
     } catch {
       job.run.cleanup = 'unknown';
       job.run.revision -= 1;
@@ -1241,7 +1251,11 @@ export class SubagentService {
     this.emit(job);
     let snapshot = copyRun(run);
     try {
-      this.onPersist?.(snapshot);
+      const returned = this.onPersist?.(snapshot);
+      if (returned !== undefined && returned.runId === run.runId && returned.attemptId === run.attemptId) {
+        job.run = copyRun(returned);
+        snapshot = copyRun(job.run);
+      }
     } catch (error) {
       run.state = 'failed';
       run.error = `persist failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -1386,9 +1400,11 @@ export class SubagentService {
     const previous = job.run.cleanup;
     job.run.cleanup = 'confirmed';
     job.run.revision += 1;
-    const snapshot = copyRun(job.run);
+    let snapshot = copyRun(job.run);
     try {
-      this.onPersist?.(snapshot);
+      const returned = this.onPersist?.(snapshot);
+      const adopted = this.adoptPersisted(job, returned);
+      if (adopted !== undefined) snapshot = adopted;
     } catch (error) {
       job.run.cleanup = previous;
       job.run.revision -= 1;
@@ -1838,7 +1854,9 @@ export class SubagentService {
     job.run.revision += 1;
     let snapshot = copyRun(job.run);
     try {
-      this.onPersist?.(snapshot);
+      const returned = this.onPersist?.(snapshot);
+      const adopted = this.adoptPersisted(job, returned);
+      if (adopted !== undefined) snapshot = adopted;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       if (errorCodeOf(error) === FAILURE_CODES.durabilityUncertain) {

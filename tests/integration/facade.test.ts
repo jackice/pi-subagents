@@ -1253,3 +1253,40 @@ test('[RR-04] owner.acquire lost-ACK replay through facade returns a valid token
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('[R10] facade rejects historical owner.acquire replays and accepts a new operation', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-r10-'));
+  try {
+    const { OwnerStore: OwnerStoreClass } = await import('../../src/storage/owner-store.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const owners = new OwnerStoreClass(agentDir);
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      owners,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('owner.open', { operationId: 'op-open-r10', nonce: 'n1' });
+    await h.request('owner.release', { token: (opened.result as { token: string }).token });
+    for (const [op, nonce, generation] of [['op-2', 'n2', 2], ['op-3', 'n3', 3]] as const) {
+      const acquired = await h.request('owner.acquire', { operationId: op, nonce });
+      assert.equal(acquired.ok, true, JSON.stringify(acquired.error));
+      assert.equal((acquired.result as { generation: number }).generation, generation);
+      const released = await h.request('owner.release', { token: (acquired.result as { token: string }).token });
+      assert.equal(released.ok, true, JSON.stringify(released.error));
+    }
+    const replay = await h.request('owner.acquire', { operationId: 'op-2', nonce: 'n2' });
+    assert.equal(replay.ok, false);
+    assert.equal((replay.error as { code: string }).code, 'OWNER_RELEASED');
+    assert.equal(owners.read('test-session')?.generation, 3);
+    const next = await h.request('owner.acquire', { operationId: 'op-4', nonce: 'n4' });
+    assert.equal(next.ok, true, JSON.stringify(next.error));
+    assert.equal((next.result as { generation: number }).generation, 4);
+    const token = (next.result as { token: string }).token;
+    assert.equal(owners.authenticate('test-session', token), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

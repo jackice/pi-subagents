@@ -9,8 +9,9 @@ import { atomicWriteFile, ensurePrivateDir } from './atomic.ts';
  * 通用 controller owner fence（H1-03）。
  *
  * 每次 open/acquire 只把明文 token 返回给成功取得控制权的实例；磁盘仅保存 hash。
- * 丢失 ACK 时，同 owner/operation/nonce 重新 open 会轮换 token 并保持 generation；
- * 不同 nonce 只返回回执，不返回 token。release 后 acquire 递增 generation，旧 token 失效。
+ * 每个 operationId 的准入代际与结果持久保存在 owner 记录中：
+ * old operations can never revive; only an exact lost-ACK replay of the current active
+ * generation may rotate the controller token.
  */
 export type OwnerState = 'active' | 'released' | 'closed';
 
@@ -32,7 +33,15 @@ export interface OwnerReceipt {
   readonly created: boolean;
 }
 
-export type OwnerErrorCode = 'OWNER_ACTIVE' | 'OWNER_CLOSED' | 'OWNER_RELEASED' | 'OWNER_TOKEN' | 'OWNER_UNKNOWN' | 'OWNER_BUSY' | 'CORRUPT_OWNER';
+export type OwnerErrorCode =
+  | 'OWNER_ACTIVE'
+  | 'OWNER_CLOSED'
+  | 'OWNER_RELEASED'
+  | 'OWNER_TOKEN'
+  | 'OWNER_UNKNOWN'
+  | 'OWNER_BUSY'
+  | 'OWNER_OPERATION_CONFLICT'
+  | 'CORRUPT_OWNER';
 
 export class OwnerError extends Error {
   readonly code: OwnerErrorCode;
@@ -44,8 +53,21 @@ export class OwnerError extends Error {
   }
 }
 
+type OwnerOperationOutcome = 'active' | 'released' | 'superseded' | 'closed';
+
+interface OwnerOperationEntry {
+  readonly kind: 'open' | 'acquire';
+  readonly operationId: string;
+  readonly nonce: string;
+  readonly generation: number;
+  readonly outcome: OwnerOperationOutcome;
+}
+
+type OwnerOperations = Record<string, OwnerOperationEntry>;
+
 interface StoredOwner extends OwnerRecord {
   readonly tokenHash: string | null;
+  readonly operations: OwnerOperations;
 }
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
@@ -65,6 +87,10 @@ function sameHash(left: string | null | undefined, right: string | null | undefi
   } catch {
     return false;
   }
+}
+
+function operationKey(kind: 'open' | 'acquire', operationId: string): string {
+  return `${kind}:${operationId}`;
 }
 
 export class OwnerStore {
@@ -90,6 +116,11 @@ export class OwnerStore {
       if (existing === undefined) {
         const now = Date.now();
         const token = randomUUID();
+        const operations: OwnerOperations = {
+          [operationKey('open', input.operationId)]: {
+            kind: 'open', operationId: input.operationId, nonce: input.nonce, generation: 1, outcome: 'active',
+          },
+        };
         const record: StoredOwner = {
           version: 1,
           ownerRef: input.ownerRef,
@@ -100,16 +131,36 @@ export class OwnerStore {
           createdAt: now,
           updatedAt: now,
           tokenHash: hashToken(token),
+          operations,
         };
         this.write(record);
         return { record: this.publicRecord(record), token, created: true };
       }
       if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
-      if (existing.state === 'released') throw new OwnerError('OWNER_RELEASED', `owner ${input.ownerRef} was released; acquire a new generation`);
-      if (existing.openOperationId === input.operationId && existing.nonce === input.nonce) {
-        // 同一 active 控制者的丢 ACK 恢复：轮换 token，旧 token 立即失效。
+      const key = operationKey('open', input.operationId);
+      const prior = existing.operations[key];
+      if (prior !== undefined) {
+        if (prior.generation !== existing.generation) {
+          if (existing.state === 'released') throw new OwnerError('OWNER_RELEASED', `owner ${input.ownerRef} was released; acquire a new generation`);
+          return { record: this.publicRecord(existing), created: false };
+        }
+        if (existing.state === 'released') throw new OwnerError('OWNER_RELEASED', `owner ${input.ownerRef} was released; acquire a new generation`);
+        if (prior.nonce !== input.nonce || existing.openOperationId !== input.operationId || existing.nonce !== input.nonce) {
+          return { record: this.publicRecord(existing), created: false };
+        }
         const token = randomUUID();
         const record: StoredOwner = { ...existing, tokenHash: hashToken(token), updatedAt: Date.now() };
+        this.write(record);
+        return { record: this.publicRecord(record), token, created: false };
+      }
+      if (existing.state === 'released') throw new OwnerError('OWNER_RELEASED', `owner ${input.ownerRef} was released; acquire a new generation`);
+      if (existing.openOperationId === input.operationId && existing.nonce === input.nonce) {
+        // Legacy record without operation history: record the identity before rotating.
+        const token = randomUUID();
+        const operations = this.withOperation(existing.operations, {
+          kind: 'open', operationId: input.operationId, nonce: input.nonce, generation: existing.generation, outcome: 'active',
+        });
+        const record: StoredOwner = { ...existing, operations, tokenHash: hashToken(token), updatedAt: Date.now() };
         this.write(record);
         return { record: this.publicRecord(record), token, created: false };
       }
@@ -125,26 +176,65 @@ export class OwnerStore {
       const existing = this.readStored(input.ownerRef);
       if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
       if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
-      const sameAcquire = existing.acquireOperationId === input.operationId && existing.nonce === input.nonce;
-      if (existing.state === 'released' && sameAcquire) {
-        throw new OwnerError('OWNER_RELEASED', `acquire operation ${input.operationId} was already released; use a new operationId`);
-      }
-      if (existing.state === 'active') {
-        if (!sameAcquire) throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} is still active`);
-        // Lost-ACK recovery for the same acquire generation: rotate the controller token without advancing generation.
+      const key = operationKey('acquire', input.operationId);
+      const prior = existing.operations[key];
+      if (prior !== undefined) {
+        if (prior.nonce !== input.nonce) {
+          throw new OwnerError('OWNER_OPERATION_CONFLICT', `acquire operation ${input.operationId} was recorded with a different nonce`);
+        }
+        const current = existing.generation === prior.generation
+          && existing.acquireOperationId === input.operationId
+          && existing.nonce === input.nonce
+          && existing.state === 'active';
+        if (!current) {
+          throw new OwnerError('OWNER_RELEASED', `acquire operation ${input.operationId} was already released or superseded; use a new operationId`);
+        }
+        // Lost-ACK recovery for the exact current generation: rotate token without advancing generation.
         const token = randomUUID();
-        const record: StoredOwner = { ...existing, tokenHash: hashToken(token), updatedAt: Date.now() };
+        const operations = this.withOperation(existing.operations, { ...prior, outcome: 'active' });
+        const record: StoredOwner = { ...existing, operations, tokenHash: hashToken(token), updatedAt: Date.now() };
         this.write(record);
         return { record: this.publicRecord(record), token, created: false };
       }
+      if (existing.state === 'active') {
+        if (existing.acquireOperationId === input.operationId) {
+          if (existing.nonce !== input.nonce) {
+            throw new OwnerError('OWNER_OPERATION_CONFLICT', `acquire operation ${input.operationId} was recorded with a different nonce`);
+          }
+          // Legacy record without operation history: record the identity before rotating.
+          const token = randomUUID();
+          const operations = this.withOperation(existing.operations, {
+            kind: 'acquire', operationId: input.operationId, nonce: input.nonce, generation: existing.generation, outcome: 'active',
+          });
+          const record: StoredOwner = { ...existing, operations, tokenHash: hashToken(token), updatedAt: Date.now() };
+          this.write(record);
+          return { record: this.publicRecord(record), token, created: false };
+        }
+        throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} is still active`);
+      }
+      if (existing.acquireOperationId === input.operationId) {
+        if (existing.nonce !== input.nonce) {
+          throw new OwnerError('OWNER_OPERATION_CONFLICT', `acquire operation ${input.operationId} was recorded with a different nonce`);
+        }
+        throw new OwnerError('OWNER_RELEASED', `acquire operation ${input.operationId} was already released; use a new operationId`);
+      }
       const token = randomUUID();
+      const generation = existing.generation + 1;
+      const superseded = Object.fromEntries(Object.entries(existing.operations).map(([entryKey, entry]) => [
+        entryKey,
+        entry.outcome === 'active' ? { ...entry, outcome: 'superseded' as const } : entry,
+      ])) as OwnerOperations;
+      const operations = this.withOperation(superseded, {
+        kind: 'acquire', operationId: input.operationId, nonce: input.nonce, generation, outcome: 'active',
+      });
       const record: StoredOwner = {
         ...existing,
-        generation: existing.generation + 1,
+        generation,
         state: 'active',
         nonce: input.nonce,
         acquireOperationId: input.operationId,
         tokenHash: hashToken(token),
+        operations,
         updatedAt: Date.now(),
       };
       this.write(record);
@@ -162,7 +252,11 @@ export class OwnerStore {
         return true;
       }
       if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'owner token does not match the active controller');
-      this.write({ ...existing, state: 'released', updatedAt: Date.now() });
+      const operations = Object.fromEntries(Object.entries(existing.operations).map(([entryKey, entry]) => [
+        entryKey,
+        entry.outcome === 'active' ? { ...entry, outcome: 'released' as const } : entry,
+      ])) as OwnerOperations;
+      this.write({ ...existing, state: 'released', operations, updatedAt: Date.now() });
       return true;
     });
   }
@@ -177,7 +271,11 @@ export class OwnerStore {
       // Busy check and close commit share one runtime lock with admission commits.
       const busy = input.guard?.();
       if (busy !== undefined) throw new OwnerError('OWNER_BUSY', busy);
-      const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
+      const operations = Object.fromEntries(Object.entries(existing.operations).map(([entryKey, entry]) => [
+        entryKey,
+        { ...entry, outcome: 'closed' as const },
+      ])) as OwnerOperations;
+      const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, operations, updatedAt: Date.now() };
       this.write(record);
       return this.publicRecord(record);
     });
@@ -190,7 +288,11 @@ export class OwnerStore {
       const existing = this.readStored(ownerRef);
       if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${ownerRef} has no record`);
       if (existing.state === 'closed') return this.publicRecord(existing);
-      const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
+      const operations = Object.fromEntries(Object.entries(existing.operations).map(([entryKey, entry]) => [
+        entryKey,
+        { ...entry, outcome: 'closed' as const },
+      ])) as OwnerOperations;
+      const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, operations, updatedAt: Date.now() };
       this.write(record);
       return this.publicRecord(record);
     });
@@ -206,8 +308,12 @@ export class OwnerStore {
     return stored === undefined ? undefined : this.publicRecord(stored);
   }
 
+  private withOperation(operations: OwnerOperations, entry: OwnerOperationEntry): OwnerOperations {
+    return { ...operations, [operationKey(entry.kind, entry.operationId)]: entry };
+  }
+
   private publicRecord(stored: StoredOwner): OwnerRecord {
-    const { tokenHash: _tokenHash, ...record } = stored;
+    const { tokenHash: _tokenHash, operations: _operations, ...record } = stored;
     return record;
   }
 
@@ -228,6 +334,30 @@ export class OwnerStore {
     if (typeof value.nonce !== 'string' || typeof value.openOperationId !== 'string') throw new OwnerError('CORRUPT_OWNER', 'owner identity is invalid');
     if (value.state === 'active' && typeof value.tokenHash !== 'string') throw new OwnerError('CORRUPT_OWNER', 'active owner has no token hash');
     if (typeof value.createdAt !== 'number' || typeof value.updatedAt !== 'number') throw new OwnerError('CORRUPT_OWNER', 'owner timestamps are invalid');
+    const operations: OwnerOperations = {};
+    if (value.operations !== undefined) {
+      if (typeof value.operations !== 'object' || value.operations === null || Array.isArray(value.operations)) {
+        throw new OwnerError('CORRUPT_OWNER', 'owner operation history is invalid');
+      }
+      for (const [key, raw] of Object.entries(value.operations as Record<string, unknown>)) {
+        if (raw === null || typeof raw !== 'object') throw new OwnerError('CORRUPT_OWNER', 'owner operation entry is invalid');
+        const entry = raw as Partial<OwnerOperationEntry>;
+        if ((entry.kind !== 'open' && entry.kind !== 'acquire')
+          || typeof entry.operationId !== 'string' || typeof entry.nonce !== 'string'
+          || typeof entry.generation !== 'number' || !Number.isInteger(entry.generation) || entry.generation < 1
+          || !['active', 'released', 'superseded', 'closed'].includes(entry.outcome as string)
+          || key !== operationKey(entry.kind, entry.operationId)) {
+          throw new OwnerError('CORRUPT_OWNER', 'owner operation entry identity is invalid');
+        }
+        operations[key] = {
+          kind: entry.kind,
+          operationId: entry.operationId,
+          nonce: entry.nonce,
+          generation: entry.generation,
+          outcome: entry.outcome as OwnerOperationOutcome,
+        };
+      }
+    }
     return {
       version: 1,
       ownerRef,
@@ -239,6 +369,7 @@ export class OwnerStore {
       createdAt: value.createdAt,
       updatedAt: value.updatedAt,
       tokenHash: typeof value.tokenHash === 'string' ? value.tokenHash : null,
+      operations,
     };
   }
 

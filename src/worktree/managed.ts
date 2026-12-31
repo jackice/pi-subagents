@@ -208,6 +208,9 @@ export class ManagedWorkspaces {
       if (record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
       if (record.state !== 'ready') throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace is ${record.state}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
+      // A committed release intent wins over any claim replay: never rotate the token or grant access while release is pending.
+      const pendingRelease = this.hasPendingReleaseIntent(input.ref.workspaceId);
+      if (pendingRelease) throw new WorkspaceError('CLAIM_CONFLICT', 'workspace has a pending release intent; replay the release operation first');
       const prior = this.readClaimOperation(input.ref.workspaceId, 'claim', opKey);
       if (prior !== undefined) {
         if (prior.requestDigest !== digest) throw new WorkspaceError('CLAIM_CONFLICT', `operation ${input.operationId} was recorded with different claim parameters`);
@@ -414,6 +417,20 @@ export class ManagedWorkspaces {
   private claimOperationPath(workspaceId: string, kind: 'claim' | 'release', key: string): string {
     safeId(workspaceId, 'workspaceId');
     return path.join(this.paths.claimsRoot, 'operations', workspaceId, kind, `${key}.json`);
+  }
+
+  private hasPendingReleaseIntent(workspaceId: string): boolean {
+    const dir = path.join(this.paths.claimsRoot, 'operations', workspaceId, 'release');
+    if (!existsSync(dir)) return false;
+    const activeRefs = new Set(this.listClaims(workspaceId).filter((claim) => claim.state === 'active').map((claim) => claim.claimRef));
+    if (activeRefs.size === 0) return false;
+    for (const name of readdirSync(dir).sort()) {
+      if (!name.endsWith('.json')) continue;
+      const key = name.slice(0, -'.json'.length);
+      const operation = this.readClaimOperation(workspaceId, 'release', key);
+      if (operation !== undefined && activeRefs.has(operation.claimRef)) return true;
+    }
+    return false;
   }
 
   private readClaimOperation(workspaceId: string, kind: 'claim' | 'release', key: string): { operationId: string; requestDigest: string; claimRef: string } | undefined {

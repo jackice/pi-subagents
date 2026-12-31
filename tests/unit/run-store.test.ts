@@ -417,3 +417,75 @@ test('[RR-01] result adoption re-reads authoritative cancel state under lock and
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[R05] cancelling intent cannot be overwritten by a late success save', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-r05-'));
+  try {
+    const base: AgentRun = {
+      ...run, state: 'running', output: undefined, structured: undefined, endedAt: undefined, cleanup: 'pending', revision: 1,
+    };
+    new RunStore(dir).save(base);
+    new RunStore(dir).save({ ...base, state: 'cancelling', revision: 3, cleanup: 'pending' });
+    const receipt = new RunStore(dir).commit({ ...base, state: 'succeeded', output: 'late success', cleanup: 'confirmed', revision: 3 });
+    assert.notEqual(receipt.run.state, 'succeeded', JSON.stringify(receipt));
+    assert.equal(receipt.run.output, undefined, JSON.stringify(receipt));
+    const disk = new RunStore(dir).get(base.runId, base.attemptId);
+    assert.notEqual(disk?.state, 'succeeded');
+    assert.equal(disk?.output, undefined);
+    assert.ok((disk?.revision ?? 0) >= 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[R08] lock contention during result adoption does not permanently disable retry', async () => {
+  const { withRuntimeLock } = await import('../../src/runtime/lock.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-r08-'));
+  try {
+    const base: AgentRun = {
+      ...run, state: 'running', output: undefined, structured: undefined, endedAt: undefined, sessionPath: undefined, cleanup: 'pending', revision: 1,
+    };
+    new RunStore(dir).save(base);
+    const baseDir = path.join(dir, 'subagents', 'runs', base.runId, 'attempts', base.attemptId);
+    await mkdir(baseDir, { recursive: true });
+    await writeFile(path.join(baseDir, 'manifest.json'), JSON.stringify({ nonce: 'nonce-r08' }), 'utf8');
+    await writeFile(path.join(baseDir, 'result.json'), JSON.stringify({
+      version: 1, runId: base.runId, attemptId: base.attemptId, nonce: 'nonce-r08', output: 'R08_DONE', cleanup: 'confirmed',
+    }), 'utf8');
+    const store = new RunStore(dir);
+    withRuntimeLock(dir, () => {
+      assert.throws(() => store.get(base.runId, base.attemptId), (error: unknown) => {
+        return error instanceof Error && 'code' in error && error.code === 'LOCK_HELD';
+      });
+    });
+    const retried = store.get(base.runId, base.attemptId);
+    assert.equal(retried?.state, 'succeeded');
+    assert.equal(retried?.output, 'R08_DONE');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[R07] terminal interrupted/unknown upgrades only cleanup from verified result evidence', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-r07-'));
+  try {
+    const base: AgentRun = {
+      ...run, state: 'interrupted', output: undefined, structured: undefined, error: 'cancel timeout', endedAt: 3, cleanup: 'unknown', revision: 5,
+    };
+    new RunStore(dir).save(base);
+    const baseDir = path.join(dir, 'subagents', 'runs', base.runId, 'attempts', base.attemptId);
+    await mkdir(baseDir, { recursive: true });
+    await writeFile(path.join(baseDir, 'manifest.json'), JSON.stringify({ nonce: 'nonce-r07' }), 'utf8');
+    await writeFile(path.join(baseDir, 'result.json'), JSON.stringify({
+      version: 1, runId: base.runId, attemptId: base.attemptId, nonce: 'nonce-r07', output: 'late output', cleanup: 'confirmed',
+    }), 'utf8');
+    const upgraded = new RunStore(dir).get(base.runId, base.attemptId);
+    assert.equal(upgraded?.state, 'interrupted');
+    assert.equal(upgraded?.output, undefined);
+    assert.equal(upgraded?.error, 'cancel timeout');
+    assert.equal(upgraded?.cleanup, 'confirmed');
+    assert.ok((upgraded?.revision ?? 0) > 5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

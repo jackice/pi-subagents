@@ -163,3 +163,38 @@ test('[RR-04b] owner.acquire lost-ACK replay recovers the current generation tok
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[R04/R10] historical acquire operations cannot revive across generations or after reopen', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-history-'));
+  try {
+    const store = new OwnerStore(dir);
+    const opened = open(store);
+    store.release({ ownerRef: 'session-1', token: opened.token as string });
+    const second = store.acquire({ ownerRef: 'session-1', operationId: 'op-2', nonce: 'nonce-2' });
+    assert.equal(second.record.generation, 2);
+    store.release({ ownerRef: 'session-1', token: second.token as string });
+    const third = store.acquire({ ownerRef: 'session-1', operationId: 'op-3', nonce: 'nonce-3' });
+    assert.equal(third.record.generation, 3);
+    store.release({ ownerRef: 'session-1', token: third.token as string });
+    assert.throws(
+      () => store.acquire({ ownerRef: 'session-1', operationId: 'op-2', nonce: 'nonce-2' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_RELEASED',
+    );
+    assert.throws(
+      () => store.acquire({ ownerRef: 'session-1', operationId: 'op-2', nonce: 'different-nonce' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_OPERATION_CONFLICT',
+    );
+    assert.equal(store.read('session-1')?.generation, 3);
+    assert.equal(store.read('session-1')?.state, 'released');
+    const restarted = new OwnerStore(dir);
+    assert.throws(
+      () => restarted.acquire({ ownerRef: 'session-1', operationId: 'op-2', nonce: 'nonce-2' }),
+      (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_RELEASED',
+    );
+    const next = restarted.acquire({ ownerRef: 'session-1', operationId: 'op-4', nonce: 'nonce-4' });
+    assert.equal(next.record.generation, 4);
+    assert.equal(restarted.authenticate('session-1', next.token as string), true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

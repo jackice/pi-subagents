@@ -16,6 +16,14 @@ export function isTerminalState(state: AgentRun['state']): boolean {
   return TERMINAL_STATES.includes(state);
 }
 
+export type RunCommitStatus = 'committed' | 'current' | 'conflict';
+
+export interface RunCommitReceipt {
+  readonly status: RunCommitStatus;
+  /** Authoritative snapshot after the transaction (disk state on conflict/current). */
+  readonly run: AgentRun;
+}
+
 export interface CorruptionReport {
   /** 出问题的文件或目录 */
   path: string;
@@ -170,31 +178,41 @@ export class RunStore {
   }
 
   /**
-   * 写入一次 attempt 快照：先写权威记录，再尽力更新派生索引。
-   * 权威写失败抛错（上层映射 PERSISTENCE_FAILED）；索引写失败不改变已提交事实。
+   * Commit one attempt snapshot and return the authoritative post-transaction snapshot.
+   * Conflict/current receipts carry the snapshot currently on disk, never the stale incoming memory copy.
    */
-  save(run: AgentRun, options: { index?: boolean } = {}): void {
+  commit(run: AgentRun, options: { index?: boolean } = {}): RunCommitReceipt {
     assertSafeId(run.runId, 'runId');
     assertSafeId(run.attemptId, 'attemptId');
     this.ensureLoaded();
     const key = keyOf(run.runId, run.attemptId);
+    let receipt: RunCommitReceipt | undefined;
     // 跨进程：锁内重读权威记录再比较终态/revision，禁止用本进程旧缓存覆盖别人的终态。
     withRuntimeLockRetry(this.agentDir, () => {
       const disk = this.readAttemptFromDisk(run.runId, run.attemptId);
       const existing = disk ?? this.cache.get(key);
       const resolved = resolvePersisted(existing, run);
-      if (resolved === undefined) {
-        if (existing !== undefined) this.cache.set(key, copyRun(existing));
+      if (resolved.run === undefined) {
+        const current = existing ?? run;
+        this.cache.set(key, copyRun(current));
+        receipt = { status: resolved.status, run: copyRun(current) };
         return;
       }
       const target = this.attemptFile(run.runId, run.attemptId);
       ensureRunDir(this.runsRoot, run.runId, run.attemptId);
-      atomicWriteFile(target, JSON.stringify(resolved, null, 2));
-      this.cache.set(key, copyRun(resolved));
-      this.adoptResultIfPresentLocked(run.runId, run.attemptId);
+      atomicWriteFile(target, JSON.stringify(resolved.run, null, 2));
+      this.cache.set(key, copyRun(resolved.run));
+      const after = this.adoptResultIfPresentLocked(run.runId, run.attemptId) ?? resolved.run;
+      this.cache.set(key, copyRun(after));
+      receipt = { status: 'committed', run: copyRun(after) };
     });
     // runs.json 是可重建的兼容索引；运行中的中间态不必每次 fsync，终结态再刷新。
     if (options.index !== false) this.writeIndexBestEffort();
+    return receipt as RunCommitReceipt;
+  }
+
+  save(run: AgentRun, options: { index?: boolean } = {}): AgentRun {
+    return this.commit(run, options).run;
   }
 
   /** 直接读取权威文件（跳过缓存），供跨进程比较使用。 */
@@ -256,7 +274,7 @@ export class RunStore {
         if (disk === undefined) continue;
         const cached = this.cache.get(key);
         const resolved = resolvePersisted(cached, disk);
-        if (resolved !== undefined) this.cache.set(key, copyRun(resolved));
+        if (resolved.run !== undefined) this.cache.set(key, copyRun(resolved.run));
       }
     }
   }
@@ -294,8 +312,9 @@ export class RunStore {
 
   private ensureResultsAdopted(): void {
     if (this.resultsAdopted) return;
-    this.resultsAdopted = true;
+    // Keep the flag false on lock/IO failure so the next access retries instead of hiding a known stale cache.
     this.adoptStoredResults();
+    this.resultsAdopted = true;
   }
 
   private ensureLoaded(): void {
@@ -330,7 +349,7 @@ export class RunStore {
   /** Adopt stored results through one locked, authoritative commit boundary per attempt. */
   private adoptStoredResults(): void {
     for (const run of [...this.cache.values()]) {
-      if (isTerminalState(run.state)) continue;
+      if (isTerminalState(run.state) && run.cleanup === 'confirmed') continue;
       const resultPath = path.join(this.agentDir, 'subagents', 'runs', run.runId, 'attempts', run.attemptId, 'result.json');
       if (!existsSync(resultPath)) continue;
       withRuntimeLockRetry(this.agentDir, () => this.adoptResultIfPresentLocked(run.runId, run.attemptId));
@@ -385,21 +404,25 @@ export class RunStore {
    * Adopt result evidence only under the runtime lock, re-reading the authoritative run first.
    * Caller must already hold the runtime lock (save and adoptStoredResults wrap this call).
    */
-  private adoptResultIfPresentLocked(runId: string, attemptId: string): void {
+  private adoptResultIfPresentLocked(runId: string, attemptId: string): AgentRun | undefined {
     const key = keyOf(runId, attemptId);
     const authoritative = this.readAttemptFromDisk(runId, attemptId);
-    if (authoritative === undefined) return;
-    if (isTerminalState(authoritative.state)) {
+    if (authoritative === undefined) return undefined;
+    if (isTerminalState(authoritative.state) && authoritative.cleanup === 'confirmed') {
       this.cache.set(key, copyRun(authoritative));
-      return;
+      return copyRun(authoritative);
     }
     const resultPath = path.join(this.agentDir, 'subagents', 'runs', runId, 'attempts', attemptId, 'result.json');
-    if (!existsSync(resultPath)) return;
+    if (!existsSync(resultPath)) {
+      this.cache.set(key, copyRun(authoritative));
+      return copyRun(authoritative);
+    }
     const manifestPath = path.join(this.agentDir, 'subagents', 'runs', runId, 'attempts', attemptId, 'manifest.json');
     const nonce = this.readManifestNonce(manifestPath);
     if (nonce === undefined) {
       this.recordCorrupt(resultPath, 'result exists without a verifiable manifest nonce');
-      return;
+      this.cache.set(key, copyRun(authoritative));
+      return copyRun(authoritative);
     }
     let result: BackendResult;
     try {
@@ -409,12 +432,27 @@ export class RunStore {
       });
       if (!parsed.ok) {
         this.recordCorrupt(resultPath, parsed.reason);
-        return;
+        this.cache.set(key, copyRun(authoritative));
+        return copyRun(authoritative);
       }
       result = parsed.result;
     } catch (error) {
       this.recordCorrupt(resultPath, `unreadable result: ${error instanceof Error ? error.message : String(error)}`);
-      return;
+      this.cache.set(key, copyRun(authoritative));
+      return copyRun(authoritative);
+    }
+    if (isTerminalState(authoritative.state)) {
+      // Terminal state/output are immutable; only verified cleanup evidence may upgrade monotonically.
+      if (authoritative.cleanup !== 'confirmed' && result.cleanup === 'confirmed') {
+        const upgraded = copyRun(authoritative);
+        upgraded.cleanup = 'confirmed';
+        upgraded.revision = authoritative.revision + 1;
+        this.cache.set(key, copyRun(upgraded));
+        atomicWriteFile(this.attemptFile(runId, attemptId), JSON.stringify(upgraded, null, 2));
+        return copyRun(upgraded);
+      }
+      this.cache.set(key, copyRun(authoritative));
+      return copyRun(authoritative);
     }
     const decision = decideAdoptedTerminal(authoritative.state, result);
     const next = copyRun(authoritative);
@@ -434,6 +472,7 @@ export class RunStore {
     const snapshot = copyRun(next);
     this.cache.set(key, snapshot);
     atomicWriteFile(this.attemptFile(runId, attemptId), JSON.stringify(snapshot, null, 2));
+    return copyRun(snapshot);
   }
 
   private attemptsOf(runId: string): AgentRun[] {
@@ -503,26 +542,60 @@ function copyRun(run: AgentRun): AgentRun {
   };
 }
 
+interface PersistedResolution {
+  readonly status: RunCommitStatus;
+  readonly run?: AgentRun;
+}
+
 /**
- * 终态不可改写：已落盘的终态内容只允许 cleanup 证据单调升级；非终态按 revision 单调推进。
- * 返回 undefined 表示保留现有记录，不写盘。
+ * Single authoritative reducer for RunStore commits.
+ * Terminal content is immutable; cancel intent cannot regress to running or succeed;
+ * only verified cleanup evidence upgrades monotonically on an existing terminal record.
  */
-function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): AgentRun | undefined {
-  if (existing === undefined) return incoming;
+function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): PersistedResolution {
+  if (existing === undefined) return { status: 'committed', run: incoming };
   if (isTerminalState(existing.state)) {
-    // 终态内容不可改写：不同终态、低 revision 或改写输出/结果一律拒绝。
-    if (incoming.state !== existing.state) return undefined;
-    if (incoming.revision < existing.revision) return undefined;
-    if (existing.cleanup === 'confirmed' && incoming.cleanup === 'confirmed') return undefined;
+    if (incoming.state !== existing.state) return { status: 'conflict' };
+    if (incoming.revision < existing.revision) return { status: 'conflict' };
+    if (existing.cleanup === 'confirmed' && incoming.cleanup === 'confirmed') return { status: 'current' };
     if (incoming.cleanup === 'confirmed' && existing.cleanup !== 'confirmed') {
-      return { ...existing, cleanup: 'confirmed', revision: Math.max(existing.revision, incoming.revision) };
+      return { status: 'committed', run: { ...existing, cleanup: 'confirmed', revision: Math.max(existing.revision, incoming.revision) } };
     }
-    // 仅允许持久化不确定性标记/清理降级记录在相同终态下追加，不改输出与状态。
-    return { ...existing, cleanup: incoming.cleanup, ...(incoming.error === undefined ? {} : { error: incoming.error }), revision: Math.max(existing.revision, incoming.revision) };
+    const next: AgentRun = {
+      ...existing,
+      cleanup: incoming.cleanup,
+      ...(incoming.error === undefined ? {} : { error: incoming.error }),
+      revision: Math.max(existing.revision, incoming.revision),
+    };
+    if (next.cleanup === existing.cleanup && next.error === existing.error && next.revision === existing.revision) {
+      return { status: 'current' };
+    }
+    return { status: 'committed', run: next };
   }
-  if (incoming.revision < existing.revision) return undefined;
-  if (incoming.revision === existing.revision && !isTerminalState(incoming.state)) return undefined;
-  return incoming;
+  if (!isTerminalState(incoming.state)) {
+    if (existing.state === 'cancelling' && incoming.state !== 'cancelling') return { status: 'conflict' };
+    if (incoming.revision < existing.revision) return { status: 'conflict' };
+    if (incoming.revision === existing.revision) return { status: 'current' };
+    return { status: 'committed', run: incoming };
+  }
+  if (incoming.revision < existing.revision) return { status: 'conflict' };
+  if (existing.state === 'cancelling' && incoming.state === 'succeeded') {
+    const cancelled: AgentRun = {
+      ...existing,
+      state: 'cancelled',
+      output: undefined,
+      structured: undefined,
+      error: undefined,
+      cleanup: incoming.cleanup ?? 'unknown',
+      endedAt: incoming.endedAt ?? Date.now(),
+      revision: Math.max(existing.revision + 1, incoming.revision),
+    };
+    return { status: 'committed', run: cancelled };
+  }
+  if (existing.state === 'cancelling') {
+    return { status: 'committed', run: { ...incoming, revision: Math.max(existing.revision + 1, incoming.revision) } };
+  }
+  return { status: 'committed', run: incoming };
 }
 
 function compareAttempts(left: AgentRun, right: AgentRun): number {

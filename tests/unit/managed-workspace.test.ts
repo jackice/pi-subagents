@@ -341,3 +341,38 @@ test('[RR-10] open replay of a ready workspace with a physically missing root fa
     env.cleanup();
   }
 });
+
+test('[R09] pending release intent blocks claim replay and lets release replay converge', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-r09-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-r09', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const acquired = workspaces.acquireAccess({ operationId: 'claim-r09', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    const released = workspaces.releaseAccess({ operationId: 'release-r09', ref, claimToken: acquired.token, ownerRef: 'session-1' });
+    assert.equal(released.state, 'released');
+    // Crash prefix: release intent exists, claim file is active again, claim identity was not rotated.
+    const claimFile = path.join(workspaces.paths.claimsRoot, ref.workspaceId, `${acquired.claim.claimRef}.json`);
+    const active = JSON.parse(readFileSync(claimFile, 'utf8')) as Record<string, unknown>;
+    delete active.releasedAt;
+    delete active.releaseOperationId;
+    active.state = 'active';
+    writeFileSync(claimFile, JSON.stringify(active));
+    assert.throws(
+      () => workspaces.acquireAccess({ operationId: 'claim-r09', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 }),
+      (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT',
+    );
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 1);
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active')[0]?.tokenHash, acquired.claim.tokenHash);
+    const replayed = workspaces.releaseAccess({ operationId: 'release-r09', ref, claimToken: acquired.token, ownerRef: 'session-1' });
+    assert.equal(replayed.state, 'released');
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 0);
+    const next = workspaces.acquireAccess({ operationId: 'claim-r09-next', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    assert.equal(next.claim.state, 'active');
+    workspaces.releaseAccess({ operationId: 'release-r09-next', ref, claimToken: next.token, ownerRef: 'session-1' });
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});

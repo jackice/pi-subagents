@@ -941,3 +941,82 @@ test('[RR-12] terminal restore reconciles claimed capacity slot after controller
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[R06] service publishes the authoritative cancelled snapshot when another store won the race', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-r06-'));
+  try {
+    const storeA = new RunStore(dir);
+    const storeB = new RunStore(dir);
+    const fake = controlledBackend();
+    const service = new SubagentService({
+      backend: fake.backend,
+      agentDir: dir,
+      onBeforeStart: (run) => storeA.save(run, { index: false }),
+      onPersist: (run) => storeA.save(run),
+    });
+    const run = service.create({ agent, task: 'race', mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === 1);
+    const live = service.get(run.runId);
+    assert.ok(live);
+    storeB.save({
+      ...live, state: 'cancelled', output: undefined, structured: undefined, error: 'cancelled',
+      cleanup: 'confirmed', endedAt: Date.now(), revision: live.revision + 5,
+    });
+    fake.handles[0]?.finish({ output: 'late success', cleanup: 'confirmed' });
+    const settled = await service.wait(run.runId);
+    const disk = new RunStore(dir).get(run.runId, run.attemptId);
+    const inspected = service.get(run.runId);
+    assert.equal(disk?.state, 'cancelled');
+    assert.equal(settled.state, 'cancelled');
+    assert.equal(settled.output, undefined);
+    assert.equal(inspected?.state, 'cancelled');
+    assert.equal(inspected?.output, undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[R07b] restored terminal cleanup-confirmed attempt releases its previously unknown capacity slot', async () => {
+  const { mkdir, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { GlobalCapacity } = await import('../../src/runtime/capacity.ts');
+  const { RunStore } = await import('../../src/storage/run-store.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'service-r07-'));
+  try {
+    const ref = { runId: 'r07-run', attemptId: 'r07-attempt' };
+    const capacity = new GlobalCapacity(dir, 1);
+    const held = capacity.reserve(ref);
+    assert.ok(held);
+    assert.equal(capacity.claim(ref, held.token, { pid: 999999, start: 'dead-runner' }), true);
+    const base = {
+      runId: ref.runId, attemptId: ref.attemptId, agentId: 'worker', task: 'x', mode: 'background' as const, state: 'interrupted' as const,
+      cwd: '/tmp', tools: ['read'], queuedAt: 1, startedAt: 2, endedAt: 3, error: 'cancel timeout',
+      usage: { completeness: 'unknown' as const }, cleanup: 'unknown' as const, revision: 5,
+      reservation: { slot: held.slot, token: held.token },
+    };
+    new RunStore(dir).save(base);
+    const attemptDir = path.join(dir, 'subagents', 'runs', ref.runId, 'attempts', ref.attemptId);
+    await mkdir(attemptDir, { recursive: true });
+    await writeFile(path.join(attemptDir, 'manifest.json'), JSON.stringify({ nonce: 'nonce-r07b' }));
+    await writeFile(path.join(attemptDir, 'result.json'), JSON.stringify({
+      version: 1, runId: ref.runId, attemptId: ref.attemptId, nonce: 'nonce-r07b', output: 'late output', cleanup: 'confirmed',
+    }));
+    const run = new RunStore(dir).get(ref.runId, ref.attemptId);
+    assert.equal(run?.cleanup, 'confirmed');
+    assert.equal(run?.state, 'interrupted');
+    assert.equal(run?.output, undefined);
+    assert.equal(existsSync(path.join(attemptDir, 'lease', 'controller.json')), false);
+    const service = new SubagentService({ backend: { async start() { throw new Error('must not restart'); } }, capacity, agentDir: dir });
+    service.restore([run!]);
+    while (capacity.list().length > 0) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(capacity.list().length, 0, 'verified cleanup proof must release the unknown slot');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
