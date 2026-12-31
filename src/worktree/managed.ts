@@ -50,6 +50,8 @@ export type WorkspaceErrorCode =
   | 'WORKSPACE_NOT_FOUND'
   | 'WORKSPACE_BASE_INVALID'
   | 'WORKSPACE_OPEN_FAILED'
+  | 'WORKSPACE_FORBIDDEN'
+  | 'WORKSPACE_CLOSED'
   | 'GENERATION_MISMATCH'
   | 'CLAIM_CONFLICT'
   | 'CLAIM_TOKEN'
@@ -109,13 +111,17 @@ export class ManagedWorkspaces {
     } catch {
       throw new WorkspaceError('WORKSPACE_BASE_INVALID', `baseOid is not a commit: ${input.baseOid}`);
     }
-    const workspaceId = uuidV5(TASK_NAMESPACE, canonicalJson(['managed-workspace/v1', this.commonDir, this.topLevel, input.ownerRef, input.operationId, input.baseOid]));
+    // 操作身份只由 owner+operation 决定；baseOid 是冲突摘要，不产生第二个身份。
+    const workspaceId = uuidV5(TASK_NAMESPACE, canonicalJson(['managed-workspace/v2', this.commonDir, this.topLevel, input.ownerRef, input.operationId]));
     const root = path.join(this.paths.worktreesRoot, workspaceId);
     const existing = withRuntimeLock(this.agentDir, () => {
       const current = this.readRecord(workspaceId);
       if (current !== undefined) {
-        if (current.creationOperation !== input.operationId || current.ownerRef !== input.ownerRef || current.baseOid !== input.baseOid) {
+        if (current.creationOperation !== input.operationId || current.ownerRef !== input.ownerRef) {
           throw new WorkspaceError('CLAIM_CONFLICT', `workspace ${workspaceId} was created from a different operation`);
+        }
+        if (current.baseOid !== input.baseOid) {
+          throw new WorkspaceError('CLAIM_CONFLICT', `workspace ${workspaceId} was opened with a different baseOid`);
         }
         return current;
       }
@@ -136,6 +142,9 @@ export class ManagedWorkspaces {
       return undefined;
     });
     if (existing !== undefined && existing.state === 'ready') return { record: existing, created: false };
+    if (existing !== undefined && existing.state === 'closed') {
+      throw new WorkspaceError('WORKSPACE_CLOSED', `workspace ${workspaceId} is closed; open a new operation`);
+    }
 
     const listed = () => git(this.repoRoot, ['worktree', 'list', '--porcelain']).includes(root);
     if (!listed()) {
@@ -161,10 +170,13 @@ export class ManagedWorkspaces {
     return { record, created: true };
   }
 
-  inspect(ref: WorkspaceRef): { record: WorkspaceRecord; claims: AccessClaim[] } {
+  inspect(ref: WorkspaceRef, ownerRef?: string): { record: WorkspaceRecord; claims: AccessClaim[] } {
     const record = this.readRecord(ref.workspaceId);
     if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${ref.workspaceId}`);
     if (record.generation !== ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${ref.generation}`);
+    if (ownerRef !== undefined && record.ownerRef !== ownerRef) {
+      throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${ref.workspaceId} belongs to another owner`);
+    }
     return { record, claims: this.listClaims(ref.workspaceId) };
   }
 
@@ -181,6 +193,7 @@ export class ManagedWorkspaces {
     return withRuntimeLock(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
+      if (record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
       if (record.state !== 'ready') throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace is ${record.state}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
       const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
@@ -215,8 +228,12 @@ export class ManagedWorkspaces {
     });
   }
 
-  releaseAccess(input: { operationId: string; ref: WorkspaceRef; claimToken: string }): AccessClaim {
+  releaseAccess(input: { operationId: string; ref: WorkspaceRef; claimToken: string; ownerRef?: string }): AccessClaim {
     return withRuntimeLock(this.agentDir, () => {
+      const record = this.readRecord(input.ref.workspaceId);
+      if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
+      if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
+      if (input.ownerRef !== undefined && record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
       const active = this.listClaims(input.ref.workspaceId).filter((claim) => claim.state === 'active');
       const claim = active.find((candidate) => candidate.tokenHash === hashToken(input.claimToken));
       if (claim === undefined) throw new WorkspaceError('CLAIM_TOKEN', 'claim token does not match an active claim');
@@ -227,27 +244,45 @@ export class ManagedWorkspaces {
     });
   }
 
-  /** 仅收尾恢复：仅在 cleanup 已证实且 claimRef 精确匹配时关闭丢失 token 的 claim。 */
-  recoverClaim(input: { operationId: string; ref: WorkspaceRef; claimRef: string; cleanupConfirmed: boolean }): AccessClaim | undefined {
-    if (!input.cleanupConfirmed) throw new WorkspaceError('RECOVERY_UNPROVEN', 'claim cleanup is not confirmed');
+  /**
+   * 仅收尾恢复：必须同时匹配 owner、claimRef、绑定 attempt 与终态清理证据；
+   * 不接受单一布尔值释放仍在执行的 writer。
+   */
+  recoverClaim(input: {
+    operationId: string;
+    ref: WorkspaceRef;
+    claimRef: string;
+    ownerRef: string;
+    evidence: { runId: string; attemptId: string; terminal: boolean; cleanup: 'confirmed' | 'unknown' };
+  }): AccessClaim | undefined {
+    const { evidence } = input;
+    if (!evidence.terminal || evidence.cleanup !== 'confirmed') {
+      throw new WorkspaceError('RECOVERY_UNPROVEN', 'claim recovery requires terminal attempt and confirmed cleanup');
+    }
     return withRuntimeLock(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
+      if (record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', `workspace generation ${record.generation} != ${input.ref.generation}`);
       const claim = this.listClaims(input.ref.workspaceId).find((entry) => entry.claimRef === input.claimRef && entry.state === 'active');
       if (claim === undefined) return undefined;
+      if (claim.subjectRef !== `${evidence.runId}/${evidence.attemptId}`) {
+        throw new WorkspaceError('RECOVERY_UNPROVEN', 'claim is not bound to the exact attempt in the recovery evidence');
+      }
       const released: AccessClaim = { ...claim, state: 'released', releasedAt: Date.now() };
       this.writeClaim(released);
       return released;
     });
   }
 
-  close(input: { operationId: string; ref: WorkspaceRef; disposition: 'retain' | 'remove_clean'; finalReadClaimToken?: string }): WorkspaceRecord {
+  close(input: { operationId: string; ref: WorkspaceRef; disposition: 'retain' | 'remove_clean'; finalReadClaimToken?: string; ownerRef?: string }): WorkspaceRecord {
     safeId(input.operationId, 'operationId');
     return withRuntimeLock(this.agentDir, () => {
       const record = this.readRecord(input.ref.workspaceId);
       if (record === undefined) throw new WorkspaceError('WORKSPACE_NOT_FOUND', `workspace not found: ${input.ref.workspaceId}`);
       if (record.generation !== input.ref.generation) throw new WorkspaceError('GENERATION_MISMATCH', 'workspace generation mismatch');
+      if (input.ownerRef !== undefined && record.ownerRef !== input.ownerRef) throw new WorkspaceError('WORKSPACE_FORBIDDEN', `workspace ${input.ref.workspaceId} belongs to another owner`);
+      if (record.state === 'closed') return record;
       const active = this.listClaims(record.workspaceId).filter((claim) => claim.state === 'active');
       let finalClaim: AccessClaim | undefined;
       if (input.finalReadClaimToken !== undefined) {
@@ -272,6 +307,25 @@ export class ManagedWorkspaces {
       this.writeRecord(closed);
       return closed;
     });
+  }
+
+  /** 统计属于某 owner 的活跃 workspace claim（owner.close 事务前查询，不依赖进程内缓存）。 */
+  activeClaimCount(ownerRef: string): number {
+    if (!existsSync(this.paths.workspacesRoot)) return 0;
+    let count = 0;
+    for (const name of readdirSync(this.paths.workspacesRoot)) {
+      if (!name.endsWith('.json')) continue;
+      const workspaceId = name.slice(0, -'.json'.length);
+      let record: WorkspaceRecord | undefined;
+      try { record = this.readRecord(workspaceId); } catch { continue; }
+      if (record === undefined) continue;
+      if (record.ownerRef === ownerRef) {
+        for (const claim of this.listClaims(workspaceId)) {
+          if (claim.state === 'active' && claim.ownerRef === ownerRef) count += 1;
+        }
+      }
+    }
+    return count;
   }
 
   private recordPath(workspaceId: string): string {

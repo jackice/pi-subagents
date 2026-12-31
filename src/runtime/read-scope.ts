@@ -1,5 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** H1-04：只读委派的路径作用域。 */
 export const READ_ONLY_TOOLS: readonly string[] = ['read', 'grep', 'find', 'ls'];
@@ -69,4 +71,46 @@ export function pathFromToolInput(toolName: string, input: unknown): string | un
   if (input === null || typeof input !== 'object') return undefined;
   const value = (input as Record<string, unknown>).path;
   return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+const FILE_URL = /^file:\/\//i;
+
+/**
+ * 复刻宿主内置文件工具的输入规范化：Unicode 空格归一、去掉 @ 前缀、展开 ~、解析 file://。
+ * 授权后把输入重写为返回的绝对路径，使实际 open 与授权目标一致。
+ */
+export function hostToolPath(raw: string, cwd: string, homeDir: string = homedir()): string {
+  let normalized = raw.replace(UNICODE_SPACES, ' ');
+  if (normalized.startsWith('@')) normalized = normalized.slice(1);
+  if (normalized === '~') normalized = homeDir;
+  else if (normalized.startsWith('~/') || (process.platform === 'win32' && normalized.startsWith('~\\'))) {
+    normalized = path.join(homeDir, normalized.slice(2));
+  } else if (FILE_URL.test(normalized)) {
+    normalized = fileURLToPath(normalized);
+  }
+  return path.resolve(cwd, normalized);
+}
+
+export type ToolPathVerdict = { ok: true; path: string } | { ok: false; reason: string };
+
+/** 授权宿主工具实际目标：先按宿主语义规范化，再 canonicalize；无法证明等价的输入 fail closed。 */
+export function authorizeToolPath(roots: readonly string[], raw: string, cwd: string): ToolPathVerdict {
+  if (raw.length === 0 || raw.includes('\0')) return { ok: false, reason: 'path is empty or contains NUL' };
+  let target: string;
+  try {
+    target = hostToolPath(raw, cwd);
+  } catch (error) {
+    return { ok: false, reason: `path cannot be normalized: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  const resolved = canonical(target);
+  if (resolved === undefined) return { ok: false, reason: `path cannot be canonicalized: ${raw}` };
+  const allowed = roots.some((root) => {
+    const resolvedRoot = canonical(root);
+    if (resolvedRoot === undefined) return false;
+    const relative = path.relative(resolvedRoot, resolved);
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  });
+  if (!allowed) return { ok: false, reason: `outside the allowed roots: ${raw}` };
+  return { ok: true, path: resolved };
 }

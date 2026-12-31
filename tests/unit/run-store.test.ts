@@ -292,3 +292,75 @@ test('[T02] a recovered result with a forged manifest nonce is not adopted', asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[DR-01d] higher-revision failure cannot overwrite a persisted terminal success', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
+  try {
+    const store = new RunStore(dir);
+    store.save({ ...run, state: 'succeeded', output: 'ok', cleanup: 'confirmed', revision: 5 });
+    store.save({ ...run, state: 'failed', output: undefined, error: 'late failure', cleanup: 'unknown', revision: 9 });
+    const current = store.get('r1', 'a1');
+    assert.equal(current?.state, 'succeeded');
+    assert.equal(current?.output, 'ok');
+    const reloaded = new RunStore(dir).get('r1', 'a1');
+    assert.equal(reloaded?.state, 'succeeded');
+    assert.equal(reloaded?.output, 'ok');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[DR-01e] terminal cleanup evidence can upgrade monotonically without changing content', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
+  try {
+    const store = new RunStore(dir);
+    store.save({ ...run, state: 'failed', output: 'partial', error: 'boom', cleanup: 'unknown', revision: 5 });
+    store.save({ ...run, state: 'failed', output: 'rewritten', error: 'other', cleanup: 'confirmed', revision: 6 });
+    const current = store.get('r1', 'a1');
+    assert.equal(current?.cleanup, 'confirmed');
+    assert.equal(current?.output, 'partial');
+    assert.equal(current?.error, 'boom');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[DR-02b] identity-valid empty success envelope is not adopted', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
+  try {
+    const running: AgentRun = { ...run, state: 'running', output: undefined, endedAt: undefined, sessionPath: undefined, cleanup: 'pending', revision: 1 };
+    new RunStore(dir).save(running);
+    const base = path.join(dir, 'subagents', 'runs', running.runId, 'attempts', running.attemptId);
+    await mkdir(base, { recursive: true });
+    await writeFile(path.join(base, 'manifest.json'), JSON.stringify({ nonce: 'nonce-1' }), 'utf8');
+    await writeFile(path.join(base, 'result.json'), JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, nonce: 'nonce-1' }), 'utf8');
+    const restored = new RunStore(dir);
+    const current = restored.get(running.runId, running.attemptId);
+    assert.notEqual(current?.state, 'succeeded');
+    assert.equal(current?.cleanup, 'pending');
+    assert.ok(restored.corrupt.some((report) => report.reason.includes('no output')));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[DR-02c] schema-admitted success result must carry matching structured output', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'run-store-'));
+  try {
+    const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
+    const running: AgentRun = { ...run, outputSchema: schema, state: 'running', output: undefined, endedAt: undefined, sessionPath: undefined, cleanup: 'pending', revision: 1 };
+    new RunStore(dir).save(running);
+    const base = path.join(dir, 'subagents', 'runs', running.runId, 'attempts', running.attemptId);
+    await mkdir(base, { recursive: true });
+    await writeFile(path.join(base, 'manifest.json'), JSON.stringify({ nonce: 'nonce-1' }), 'utf8');
+    await writeFile(path.join(base, 'result.json'), JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, nonce: 'nonce-1', output: 'plain text', cleanup: 'confirmed' }), 'utf8');
+    const rejected = new RunStore(dir).get(running.runId, running.attemptId);
+    assert.notEqual(rejected?.state, 'succeeded');
+    await writeFile(path.join(base, 'result.json'), JSON.stringify({ version: 1, runId: running.runId, attemptId: running.attemptId, nonce: 'nonce-1', output: '{"ok":true}', structured: { ok: true }, cleanup: 'confirmed' }), 'utf8');
+    const adopted = new RunStore(dir).get(running.runId, running.attemptId);
+    assert.equal(adopted?.state, 'succeeded');
+    assert.equal(adopted?.cleanup, 'confirmed');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

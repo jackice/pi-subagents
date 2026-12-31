@@ -64,3 +64,36 @@ test('[T27] reuse rejects wrong attempt, chained reuse, owner/branch mismatch an
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[DR-08b] reuse rejects a worktree whose bytes changed after the source attempt', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { writeFileSync } = await import('node:fs');
+  const repo = await mkdtemp(path.join(tmpdir(), 'reuse-ws-'));
+  const agentDir = await mkdtemp(path.join(tmpdir(), 'reuse-agent-'));
+  try {
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    execFileSync('git', ['config', 'user.email', 'r@example.com'], { cwd: repo });
+    execFileSync('git', ['config', 'user.name', 'R'], { cwd: repo });
+    writeFileSync(path.join(repo, 'a.txt'), 'base\n');
+    execFileSync('git', ['add', '-A'], { cwd: repo });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: repo });
+    const { promise, resolve } = Promise.withResolvers<BackendResult>();
+    const svc = new SubagentService({ backend: { async start() { return { steer: async () => undefined, abort: async () => undefined, result: promise }; } } as never });
+    const run = svc.create({ agent: worker, task: 't', mode: 'background', cwd: repo, worktreePath: repo, worktreeRoot: repo, sessionId: 'session-1', branchId: 'entry-1' });
+    resolve({ output: 'RESULT', cleanup: 'confirmed' });
+    const settled = await svc.wait(run.runId);
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(typeof settled.workspaceFingerprint, 'string');
+    const ok = svc.reuse(settled, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: settled.attemptId });
+    assert.equal(ok.output, 'RESULT');
+    writeFileSync(path.join(repo, 'a.txt'), 'changed\n');
+    assert.throws(
+      () => svc.reuse(settled, { sessionId: 'session-1', branchId: 'entry-1' }, { attemptId: settled.attemptId }),
+      (error: unknown) => error instanceof SubagentRuntimeError && /workspace content changed/.test(error.message),
+    );
+    await svc.dispose();
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+    await rm(agentDir, { recursive: true, force: true });
+  }
+});

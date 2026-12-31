@@ -803,7 +803,7 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
           error: attachment.result.error,
           sessionPath: attachment.result.sessionPath ?? run.sessionPath,
           usage: { completeness: 'partial' as const, ...attachment.result.usage },
-          cleanup: attachment.result.error === undefined ? 'confirmed' as const : 'unknown' as const,
+          cleanup: attachment.result.cleanup ?? (attachment.result.error === undefined ? 'confirmed' as const : 'unknown' as const),
           endedAt: Date.now(),
           revision: run.revision + 1,
         };
@@ -829,7 +829,9 @@ export default async function subagentsExtension(pi: ExtensionAPI): Promise<void
     owners,
     readAttempt,
     resolveInputs: artifactInputs,
-    service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees, ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces }) });
+    service, sdk, agentDir: agentDirectory, getContext: () => hudContext, worktrees,
+    ...(managedWorkspaces === undefined ? {} : { workspaces: managedWorkspaces, activeWorkspaceClaims: (ownerRef: string) => managedWorkspaces.activeClaimCount(ownerRef) }),
+    activeOwnerRuns: (ownerRef: string) => store.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state)).length });
   if (typeof pi.registerTool === 'function') pi.registerTool(createTaskTool({
     service, sdk, admissions, controls, owners, readAttempt, getActiveSessionManager: () => hudContext?.sessionManager,
   }));

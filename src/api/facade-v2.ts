@@ -10,9 +10,9 @@ import type { AdmissionStore } from '../storage/admission-store.ts';
 import type { OperationStore, OperationLookup } from '../storage/operation-store.ts';
 import { ControlError, type ControlStore } from '../storage/control-store.ts';
 import { OwnerError, type OwnerStore } from '../storage/owner-store.ts';
-import { assertAttemptController, assertVisibleAttempt, currentAttemptScope, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt } from '../integration/attempt-access.ts';
+import { assertAttemptController, assertVisibleAttempt, currentAttemptScope, isVisibleAttempt, listVisibleAttempts, requireAttemptScope, resolveControlTarget, resolveVisibleAttempt } from '../integration/attempt-access.ts';
 import { dispatchAttemptControl } from '../integration/attempt-control.ts';
-import type { ManagedWorkspaces } from '../worktree/managed.ts';
+import { WorkspaceError, type ManagedWorkspaces } from '../worktree/managed.ts';
 import { ArtifactInputError, type ArtifactInputResolver } from '../runtime/artifact-inputs.ts';
 import { READ_ONLY_TOOLS } from '../runtime/read-scope.ts';
 
@@ -57,6 +57,8 @@ export interface FacadeDeps {
   controls?: ControlStore | undefined;
   owners?: OwnerStore | undefined;
   activeWorkspaceClaims?: ((ownerRef: string) => number) | undefined;
+  /** 从持久存储查询该 owner 仍活跃的 run 数（owner.close 不只看内存）。 */
+  activeOwnerRuns?: ((ownerRef: string) => number) | undefined;
   readAttempt?: ((ref: { runId: string; attemptId: string }) => AgentRun | undefined) | undefined;
   /** H1-04：可信只读附件 resolver；缺省时 Facade inputs 返回 UNAVAILABLE。 */
   resolveInputs?: ArtifactInputResolver | undefined;
@@ -110,6 +112,19 @@ function serialize(run: AgentRun): AgentRun {
   return { ...run, usage: { ...run.usage } };
 }
 
+/** 续跑只继承源 attempt 的有效权限并允许收窄，绝不由当前角色重新扩大能力。 */
+function narrowToEffectiveSpec(agent: AgentDefinition, previous: Pick<AgentRun, 'tools' | 'access' | 'extensions' | 'extensionPaths'>): AgentDefinition {
+  const priorAccess = previous.access ?? (previous.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool)) ? 'write' : 'read');
+  const allowed = new Set(previous.tools);
+  const tools = agent.tools.filter((tool) => allowed.has(tool) && (priorAccess === 'write' || READ_ONLY_TOOLS.includes(tool)));
+  return {
+    ...agent,
+    tools,
+    extensions: previous.extensions === undefined ? [] : [...previous.extensions],
+    extensionPaths: previous.extensionPaths === undefined ? [] : [...previous.extensionPaths],
+  };
+}
+
 export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void {
   if (typeof pi.events?.on !== 'function') return;
   let epoch = randomUUID();
@@ -144,6 +159,14 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     return { ...ref, state: 'unknown', availability: 'unknown' } as never;
   };
   /** v2 operation receipt 的持久重放：跨重启返回原 member refs，不重新派发。 */
+  const branchAllowed = (ctx: ExtensionContext, owner: { sessionId?: string; branchId?: string }): boolean => {
+    if (owner.branchId === undefined) return true;
+    return isVisibleAttempt(owner, currentAttemptScope(ctx.sessionManager));
+  };
+  const ownedBySession = (ctx: ExtensionContext, record: { owner: { sessionId?: string } }): boolean => {
+    const sessionId = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+    return record.owner.sessionId === undefined || record.owner.sessionId === sessionId;
+  };
   const operationReplay = (ctx: ExtensionContext, requestIdRaw: string, requestDigest: string): { admission: NonNullable<ReturnType<AdmissionStore['read']>>; members: Array<{ runId: string; attemptId: string }> } | undefined => {
     const operations = deps.operations;
     if (operations === undefined) return undefined;
@@ -155,8 +178,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     if (admission === undefined) throw new ApiError('REPLAY_UNAVAILABLE', `operation receipt ${lookup.receipt.admissionId} has no admission`);
     const existingOwner = admission.owner.sessionId;
     if (existingOwner !== undefined && existingOwner !== sessionId) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
-    const currentBranch = ownerOf(ctx).branchId;
-    if (admission.owner.branchId !== undefined && admission.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
+    if (admission.owner.branchId !== undefined && !branchAllowed(ctx, admission.owner)) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
     return { admission, members: lookup.receipt.members.map((member) => ({ runId: member.runId, attemptId: member.attemptId })) };
   };
 
@@ -171,6 +193,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     if (wantsWorktree && deps.worktrees === undefined) throw new ApiError('WORKTREE_UNAVAILABLE', 'worktree manager is not configured');
     if (typeof params.worktree !== 'undefined' && typeof params.worktree !== 'boolean') throw new ApiError('INVALID_REQUEST', 'worktree must be a boolean');
     const sessionId = ctx.sessionManager?.getSessionId();
+    const ownerGeneration = deps.owners?.read(sessionId ?? 'unknown-session')?.generation;
     const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', requestIdRaw);
     const requestDigest = digestOf({ method: 'spawn', agent: agent.id, task, mode, worktree: wantsWorktree, schema: outputSchema ?? null });
     const durable = operationReplay(ctx, requestIdRaw, requestDigest);
@@ -180,13 +203,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       return replayMember(ctx, member);
     }
     // 先用稳定 requestId 查已提交 admission：跨重启/缓存淘汰的重放不再取新 worktree 或重新派发。
-    const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
+    const existing = deps.admissions?.findByRequest(requestIdRaw).find((record) => ownedBySession(ctx, record));
     if (existing !== undefined) {
       if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawn request');
-      const existingOwner = existing.owner.sessionId;
-      if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
-      const currentBranch = ownerOf(ctx).branchId;
-      if (existing.owner.branchId !== undefined && existing.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
+      if (!ownedBySession(ctx, existing)) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
+      if (existing.owner.branchId !== undefined && !branchAllowed(ctx, existing.owner)) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
       const member = existing.members[0];
       if (member === undefined) throw new ApiError('REPLAY_UNAVAILABLE', 'admission has no members');
       return replayMember(ctx, { runId: member.runId, attemptId: member.initialAttemptId });
@@ -205,6 +226,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         owner: ownerOf(ctx),
         items: [{
           agent, task, mode, cwd: lease?.worktree ?? ctx.cwd, ...ownerOf(ctx),
+          access: isMutatingAgent(agent) ? 'write' : 'read',
+          ...(ownerGeneration === undefined ? {} : { ownerGeneration }),
+          extensions: agent.extensions ?? [],
+          extensionPaths: agent.extensionPaths ?? [],
           agentDigest: agentDigest(agent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })),
           revalidateAgent: () => {
             const current = findAgent(definitions(ctx), agent.id);
@@ -271,6 +296,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         method: 'delegate',
         goal: delegateRequest.goal,
         mode: delegateRequest.mode,
+        workspace: delegateRequest.workspace ?? null,
         tasks: delegateRequest.tasks.map((task) => ({
           agent: task.agent,
           task: task.task,
@@ -325,6 +351,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         })();
         return { task, agent: effectiveAgent, digest, resolvedInputs };
       });
+      const ownerGeneration = deps.owners?.read(sessionId)?.generation;
       const items = resolved.map(({ task, agent, digest, resolvedInputs }) => ({
         agent,
         task: task.task,
@@ -335,7 +362,15 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         },
         ...(task.name === undefined ? {} : { name: task.name }),
         mode: delegateRequest.mode,
-        cwd: delegateRequest.workspace === undefined ? ctx.cwd : (deps.workspaces?.inspect(delegateRequest.workspace)?.record.canonicalRoot ?? ctx.cwd),
+        access: task.access,
+        ...(ownerGeneration === undefined ? {} : { ownerGeneration }),
+        extensions: task.access === 'read' ? [] : (agent.extensions ?? []),
+        extensionPaths: task.access === 'read' ? [] : (agent.extensionPaths ?? []),
+        cwd: delegateRequest.workspace === undefined ? ctx.cwd : (() => {
+          const inspected = deps.workspaces?.inspect(delegateRequest.workspace, sessionId);
+          if (inspected === undefined) throw new ApiError('WORKSPACE_NOT_FOUND', 'delegated workspace was not found');
+          return inspected.record.canonicalRoot;
+        })(),
         ...ownerOf(ctx),
         ...(task.outputSchema === undefined ? {} : { outputSchema: task.outputSchema }),
         ...(resolvedInputs === undefined ? {} : { inputs: resolvedInputs.inputs }),
@@ -417,6 +452,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           task: textParam(item.task, 'task', 64 * 1024),
           mode,
           cwd: ctx.cwd,
+          access: isMutatingAgent(selected) ? 'write' as const : 'read' as const,
+          extensions: selected.extensions ?? [],
+          extensionPaths: selected.extensionPaths ?? [],
+          ...(deps.owners?.read(ctx.sessionManager?.getSessionId() ?? 'unknown-session')?.generation === undefined ? {} : { ownerGeneration: deps.owners.read(ctx.sessionManager?.getSessionId() ?? 'unknown-session')?.generation }),
           ...ownerOf(ctx),
           agentDigest: agentDigest(selected, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: selected })),
           revalidateAgent: () => {
@@ -432,13 +471,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       if (durable !== undefined) {
         return durable.members.map((member) => serialize(replayMember(ctx, member)));
       }
-      const existing = deps.admissions?.findByRequest(requestIdRaw)[0];
+      const existing = deps.admissions?.findByRequest(requestIdRaw).find((record) => ownedBySession(ctx, record));
       if (existing !== undefined) {
         if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different spawnMany request');
-        const existingOwner = existing.owner.sessionId;
-        if (existingOwner !== undefined && existingOwner !== (sessionId ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'admission belongs to another session');
-        const currentBranch = ownerOf(ctx).branchId;
-        if (existing.owner.branchId !== undefined && existing.owner.branchId !== currentBranch) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
+        if (existing.owner.branchId !== undefined && !branchAllowed(ctx, existing.owner)) throw new ApiError('FORBIDDEN', 'admission belongs to another branch');
         return existing.members.map((member) => serialize(replayMember(ctx, { runId: member.runId, attemptId: member.initialAttemptId })));
       }
       const admitted = deps.service.admitBatch({
@@ -480,15 +516,15 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     }
     if (method === 'resume' || method === 'followUp') {
       strictKeys(params, ['runId', 'task', 'mode', 'attemptId'], `${method} params`);
-      const previous = exactOwned(params);
-      const agent = findAgent(definitions(ctx), previous.agentId);
-      const task = textParam(params.task, 'task', 64 * 1024);
-      const mode = (params.mode ?? previous.mode) as RunMode;
-      if (mode !== 'foreground' && mode !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
       const sessionId = ctx.sessionManager?.getSessionId();
+      const runIdParam = textParam(params.runId, 'runId', 128);
+      const task = textParam(params.task, 'task', 64 * 1024);
+      const modeParam = params.mode;
+      if (modeParam !== undefined && modeParam !== 'foreground' && modeParam !== 'background') throw new ApiError('INVALID_REQUEST', 'mode must be foreground or background');
+      const sourceAttempt = attemptIdOf(params);
       const requestId = uuidV5(TASK_NAMESPACE, canonicalJson(['pi-subagents/api-resume/v1', sessionId ?? 'unknown-session', requestIdRaw, method]));
-      // 摘要只用不可变请求语义（源 attempt 会随 resume 变化，不能作为重放键的一部分）。
-      const requestDigest = digestOf({ method, runId: previous.runId, task, mode });
+      // 摘要绑定不可变的请求语义（含显式源 attempt）；源 run 当前 attempt 变化不影响重试幂等。
+      const requestDigest = digestOf({ method, runId: runIdParam, sourceAttempt: sourceAttempt ?? null, task, mode: modeParam ?? null });
       const durable = operationReplay(ctx, requestId, requestDigest);
       if (durable !== undefined) {
         const member = durable.members[0];
@@ -496,7 +532,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         return serialize(replayMember(ctx, member));
       }
       // 重放先于状态校验：缓存淘汰/重启后源 run 可能已变化，但仍必须返回已提交 attempt。
-      const existing = deps.admissions?.findByRequest(requestId)[0];
+      const existing = deps.admissions?.findByRequest(requestId).find((record) => ownedBySession(ctx, record));
       if (existing !== undefined) {
         if (existing.requestDigest !== requestDigest) throw new ApiError('CONFLICT', 'same request id with a different resume request');
         const member = existing.members[0];
@@ -504,11 +540,20 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         if (member === undefined) throw new ApiError('REPLAY_UNAVAILABLE', 'resume admission has no members');
         return serialize(replayMember(ctx, { runId: member.runId, attemptId: member.initialAttemptId }));
       }
+      const previous = exactOwned({ runId: runIdParam, ...(sourceAttempt === undefined ? {} : { attemptId: sourceAttempt }) });
+      const mode = (modeParam ?? previous.mode) as RunMode;
       const key = method === 'followUp' ? 'followUp' : 'resumable';
       const allowed = method === 'followUp' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
+      if (method === 'followUp' && previous.reuseKey !== undefined) throw new ApiError('INVALID_STATE', 'reused result handle cannot be followed up');
       if (!allowed.includes(previous.state)) throw new ApiError('INVALID_STATE', `run is not ${key} in state ${previous.state}`);
       if (previous.sessionPath === undefined) throw new ApiError('NO_SESSION', 'run has no resumable session');
       if (previous.cleanup !== 'confirmed') throw new ApiError('RESUME_UNSAFE', 'run cleanup is not confirmed');
+      const rawAgent = findAgent(definitions(ctx), previous.agentId);
+      const agent = narrowToEffectiveSpec(rawAgent, previous);
+      if (agent.tools.length === 0) throw new ApiError('FORBIDDEN', `inherited permissions expose no tools for agent ${rawAgent.id}`);
+      const priorAccess = previous.access ?? (previous.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool)) ? 'write' : 'read');
+      const effectiveDigest = agentDigest(agent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent }));
+      const ownerGeneration = deps.owners?.read(sessionId ?? 'unknown-session')?.generation;
       const delegationId = deriveApiDelegationId(sessionId ?? 'unknown-session', `${previous.runId}:${previous.attemptId}`);
       const admitted = deps.service.admitBatch({
         delegationId,
@@ -518,15 +563,23 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         requestDigest,
         goal: `resume ${previous.runId}`.slice(0, 1024),
         mode,
+        genericSchema: previous.genericSchema === true,
         owner: ownerOf(ctx),
         items: [{
           agent, task, mode, cwd: previous.cwd, runId: previous.runId, ...ownerOf(ctx),
-          agentDigest: agentDigest(agent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent })),
+          access: priorAccess,
+          ...(ownerGeneration === undefined ? {} : { ownerGeneration }),
+          extensions: agent.extensions ?? [],
+          extensionPaths: agent.extensionPaths ?? [],
+          agentDigest: effectiveDigest,
           revalidateAgent: () => {
-            const currentAgent = findAgent(definitions(ctx), agent.id);
+            const currentAgent = narrowToEffectiveSpec(findAgent(definitions(ctx), previous.agentId), previous);
             return agentDigest(currentAgent, resolveSkillManifest({ agentDir: deps.agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: currentAgent }));
           },
           ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
+          ...(previous.workspaceRef === undefined ? {} : { workspaceRef: previous.workspaceRef }),
+          ...(previous.genericSchema === true ? { genericSchema: true } : {}),
+          ...(previous.inputPaths === undefined ? {} : { inputPaths: previous.inputPaths }),
           ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
           ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
           ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
@@ -584,7 +637,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
     if (method.startsWith('workspace.')) {
       const workspaces = deps.workspaces;
       if (workspaces === undefined) throw new ApiError('WORKSPACE_UNAVAILABLE', 'managed workspaces are not configured');
+      assertMutationOwner(params);
       const ownerRef = ctx.sessionManager?.getSessionId() ?? 'unknown-session';
+      const ownerRecord = deps.owners?.read(ownerRef);
+      if (ownerRecord !== undefined && ownerRecord.state !== 'active') throw new ApiError('FORBIDDEN', `owner ${ownerRef} is ${ownerRecord.state}, not active`);
       if (method === 'workspace.open') {
         strictKeys(params, ['operationId', 'baseOid'], 'workspace.open params');
         const operationId = textParam(params.operationId, 'operationId', 128);
@@ -596,7 +652,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         strictKeys(params, ['workspaceId', 'generation'], 'workspace.inspect params');
         const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
         if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
-        const viewed = workspaces.inspect({ workspaceId, generation: params.generation as number });
+        const viewed = workspaces.inspect({ workspaceId, generation: params.generation as number }, ownerRef);
         return {
           workspaceRef: { workspaceId: viewed.record.workspaceId, generation: viewed.record.generation },
           state: viewed.record.state,
@@ -612,7 +668,26 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
         const claimRef = textParam(params.claimRef, 'claimRef', 128);
         if (typeof params.cleanupConfirmed !== 'boolean') throw new ApiError('INVALID_REQUEST', 'cleanupConfirmed must be boolean');
-        const recovered = workspaces.recoverClaim({ operationId, ref: { workspaceId, generation: params.generation as number }, claimRef, cleanupConfirmed: params.cleanupConfirmed });
+        if (!params.cleanupConfirmed) throw new ApiError('RECOVERY_UNPROVEN', 'cleanup must be confirmed');
+        const ref = { workspaceId, generation: params.generation as number };
+        const inspected = workspaces.inspect(ref, ownerRef);
+        const target = inspected.claims.find((claim) => claim.claimRef === claimRef && claim.state === 'active');
+        if (target === undefined) return { recovered: false, claimRef, state: undefined };
+        if (target.ownerRef !== ownerRef) throw new ApiError('FORBIDDEN', 'claim belongs to another owner');
+        // 服务端自行验证绑定 attempt 的终态与清理证据，不信任调用方布尔值。
+        const subject = target.subjectRef;
+        const slash = subject === undefined ? -1 : subject.indexOf('/');
+        const evidenceRunId = subject === undefined || slash <= 0 ? '' : subject.slice(0, slash);
+        const evidenceAttemptId = subject === undefined || slash <= 0 ? '' : subject.slice(slash + 1);
+        const bound = evidenceRunId.length === 0 || evidenceAttemptId.length === 0 || evidenceAttemptId.includes('/') ? undefined : deps.service.get(evidenceRunId);
+        const terminal = bound !== undefined && bound.attemptId === evidenceAttemptId && ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(bound.state);
+        if (bound === undefined || !terminal || bound.cleanup !== 'confirmed') {
+          throw new ApiError('RECOVERY_UNPROVEN', 'claim recovery requires a terminal attempt with confirmed cleanup');
+        }
+        const recovered = workspaces.recoverClaim({
+          operationId, ref, claimRef, ownerRef,
+          evidence: { runId: evidenceRunId, attemptId: evidenceAttemptId, terminal: true, cleanup: 'confirmed' },
+        });
         return { recovered: recovered !== undefined, claimRef, state: recovered?.state };
       }
       if (method === 'workspace.claim' || method === 'workspace.releaseClaim') {
@@ -624,10 +699,10 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           if (params.access !== 'read' && params.access !== 'write') throw new ApiError('INVALID_REQUEST', 'access must be read or write');
           const claimed = workspaces.acquireAccess({
             operationId, ref: { workspaceId, generation: params.generation as number }, access: params.access, ownerRef,
-            controllerGeneration: deps.owners?.read(ownerRef)?.generation ?? 1,
+            controllerGeneration: ownerRecord?.generation ?? 1,
             ...(typeof params.subjectRef === 'string' ? { subjectRef: textParam(params.subjectRef, 'subjectRef', 128) } : {}),
           });
-          const workspaceRecord = workspaces.inspect({ workspaceId, generation: params.generation as number }).record;
+          const workspaceRecord = workspaces.inspect({ workspaceId, generation: params.generation as number }, ownerRef).record;
           const receipt = {
             version: 1,
             ref: `claim-receipt:${claimed.claim.claimRef}`,
@@ -648,7 +723,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
         if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
         const claimToken = textParam(params.claimToken, 'claimToken', 256);
-        const released = workspaces.releaseAccess({ operationId, ref: { workspaceId, generation: params.generation as number }, claimToken });
+        const released = workspaces.releaseAccess({ operationId, ref: { workspaceId, generation: params.generation as number }, claimToken, ownerRef });
         return { claimRef: released.claimRef, state: released.state };
       }
       strictKeys(params, ['operationId', 'workspaceId', 'generation', 'disposition'], 'workspace.close params');
@@ -656,7 +731,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       const workspaceId = textParam(params.workspaceId, 'workspaceId', 128);
       if (!Number.isInteger(params.generation) || (params.generation as number) < 1) throw new ApiError('INVALID_REQUEST', 'generation must be a positive integer');
       if (params.disposition !== undefined && params.disposition !== 'retain') throw new ApiError('INVALID_REQUEST', 'only retain disposition is supported over the API');
-      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition: 'retain' });
+      const record = workspaces.close({ operationId, ref: { workspaceId, generation: params.generation as number }, disposition: 'retain', ownerRef });
       return { workspaceId: record.workspaceId, generation: record.generation, state: record.state };
     }
     if (method.startsWith('owner.')) {
@@ -673,8 +748,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
       strictKeys(params, ['token'], `${method} params`);
       const token = textParam(params.token, 'token', 256);
       if (method === 'owner.release') return { released: owners.release({ ownerRef, token }) };
-      const activeRuns = deps.service.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state));
-      if (activeRuns.length > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has ${activeRuns.length} active run(s)`);
+      const activeRunCount = Math.max(
+        deps.service.list().filter((run) => run.sessionId === ownerRef && ['queued', 'starting', 'running', 'cancelling'].includes(run.state)).length,
+        deps.activeOwnerRuns?.(ownerRef) ?? 0,
+      );
+      if (activeRunCount > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has ${activeRunCount} active run(s)`);
       if ((deps.activeWorkspaceClaims?.(ownerRef) ?? 0) > 0) throw new ApiError('OWNER_BUSY', `owner ${ownerRef} still has active workspace claims`);
       return owners.close({ ownerRef, token });
     }
@@ -701,7 +779,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         if (envelopeOwner !== undefined && envelopeOwner !== (context().sessionManager?.getSessionId() ?? 'unknown-session')) throw new ApiError('FORBIDDEN', 'envelope ownerRef does not match the session');
         if (raw.controllerToken !== undefined && typeof raw.controllerToken !== 'string') throw new ApiError('INVALID_REQUEST', 'controllerToken must be a string');
         const method = textParam(raw.method, 'method', 64);
-        const mutating = ['spawn', 'spawnMany', 'delegate', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'].includes(method);
+        const mutating = ['spawn', 'spawnMany', 'delegate', 'cancel', 'steer', 'reuse', 'resume', 'followUp', 'reattach', 'confirmCleanup', 'owner.open', 'owner.acquire', 'owner.release', 'owner.close'].includes(method) || method.startsWith('workspace.');
         if (mutating) {
           if (typeof raw.epoch !== 'string' || raw.epoch !== epoch) throw new ApiError('STALE_EPOCH', 'request epoch is stale');
         } else if (raw.epoch !== undefined && raw.epoch !== epoch) {
@@ -713,9 +791,14 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
           const scope = requireAttemptScope(currentAttemptScope(context().sessionManager));
           assertAttemptController(deps.owners, scope.sessionId, controllerToken);
         }
+        // 授权必须先于任何回复缓存命中；缓存键还必须覆盖请求参数与控制器令牌。
+        if (['delegate', 'spawn', 'spawnMany', 'cancel', 'steer'].includes(method) || method.startsWith('workspace.')) {
+          assertAttemptController(deps.owners, requestOwner.sessionId ?? 'unknown-session', controllerToken);
+        }
         // 对受作用域保护的读取重新授权；控制重放仅使用授权后的持久命令记录。
         const cacheable = !['inspect', 'list', 'wait', 'cancel', 'steer'].includes(method);
-        const cacheKey = JSON.stringify([epoch, requestOwner.sessionId, requestOwner.branchId, method, id]);
+        const paramsDigest = digestOf((raw.params ?? {}) as Record<string, unknown>);
+        const cacheKey = JSON.stringify([epoch, requestOwner.sessionId, requestOwner.branchId, method, id, paramsDigest, controllerToken ?? null]);
         if (cacheable) {
           const cached = seen.get(cacheKey);
           if (cached !== undefined) { reply(cached); return; }
@@ -731,7 +814,7 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
               ? error.code
               : error instanceof SubagentRuntimeError
                 ? error.code
-                : error instanceof OwnerError || error instanceof ControlError
+                : error instanceof OwnerError || error instanceof ControlError || error instanceof WorkspaceError
                   ? error.code
                   : 'INTERNAL_ERROR';
             return { v: API_VERSION, callId: id, epoch: requestEpoch || epoch, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
@@ -741,8 +824,11 @@ export function createSubagentFacadeV2(pi: ExtensionAPI, deps: FacadeDeps): void
         const out = await work;
         if (cacheable && pending.get(cacheKey) === work) {
           pending.delete(cacheKey);
-          seen.set(cacheKey, out);
-          if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
+          // 错误与超时按可重试语义处理：只缓存成功回执。
+          if (out.ok) {
+            seen.set(cacheKey, out);
+            if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value as string);
+          }
         }
         reply(out);
       } catch (error) {

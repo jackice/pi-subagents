@@ -54,11 +54,11 @@ function withinAny(roots: readonly string[], target: string): boolean {
   return roots.some((root) => within(root, target));
 }
 
-function walk(source: string, root: string, state: { bytes: number; files: number; hashes: string[] }): void {
+function walk(source: string, roots: readonly string[], state: { bytes: number; files: number; hashes: string[] }): void {
   const info = lstatSync(source);
   if (info.isSymbolicLink()) throw new InputStagingError('INPUT_SYMLINK', `input must not contain symlinks: ${source}`);
   if (info.isDirectory()) {
-    for (const name of readdirSync(source).sort()) walk(path.join(source, name), root, state);
+    for (const name of readdirSync(source).sort()) walk(path.join(source, name), roots, state);
     return;
   }
   if (!info.isFile()) throw new InputStagingError('INPUT_UNREADABLE', `input must be a regular file: ${source}`);
@@ -68,8 +68,24 @@ function walk(source: string, root: string, state: { bytes: number; files: numbe
   if (state.bytes > MAX_TOTAL_BYTES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_TOTAL_BYTES} bytes`);
   if (state.files > MAX_FILES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_FILES} files`);
   const resolved = realpathSync(source);
-  if (!within(root, resolved)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input resolves outside the allowed root: ${source}`);
-  state.hashes.push(`${path.relative(root, source)}:${sha256(readFileSync(source))}`);
+  if (!withinAny(roots, resolved)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input resolves outside the allowed roots: ${source}`);
+  const ownerRoot = roots.find((root) => within(root, resolved)) as string;
+  state.hashes.push(`${path.relative(ownerRoot, source)}:${sha256(readFileSync(source))}`);
+}
+
+/** 目录树内容摘要（相对路径排序），用于确认复制后的字节与源一致。 */
+function treeDigest(root: string): string {
+  const lines: string[] = [];
+  const visit = (entry: string): void => {
+    const info = lstatSync(entry);
+    if (info.isDirectory()) {
+      for (const name of readdirSync(entry).sort()) visit(path.join(entry, name));
+      return;
+    }
+    lines.push(`${path.relative(root, entry)}:${sha256(readFileSync(entry))}`);
+  };
+  visit(root);
+  return sha256(Buffer.from(`${lines.join('\n')}\n`));
 }
 
 function copy(source: string, target: string): void {
@@ -94,7 +110,6 @@ export function stageInputs(options: {
 }): StagedInput[] {
   if (options.inputs.length > MAX_INPUTS) throw new InputStagingError('INPUT_LIMIT', `at most ${MAX_INPUTS} inputs are allowed`);
   const roots = (typeof options.allowedRoot === 'string' ? [options.allowedRoot] : options.allowedRoot).map((root) => realpathSync(root));
-  const root = roots[0] as string;
   const destinationRoot = path.join(new RuntimePaths(options.agentDir, 'v2').runtimeRoot, 'staging', options.runId, options.attemptId);
   const staged: StagedInput[] = [];
   let total = 0;
@@ -113,16 +128,26 @@ export function stageInputs(options: {
     }
     if (!withinAny(roots, real)) throw new InputStagingError('INPUT_OUTSIDE_SCOPE', `input is outside the allowed roots: ${input.path}`);
     const state = { bytes: 0, files: 0, hashes: [] as string[] };
-    walk(real, root, state);
+    walk(real, roots, state);
     total += state.bytes;
     if (total > MAX_TOTAL_BYTES) throw new InputStagingError('INPUT_LIMIT', `inputs exceed ${MAX_TOTAL_BYTES} bytes`);
     const digest = sha256(Buffer.from(`${state.hashes.join('\n')}\n`));
     const fileDigest = state.files === 1 ? sha256(readFileSync(real)) : digest;
     if (input.sha256 !== undefined && input.sha256 !== fileDigest) throw new InputStagingError('INPUT_TAMPERED', `input digest mismatch: ${input.path}`);
+    const sourceTree = state.files === 1 ? undefined : treeDigest(real);
     const target = path.join(destinationRoot, `${index}-${path.basename(real)}`);
     mkdirSync(destinationRoot, { recursive: true, mode: 0o700 });
     copy(real, target);
-    staged.push({ index, source: real, staged: target, sha256: fileDigest, bytes: state.bytes, files: state.files });
+    // 摘要绑定实际复制的字节：复制后再核验，避免校验与复制之间的替换。
+    const copiedDigest = state.files === 1 ? sha256(readFileSync(target)) : treeDigest(target);
+    if (state.files === 1) {
+      if (input.sha256 !== undefined && copiedDigest !== input.sha256) {
+        throw new InputStagingError('INPUT_TAMPERED', `staged bytes changed during copy: ${input.path}`);
+      }
+    } else if (sourceTree !== copiedDigest) {
+      throw new InputStagingError('INPUT_TAMPERED', `staged bytes changed during copy: ${input.path}`);
+    }
+    staged.push({ index, source: real, staged: target, sha256: copiedDigest, bytes: state.bytes, files: state.files });
   });
   atomicWriteFile(path.join(destinationRoot, 'manifest.json'), `${JSON.stringify({
     version: 1,

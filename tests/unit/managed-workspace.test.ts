@@ -46,14 +46,14 @@ test('[H3-01] access claims enforce single writer and concurrent readers', () =>
     const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
     const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
     const ref = { workspaceId: record.workspaceId, generation: record.generation };
-    const read1 = workspaces.acquireAccess({ operationId: 'r1', ref, access: 'read', ownerRef: 'flow', controllerGeneration: 1 });
-    const read2 = workspaces.acquireAccess({ operationId: 'r2', ref, access: 'read', ownerRef: 'flow', controllerGeneration: 1 });
+    const read1 = workspaces.acquireAccess({ operationId: 'r1', ref, access: 'read', ownerRef: 'session-1', controllerGeneration: 1 });
+    const read2 = workspaces.acquireAccess({ operationId: 'r2', ref, access: 'read', ownerRef: 'session-1', controllerGeneration: 1 });
     assert.notEqual(read1.claim.claimRef, read2.claim.claimRef);
-    assert.throws(() => workspaces.acquireAccess({ operationId: 'w1', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
+    assert.throws(() => workspaces.acquireAccess({ operationId: 'w1', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
     workspaces.releaseAccess({ operationId: 'rel1', ref, claimToken: read1.token });
     workspaces.releaseAccess({ operationId: 'rel2', ref, claimToken: read2.token });
-    const write = workspaces.acquireAccess({ operationId: 'w2', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 });
-    assert.throws(() => workspaces.acquireAccess({ operationId: 'r3', ref, access: 'read', ownerRef: 'flow', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
+    const write = workspaces.acquireAccess({ operationId: 'w2', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    assert.throws(() => workspaces.acquireAccess({ operationId: 'r3', ref, access: 'read', ownerRef: 'session-1', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
     assert.throws(() => workspaces.releaseAccess({ operationId: 'rel3', ref, claimToken: 'wrong' }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_TOKEN');
     workspaces.releaseAccess({ operationId: 'rel4', ref, claimToken: write.token });
     assert.equal(workspaces.inspect(ref).claims.filter((claim) => claim.state === 'active').length, 0);
@@ -70,7 +70,7 @@ test('[H3-01] generation fencing and unsafe ids fail closed', () => {
     const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
     const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
     assert.throws(() => workspaces.acquireAccess({
-      operationId: 'x', ref: { workspaceId: record.workspaceId, generation: record.generation + 1 }, access: 'read', ownerRef: 'flow', controllerGeneration: 1,
+      operationId: 'x', ref: { workspaceId: record.workspaceId, generation: record.generation + 1 }, access: 'read', ownerRef: 'session-1', controllerGeneration: 1,
     }), (error: unknown) => error instanceof WorkspaceError && error.code === 'GENERATION_MISMATCH');
     assert.throws(() => workspaces.inspect({ workspaceId: '../escape', generation: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'INVALID_WORKSPACE');
   } finally {
@@ -133,8 +133,8 @@ test('[H6-03] lost-ACK claim retry rotates token for the same operation', () => 
     const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
     const { record } = workspaces.open({ operationId: 'op-1', ownerRef: 'session-1', baseOid: env.baseOid });
     const ref = { workspaceId: record.workspaceId, generation: record.generation };
-    const first = workspaces.acquireAccess({ operationId: 'w-lost', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 });
-    const replay = workspaces.acquireAccess({ operationId: 'w-lost', ref, access: 'write', ownerRef: 'flow', controllerGeneration: 1 });
+    const first = workspaces.acquireAccess({ operationId: 'w-lost', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
+    const replay = workspaces.acquireAccess({ operationId: 'w-lost', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1 });
     assert.equal(replay.claim.claimRef, first.claim.claimRef);
     assert.notEqual(replay.token, first.token);
     assert.throws(() => workspaces.releaseAccess({ operationId: 'r1', ref, claimToken: first.token }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_TOKEN');
@@ -173,10 +173,48 @@ test('[H3-01] lost-token claim can be closed only with confirmed cleanup', () =>
     const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
     const { record } = workspaces.open({ operationId: 'op-r', ownerRef: 's', baseOid: env.baseOid });
     const ref = { workspaceId: record.workspaceId, generation: record.generation };
-    const claim = workspaces.acquireAccess({ operationId: 'w-r', ref, access: 'write', ownerRef: 's', controllerGeneration: 1 });
-    assert.throws(() => workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, cleanupConfirmed: false }), (error: unknown) => error instanceof WorkspaceError && error.code === 'RECOVERY_UNPROVEN');
-    const recovered = workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, cleanupConfirmed: true });
+    const claim = workspaces.acquireAccess({ operationId: 'w-r', ref, access: 'write', ownerRef: 's', controllerGeneration: 1, subjectRef: 'run-1/att-1' });
+    const evidence = { runId: 'run-1', attemptId: 'att-1', terminal: true, cleanup: 'confirmed' as const };
+    assert.throws(() => workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, ownerRef: 's', evidence: { ...evidence, cleanup: 'unknown' } }), (error: unknown) => error instanceof WorkspaceError && error.code === 'RECOVERY_UNPROVEN');
+    assert.throws(() => workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, ownerRef: 's', evidence: { ...evidence, attemptId: 'other' } }), (error: unknown) => error instanceof WorkspaceError && error.code === 'RECOVERY_UNPROVEN');
+    assert.throws(() => workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, ownerRef: 'intruder', evidence }), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_FORBIDDEN');
+    const recovered = workspaces.recoverClaim({ operationId: 'recover', ref, claimRef: claim.claim.claimRef, ownerRef: 's', evidence });
     assert.equal(recovered?.state, 'released');
     assert.equal(workspaces.inspect(ref).claims.filter((entry) => entry.state === 'active').length, 0);
+  } finally { rmSync(agentDir, { recursive: true, force: true }); env.cleanup(); }
+});
+
+test('[DR-09] workspace open identity ignores baseOid and closed is terminal', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-idem-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    execFileSync('git', ['-C', env.dir, 'commit', '-q', '--allow-empty', '-m', 'second']);
+    const secondOid = execFileSync('git', ['-C', env.dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const first = workspaces.open({ operationId: 'op-fixed', ownerRef: 'session-1', baseOid: env.baseOid });
+    assert.throws(() => workspaces.open({ operationId: 'op-fixed', ownerRef: 'session-1', baseOid: secondOid }), (error: unknown) => error instanceof WorkspaceError && error.code === 'CLAIM_CONFLICT');
+    const ref = { workspaceId: first.record.workspaceId, generation: first.record.generation };
+    workspaces.close({ operationId: 'op-close', ref, disposition: 'retain', ownerRef: 'session-1' });
+    assert.throws(() => workspaces.open({ operationId: 'op-fixed', ownerRef: 'session-1', baseOid: env.baseOid }), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_CLOSED');
+    assert.equal(workspaces.inspect(ref, 'session-1').record.state, 'closed');
+    const reopened = workspaces.open({ operationId: 'op-other', ownerRef: 'session-1', baseOid: env.baseOid });
+    assert.notEqual(reopened.record.workspaceId, first.record.workspaceId);
+    assert.equal(reopened.record.state, 'ready');
+  } finally { rmSync(agentDir, { recursive: true, force: true }); env.cleanup(); }
+});
+
+test('[DR-03] another owner cannot inspect, claim or release a workspace', () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'managed-owner-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'op-a', ownerRef: 'session-a', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const claim = workspaces.acquireAccess({ operationId: 'w-a', ref, access: 'write', ownerRef: 'session-a', controllerGeneration: 1 });
+    assert.throws(() => workspaces.inspect(ref, 'session-b'), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_FORBIDDEN');
+    assert.throws(() => workspaces.acquireAccess({ operationId: 'w-b', ref, access: 'write', ownerRef: 'session-b', controllerGeneration: 1 }), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_FORBIDDEN');
+    assert.throws(() => workspaces.releaseAccess({ operationId: 'r-b', ref, claimToken: claim.token, ownerRef: 'session-b' }), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_FORBIDDEN');
+    assert.throws(() => workspaces.close({ operationId: 'c-b', ref, disposition: 'retain', ownerRef: 'session-b' }), (error: unknown) => error instanceof WorkspaceError && error.code === 'WORKSPACE_FORBIDDEN');
+    assert.equal(workspaces.inspect(ref, 'session-a').claims.filter((entry) => entry.state === 'active').length, 1);
   } finally { rmSync(agentDir, { recursive: true, force: true }); env.cleanup(); }
 });

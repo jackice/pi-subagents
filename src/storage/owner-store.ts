@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { RuntimePaths } from '../runtime/paths.ts';
+import { withRuntimeLockRetry } from '../runtime/lock.ts';
 import { atomicWriteFile, ensurePrivateDir } from './atomic.ts';
 
 /**
@@ -68,8 +69,10 @@ function sameHash(left: string | null | undefined, right: string | null | undefi
 
 export class OwnerStore {
   readonly root: string;
+  private readonly agentDir: string;
 
   constructor(agentDir: string) {
+    this.agentDir = agentDir;
     this.root = new RuntimePaths(agentDir, 'v2').ownersRoot;
   }
 
@@ -82,89 +85,101 @@ export class OwnerStore {
     assertSafe(input.ownerRef, 'ownerRef');
     assertSafe(input.operationId, 'operationId');
     assertSafe(input.nonce, 'nonce');
-    const existing = this.readStored(input.ownerRef);
-    if (existing === undefined) {
-      const now = Date.now();
-      const token = randomUUID();
-      const record: StoredOwner = {
-        version: 1,
-        ownerRef: input.ownerRef,
-        generation: 1,
-        state: 'active',
-        nonce: input.nonce,
-        openOperationId: input.operationId,
-        createdAt: now,
-        updatedAt: now,
-        tokenHash: hashToken(token),
-      };
-      this.write(record);
-      return { record: this.publicRecord(record), token, created: true };
-    }
-    if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
-    if (existing.openOperationId === input.operationId && existing.nonce === input.nonce) {
-      // 同一实际宿主 generation 的丢 ACK 恢复：轮换 token，旧 token 立即失效。
-      const token = randomUUID();
-      const record: StoredOwner = { ...existing, state: 'active', tokenHash: hashToken(token), updatedAt: Date.now() };
-      this.write(record);
-      return { record: this.publicRecord(record), token, created: false };
-    }
-    return { record: this.publicRecord(existing), created: false };
+    return withRuntimeLockRetry(this.agentDir, () => {
+      const existing = this.readStored(input.ownerRef);
+      if (existing === undefined) {
+        const now = Date.now();
+        const token = randomUUID();
+        const record: StoredOwner = {
+          version: 1,
+          ownerRef: input.ownerRef,
+          generation: 1,
+          state: 'active',
+          nonce: input.nonce,
+          openOperationId: input.operationId,
+          createdAt: now,
+          updatedAt: now,
+          tokenHash: hashToken(token),
+        };
+        this.write(record);
+        return { record: this.publicRecord(record), token, created: true };
+      }
+      if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
+      if (existing.state === 'released') throw new OwnerError('OWNER_RELEASED', `owner ${input.ownerRef} was released; acquire a new generation`);
+      if (existing.openOperationId === input.operationId && existing.nonce === input.nonce) {
+        // 同一 active 控制者的丢 ACK 恢复：轮换 token，旧 token 立即失效。
+        const token = randomUUID();
+        const record: StoredOwner = { ...existing, tokenHash: hashToken(token), updatedAt: Date.now() };
+        this.write(record);
+        return { record: this.publicRecord(record), token, created: false };
+      }
+      return { record: this.publicRecord(existing), created: false };
+    });
   }
 
   acquire(input: { ownerRef: string; operationId: string; nonce: string }): OwnerReceipt {
+    assertSafe(input.ownerRef, 'ownerRef');
     assertSafe(input.operationId, 'operationId');
     assertSafe(input.nonce, 'nonce');
-    const existing = this.readStored(input.ownerRef);
-    if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
-    if (existing.state === 'active') throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} is still active`);
-    if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
-    const token = randomUUID();
-    const record: StoredOwner = {
-      ...existing,
-      generation: existing.generation + 1,
-      state: 'active',
-      nonce: input.nonce,
-      acquireOperationId: input.operationId,
-      tokenHash: hashToken(token),
-      updatedAt: Date.now(),
-    };
-    this.write(record);
-    return { record: this.publicRecord(record), token, created: false };
+    return withRuntimeLockRetry(this.agentDir, () => {
+      const existing = this.readStored(input.ownerRef);
+      if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
+      if (existing.state === 'active') throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} is still active`);
+      if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
+      const token = randomUUID();
+      const record: StoredOwner = {
+        ...existing,
+        generation: existing.generation + 1,
+        state: 'active',
+        nonce: input.nonce,
+        acquireOperationId: input.operationId,
+        tokenHash: hashToken(token),
+        updatedAt: Date.now(),
+      };
+      this.write(record);
+      return { record: this.publicRecord(record), token, created: false };
+    });
   }
 
   release(input: { ownerRef: string; token: string }): boolean {
-    const existing = this.readStored(input.ownerRef);
-    if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
-    if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
-    if (existing.state === 'released') {
-      if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'released owner token does not match');
+    return withRuntimeLockRetry(this.agentDir, () => {
+      const existing = this.readStored(input.ownerRef);
+      if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
+      if (existing.state === 'closed') throw new OwnerError('OWNER_CLOSED', `owner ${input.ownerRef} is closed`);
+      if (existing.state === 'released') {
+        if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'released owner token does not match');
+        return true;
+      }
+      if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'owner token does not match the active controller');
+      this.write({ ...existing, state: 'released', updatedAt: Date.now() });
       return true;
-    }
-    if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'owner token does not match the active controller');
-    this.write({ ...existing, state: 'released', updatedAt: Date.now() });
-    return true;
+    });
   }
 
   close(input: { ownerRef: string; token: string }): OwnerRecord {
-    const existing = this.readStored(input.ownerRef);
-    if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
-    if (existing.state === 'closed') return this.publicRecord(existing);
-    if (existing.state === 'active') throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} must be released before close`);
-    if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'released owner token does not match');
-    const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
-    this.write(record);
-    return this.publicRecord(record);
+    return withRuntimeLockRetry(this.agentDir, () => {
+      const existing = this.readStored(input.ownerRef);
+      if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${input.ownerRef} has no record`);
+      if (existing.state === 'closed') return this.publicRecord(existing);
+      if (existing.state === 'active') throw new OwnerError('OWNER_ACTIVE', `owner ${input.ownerRef} must be released before close`);
+      if (!sameHash(existing.tokenHash, hashToken(input.token))) throw new OwnerError('OWNER_TOKEN', 'released owner token does not match');
+      const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
+      this.write(record);
+      return this.publicRecord(record);
+    });
   }
 
   /** 离线迁移专用：仅在显式 offline-confirm 且已备份后关闭无 token 的残留 owner。 */
   offlineClose(ownerRef: string): OwnerRecord {
     assertSafe(ownerRef, 'ownerRef');
-    const existing = this.readStored(ownerRef);
-    if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${ownerRef} has no record`);
-    if (existing.state === 'closed') return this.publicRecord(existing);
-    const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
-    this.write(record);
-    return this.publicRecord(record);
+    return withRuntimeLockRetry(this.agentDir, () => {
+      const existing = this.readStored(ownerRef);
+      if (existing === undefined) throw new OwnerError('OWNER_UNKNOWN', `owner ${ownerRef} has no record`);
+      if (existing.state === 'closed') return this.publicRecord(existing);
+      const record: StoredOwner = { ...existing, state: 'closed', tokenHash: null, updatedAt: Date.now() };
+      this.write(record);
+      return this.publicRecord(record);
+    });
   }
 
   authenticate(ownerRef: string, token: string): boolean {

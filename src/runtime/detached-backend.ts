@@ -118,6 +118,20 @@ function waitForReady(readyPath: string, child: ChildProcess, timeoutMs: number)
   return promise;
 }
 
+function withCleanup(error: unknown, cleanup: 'confirmed' | 'unknown'): Error {
+  const base = error instanceof Error ? error : new Error(String(error));
+  return Object.assign(base, { cleanup });
+}
+
+async function waitForProcessGone(pid: number, start: string, timeoutMs = 1000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (processStart(pid) !== start) return true;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return processStart(pid) !== start;
+}
+
 export async function startDetachedRun(
   input: BackendInput,
   ctx: ExtensionContext,
@@ -125,9 +139,18 @@ export async function startDetachedRun(
   runnerPath: string,
 ): Promise<BackendHandle> {
   const testHooks = process.env.PI_SUBAGENTS_TEST_HOOKS === '1';
-  const launch = resolveDetachedLaunch(runnerPath, testHooks);
-  const model = resolveModelForDetached(ctx, input.agent);
-  const thinkingLevel = resolveThinkingForDetached(input.agent, ctx);
+  const { launch, model, thinkingLevel } = (() => {
+    try {
+      return {
+        launch: resolveDetachedLaunch(runnerPath, testHooks),
+        model: resolveModelForDetached(ctx, input.agent),
+        thinkingLevel: resolveThinkingForDetached(input.agent, ctx),
+      };
+    } catch (error) {
+      // 启动前失败：尚未创建子进程，清理可确认。
+      throw withCleanup(error, 'confirmed');
+    }
+  })();
   const testModelRaw = testHooks ? process.env.PI_SUBAGENTS_TEST_MODEL : undefined;
   const slash = testModelRaw?.indexOf('/') ?? -1;
   const testModel = testModelRaw !== undefined && slash > 0 && slash < testModelRaw.length - 1
@@ -193,11 +216,13 @@ export async function startDetachedRun(
   child.unref();
   const childStart = child.pid === undefined ? null : processStart(child.pid);
   await waitForReady(readyPath, child, 15_000).catch(async (error) => {
+    let gone = true;
     if (child.pid !== undefined && childStart !== null && processStart(child.pid) === childStart) {
       await killDescendants(child.pid, { expectedStart: childStart });
       if (processStart(child.pid) === childStart) child.kill('SIGKILL');
+      gone = await waitForProcessGone(child.pid, childStart);
     }
-    throw error;
+    throw withCleanup(error, gone ? 'confirmed' : 'unknown');
   });
   let client: UdsClient | undefined;
   let executor: RemoteControlExecutor | undefined;
@@ -208,6 +233,39 @@ export async function startDetachedRun(
     return executor;
   };
   const identity = { runId: input.runId, attemptId: input.attemptId, nonce };
+  const auth = { leaseId: lease.leaseId, epoch: lease.epoch };
+  const buffered: unknown[] = [];
+  let sink: (event: unknown) => void = (event) => { buffered.push(event); };
+  let observed: { state?: unknown; events?: unknown; lastTool?: unknown } | undefined;
+  let events: UdsEventStream | undefined;
+  try {
+    if (!existsSync(socketPath)) throw new Error('runner socket is not ready');
+    const probe = new UdsClient(socketPath);
+    try {
+      const snapshot = await probe.request('snapshot', undefined, 5000, auth);
+      if (snapshot !== null && typeof snapshot === 'object') observed = snapshot as { state?: unknown; events?: unknown; lastTool?: unknown };
+    } finally {
+      await probe.close();
+    }
+    events = new UdsEventStream({
+      client: new UdsClient(socketPath),
+      auth,
+      onEvent: (frame) => sink(frame.event),
+      onSnapshot: (frame) => sink(frame.event),
+      onGap: (frame) => sink(frame.event),
+      ...(typeof observed?.events === 'number' ? { initialSequence: observed.events } : {}),
+      expectedRunId: input.runId,
+      expectedAttemptId: input.attemptId,
+      strictStart: true,
+    });
+    await events.start();
+    if (observed !== undefined) {
+      sink({ type: 'snapshot', state: observed.state, events: observed.events, ...(typeof observed.lastTool === 'string' ? { lastTool: observed.lastTool } : {}) });
+    }
+  } catch {
+    events?.stop();
+    events = undefined;
+  }
   /**
    * 不设全程超时：等待权威结果文件；只有 runner 身份确证消失才判 interrupted。
    * 观察层（服务/工具）负责把长时间无结果表达为 unavailable，而不是把任务判失败。
@@ -215,15 +273,16 @@ export async function startDetachedRun(
   const resultPromise = (async (): Promise<BackendResult> => {
     try {
       for (;;) {
-        if (existsSync(resultPath)) return readResultEnvelope(resultPath, identity);
+        if (existsSync(resultPath)) return readResultEnvelope(resultPath, { ...identity, ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }) });
         if (child.pid === undefined || childStart === null || processStart(child.pid) !== childStart) {
-          if (existsSync(resultPath)) return readResultEnvelope(resultPath, identity);
+          if (existsSync(resultPath)) return readResultEnvelope(resultPath, { ...identity, ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }) });
           return { error: 'interrupted' };
         }
         // 这个轮询是结果观察的唯一驱动，不能 unref：Node 22 会在无其它引用时提前结束事件循环。
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     } finally {
+      events?.stop();
       executor?.closeWhenIdle();
       leaseStore.release(lease.leaseId);
     }
@@ -233,6 +292,20 @@ export async function startDetachedRun(
     abort: async () => { await ensureExecutor().abort(randomUUID()); },
     control: (command) => ensureExecutor().control(identity, command),
     result: resultPromise,
+    ...(observed === undefined ? {} : {
+      snapshot: {
+        ...(typeof observed.state === 'string' ? { state: observed.state } : {}),
+        ...(typeof observed.lastTool === 'string' ? { lastTool: observed.lastTool } : {}),
+        ...(typeof observed.events === 'number' ? { events: observed.events } : {}),
+      },
+    }),
+    ...(events === undefined ? {} : {
+      subscribe: (listener: (event: unknown) => void) => {
+        while (buffered.length > 0) listener(buffered.shift());
+        sink = listener;
+      },
+    }),
+    close: () => { events?.stop(); executor?.close(); },
   };
 }
 
@@ -252,7 +325,7 @@ function processStart(pid: number): string | null {
   }
 }
 
-function readResultEnvelope(file: string, ref: { runId: string; attemptId: string; nonce?: string }): BackendResult {
+function readResultEnvelope(file: string, ref: { runId: string; attemptId: string; nonce?: string; outputSchema?: Record<string, unknown> }): BackendResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8'));
@@ -263,7 +336,7 @@ function readResultEnvelope(file: string, ref: { runId: string; attemptId: strin
   return envelope.ok ? envelope.result : { error: `invalid result evidence: ${envelope.reason}` };
 }
 
-async function waitForDetachedResult(resultPath: string, ref: { runId: string; attemptId: string; nonce?: string }, pid: number, start: string, signal?: AbortSignal): Promise<BackendResult> {
+async function waitForDetachedResult(resultPath: string, ref: { runId: string; attemptId: string; nonce?: string; outputSchema?: Record<string, unknown> }, pid: number, start: string, signal?: AbortSignal): Promise<BackendResult> {
   for (;;) {
     if (existsSync(resultPath)) return readResultEnvelope(resultPath, ref);
     if (signal?.aborted === true) return { error: 'interrupted' };
@@ -291,7 +364,10 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
     // 恢复路径同样必须用 manifest nonce 校验，否则伪造结果会在重启后被采纳。
     const manifestNonce = readManifestNonce(manifestPath);
     if (manifestNonce === undefined) return { kind: 'unknown', reason: 'result exists without a verifiable manifest nonce' };
-    const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId, nonce: manifestNonce });
+    const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, {
+      runId: run.runId, attemptId: run.attemptId, nonce: manifestNonce,
+      ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }),
+    });
     if (!parsed.ok) return { kind: 'unknown', reason: `invalid result evidence: ${parsed.reason}` };
     return { kind: 'terminal', result: parsed.result };
   }
@@ -347,7 +423,7 @@ export async function reattachDetachedRun(run: AgentRun, agentDir: string): Prom
   const buffered: unknown[] = [];
   let sink: (event: unknown) => void = (event) => { buffered.push(event); };
   const executor = new RemoteControlExecutor(new UdsClient(manifest.socketPath), { leaseId: lease.leaseId, epoch: lease.epoch });
-  const controlIdentity = { runId: run.runId, attemptId: run.attemptId, nonce: manifest.nonce };
+  const controlIdentity = { runId: run.runId, attemptId: run.attemptId, nonce: manifest.nonce, ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }) };
   const events = new UdsEventStream({
     client: new UdsClient(manifest.socketPath),
     auth: { leaseId: lease.leaseId, epoch: lease.epoch },

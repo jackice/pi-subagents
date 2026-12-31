@@ -5,6 +5,7 @@ import type { AgentRun } from '../runtime/subagent-service.ts';
 import type { BackendResult } from '../runtime/subagent-service.ts';
 import { StorageError, assertNotSymlink, assertSafeId, atomicWriteFile, ensurePrivateDir, fsyncDir } from './atomic.ts';
 import { parseResultEnvelope } from '../runtime/result-envelope.ts';
+import { freezeJsonClone } from '../runtime/run-policy.ts';
 import { mergeModelInfo, normalizeModelInfo } from '../runtime/model-info.ts';
 import { withRuntimeLockRetry } from '../runtime/lock.ts';
 
@@ -176,15 +177,16 @@ export class RunStore {
     withRuntimeLockRetry(this.agentDir, () => {
       const disk = this.readAttemptFromDisk(run.runId, run.attemptId);
       const existing = disk ?? this.cache.get(key);
-      if (existing !== undefined && shouldKeepExisting(existing, run)) {
-        this.cache.set(key, copyRun(existing));
+      const resolved = resolvePersisted(existing, run);
+      if (resolved === undefined) {
+        if (existing !== undefined) this.cache.set(key, copyRun(existing));
         return;
       }
       const target = this.attemptFile(run.runId, run.attemptId);
       ensureRunDir(this.runsRoot, run.runId, run.attemptId);
-      atomicWriteFile(target, JSON.stringify(run, null, 2));
-      this.cache.set(key, copyRun(run));
-      this.adoptResultIfPresent(run);
+      atomicWriteFile(target, JSON.stringify(resolved, null, 2));
+      this.cache.set(key, copyRun(resolved));
+      this.adoptResultIfPresent(resolved);
     });
     // runs.json 是可重建的兼容索引；运行中的中间态不必每次 fsync，终结态再刷新。
     if (options.index !== false) this.writeIndexBestEffort();
@@ -241,7 +243,8 @@ export class RunStore {
         const disk = this.readAttemptFromDisk(runDirName, attemptDirName);
         if (disk === undefined) continue;
         const cached = this.cache.get(key);
-        if (cached === undefined || disk.revision > cached.revision) this.cache.set(key, copyRun(disk));
+        const resolved = resolvePersisted(cached, disk);
+        if (resolved !== undefined) this.cache.set(key, copyRun(resolved));
       }
     }
   }
@@ -375,7 +378,10 @@ export class RunStore {
     }
     let result: BackendResult;
     try {
-      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, { runId: run.runId, attemptId: run.attemptId, nonce });
+      const parsed = parseResultEnvelope(JSON.parse(readFileSync(resultPath, 'utf8')) as unknown, {
+        runId: run.runId, attemptId: run.attemptId, nonce,
+        ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }),
+      });
       if (!parsed.ok) {
         // 不合格结果证据不能产生成功：保持非终态，交由恢复流程判 interrupted/unknown。
         this.recordCorrupt(resultPath, parsed.reason);
@@ -394,7 +400,7 @@ export class RunStore {
     if (result.modelInfo !== undefined) run.modelInfo = mergeModelInfo(run.modelInfo, result.modelInfo);
     if (result.observation !== undefined) run.observation = result.observation;
     run.usage = { completeness: 'partial', ...result.usage };
-    run.cleanup = result.error === undefined ? 'confirmed' : 'unknown';
+    run.cleanup = result.cleanup ?? (result.error === undefined ? 'confirmed' : 'unknown');
     run.endedAt = Date.now();
     run.revision += 1;
     const key = keyOf(run.runId, run.attemptId);
@@ -452,6 +458,7 @@ function copyRun(run: AgentRun): AgentRun {
     lastTool: rawLastTool,
     sessionPath: rawSessionPath,
     tools: rawTools,
+    structured: rawStructured,
     ...rest
   } = run;
   const modelInfo = normalizeModelInfo(rawModelInfo);
@@ -464,17 +471,31 @@ function copyRun(run: AgentRun): AgentRun {
     ...(typeof rawOutput === 'string' ? { output: rawOutput } : {}),
     ...(typeof rawLastTool === 'string' ? { lastTool: rawLastTool } : {}),
     ...(typeof rawSessionPath === 'string' ? { sessionPath: rawSessionPath } : {}),
+    ...(rawStructured === undefined ? {} : { structured: freezeJsonClone(rawStructured) }),
     ...(modelInfo === undefined ? {} : { modelInfo }),
   };
 }
 
-function shouldKeepExisting(existing: AgentRun, incoming: AgentRun): boolean {
-  const existingTerminal = isTerminalState(existing.state);
-  const incomingTerminal = isTerminalState(incoming.state);
-  if (existingTerminal && !incomingTerminal) return true;
-  if (incoming.revision < existing.revision) return true;
-  if (incoming.revision === existing.revision && !incomingTerminal) return true;
-  return false;
+/**
+ * 终态不可改写：已落盘的终态内容只允许 cleanup 证据单调升级；非终态按 revision 单调推进。
+ * 返回 undefined 表示保留现有记录，不写盘。
+ */
+function resolvePersisted(existing: AgentRun | undefined, incoming: AgentRun): AgentRun | undefined {
+  if (existing === undefined) return incoming;
+  if (isTerminalState(existing.state)) {
+    // 终态内容不可改写：不同终态、低 revision 或改写输出/结果一律拒绝。
+    if (incoming.state !== existing.state) return undefined;
+    if (incoming.revision < existing.revision) return undefined;
+    if (existing.cleanup === 'confirmed' && incoming.cleanup === 'confirmed') return undefined;
+    if (incoming.cleanup === 'confirmed' && existing.cleanup !== 'confirmed') {
+      return { ...existing, cleanup: 'confirmed', revision: Math.max(existing.revision, incoming.revision) };
+    }
+    // 仅允许持久化不确定性标记/清理降级记录在相同终态下追加，不改输出与状态。
+    return { ...existing, cleanup: incoming.cleanup, ...(incoming.error === undefined ? {} : { error: incoming.error }), revision: Math.max(existing.revision, incoming.revision) };
+  }
+  if (incoming.revision < existing.revision) return undefined;
+  if (incoming.revision === existing.revision && !isTerminalState(incoming.state)) return undefined;
+  return incoming;
 }
 
 function compareAttempts(left: AgentRun, right: AgentRun): number {

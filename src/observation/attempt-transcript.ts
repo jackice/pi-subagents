@@ -1,6 +1,8 @@
 import { constants } from 'node:fs';
-import { lstat, open, realpath, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { lstat, open, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { atomicWriteFile, ensurePrivateDir } from '../storage/atomic.ts';
 
 export type TranscriptCoverage = 'exact' | 'session-only' | 'unavailable';
 export type TranscriptLive = 'live' | 'catching-up' | 'not-live';
@@ -146,6 +148,127 @@ interface ScopeResult {
   readonly warnings: readonly string[];
 }
 
+const INDEX_MAX_IDS = 100_000;
+
+function offsetIndexFile(agentDir: string, canonical: string): string {
+  return path.join(agentDir, 'subagents', 'runtime', 'transcript-offsets', `${createHash('sha256').update(canonical).digest('hex')}.json`);
+}
+
+/** 有界持久 offset index：增量扫描会话文件，记录 entry id → 行起始字节偏移。 */
+async function loadOffsetIndex(file: FileFingerprint, agentDir: string): Promise<Map<string, number>> {
+  const target = offsetIndexFile(agentDir, file.canonical);
+  const offsets = new Map<string, number>();
+  let completeThrough = 0;
+  try {
+    const stored = JSON.parse(await readFile(target, 'utf8')) as { version?: unknown; canonical?: unknown; dev?: unknown; ino?: unknown; completeThrough?: unknown; offsets?: unknown };
+    if (stored.version === 1 && stored.canonical === file.canonical && stored.dev === file.dev && stored.ino === file.ino
+      && typeof stored.completeThrough === 'number' && Number.isInteger(stored.completeThrough) && stored.completeThrough >= 0
+      && stored.completeThrough <= file.size && stored.offsets !== null && typeof stored.offsets === 'object') {
+      completeThrough = stored.completeThrough;
+      for (const [id, offset] of Object.entries(stored.offsets as Record<string, unknown>)) {
+        if (typeof offset === 'number' && Number.isInteger(offset) && offset >= 0) offsets.set(id, offset);
+      }
+    }
+  } catch {
+    // 无索引或损坏 → 从头建立
+  }
+  const handle = await open(file.canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const info = await handle.stat({ bigint: true });
+    if (!info.isFile() || String(info.dev) !== file.dev || String(info.ino) !== file.ino) {
+      completeThrough = 0;
+      offsets.clear();
+    }
+    const size = Number(info.size);
+    if (completeThrough > size) {
+      completeThrough = 0;
+      offsets.clear();
+    }
+    let position = completeThrough;
+    let pending = Buffer.alloc(0);
+    let pendingStart = completeThrough;
+    const chunk = Buffer.alloc(256 * 1024);
+    while (position < size) {
+      const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, size - position), position);
+      if (bytesRead <= 0) break;
+      position += bytesRead;
+      const data = Buffer.concat([pending, chunk.subarray(0, bytesRead)]);
+      let start = 0;
+      for (;;) {
+        const newline = data.indexOf(0x0a, start);
+        if (newline < 0) break;
+        const line = data.subarray(start, newline).toString('utf8');
+        if (line.trim().length > 0) {
+          try {
+            const id = recordId(JSON.parse(line) as unknown);
+            if (id !== undefined && !offsets.has(id) && offsets.size < INDEX_MAX_IDS) offsets.set(id, pendingStart + start);
+          } catch {
+            // 损坏行不进入索引，由窗口解析报告
+          }
+        }
+        start = newline + 1;
+      }
+      pending = data.subarray(start);
+      pendingStart += start;
+      completeThrough = pendingStart;
+    }
+  } finally {
+    await handle.close();
+  }
+  try {
+    ensurePrivateDir(path.dirname(target));
+    atomicWriteFile(target, JSON.stringify({ version: 1, canonical: file.canonical, dev: file.dev, ino: file.ino, completeThrough, offsets: Object.fromEntries(offsets) }));
+  } catch {
+    // 索引是缓存，写失败不影响读取
+  }
+  return offsets;
+}
+
+/** 找到某偏移开始的一行结束位置（限制搜索长度避免被超长行拖垮）。 */
+async function lineEndOffset(canonical: string, offset: number, size: number, searchLimit = 1024 * 1024): Promise<number> {
+  const handle = await open(canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const limit = Math.min(size, offset + searchLimit);
+    let position = offset;
+    const chunk = Buffer.alloc(64 * 1024);
+    while (position < limit) {
+      const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, limit - position), position);
+      if (bytesRead <= 0) break;
+      const newline = chunk.subarray(0, bytesRead).indexOf(0x0a);
+      if (newline >= 0) return position + newline + 1;
+      position += bytesRead;
+    }
+    return Math.min(size, offset + searchLimit);
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readLineRange(file: FileFingerprint, start: number, end: number): Promise<{ records: unknown[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  const length = Math.max(0, Math.min(end, start + MAX_TRANSCRIPT_BYTES) - start);
+  const handle = await open(file.canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const info = await handle.stat({ bigint: true });
+    if (String(info.dev) !== file.dev || String(info.ino) !== file.ino) throw new Error('transcript was replaced while reading');
+    const buffer = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, start);
+    const text = buffer.subarray(0, bytesRead).toString('utf8');
+    const lines = text.split('\n').filter((line) => line.trim().length > 0);
+    const records: unknown[] = [];
+    for (const line of lines) {
+      try {
+        records.push(JSON.parse(line));
+      } catch {
+        warnings.push('malformed transcript line skipped in indexed slice');
+      }
+    }
+    return { records, warnings };
+  } finally {
+    await handle.close();
+  }
+}
+
 function recordId(record: unknown): string | undefined {
   if (record === null || typeof record !== 'object') return undefined;
   const id = (record as { id?: unknown }).id;
@@ -266,18 +389,54 @@ export async function readAttemptTranscript(options: TranscriptReadOptions): Pro
   } catch (error) {
     return { coverage: 'unavailable', live: 'not-live', entries: [], warnings: [describe(error)], truncated: false, revision: 0, sourceBytes: 0, completeness: 'unknown', hasOlder: false };
   }
-  let window: ReadWindow;
-  for (;;) {
-    window = await readWindow(file, maxBytes);
-    file = window.fingerprint;
-    if (!needsMoreWindow(window.records, options) || maxBytes >= MAX_TRANSCRIPT_BYTES) break;
-    if (file.size - maxBytes <= 0) break;
-    maxBytes = Math.min(MAX_TRANSCRIPT_BYTES, maxBytes * 2);
+  const targetAnchor = options.currentAnchor ?? options.endAnchor;
+  let scoped: ScopeResult | undefined;
+  let sliceWarnings: string[] = [];
+  let sliceStart = 0;
+  let indexedSlice = false;
+  if (options.sessionOnly !== true && file.size > maxBytes && (typeof options.startAnchor === 'string' || options.startAnchor === null)
+    && (typeof targetAnchor === 'string' || targetAnchor === null || targetAnchor === undefined)) {
+    try {
+      const offsets = await loadOffsetIndex(file, options.agentDir);
+      const startAt = options.startAnchor === null ? 0 : offsets.get(options.startAnchor as string);
+      const targetAt = typeof targetAnchor === 'string' ? offsets.get(targetAnchor) : undefined;
+      if (startAt !== undefined && (targetAnchor === undefined || targetAnchor === null || targetAt !== undefined)) {
+        const endAt = targetAt === undefined ? file.size : await lineEndOffset(file.canonical, targetAt, file.size);
+        const range = await readLineRange(file, startAt, Math.min(endAt, startAt + MAX_TRANSCRIPT_BYTES));
+        let records = [...range.records];
+        if (startAt > 0) {
+          const headerEnd = await lineEndOffset(file.canonical, 0, file.size, 64 * 1024);
+          const header = await readLineRange(file, 0, headerEnd);
+          records = [...header.records.filter((record) => recordType(record) === 'session'), ...records];
+        }
+        const attempted = scopeRecords(records, options);
+        if (attempted.completeness !== 'unknown') {
+          scoped = attempted;
+          sliceWarnings = range.warnings;
+          sliceStart = startAt;
+          indexedSlice = true;
+        }
+      }
+    } catch {
+      // 索引失败时回退到尾部窗口路径
+    }
   }
-  const scoped = scopeRecords(window.records, options);
+  let windowWarnings: readonly string[] = [];
+  if (scoped === undefined) {
+    let window: ReadWindow;
+    for (;;) {
+      window = await readWindow(file, maxBytes);
+      file = window.fingerprint;
+      if (!needsMoreWindow(window.records, options) || maxBytes >= MAX_TRANSCRIPT_BYTES) break;
+      if (file.size - maxBytes <= 0) break;
+      maxBytes = Math.min(MAX_TRANSCRIPT_BYTES, maxBytes * 2);
+    }
+    windowWarnings = window.warnings;
+    scoped = scopeRecords(window.records, options);
+  }
   const projected = projectScoped(scoped.records, limitRecords);
-  const startOffset = Math.max(0, file.size - maxBytes);
-  const warnings = [...window.warnings, ...scoped.warnings, ...projected.warnings];
+  const startOffset = indexedSlice ? sliceStart : Math.max(0, file.size - maxBytes);
+  const warnings = [...windowWarnings, ...sliceWarnings, ...scoped.warnings, ...projected.warnings];
   const recordCap = limitRecords >= MAX_TRANSCRIPT_RECORDS && projected.truncated;
   if (recordCap) warnings.push('oldest reachable content at record safety limit');
   const coverage: TranscriptCoverage = options.sessionOnly === true

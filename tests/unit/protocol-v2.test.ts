@@ -124,8 +124,8 @@ test('[H1-01] hello advertises only H1 capabilities without secrets', () => {
     genericSchema: true,
     ownerFence: true,
     readOnlyArtifactInput: true,
-    managedWorkspace: false,
-    managedArtifactInput: false,
+    managedWorkspace: true,
+    managedArtifactInput: true,
   });
   const text = JSON.stringify(hello);
   assert.equal(text.includes('token'), false);

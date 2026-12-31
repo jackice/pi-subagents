@@ -595,3 +595,138 @@ test('[P1-08] a fence retry timeout settles failed and keeps later tasks runnabl
   fake.handles[0]?.finish({ output: 'ok' });
   assert.equal((await service.wait(second.runId)).state, 'succeeded');
 });
+
+test('[DR-05] confirmed cleanup releases capacity after ordinary failures', async () => {
+  const fake = controlledBackend();
+  const calls = { release: 0, unknown: 0 };
+  const capacity = capacityStub({
+    releaseAsync: async () => { calls.release += 1; return true; },
+    markUnknownAsync: async () => { calls.unknown += 1; return true; },
+  });
+  const service = new SubagentService({ backend: fake.backend, capacity });
+  for (let index = 0; index < 5; index += 1) {
+    const run = service.create({ agent, task: `fail-${index}`, mode: 'background', cwd: '/tmp' });
+    await waitFor(() => fake.handles.length === index + 1);
+    fake.handles[index]?.finish({ output: '', error: 'structured output does not match schema', cleanup: 'confirmed' });
+    const settled = await service.wait(run.runId);
+    assert.equal(settled.state, 'failed');
+    assert.equal(settled.cleanup, 'confirmed');
+  }
+  assert.equal(calls.release, 5);
+  assert.equal(calls.unknown, 0);
+  const next = service.create({ agent, task: 'next', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => fake.handles.length === 6);
+  fake.handles[5]?.finish({ output: 'ok', cleanup: 'confirmed' });
+  assert.equal((await service.wait(next.runId)).state, 'succeeded');
+});
+
+test('[DR-05] unproven cleanup keeps the slot unknown and blocks further work', async () => {
+  const fake = controlledBackend();
+  const calls = { release: 0, unknown: 0 };
+  const capacity = capacityStub({
+    releaseAsync: async () => { calls.release += 1; return true; },
+    markUnknownAsync: async () => { calls.unknown += 1; return true; },
+  });
+  const service = new SubagentService({ backend: fake.backend, capacity, maxConcurrent: 1 });
+  const run = service.create({ agent, task: 'unknown', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => fake.handles.length === 1);
+  fake.handles[0]?.finish({ error: 'provider error' });
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.cleanup, 'unknown');
+  assert.equal(calls.unknown, 1);
+  assert.equal(calls.release, 0);
+});
+
+test('[DR-05] startup configuration failure releases the never-used slot', async () => {
+  const starts = { count: 0 };
+  const backend = {
+    async start(): Promise<BackendHandle> {
+      starts.count += 1;
+      throw Object.assign(new Error('child extension load failed'), { cleanup: 'confirmed' as const });
+    },
+  };
+  const calls = { release: 0, unknown: 0 };
+  const service = new SubagentService({
+    backend,
+    capacity: capacityStub({
+      releaseAsync: async () => { calls.release += 1; return true; },
+      markUnknownAsync: async () => { calls.unknown += 1; return true; },
+    }),
+  });
+  const run = service.create({ agent, task: 'bad-config', mode: 'background', cwd: '/tmp' });
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'failed');
+  assert.equal(settled.cleanup, 'confirmed');
+  assert.equal(calls.release, 1);
+  assert.equal(calls.unknown, 0);
+});
+
+test('[DR-01a] cancel accepted via control receipt then late success settles cancelled', async () => {
+  const { promise, resolve } = Promise.withResolvers<BackendResult>();
+  const backend = {
+    async start(): Promise<BackendHandle> {
+      return {
+        steer: async () => undefined,
+        abort: async () => undefined,
+        control: async () => ({ state: 'accepted', reason: 'CONTROL_ACCEPTED' }),
+        result: promise,
+      };
+    },
+  };
+  const service = new SubagentService({ backend, cancelTimeoutMs: 5000 });
+  const run = service.create({ agent, task: 'cancel', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => service.get(run.runId)?.state === 'running');
+  const receipt = await service.cancelExact({ runId: run.runId, attemptId: run.attemptId }, { commandId: 'cmd-1', onReceipt: () => undefined });
+  assert.equal(receipt.state, 'cancelling');
+  resolve({ output: 'late-success', cleanup: 'confirmed' });
+  const settled = await service.wait(run.runId);
+  assert.equal(settled.state, 'cancelled');
+});
+
+test('[DR-01b] late result after interrupt cannot mutate terminal content', async () => {
+  const { promise, resolve } = Promise.withResolvers<BackendResult>();
+  const backend = {
+    async start(): Promise<BackendHandle> {
+      return { steer: async () => undefined, abort: async () => undefined, result: promise };
+    },
+  };
+  const service = new SubagentService({ backend, cancelTimeoutMs: 20 });
+  const run = service.create({ agent, task: 'timeout', mode: 'background', cwd: '/tmp' });
+  await waitFor(() => service.get(run.runId)?.state === 'running');
+  const cancelled = await service.cancel(run.runId);
+  assert.equal(cancelled.state, 'interrupted');
+  resolve({ output: 'late', structured: { late: true }, sessionPath: '/late/session.jsonl', cleanup: 'confirmed' });
+  await new Promise((r) => setTimeout(r, 20));
+  const final = service.get(run.runId);
+  assert.equal(final?.state, 'interrupted');
+  assert.equal(final?.output, undefined);
+  assert.equal(final?.structured, undefined);
+  assert.equal(final?.sessionPath, undefined);
+  assert.equal(final?.cleanup, 'unknown');
+});
+
+test('[DR-01c] late remote state/observation cannot regress a terminal snapshot', async () => {
+  const fake = controlledBackend();
+  const service = new SubagentService({ backend: fake.backend });
+  let listener: ((event: unknown) => void) | undefined;
+  const { promise, resolve } = Promise.withResolvers<BackendResult>();
+  const handle: BackendHandle = {
+    steer: async () => undefined,
+    abort: async () => undefined,
+    result: promise,
+    subscribe: (cb) => { listener = cb; },
+  };
+  service.reattach({
+    runId: 'remote', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'running',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+  }, handle);
+  resolve({ output: 'done', cleanup: 'confirmed' });
+  const terminal = await service.wait('remote');
+  assert.equal(terminal.state, 'succeeded');
+  listener?.({ type: 'state', state: 'running' });
+  listener?.({ type: 'usage', usage: { output: 99 } });
+  const final = service.get('remote');
+  assert.equal(final?.state, 'succeeded');
+  assert.equal(final?.output, 'done');
+  assert.equal(final?.usage.output, undefined);
+});

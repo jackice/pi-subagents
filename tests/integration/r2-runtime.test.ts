@@ -127,6 +127,7 @@ test('[R2] read permission intersection filters mutating tools for read delegati
       sdk: { register: () => undefined },
       agentDir: () => agentDir,
       getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 's1', getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      workspaces: { inspect: (ref: { workspaceId: string; generation: number }) => ({ record: { workspaceId: ref.workspaceId, generation: ref.generation, canonicalRoot: root }, claims: [] }) } as never,
     });
     const hello = await request('hello');
     assert.equal(hello.ok, true);

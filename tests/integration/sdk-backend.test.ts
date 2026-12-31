@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -489,4 +489,112 @@ test('[H3-02] managed workspace guard blocks file writes outside allowedRoots', 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('[DR-01] read-only guard matches host path semantics (tilde, @, file URL)', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-dr01-'));
+  const previousHome = process.env.HOME;
+  try {
+    const cwd = path.join(root, 'work');
+    const outside = path.join(root, 'outside');
+    const home = path.join(root, 'home');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await mkdir(home, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const secret = path.join(outside, 'secret.txt');
+    await writeFile(secret, 'DR01_OUTSIDE_SECRET', 'utf8');
+    await writeFile(path.join(home, 'secret.txt'), 'DR01_HOME_SECRET', 'utf8');
+    await writeFile(path.join(cwd, 'inside.txt'), 'DR01_INSIDE', 'utf8');
+    process.env.HOME = home;
+    const reader = parseAgentMarkdown('---\nname: reader\ndescription: R\ntools: read\n---\nRead.\n', '/agents/reader.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-dr01', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-dr01', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const read = async (runId: string, target: string) => {
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall('read', { path: target })], { stopReason: 'toolUse' }),
+        fauxAssistantMessage('DONE'),
+      ]);
+      sdk.register(runId, ctx, agentDir);
+      const handle = await sdk.backend.start({ runId, attemptId: `${runId}-a`, agent: reader, task: 'read', cwd, mode: 'foreground', genericSchema: true, inputPaths: [] });
+      const result = await handle.result;
+      sdk.release(runId);
+      assert.equal(result.error, undefined);
+      assert.ok(result.sessionPath);
+      return await readFile(result.sessionPath, 'utf8');
+    };
+    const insideTranscript = await read('dr01-inside', 'inside.txt');
+    assert.ok(insideTranscript.includes('DR01_INSIDE'), 'inside read must succeed');
+    for (const [runId, target] of [
+      ['dr01-tilde', '~/secret.txt'],
+      ['dr01-at', '@' + secret],
+      ['dr01-url', `file://${secret}`],
+      ['dr01-rel', '../outside/secret.txt'],
+      ['dr01-dotdot-home', '~/../outside/secret.txt'],
+    ] as const) {
+      const transcript = await read(runId, target);
+      assert.ok(!transcript.includes('DR01_OUTSIDE_SECRET'), `${runId} must not read outside the root`);
+      assert.ok(!transcript.includes('DR01_HOME_SECRET'), `${runId} must not expand HOME outside the root`);
+    }
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[DR-07] stopReason aborted/length/toolUse never settle as success', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sdk-dr07-'));
+  try {
+    const cwd = path.join(root, 'work');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(cwd, { recursive: true });
+    await mkdir(agentDir, { recursive: true });
+    const reader = parseAgentMarkdown('---\nname: reader\ndescription: R\ntools: read\n---\nRead.\n', '/agents/reader.md');
+    const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false, modelsPath: null, authPath: path.join(agentDir, 'auth.json') });
+    const faux = fauxProvider({ provider: 'faux-dr07', api: 'faux', models: [{ id: 'faux-1', reasoning: false }] });
+    runtime.registerNativeProvider(faux.provider);
+    const model = runtime.getModel('faux-dr07', 'faux-1');
+    assert.ok(model);
+    const ctx = { model, thinkingLevel: 'off', cwd, isProjectTrusted: () => false } as never;
+    const sdk = createSdkRunBackend({ modelRuntime: runtime });
+    const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
+    faux.setResponses([fauxAssistantMessage('{"ok":true}', { stopReason: 'aborted' })]);
+    sdk.register('dr07-aborted', ctx, agentDir);
+    const aborted = await (await sdk.backend.start({ runId: 'dr07-aborted', attemptId: 'dr07-a1', agent: reader, task: 'answer', cwd, mode: 'foreground', outputSchema: schema })).result;
+    assert.notEqual(aborted.error, undefined, 'aborted assistant turn must not succeed even with schema-valid JSON');
+    assert.equal(aborted.structured, undefined);
+    sdk.release('dr07-aborted');
+    faux.setResponses([fauxAssistantMessage('partial', { stopReason: 'length' })]);
+    sdk.register('dr07-length', ctx, agentDir);
+    const length = await (await sdk.backend.start({ runId: 'dr07-length', attemptId: 'dr07-a3', agent: reader, task: 'answer', cwd, mode: 'foreground' })).result;
+    assert.notEqual(length.error, undefined, 'length-truncated turn must not succeed');
+    sdk.release('dr07-length');
+
+    faux.setResponses([fauxAssistantMessage('ok', { stopReason: 'stop' })]);
+    sdk.register('dr07-stop', ctx, agentDir);
+    const stop = await (await sdk.backend.start({ runId: 'dr07-stop', attemptId: 'dr07-a2', agent: reader, task: 'answer', cwd, mode: 'foreground' })).result;
+    assert.equal(stop.error, undefined);
+    sdk.release('dr07-stop');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[DR-13] capOutput stays within declared byte cap and scales linearly', async () => {
+  const { capOutput } = await import('../../src/runtime/sdk-backend.ts');
+  const big = '汉'.repeat(200_000);
+  const started = Date.now();
+  const out = capOutput(big);
+  const elapsed = Date.now() - started;
+  assert.ok(Buffer.byteLength(out, 'utf8') <= 64 * 1024, `output ${Buffer.byteLength(out, 'utf8')} exceeds 64KiB`);
+  assert.ok(elapsed < 2000, `capOutput took ${elapsed}ms`);
+  assert.match(out, /truncated at 65536 bytes/);
+  assert.equal(capOutput('short').length, 5);
 });

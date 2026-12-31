@@ -438,8 +438,9 @@ test('[T67] spawn replay rejects a different digest and a foreign owner', async 
       members: [{ index: 0, agentId: 'probe', runId: 'foreign-run', initialAttemptId: 'foreign-attempt', task: 't', cwd: root, tools: ['read'] }],
     });
     const foreign = await h.requestWithId('env-foreign', 'spawn', { agent: 'probe', task: 'foreign' });
-    assert.equal(foreign.ok, false);
-    assert.equal((foreign.error as { code: string }).code, 'FORBIDDEN');
+    // 不同 owner 的同 requestId 不属于当前 owner：不得复用他人回执，也不得因此拒绝本次新请求。
+    assert.equal(foreign.ok, true, JSON.stringify(foreign.error));
+    assert.notEqual((foreign.result as AgentRun).runId, 'foreign-run');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -896,6 +897,154 @@ test('facade delegate returns an immutable receipt and replays by operationId', 
     const stageSkillRejected = await h.request('delegate', { operationId: '55555555-5555-4555-8555-555555555555', goal: 'skill', mode: 'foreground', tasks: [{ agent: 'probe', task: 'read', access: 'read', stageSkill: { id: 'workflow-tdd', contentDigest: 'c'.repeat(64) } }] });
     assert.equal(stageSkillRejected.ok, false);
     assert.equal((stageSkillRejected.error as { code: string }).code, 'INVALID_REQUEST');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[DR-03] workspace facade rejects cross-session inspect, claim, recoverClaim and close', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-dr03-'));
+  try {
+    const { ManagedWorkspaces } = await import('../../src/worktree/managed.ts');
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'dr03@example.com'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'DR03'], { cwd: root });
+    await writeFile(path.join(root, 'a.txt'), 'base');
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd: root });
+    const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    const h = makeHarness();
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: root });
+    let currentSession = 'session-a';
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: { getSessionId: () => currentSession, getLeafId: () => 'leaf', getBranch: () => [{ id: 'leaf' }] } } as never),
+      workspaces,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const opened = await h.request('workspace.open', { operationId: 'op-a', baseOid });
+    assert.equal(opened.ok, true, JSON.stringify(opened.error));
+    const ws = opened.result as { workspaceRef: { workspaceId: string; generation: number } };
+    const claimed = await h.request('workspace.claim', { operationId: 'claim-a', workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation, access: 'write' });
+    assert.equal(claimed.ok, true, JSON.stringify(claimed.error));
+    const claimRef = (claimed.result as { claim: { claimRef: string } }).claim.claimRef;
+    currentSession = 'session-b';
+    const inspect = await h.request('workspace.inspect', { workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation });
+    assert.equal(inspect.ok, false);
+    assert.equal((inspect.error as { code: string }).code, 'WORKSPACE_FORBIDDEN');
+    const steal = await h.request('workspace.claim', { operationId: 'claim-b', workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation, access: 'write' });
+    assert.equal((steal.error as { code: string }).code, 'WORKSPACE_FORBIDDEN');
+    const recover = await h.request('workspace.recoverClaim', { operationId: 'rec-b', workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation, claimRef, cleanupConfirmed: true });
+    assert.equal((recover.error as { code: string }).code, 'WORKSPACE_FORBIDDEN');
+    const close = await h.request('workspace.close', { operationId: 'close-b', workspaceId: ws.workspaceRef.workspaceId, generation: ws.workspaceRef.generation });
+    assert.equal((close.error as { code: string }).code, 'WORKSPACE_FORBIDDEN');
+    currentSession = 'session-a';
+    const after = workspaces.inspect(ws.workspaceRef, 'session-a');
+    assert.equal(after.claims.filter((claim) => claim.state === 'active').length, 1, 'original writer claim must remain active');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[DR-06] delegate request digest binds workspace; same operation with another workspace conflicts', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-dr06-'));
+  try {
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'probe.md'), '---\nname: probe\ndescription: Probe\ntools: read\n---\nProbe.\n', 'utf8');
+    const h = makeHarness();
+    const operations = new OperationStore(agentDir);
+    const operationId = '22222222-2222-4222-8222-222222222222';
+    h.service.admitBatch = ((request: { ownerRef: string; operationId: string; requestDigest: string; delegationId: string; requestId: string; goal: string; mode: string; owner: unknown; items: unknown[] }, onCreate?: (created: AgentRun) => void) => {
+      const created = run('run-1');
+      onCreate?.(created);
+      const planned = [{ index: 0, runId: 'run-1', attemptId: 'a-1' }];
+      operations.prepare({ ownerRef: request.ownerRef, operationId: request.operationId, requestDigest: request.requestDigest, planned });
+      operations.commit({ ownerRef: request.ownerRef, operationId: request.operationId, requestDigest: request.requestDigest, admissionId: 'adm-1', members: planned });
+      const admission = {
+        version: 1, admissionId: 'adm-1', requestId: request.requestId, requestDigest: request.requestDigest,
+        delegationId: request.delegationId, goal: request.goal, mode: request.mode, owner: request.owner,
+        members: [{ index: 0, agentId: 'probe', runId: 'run-1', initialAttemptId: 'a-1', task: 'read', cwd: '/tmp', tools: ['read'] }], createdAt: 1,
+      };
+      return { admission, runs: [created], created: true };
+    }) as never;
+    const workspaces = {
+      inspect: (ref: { workspaceId: string; generation: number }) => ({ record: { workspaceId: ref.workspaceId, generation: ref.generation, canonicalRoot: `/tmp/${ref.workspaceId}` } }),
+    };
+    createSubagentFacadeV2(h.pi as never, {
+      service: h.service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      operations,
+      admissions: { read: () => ({ version: 1, admissionId: 'adm-1', requestId: operationId, requestDigest: '', delegationId: 'del', goal: 'g', mode: 'background', owner: { sessionId: 'test-session', branchId: 'test-branch' }, members: [{ index: 0, agentId: 'probe', runId: 'run-1', initialAttemptId: 'a-1', task: 'read', cwd: '/tmp', tools: ['read'] }], createdAt: 1 }) } as never,
+      workspaces: workspaces as never,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const base = { operationId, goal: 'g', mode: 'background', tasks: [{ agent: 'probe', task: 'read', access: 'read' }] };
+    const first = await h.request('delegate', { ...base, workspace: { workspaceId: 'ws-a', generation: 1 } });
+    assert.equal(first.ok, true, JSON.stringify(first.error));
+    const conflict = await h.request('delegate', { ...base, workspace: { workspaceId: 'ws-b', generation: 1 } });
+    assert.equal(conflict.ok, false);
+    assert.equal((conflict.error as { code: string }).code, 'CONFLICT');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('[DR-02] facade followUp inherits read-only delegated tools, genericSchema and workspaceRef', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'facade-dr02-'));
+  try {
+    const { SubagentService } = await import('../../src/runtime/subagent-service.ts');
+    const agentDir = path.join(root, 'agent');
+    await mkdir(path.join(agentDir, 'agents'), { recursive: true });
+    await writeFile(path.join(agentDir, 'agents', 'reviewer.md'), '---\nname: reviewer\ndescription: R\ntools: read,edit\n---\nReview.\n', 'utf8');
+    const admissions = new (await import('../../src/storage/admission-store.ts')).AdmissionStore(agentDir);
+    const operations = new OperationStore(agentDir);
+    const starts: Array<{ tools: readonly string[]; genericSchema?: boolean; inputPaths?: readonly string[] }> = [];
+    const handles: Array<(result: { output?: string; sessionPath?: string; cleanup?: 'confirmed' }) => void> = [];
+    const backend = {
+      async start(input: { agent: { tools: readonly string[] }; genericSchema?: boolean; inputPaths?: readonly string[] }) {
+        starts.push({ tools: input.agent.tools, ...(input.genericSchema === undefined ? {} : { genericSchema: input.genericSchema }), ...(input.inputPaths === undefined ? {} : { inputPaths: input.inputPaths }) });
+        const { promise, resolve } = Promise.withResolvers<{ output?: string; sessionPath?: string; cleanup?: 'confirmed' }>();
+        handles.push(resolve);
+        return { steer: async () => undefined, abort: async () => undefined, result: promise };
+      },
+    };
+    const service = new SubagentService({ backend: backend as never, admissions, operations, maxConcurrent: 2 });
+    const h = makeHarness();
+    createSubagentFacadeV2(h.pi as never, {
+      service, sdk: { register: () => undefined }, agentDir: () => agentDir,
+      getContext: () => ({ cwd: root, isProjectTrusted: () => false, sessionManager: testScope } as never),
+      admissions, operations,
+    });
+    h.setEpoch(((await h.request('hello')).result as { epoch: string }).epoch);
+    const operationId = '33333333-3333-4333-8333-333333333333';
+    const delegated = await h.request('delegate', {
+      operationId, goal: 'review', mode: 'foreground',
+      tasks: [{ agent: 'reviewer', task: 'review it', access: 'read' }],
+    });
+    assert.equal(delegated.ok, true, JSON.stringify(delegated.error));
+    const member = (delegated.result as { receipt: { members: Array<{ ref: { runId: string; attemptId: string } }> } }).receipt.members[0];
+    assert.ok(member);
+    while (handles.length === 0) await new Promise((r) => setTimeout(r, 5));
+    handles[0]?.({ output: 'ok', sessionPath: '/tmp/s.jsonl', cleanup: 'confirmed' });
+    const settled = await service.waitExact(member.ref);
+    assert.equal(settled.state, 'succeeded');
+    assert.deepEqual([...starts[0]?.tools ?? []], ['read']);
+    assert.equal(starts[0]?.genericSchema, true);
+    const followed = await h.request('followUp', { runId: member.ref.runId, attemptId: member.ref.attemptId, task: 'again', mode: 'foreground' });
+    assert.equal(followed.ok, true, JSON.stringify(followed.error));
+    const next = followed.result as AgentRun;
+    assert.equal(next.runId, member.ref.runId, 'followUp keeps runId');
+    assert.notEqual(next.attemptId, member.ref.attemptId, 'followUp creates a new attemptId');
+    while (handles.length < 2) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual([...starts[1]?.tools ?? []], ['read'], 'followUp must not regain edit');
+    assert.equal(starts[1]?.genericSchema, true, 'followUp must keep genericSchema');
+    handles[1]?.({ output: 'again', sessionPath: '/tmp/s.jsonl', cleanup: 'confirmed' });
+    const final = await service.waitExact({ runId: next.runId, attemptId: next.attemptId });
+    assert.equal(final.state, 'succeeded');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

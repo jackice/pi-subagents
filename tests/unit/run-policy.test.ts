@@ -56,3 +56,19 @@ test('[P2-3] only brief lock contention is retried for capacity reserve', () => 
   assert.equal(classifyCapacityReserveFailure(new Error('EACCES')), 'fail');
   assert.equal(classifyCapacityReserveFailure(undefined), 'fail');
 });
+
+test('[DR-12] copyRun deep-freezes nested structured results', () => {
+  const run: AgentRun = {
+    runId: 'r', attemptId: 'a', agentId: 'worker', task: 'x', mode: 'background', state: 'succeeded',
+    cwd: '/tmp', tools: ['read'], queuedAt: 1, usage: { completeness: 'complete' }, cleanup: 'confirmed', revision: 1,
+    structured: { verdict: 'fail', nested: { score: 1 } },
+  };
+  const first = copyRun(run);
+  assert.throws(() => {
+    (first.structured as { verdict: string }).verdict = 'pass';
+  }, TypeError);
+  assert.equal((first.structured as { verdict: string }).verdict, 'fail');
+  const second = copyRun(run);
+  assert.equal((second.structured as { verdict: string }).verdict, 'fail');
+  assert.equal(copyRun(second).structured, second.structured, 'frozen payload is reused without copying');
+});

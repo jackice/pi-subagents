@@ -171,8 +171,8 @@ export const H1_CAPABILITIES = Object.freeze({
   genericSchema: true,
   ownerFence: true,
   readOnlyArtifactInput: true,
-  managedWorkspace: false,
-  managedArtifactInput: false,
+  managedWorkspace: true,
+  managedArtifactInput: true,
 });
 
 const ENVELOPE_KEYS: Readonly<Record<string, true>> = { v: true, callId: true, epoch: true, ownerRef: true, controllerToken: true, method: true, params: true };

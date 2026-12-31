@@ -3,21 +3,26 @@
 Candidate independent Pi extension for durable, foreground and background subagent
 delegation.
 
-> Status: **P0–P6 and G0–G6 complete; the documented R2/R3 race is accepted under R2R3-DESIGN-01.** On
-> 2026-11-28 the owner authorized removing `pi-subagents@0.90.0`; the candidate is
-> installed and its `subagent` tool is active. Background runs use detached child
-> processes, terminal runs can resume from native sessions, and a restarted parent
-> can reattach to a live detached runner, follow up, reuse results, and run
-> read-only parallel batches. Real paid smoke tests pass for foreground,
-> detached, resume, reattach, follow-up, reuse, structured output, parallel, and
-> real TUI HUD/Inspector. Also validated deepseek-flash, mixed-model parallel, and
-> real steer/cancel commands, rich tool cards, and a two-pane dashboard.
-> Advanced non-dashboard views remain incomplete.
+> Current candidate: `@jackice/pi-subagents@0.3.18` (see `package.json` and
+> `docs/hardening/release-manifest.json`). Earlier 0.1.2/P0–P6 status notes below
+> are retained as historical evidence only.
 
-## Production state
+## Current capability matrix
+
+| Surface | Current contract |
+|---|---|
+| Model tool | `task` with actions `list`, `run`, `status`, `wait`, `cancel`, `steer`, `resume`, `follow_up`; mutating tasks require an independent worktree/managed workspace; foreground cancellation cancels the exact attempt and waits for settlement |
+| Trusted Facade v2 | `hello`, `listAgents`, `spawn`, `spawnMany`, `delegate`, `getByOperation`, `list`, `inspect`, `wait`, `cancel`, `steer`, `reuse`, `resume`, `followUp`, `reattach`, `confirmCleanup`, `owner.*`, `workspace.*` |
+| Managed workspaces | `workspace.open(operationId, baseOid)` is idempotent per owner+operation and closed is terminal; claims/release/recover/close are owner-authorized; `hello` advertises `managedWorkspace` and `managedArtifactInput` |
+| Execution spec | Each attempt persists effective tools/access/workspace/schema/input roots; `resume`/`follow_up` inherit and may only narrow permissions, keep `runId`, and create a new `attemptId` |
+| Results & cleanup | Result envelopes are strict (identity, nonce, schema re-verification, non-empty success output); only `stopReason=stop` turns succeed; verified cleanup releases capacity, unproven cleanup keeps the slot `unknown` |
+| Observation | HUD/Hub/Transcript use native child sessions; first detached start and reattach expose the same UDS observation stream; historical attempts use a bounded offset index |
+| Release facts | `docs/hardening/release-manifest.json` records candidate version, base commit and Pi/UI baseline; generated performance/evidence files keep their original dates as historical |
+
+## Historical production state (2026-11-28, 0.1.2 era)
 
 - `pi-subagents@0.90.0` was removed from the local agent on 2026-11-28 with explicit user authorization.
-- Production installs `@jackice/pi-subagents@0.1.2` from npm; the old local candidate path has been removed from settings.
+- At that time production installed `@jackice/pi-subagents@0.1.2` from npm (history only; not the current candidate).
 - Backup before removal: `/Users/jackice/.pi/agent/backups/pi-subagents-0.90.0-20261128-121339`.
 - The model tool is `task` (single or bounded batch); background runs detach, resume, follow-up, reuse and reattach. Legacy SDD history is read-only via `/subagents sdd status`; new SDD runs go through Workflow v2.
 - Rollback commands are in `docs/evidence/p0-pack/2026-11-28-production-switch.md`.
@@ -50,24 +55,22 @@ delegation.
 - `/subagents cleanup` requires explicit confirmation, records cleanup for pending/interrupted/unknown launches, and releases a stale controller lease. It does not kill processes or delete evidence.
 - `/subagents status` lists the attempts visible from the current session branch, without modifying them.
 - `/subagents inspect` opens an authorized attempt; use `--attempt` to select a specific historical attempt. `--launch` is the explicit diagnostic view and shows redacted events without result text or tool payloads.
-- `/subagents list` shows configured agents and whether the `subagent` tool is active.
+- `/subagents list` shows configured agents and whether the `task` tool is active.
 - `/subagents dashboard` groups visible runs by delegation and binds cancel (`c`) and steer (`s`) to the selected attempt. Runs/History `Enter` or `t` opens the exact read-only Transcript; `i` opens the full-width Overview. When a managed controller owns the session, the dashboard is read-only. `/subagents history` opens visible terminal run history.
 
 ## Runtime
 
-The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cancel`, `steer`, `resume`, and `follow_up`; `reuse` is facade-only.
+The `task` tool supports `list`, `run`, `status`, `wait`, `cancel`, `steer`, `resume`, and `follow_up`; `reuse` is facade-only. Multi-task batches use `run` with `tasks[]`.
 
-> Build boundary: the 2026-11-28 installed package predates the model-facing action freeze. Rebuild from this source to get the current contract.
-
-- Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2`, `maxQueued=8`, `maxBatch=4`.
+- Foreground waits in-process; background runs in a detached child process over UDS with `maxConcurrent=2`, `maxQueued=8`, `maxBatch=4`. Queued quota and admission commit share one runtime lock.
 - Trusted API `spawn worktree:true` creates an isolated git worktree under a single-writer lease; no automatic merge/cleanup.
 - Agents load from `<agentDir>/agents` and, only when trusted, `<cwd>/.pi/agents`; higher-priority roots override by id.
 - Child sessions get the agent's exact tool allowlist. `<agentDir>/settings.json` `subagents.agentOverrides` applies model/thinking/tools/skills and inheritance flags; `modelProfiles` expands `@name`, and `modelScope` allow lists are enforced before spawn. Required skills are preloaded; optional skills expose metadata/paths and require `read`; global/project context and a skill catalog can be inherited. Project context is only included when the project is trusted. Agents with `bash` are rejected unless the approval gate loads and is verified.
-- Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; every attempt also writes `runs/<runId>/attempts/<attemptId>/run.json`. Completed detached results are adopted after restart; unknown attachments stay read-only instead of becoming terminal.
+- Run snapshots persist to `<agentDir>/subagents/runtime/runs.json`; every attempt also writes `runs/<runId>/attempts/<attemptId>/run.json`. Terminal snapshots are immutable (only cleanup evidence may upgrade); completed detached results are adopted after restart with strict envelope validation; unknown attachments stay read-only instead of becoming terminal.
 - Runs carry session/branch ownership; history/HUD/list/restore filter by owner.
-- `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt.
-- Facade `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`.
-- `parallel` runs up to 4 tasks with atomic admission and input-order results. It rejects agents with `edit`/`write`/`bash`.
+- `follow_up` continues a succeeded run; `resume` continues a failed/cancelled/interrupted run; both reopen the stored native session in a new attempt with inherited (narrowable-only) effective permissions.
+- Facade `reuse` records a new succeeded run from a confirmed source result without starting a session or calling a model; `modelRequests=0`. Reuse validates the admitted schema and workspace content fingerprint (virtual reuse handles cannot be followed up).
+- `run` batches up to 4 tasks with atomic admission and input-order results. It rejects mutating agents without an independent worktree/managed workspace.
 - Facade `spawn` accepts `outputSchema`; final output must be strict JSON and is validated before the run succeeds. The frozen model-facing tool does not accept `outputSchema`.
 - Optional skills are metadata-only and require the `read` tool.
 - A compact HUD shows active runs, states, elapsed time, and last tool; it hides when idle.
@@ -75,7 +78,7 @@ The `subagent` tool supports `list`, `run`, `parallel`, `status`, `wait`, `cance
 - Search highlight style is configurable via `<agentDir>/subagents/settings.json` `ui.highlight`: `inverse` / `bold` / `underline`.
 - Dashboard colors and sort are configurable via `<agentDir>/subagents/settings.json` `ui.dashboard`; `o` cycles sort.
 - Legacy SDD history under `.pi/sdd/<deliveryId>/` is readable for status; no legacy bind/dispatch/reuse entry is executable.
-- Remaining limitations: Gate R2/R3 pre-spawn race is accepted under `R2R3-DESIGN-01`; see `docs/upstream/2026-12-02-pi-pre-spawn-abort.md`.
+- Historical limitation (0.1.2 era): Gate R2/R3 pre-spawn race is accepted under `R2R3-DESIGN-01`; see `docs/upstream/2026-12-02-pi-pre-spawn-abort.md`.
 
 ## Development pack
 

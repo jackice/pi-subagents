@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { RunMode } from '../runtime/subagent-service.ts';
 import { RuntimePaths, type StorageGeneration } from '../runtime/paths.ts';
 import { StorageError, assertNotSymlink, assertSafeId, ensurePrivateDir, readJsonFile, writeOnceFile } from './atomic.ts';
+import { withRuntimeLockRetry } from '../runtime/lock.ts';
 
 /** 单批最大成员数（已签收 4）。 */
 export const MAX_BATCH = 4;
@@ -25,6 +26,7 @@ export interface AdmissionMember {
   inputPaths?: readonly string[];
   /** H3 managed workspace 引用。 */
   workspaceRef?: { readonly workspaceId: string; readonly generation: number };
+  access?: 'read' | 'write';
   /** SDD 节点关联（普通批次缺省）。 */
   nodeId?: string;
   /** 准入时冻结的角色绑定摘要。 */
@@ -73,13 +75,25 @@ export interface AdmissionCorruption {
 export class AdmissionStore {
   readonly dir: string;
   readonly quarantineRoot: string;
+  private readonly agentDir: string;
   private readonly corruptReports: AdmissionCorruption[] = [];
 
   constructor(agentDir: string, generation: StorageGeneration = 'v1') {
     const paths = new RuntimePaths(agentDir, generation);
+    this.agentDir = agentDir;
     this.dir = paths.admissionsDir;
     this.quarantineRoot = paths.quarantineRoot;
     ensurePrivateDir(this.dir);
+  }
+
+  /** 在单一全局锁内原子完成"检查 maxQueued → 提交 admission"，跨进程不再竞争超限。 */
+  commitWithQuota(record: AdmissionRecord, quota: { limit: number; used: () => number }): CommitResult {
+    return withRuntimeLockRetry(this.agentDir, () => {
+      if (quota.used() + record.members.length > quota.limit) {
+        throw new StorageError('subagent queue is full', 'QUEUE_FULL');
+      }
+      return this.commit(record);
+    });
   }
 
   get corrupt(): readonly AdmissionCorruption[] {
@@ -216,6 +230,11 @@ export function validateAdmission(record: AdmissionRecord): void {
     if (typeof member.cwd !== 'string' || !path.isAbsolute(member.cwd)) invalid(`member ${member.index} cwd must be absolute`);
     if (!Array.isArray(member.tools)) invalid(`member ${member.index} tools must be an array`);
     if (member.inputPaths !== undefined && (!Array.isArray(member.inputPaths) || member.inputPaths.some((item) => typeof item !== 'string' || !path.isAbsolute(item)))) invalid(`member ${member.index} inputPaths must be absolute paths`);
+    if (member.access !== undefined && member.access !== 'read' && member.access !== 'write') invalid(`member ${member.index} access must be read or write`);
+    if (member.workspaceRef !== undefined) {
+      if (typeof member.workspaceRef.workspaceId !== 'string' || member.workspaceRef.workspaceId.length === 0) invalid(`member ${member.index} workspaceId is required`);
+      if (!Number.isInteger(member.workspaceRef.generation) || member.workspaceRef.generation < 1) invalid(`member ${member.index} workspace generation must be positive`);
+    }
     if (runIds.has(member.runId)) invalid(`duplicate runId ${member.runId}`);
     runIds.add(member.runId);
   });
@@ -244,7 +263,7 @@ function canonical(record: AdmissionRecord): unknown {
     goal: record.goal,
     mode: record.mode,
     owner: { sessionId: record.owner.sessionId, branchId: record.owner.branchId, parentEntryId: record.owner.parentEntryId, toolCallId: record.owner.toolCallId },
-    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], nodeId: member.nodeId, agentDigest: member.agentDigest })),
+    members: record.members.map((member) => ({ index: member.index, name: member.name, agentId: member.agentId, runId: member.runId, initialAttemptId: member.initialAttemptId, task: member.task, cwd: member.cwd, tools: [...member.tools], inputPaths: member.inputPaths === undefined ? undefined : [...member.inputPaths], workspaceRef: member.workspaceRef, access: member.access, nodeId: member.nodeId, agentDigest: member.agentDigest })),
     createdAt: record.createdAt,
   };
 }

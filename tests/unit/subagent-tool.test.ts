@@ -194,10 +194,10 @@ test('[U17] foreground abort cancels observation without dispatching again', asy
     controller.abort();
     const result = await pending;
     assert.equal(result.isError, true);
-    const receipt = JSON.parse(body(result)) as { items: Array<{ outcome: { kind: string } }> };
-    assert.ok(receipt.items.every((item) => item.outcome.kind === 'wait_cancelled'));
+    const receipt = JSON.parse(body(result)) as { items: Array<{ outcome: { kind: string; result?: { state: string } } }> };
+    assert.ok(receipt.items.every((item) => item.outcome.kind === 'terminal' && item.outcome.result?.state === 'cancelled'));
     assert.equal(env.fake.handles.length, spawned, 'abort 不得重新派发成员');
-    for (const handle of env.fake.handles) handle.finish({ output: 'LATE' });
+    assert.equal(env.fake.controls.length, spawned, '每个前台成员必须收到一次持久取消命令');
   } finally {
     await env.cleanup();
   }
@@ -681,7 +681,7 @@ test('[H2] Task follow_up keeps parent tool permission intersection', async () =
     }, undefined, undefined, env.ctx);
     for (let i = 0; i < 20 && env.fake.handles.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(env.fake.handles.length, 1);
-    env.fake.handles[0]!.finish({ output: 'FIRST_OK' });
+    env.fake.handles[0]!.finish({ output: 'FIRST_OK', sessionPath: '/tmp/first-session.jsonl' });
     const firstResult = await first;
     assert.equal(firstResult.isError, false, body(firstResult));
     const receipt = JSON.parse(body(firstResult)) as { items: Array<{ ref: { runId: string; attemptId: string } }> };
@@ -702,6 +702,101 @@ test('[H2] Task follow_up keeps parent tool permission intersection', async () =
     const secondResult = await followUp;
     assert.equal(secondResult.isError, false, body(secondResult));
     assert.match(body(secondResult), /FOLLOW_OK/u);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[DR-08] pre-aborted Task.run performs zero admission and zero backend start', async () => {
+  const env = await setup();
+  try {
+    const controller = new AbortController();
+    controller.abort();
+    const result = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'worker', task: 'read' }],
+    }, controller.signal, undefined, env.ctx);
+    assert.equal(result.isError, true);
+    assert.match(body(result), /CANCELLED/);
+    assert.equal(env.fake.handles.length, 0);
+    assert.equal(env.service.list().length, 0);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[DR-08] aborting a foreground wait cancels the exact attempt and waits for cleanup', async () => {
+  const env = await setup();
+  try {
+    const controller = new AbortController();
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'worker', task: 'read' }],
+    }, controller.signal, undefined, env.ctx);
+    while (env.service.list()[0]?.state !== 'running') await new Promise((r) => setTimeout(r, 5));
+    controller.abort();
+    const result = await pending;
+    assert.equal(result.isError, true);
+    assert.equal(env.fake.controls.length, 1, 'foreground abort must send one persisted cancel command');
+    const run = env.service.list()[0];
+    assert.equal(run?.state, 'cancelled');
+    assert.match(body(result), /cancelled/);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[DR-08] active managed owner blocks model-task mutation without blocking read-only tasks', async () => {
+  const env = await setup();
+  try {
+    env.owners.open({ ownerRef: 'test-session', operationId: 'op-owner', nonce: 'n-1' });
+    const denied = await env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'writer', task: 'edit' }],
+    }, undefined, undefined, env.ctx);
+    assert.equal(denied.isError, true);
+    assert.match(body(denied), /FORBIDDEN/);
+    assert.equal(env.fake.handles.length, 0);
+    const allowedPending = env.tool.execute(env.toolCallId, {
+      action: 'run', goal: 'g', mode: 'foreground', tasks: [{ agent: 'worker', task: 'read' }],
+    }, undefined, undefined, env.ctx);
+    while (env.fake.handles.length === 0) await new Promise((r) => setTimeout(r, 5));
+    env.fake.handles[0]?.finish({ output: 'ok', cleanup: 'confirmed' });
+    const allowed = await allowedPending;
+    assert.equal(allowed.isError, false, body(allowed));
+    assert.equal(env.fake.handles.length, 1);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('[DR-02] resume inherits the source effective tool/access/schema spec (no silent write grant)', async () => {
+  const env = await setup();
+  try {
+    const writerDef = (await import('../../src/definitions/agents.ts')).loadAgentDefinitions({
+      agentDir: env.dir, cwd: env.workDir, projectTrusted: false, includeBuiltins: true,
+    }).find((agent) => agent.id === 'writer');
+    assert.ok(writerDef);
+    const effective = { ...writerDef, tools: ['read'] as readonly string[] };
+    const created = env.service.create({
+      agent: effective, task: 'first', mode: 'foreground', cwd: env.workDir,
+      sessionId: 'test-session', branchId: 'entry-1',
+      access: 'read', genericSchema: true, inputPaths: ['/tmp/staged-input.txt'],
+    });
+    while (env.fake.handles.length === 0) await new Promise((r) => setTimeout(r, 5));
+    env.fake.handles[0]?.finish({ error: 'failed', sessionPath: '/tmp/session.jsonl', cleanup: 'confirmed' as const });
+    await env.service.wait(created.runId);
+    const pending = env.tool.execute(env.toolCallId, {
+      action: 'resume', runId: created.runId, attemptId: created.attemptId, task: 'again', mode: 'foreground',
+    }, undefined, undefined, env.ctx);
+    while (env.fake.handles.length < 2) await new Promise((r) => setTimeout(r, 5));
+    const resumedInput = env.fake.handles[1]?.input;
+    assert.ok(resumedInput);
+    assert.deepEqual([...resumedInput.agent.tools], ['read'], 'resume must not regain edit from the role definition');
+    assert.equal(resumedInput.genericSchema, true, 'generic schema must be inherited');
+    assert.deepEqual(resumedInput.inputPaths, ['/tmp/staged-input.txt'], 'staged input roots must be inherited');
+    assert.equal(resumedInput.runId, created.runId, 'resume keeps runId and creates a new attempt');
+    assert.notEqual(resumedInput.attemptId, created.attemptId, 'resume derives a new attemptId');
+    env.fake.handles[1]?.finish({ output: 'again', sessionPath: '/tmp/session.jsonl', cleanup: 'confirmed' });
+    const result = await pending;
+    assert.equal(result.isError, false, body(result));
   } finally {
     await env.cleanup();
   }

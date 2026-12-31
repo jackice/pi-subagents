@@ -14,10 +14,16 @@ import type { BackendHandle, BackendInput, BackendResult, ObservationBinding, Ru
 import { mergeModelInfo, normalizeModelInfo, type AttemptModelInfo } from './model-info.ts';
 import { buildReviewEvidence, type ReviewEvidence } from '../integration/review-package.ts';
 import { isReviewRole, reviewVerdictOf } from '../definitions/review-schema.ts';
-import { READ_ONLY_TOOLS, isPathAllowed, pathFromToolInput, readScopeRoots } from './read-scope.ts';
+import { FILE_TOOLS, READ_ONLY_TOOLS, authorizeToolPath, pathFromToolInput, readScopeRoots } from './read-scope.ts';
 import { sdkCheckSchema, sdkInMemorySettings, sdkSessionMessages } from './sdk-compat.ts';
 
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
+/** 标记启动前失败的实际清理结论：调用方只把它当作已验证事实，不推测。 */
+function startupError(error: Error | string, cleanup: 'confirmed' | 'unknown' = 'confirmed'): Error {
+  const base = typeof error === 'string' ? new Error(error) : error;
+  return Object.assign(base, { cleanup });
+}
 
 interface ChildContext {
   ctx: ExtensionContext;
@@ -43,7 +49,7 @@ export class SdkRunBackend implements RunBackend {
 
   async start(input: BackendInput): Promise<BackendHandle> {
     const context = this.contexts.get(input.runId);
-    if (context === undefined) throw new Error('child context not registered');
+    if (context === undefined) throw startupError('child context not registered');
     if (input.mode === 'background') {
       if (this.runnerPath === undefined || this.detachedStarter === undefined) {
         throw new Error('background execution is unavailable: detached runner is missing; refusing to fall back to inline');
@@ -69,7 +75,7 @@ export class SdkRunBackend implements RunBackend {
    */
   async prepareInline(input: BackendInput): Promise<PreparedInline> {
     const context = this.contexts.get(input.runId);
-    if (context === undefined) throw new Error('child context not registered');
+    if (context === undefined) throw startupError('child context not registered');
     const { ctx, agentDir } = context;
     const model = resolveModel(ctx, input.agent);
     const thinkingLevel = resolveThinking(input.agent, ctx);
@@ -92,7 +98,7 @@ export class SdkRunBackend implements RunBackend {
     const extensionPaths = [...(gatePath === undefined ? [] : [gatePath]), ...(input.agent.extensionPaths ?? [])];
     const generic = input.genericSchema === true;
     if (generic && input.agent.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool))) {
-      throw new Error(`generic read-only delegation cannot use tools: ${input.agent.tools.filter((tool) => !READ_ONLY_TOOLS.includes(tool)).join(', ')}`);
+      throw startupError(`generic read-only delegation cannot use tools: ${input.agent.tools.filter((tool) => !READ_ONLY_TOOLS.includes(tool)).join(', ')}`);
     }
     const scopeRoots = generic ? await readScopeRoots([input.cwd, ...(input.inputPaths ?? [])]) : [];
     const workspaceRoots = input.allowedRoots === undefined ? undefined : await readScopeRoots(input.allowedRoots);
@@ -122,17 +128,27 @@ export class SdkRunBackend implements RunBackend {
           const allowed = new Set(input.agent.tools);
           pi.on('tool_call', (event) => {
             if (!allowed.has(event.toolName)) return { block: true, reason: `tool not allowed for this child: ${event.toolName}` };
-            if (generic) {
+            const authorize = (roots: readonly string[], label: string): { block: true; reason: string } | undefined => {
+              if (!FILE_TOOLS.includes(event.toolName)) return undefined;
               const target = pathFromToolInput(event.toolName, event.input);
-              if (target !== undefined && !isPathAllowed(scopeRoots, path.resolve(input.cwd, target))) {
-                return { block: true, reason: `path outside the read-only scope: ${target}` };
-              }
+              const effective = target ?? (READ_ONLY_TOOLS.includes(event.toolName) ? input.cwd : undefined);
+              if (effective === undefined) return { block: true, reason: `${label}: ${event.toolName} requires a path` };
+              const verdict = authorizeToolPath(roots, effective, input.cwd);
+              if (!verdict.ok) return { block: true, reason: `path outside the ${label}: ${verdict.reason}` };
+              if (target !== undefined) Object.assign(event.input, { path: verdict.path });
+              return undefined;
+            };
+            if (generic) {
+              const blocked = authorize(scopeRoots, 'read-only scope');
+              if (blocked !== undefined) return blocked;
             }
             if (workspaceRoots !== undefined) {
-              const target = pathFromToolInput(event.toolName, event.input);
-              if (target !== undefined && !isPathAllowed(workspaceRoots, path.resolve(input.cwd, target))) {
-                return { block: true, reason: `path outside the managed workspace: ${target}` };
-              }
+              // 只读工具还可读取受信输入暂存根；写工具只能落在 managed workspace 内。
+              const roots = READ_ONLY_TOOLS.includes(event.toolName)
+                ? [...new Set([...workspaceRoots, ...(generic ? scopeRoots : []), ...(input.inputPaths ?? [])])]
+                : workspaceRoots;
+              const blocked = authorize(roots, 'managed workspace');
+              if (blocked !== undefined) return blocked;
             }
             return undefined;
           });
@@ -188,30 +204,30 @@ export class SdkRunBackend implements RunBackend {
     const extensionErrors = extensionsResult.errors ?? [];
     if (extensionErrors.length > 0) {
       session.dispose();
-      throw new Error(`child extension load failed: ${extensionErrors.map(formatError).join('; ')}`);
+      throw startupError(`child extension load failed: ${extensionErrors.map(formatError).join('; ')}`);
     }
     if (input.agent.tools.includes('bash') && !extensionsResult.extensions.some((extension) => { try { return realpathSync(extension.path) === realpathSync(gatePath as string); } catch { return false; } })) {
       session.dispose();
-      throw new Error('bash requires the approval gate extension');
+      throw startupError('bash requires the approval gate extension');
     }
     const runtimeErrors: unknown[] = [];
     await session.bindExtensions({ mode: 'print', onError: (error) => { runtimeErrors.push(error); } });
     if (runtimeErrors.length > 0) {
       session.dispose();
-      throw new Error(`child extension runtime failed: ${runtimeErrors.map(formatError).join('; ')}`);
+      throw startupError(`child extension runtime failed: ${runtimeErrors.map(formatError).join('; ')}`);
     }
     const active = session.getActiveToolNames();
     const missing = input.agent.tools.filter((tool) => !active.includes(tool));
     if (missing.length > 0) {
       session.dispose();
-      throw new Error(`child tools unavailable: ${missing.join(', ')}`);
+      throw startupError(`child tools unavailable: ${missing.join(', ')}`);
     }
     try {
       assertToolIsolation({ active, callable: session.getCallableToolNames(), allowlist: new Set(input.agent.tools) });
       assertToolSources(session, new Set(input.agent.tools), extensionPaths);
     } catch (error) {
       session.dispose();
-      throw error;
+      throw startupError(error instanceof Error ? error : String(error));
     }
 
     const baseline = captureMessageBaseline(sdkSessionMessages(session.state));
@@ -238,83 +254,68 @@ export class SdkRunBackend implements RunBackend {
         }
       }
     });
-    const run = (): Promise<BackendResult> => {
-      const { promise, resolve } = Promise.withResolvers<BackendResult>();
-      void (async () => {
+    const produce = async (): Promise<BackendResult> => {
+      try {
+        await session.prompt(input.task, { expandPromptTemplates: false });
+        await session.waitForIdle();
+        const fresh = messagesSince(sdkSessionMessages(session.state), baseline);
         try {
-          await session.prompt(input.task, { expandPromptTemplates: false });
-          await session.waitForIdle();
-          const fresh = messagesSince(sdkSessionMessages(session.state), baseline);
-          try {
-            const observed = observedModelSince(fresh, baseline);
-            if (observed !== undefined) {
-              const key = `${observed.provider ?? ''}/${observed.modelId}`;
-              if (key !== lastObservedKey) {
-                lastObservedKey = key;
-                reportModel({ observed });
-              }
+          const observed = observedModelSince(fresh, baseline);
+          if (observed !== undefined) {
+            const key = `${observed.provider ?? ''}/${observed.modelId}`;
+            if (key !== lastObservedKey) {
+              lastObservedKey = key;
+              reportModel({ observed });
             }
-          } catch { /* 可选模型观测失败不影响结果 */ }
-          const usage = usageSince(fresh);
-          const sessionPath = sessionManager.getSessionFile();
-          const endAnchor = leafId();
-          reportObservation(endAnchor === undefined ? {} : { endAnchor });
-          const freshOutput = finalAssistantSince(sdkSessionMessages(session.state), baseline);
-          const output = freshOutput === undefined ? '' : capOutput(freshOutput);
-          const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }), ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }) };
-          if (abortRequested) {
-            resolve({ ...base, error: 'cancelled' });
-            return;
           }
-          const providerError = lastAssistantError(fresh);
-          if (providerError !== undefined) {
-            resolve({ ...base, error: providerError });
-            return;
-          }
-          const evidenceChange = review === undefined ? undefined : await review.recheck();
-          if (evidenceChange !== undefined) {
-            resolve({ ...base, error: evidenceChange });
-            return;
-          }
-          if (freshOutput === undefined) {
-            resolve({ ...base, error: 'no new assistant message for this execution' });
-            return;
-          }
-          if (output.trim().length === 0) {
-            resolve({ ...base, error: 'assistant produced no text output' });
-            return;
-          }
-          if (input.outputSchema === undefined) {
-            resolve(base);
-            return;
-          }
-          let structured: unknown;
-          try {
-            structured = JSON.parse(output) as unknown;
-          } catch {
-            resolve({ ...base, error: 'structured output is not valid JSON' });
-            return;
-          }
-          if (!sdkCheckSchema(input.outputSchema, structured)) {
-            resolve({ ...base, error: 'structured output does not match schema' });
-            return;
-          }
-          const verdict = generic ? undefined : reviewVerdictOf(structured);
-          resolve({ ...base, structured, ...(verdict === undefined ? {} : { verdict }) });
-        } catch (error) {
-          const sessionPath = sessionManager.getSessionFile();
-          const endAnchor = leafId();
-          reportObservation(endAnchor === undefined ? {} : { endAnchor });
-          resolve({
-            error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
-            ...(sessionPath === undefined ? {} : { sessionPath }),
-            ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }),
-          });
-        } finally {
-          session.dispose();
+        } catch { /* 可选模型观测失败不影响结果 */ }
+        const usage = usageSince(fresh);
+        const sessionPath = sessionManager.getSessionFile();
+        const endAnchor = leafId();
+        reportObservation(endAnchor === undefined ? {} : { endAnchor });
+        const final = finalAssistantOutcome(sdkSessionMessages(session.state), baseline);
+        const freshOutput = final?.text;
+        const output = freshOutput === undefined ? '' : capOutput(freshOutput);
+        const base = { output, usage, ...(sessionPath === undefined ? {} : { sessionPath }), ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }) };
+        if (abortRequested) return { ...base, error: 'cancelled' };
+        const providerError = lastAssistantError(fresh);
+        if (providerError !== undefined) return { ...base, error: providerError };
+        const stopError = final === undefined ? undefined : finalStopError(final);
+        if (stopError !== undefined) return { ...base, error: stopError };
+        const evidenceChange = review === undefined ? undefined : await review.recheck();
+        if (evidenceChange !== undefined) return { ...base, error: evidenceChange };
+        if (freshOutput === undefined) return { ...base, error: 'no new assistant message for this execution' };
+        if (output.trim().length === 0) return { ...base, error: 'assistant produced no text output' };
+        if (input.outputSchema === undefined) return base;
+        let structured: unknown;
+        try {
+          structured = JSON.parse(output) as unknown;
+        } catch {
+          return { ...base, error: 'structured output is not valid JSON' };
         }
-      })();
-      return promise;
+        if (!sdkCheckSchema(input.outputSchema, structured)) return { ...base, error: 'structured output does not match schema' };
+        const verdict = generic ? undefined : reviewVerdictOf(structured);
+        return { ...base, structured, ...(verdict === undefined ? {} : { verdict }) };
+      } catch (error) {
+        const sessionPath = sessionManager.getSessionFile();
+        const endAnchor = leafId();
+        reportObservation(endAnchor === undefined ? {} : { endAnchor });
+        return {
+          error: abortRequested ? 'cancelled' : error instanceof Error ? error.message : String(error),
+          ...(sessionPath === undefined ? {} : { sessionPath }),
+          ...(collectedModelInfo === undefined ? {} : { modelInfo: collectedModelInfo }),
+        };
+      }
+    };
+    const run = async (): Promise<BackendResult> => {
+      const result = await produce();
+      let cleanup: 'confirmed' | 'unknown' = 'confirmed';
+      try {
+        session.dispose();
+      } catch {
+        cleanup = 'unknown';
+      }
+      return { ...result, cleanup };
     };
     return {
       run,
@@ -630,30 +631,59 @@ export function usageSince(messages: readonly unknown[]): RunUsage {
   return result;
 }
 
-/** 本轮新增的最后一条 assistant 文本；没有新增 assistant 返回 undefined。 */
-export function finalAssistantSince(messages: readonly unknown[], baseline: MessageBaseline): string | undefined {
+export interface FinalAssistantOutcome {
+  text: string;
+  stopReason: string | undefined;
+  errorMessage: string | undefined;
+}
+
+/** 本轮新增的最后一条 assistant 消息（含 stopReason/errorMessage，用于成功判定）。 */
+export function finalAssistantOutcome(messages: readonly unknown[], baseline: MessageBaseline): FinalAssistantOutcome | undefined {
   const fresh = messagesSince(messages, baseline);
   for (let index = fresh.length - 1; index >= 0; index -= 1) {
     const raw = fresh[index];
     if (raw === null || typeof raw !== 'object') continue;
-    const message = raw as { role?: unknown; content?: unknown };
+    const message = raw as { role?: unknown; content?: unknown; stopReason?: unknown; errorMessage?: unknown };
     if (message.role !== 'assistant') continue;
     const content = Array.isArray(message.content) ? message.content : [];
-    return content
-      .filter((block): block is { type?: unknown; text?: unknown } => block !== null && typeof block === 'object' && (block as { type?: unknown }).type === 'text')
-      .map((block) => typeof block.text === 'string' ? block.text : '')
-      .join('');
+    return {
+      text: content
+        .filter((block): block is { type?: unknown; text?: unknown } => block !== null && typeof block === 'object' && (block as { type?: unknown }).type === 'text')
+        .map((block) => typeof block.text === 'string' ? block.text : '')
+        .join(''),
+      stopReason: typeof message.stopReason === 'string' ? message.stopReason : undefined,
+      errorMessage: typeof message.errorMessage === 'string' && message.errorMessage.length > 0 ? message.errorMessage : undefined,
+    };
   }
   return undefined;
 }
 
+/** 只有正常结束（stop）的一轮才可以成为成功结果；其它结束态都不得正常结算。 */
+export function finalStopError(final: FinalAssistantOutcome): string | undefined {
+  if (final.stopReason === 'stop') return undefined;
+  if (final.stopReason === 'error') return final.errorMessage ?? 'provider error';
+  if (final.stopReason === 'aborted') return 'assistant turn was aborted';
+  if (final.stopReason === 'length') return 'assistant output was truncated (stopReason=length)';
+  if (final.stopReason === 'deferred') return 'assistant turn was deferred (stopReason=deferred)';
+  if (final.stopReason === 'toolUse') return 'assistant turn ended without a final answer (stopReason=toolUse)';
+  return `assistant turn did not finish normally (stopReason=${final.stopReason ?? 'missing'})`;
+}
+
+/** 本轮新增的最后一条 assistant 文本；没有新增 assistant 返回 undefined。 */
+export function finalAssistantSince(messages: readonly unknown[], baseline: MessageBaseline): string | undefined {
+  return finalAssistantOutcome(messages, baseline)?.text;
+}
+
 const MAX_OUTPUT_BYTES = 64 * 1024;
 
-/** 输出上限：超限显式截断并标注，不静默丢内容。 */
+/** 输出上限：超限显式截断并标注，不静默丢内容；总字节数不超过声明上限。 */
 export function capOutput(text: string): string {
-  const bytes = Buffer.byteLength(text, 'utf8');
-  if (bytes <= MAX_OUTPUT_BYTES) return text;
-  let end = text.length;
-  while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > MAX_OUTPUT_BYTES) end -= 1;
-  return `${text.slice(0, end)}\n… (truncated at ${MAX_OUTPUT_BYTES} bytes)`;
+  const buffer = Buffer.from(text, 'utf8');
+  if (buffer.length <= MAX_OUTPUT_BYTES) return text;
+  const suffix = `\n… (truncated at ${MAX_OUTPUT_BYTES} bytes)`;
+  const suffixBytes = Buffer.byteLength(suffix, 'utf8');
+  let end = Math.max(0, MAX_OUTPUT_BYTES - suffixBytes);
+  // 回退到 UTF-8 字符边界，避免截断多字节序列
+  while (end > 0 && (buffer[end]! & 0xc0) === 0x80) end -= 1;
+  return `${buffer.subarray(0, end).toString('utf8')}${suffix}`;
 }

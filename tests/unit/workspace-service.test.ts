@@ -110,3 +110,35 @@ test('[H3-02] read-only runs may share a workspace but unknown cleanup keeps its
     env.cleanup();
   }
 });
+
+test('[DR-03b] reattached managed run releases its claim after confirmed cleanup', async () => {
+  const env = repo();
+  const agentDir = mkdtempSync(path.join(tmpdir(), 'ws-service-reattach-'));
+  try {
+    const workspaces = new ManagedWorkspaces({ agentDir, repoRoot: env.dir });
+    const { record } = workspaces.open({ operationId: 'ws-1', ownerRef: 'session-1', baseOid: env.baseOid });
+    const ref = { workspaceId: record.workspaceId, generation: record.generation };
+    const claim = workspaces.acquireAccess({ operationId: 'run-1-att-1-workspace', ref, access: 'write', ownerRef: 'session-1', controllerGeneration: 1, subjectRef: 'run-1/att-1' });
+    const service = new SubagentService({ backend: new FakeBackend(), workspaces });
+    const { promise, resolve } = Promise.withResolvers<BackendResult>();
+    const ok = service.reattach({
+      runId: 'run-1', attemptId: 'att-1', agentId: 'writer', task: 't', mode: 'background', state: 'running',
+      cwd: record.canonicalRoot, tools: ['read', 'edit'], queuedAt: 1, usage: { completeness: 'unknown' }, cleanup: 'pending', revision: 1,
+      sessionId: 'session-1', branchId: 'leaf', workspaceRef: ref, workspaceClaimRef: claim.claim.claimRef,
+    }, { steer: async () => undefined, abort: async () => undefined, result: promise });
+    assert.equal(ok, true);
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 1);
+    resolve({ output: 'ok', cleanup: 'confirmed' });
+    const settled = await service.wait('run-1');
+    assert.equal(settled.state, 'succeeded');
+    assert.equal(settled.cleanup, 'confirmed');
+    for (let i = 0; i < 50 && workspaces.inspect(ref, 'session-1').claims.some((entry) => entry.state === 'active'); i += 1) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(workspaces.inspect(ref, 'session-1').claims.filter((entry) => entry.state === 'active').length, 0);
+    await service.dispose();
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+    env.cleanup();
+  }
+});

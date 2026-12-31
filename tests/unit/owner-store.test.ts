@@ -95,3 +95,39 @@ test('offlineClose closes an active owner without a token and is idempotent', as
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('[DR-04] released owner cannot be revived by replaying the original open', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-replay-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    store.release({ ownerRef: 'session-1', token: first.token as string });
+    assert.throws(() => open(store), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_RELEASED');
+    assert.equal(store.read('session-1')?.state, 'released');
+    assert.equal(store.authenticate('session-1', first.token as string), false);
+    const acquired = store.acquire({ ownerRef: 'session-1', operationId: 'op-acquire', nonce: 'nonce-9' });
+    assert.equal(acquired.record.generation, 2);
+    // 旧 open 重放不得轮换/覆盖新控制者
+    const replay = open(store);
+    assert.equal(replay.token, undefined);
+    assert.equal(replay.record.generation, 2);
+    assert.equal(store.authenticate('session-1', acquired.token as string), true);
+    assert.equal(store.read('session-1')?.nonce, 'nonce-9');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('[DR-04] closed owner cannot be reopened', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'owner-closed-'));
+  try {
+    const store = new OwnerStore(dir);
+    const first = open(store);
+    store.release({ ownerRef: 'session-1', token: first.token as string });
+    store.close({ ownerRef: 'session-1', token: first.token as string });
+    assert.throws(() => open(store), (error: unknown) => error instanceof OwnerError && error.code === 'OWNER_CLOSED');
+    assert.equal(store.read('session-1')?.state, 'closed');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

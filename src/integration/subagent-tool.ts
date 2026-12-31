@@ -2,7 +2,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { defineTool, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { agentDigest, findAgentDefinition, loadAgentDefinitions, resolveSkillManifest, type AgentDefinition } from '../definitions/agents.ts';
-import { SubagentRuntimeError, type AgentRun, type RunUsage, type SubagentService } from '../runtime/subagent-service.ts';
+import { SubagentRuntimeError, isMutatingAgent, type AgentRun, type RunUsage, type SubagentService } from '../runtime/subagent-service.ts';
+import { READ_ONLY_TOOLS } from '../runtime/read-scope.ts';
 import { mergeModelInfo, type AttemptModelInfo } from '../runtime/model-info.ts';
 import type { SdkRunBackend } from '../runtime/sdk-backend.ts';
 import { resolveModelForDetached, resolveThinkingForDetached } from '../runtime/sdk-backend.ts';
@@ -109,15 +110,41 @@ function originOf(ctx: { sessionManager?: ExtensionToolContext['sessionManager']
 }
 
 function isMutating(agent: AgentDefinition): boolean {
-  return agent.tools.includes('edit') || agent.tools.includes('write') || agent.tools.includes('bash');
+  return isMutatingAgent(agent);
 }
 
-function needsWorktree(items: ReadonlyArray<{ agent: AgentDefinition }>, mode: string): string | undefined {
+function needsWorktree(items: ReadonlyArray<{ agent: AgentDefinition; workspaceRef?: { workspaceId: string; generation: number } | undefined }>, mode: string): string | undefined {
   const mutating = items.filter((item) => isMutating(item.agent));
   if (mutating.length === 0) return undefined;
-  if (mode === 'background') return 'background mutating tasks require an authorized independent worktree (trusted SDD path)';
-  if (items.length > 1) return 'mutating tasks cannot run in a read-only batch; run a single foreground task';
+  const independent = mutating.every((item) => item.workspaceRef !== undefined);
+  if (mode === 'background' && !independent) return 'background mutating tasks require an authorized independent worktree (trusted SDD path)';
+  if (items.length > 1 && !independent) return 'mutating tasks cannot run in a read-only batch; run a single foreground task';
   return undefined;
+}
+
+/** 续跑只继承源 attempt 的有效权限并允许收窄，绝不由当前角色重新扩大能力。 */
+function narrowToEffectiveSpec(agent: AgentDefinition, previous: Pick<AgentRun, 'tools' | 'access' | 'extensions' | 'extensionPaths'>): AgentDefinition {
+  const priorAccess = previous.access ?? (previous.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool)) ? 'write' : 'read');
+  const allowed = new Set(previous.tools);
+  const tools = agent.tools.filter((tool) => allowed.has(tool) && (priorAccess === 'write' || READ_ONLY_TOOLS.includes(tool)));
+  return {
+    ...agent,
+    tools,
+    extensions: previous.extensions === undefined ? [] : [...previous.extensions],
+    extensionPaths: previous.extensionPaths === undefined ? [] : [...previous.extensionPaths],
+  };
+}
+
+/** 前台等待被取消时：持久登记取消命令并等待精确 attempt 终止，不让 writer 继续修改共享 cwd。 */
+async function cancelForeground(deps: SubagentToolDeps, ownerRef: string, refs: ReadonlyArray<{ runId: string; attemptId: string }>): Promise<void> {
+  for (const ref of refs) {
+    const current = deps.service.get(ref.runId);
+    if (current === undefined || current.attemptId !== ref.attemptId) continue;
+    if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(current.state)) continue;
+    const commandId = uuidV5(TASK_NAMESPACE, canonicalJson(['task-foreground-cancel', ownerRef, ref.runId, ref.attemptId]));
+    await dispatchAttemptControl({ service: deps.service, controls: deps.controls, ownerRef }, { commandId, ref, kind: 'cancel' });
+  }
+  await Promise.all(refs.map((ref) => waitFor(deps.service, ref).catch(() => ({ kind: 'unavailable' as const, reason: 'CANCEL_SETTLE_FAILED' }))));
 }
 
 function receiptText(receipt: TaskReceipt): string {
@@ -294,26 +321,41 @@ export function createTaskTool(deps: SubagentToolDeps) {
             }
             return text(formatRun(live), live);
           }
+          if (signal?.aborted === true) return errorText('CANCELLED: task aborted before admission');
           const previous = resolveControlTarget(scope, validated.ref, (id) => deps.service.get(id));
           if (previous.cleanup !== 'confirmed') return errorText('RESUME_UNSAFE: cleanup is not confirmed for the source attempt');
           const allowed = validated.kind === 'follow_up' ? ['succeeded'] : ['failed', 'cancelled', 'interrupted'];
+          if (validated.kind === 'follow_up' && previous.reuseKey !== undefined) return errorText('INVALID_STATE: reused result handle cannot be followed up');
           if (!allowed.includes(previous.state)) return errorText(`run is not ${validated.kind === 'follow_up' ? 'follow-up-able' : 'resumable'} in state ${previous.state}`);
+          if (previous.sessionPath === undefined) return errorText('NO_SESSION: source attempt has no resumable session');
           const rawAgent = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
           if (rawAgent === undefined) return errorText(`agent not found: ${previous.agentId}`);
           const parentTools = parentToolSet(ctx);
-          const agent = constrainAgentTools(rawAgent, parentTools);
-          if (parentTools !== undefined && agent.tools.length === 0) return errorText(`FORBIDDEN: parent permissions expose no tools for agent ${rawAgent.id}`);
+          const baseAgent = constrainAgentTools(rawAgent, parentTools);
+          const agent = narrowToEffectiveSpec(baseAgent, previous);
+          if (agent.tools.length === 0) return errorText(`FORBIDDEN: inherited permissions expose no tools for agent ${rawAgent.id}`);
+          const priorAccess = previous.access ?? (previous.tools.some((tool) => !READ_ONLY_TOOLS.includes(tool)) ? 'write' : 'read');
           const mode = validated.mode ?? previous.mode;
           const requestId = deriveRequestId(origin, validated.kind, -1);
           const delegationId = deriveDelegationId(origin, validated.kind);
           const requestDigest = digestOf({
             action: validated.kind, runId: previous.runId, sourceAttempt: previous.attemptId, task: validated.task, mode,
+            access: priorAccess, tools: [...previous.tools].sort(),
+            workspace: previous.workspaceRef ?? null, schema: previous.outputSchema ?? null,
             worktree: previous.worktreePath ?? null, sessionPath: previous.sessionPath ?? null,
           });
+          const revalidateAgent = (): string => {
+            const latest = findAgentDefinition(loadDefinitions(ctx), previous.agentId);
+            if (latest === undefined) throw new Error(`agent not found: ${previous.agentId}`);
+            const inherited = narrowToEffectiveSpec(constrainAgentTools(latest, parentTools), previous);
+            return agentDigest(inherited, resolveSkillManifest({ agentDir: agentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted(), agent: inherited }));
+          };
+          const ownerGeneration = deps.owners?.read(origin.ownerSessionId)?.generation;
           const admitted = deps.service.admitBatch({
             delegationId, requestId, requestDigest,
             goal: `${validated.kind} ${previous.runId}`.slice(0, 1024),
             mode,
+            genericSchema: previous.genericSchema === true,
             owner: {
               ...owner,
               parentEntryId: origin.parentAssistantEntryId,
@@ -325,14 +367,23 @@ export function createTaskTool(deps: SubagentToolDeps) {
               mode,
               cwd: previous.cwd,
               runId: previous.runId,
-              ...bindingInfo(ctx, agent, parentTools),
+              access: priorAccess,
+              ...(ownerGeneration === undefined ? {} : { ownerGeneration }),
+              extensions: agent.extensions ?? [],
+              extensionPaths: agent.extensionPaths ?? [],
+              agentDigest: revalidateAgent(),
+              revalidateAgent,
               ...owner,
               ...(previous.sessionPath === undefined ? {} : { sessionPath: previous.sessionPath }),
+              ...(previous.workspaceRef === undefined ? {} : { workspaceRef: previous.workspaceRef }),
+              ...(previous.genericSchema === true ? { genericSchema: true } : {}),
+              ...(previous.inputPaths === undefined ? {} : { inputPaths: previous.inputPaths }),
               ...(previous.worktreePath === undefined ? {} : { worktreePath: previous.worktreePath }),
               ...(previous.worktreeLease === undefined ? {} : { worktreeLease: previous.worktreeLease }),
               ...(previous.worktreeRoot === undefined ? {} : { worktreeRoot: previous.worktreeRoot }),
               parentRunId: previous.runId,
               reusedFrom: { runId: previous.runId, attemptId: previous.attemptId },
+              ...(previous.outputSchema === undefined ? {} : { outputSchema: previous.outputSchema }),
             }],
           }, (run) => deps.sdk.register(run.runId, ctx, agentDir()));
           const created = admitted.runs[0] as AgentRun;
@@ -348,7 +399,11 @@ export function createTaskTool(deps: SubagentToolDeps) {
             });
             try {
               const outcome = await waitFor(deps.service, refOf(created), signal);
-              return outcome.kind === 'terminal' ? visibleTerminalText(deps, ctx, outcome.result) : errorText(outcome.kind === 'unavailable' ? `UNAVAILABLE: ${outcome.reason}` : 'WAIT_CANCELLED: observation aborted');
+              if (outcome.kind === 'terminal') return visibleTerminalText(deps, ctx, outcome.result);
+              if (outcome.kind === 'unavailable') return errorText(`UNAVAILABLE: ${outcome.reason}`);
+              await cancelForeground(deps, owner.sessionId ?? origin.ownerSessionId, [refOf(created)]);
+              const settled = await waitFor(deps.service, refOf(created));
+              return settled.kind === 'terminal' ? visibleTerminalText(deps, ctx, settled.result) : errorText('WAIT_CANCELLED: foreground attempt did not settle after cancel');
             } finally {
               unsubscribe();
             }
@@ -402,6 +457,7 @@ async function runBatch(
   signal: AbortSignal | undefined,
   onUpdate: ((result: ReturnType<typeof text>) => void) | undefined,
 ) {
+  if (signal?.aborted === true) return errorText('CANCELLED: task aborted before admission');
   const resolved = originOf(ctx, toolCallId);
   if (!('origin' in resolved)) return errorText(`IDENTITY_UNAVAILABLE: ${resolved.reason}; mutating task dispatch requires a persisted assistant tool call`);
   const origin = resolved.origin;
@@ -425,8 +481,12 @@ async function runBatch(
     } catch { /* invalid env is ignored; normal worktree rules still apply */ }
   }
   // 普通模型调用没有任意 worktree 入口。
-  const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent })), validated.mode);
+  const worktreeError = needsWorktree(resolvedItems.map((entry) => ({ agent: entry.agent, ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }) })), validated.mode);
   if (worktreeError !== undefined) return errorText(`WORKTREE_REQUIRED: ${worktreeError}`);
+  const ownerRecord = deps.owners?.read(origin.ownerSessionId);
+  if (ownerRecord?.state === 'active' && resolvedItems.some((entry) => isMutating(entry.agent))) {
+    return errorText('FORBIDDEN: active owner requires the trusted Facade controller token for mutating tasks');
+  }
   const delegationId = deriveDelegationId(origin, 'run');
   const requestId = deriveRequestId(origin, 'run', -1);
   const requestDigest = digestOf({ action: 'run', goal: validated.goal, mode: validated.mode, items: validated.items.map((item) => ({ agent: item.agent, task: item.task, name: item.name ?? null })) });
@@ -456,6 +516,10 @@ async function runBatch(
         task: entry.item.task,
         mode: validated.mode,
         cwd: validatedWorkspaceRef === undefined ? ctx.cwd : (deps.service.workspaceRoot?.(validatedWorkspaceRef) ?? ctx.cwd),
+        access: isMutating(entry.agent) ? 'write' as const : 'read' as const,
+        ...(ownerRecord?.generation === undefined ? {} : { ownerGeneration: ownerRecord.generation }),
+        extensions: entry.agent.extensions ?? [],
+        extensionPaths: entry.agent.extensionPaths ?? [],
         ...bindingInfo(ctx, entry.agent, parentTools),
         ...(entry.item.name === undefined ? {} : { name: entry.item.name }),
         ...(validatedWorkspaceRef === undefined ? {} : { workspaceRef: validatedWorkspaceRef }),
@@ -514,6 +578,13 @@ async function runBatch(
     )));
   } finally {
     unsubscribe();
+  }
+  if (outcomes.some((outcome) => outcome.kind === 'wait_cancelled')) {
+    const unresolved = receipt.items.filter((entry, index) => outcomes[index]?.kind === 'wait_cancelled');
+    await cancelForeground(deps, origin.ownerSessionId, unresolved.map((entry) => entry.ref));
+    const settled = await Promise.all(unresolved.map((entry) => waitFor(deps.service, entry.ref)));
+    let cursor = 0;
+    outcomes = outcomes.map((outcome) => outcome.kind === 'wait_cancelled' ? (settled[cursor++] ?? outcome) : outcome);
   }
   let failed = false;
   for (const [index, outcome] of outcomes.entries()) {

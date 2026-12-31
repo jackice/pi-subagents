@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { randomUUID, createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { sdkCheckSchema } from './sdk-compat.ts';
 import path from 'node:path';
 import type { AgentDefinition } from '../definitions/agents.ts';
 import { classifyCapacityReserveFailure, type GlobalCapacity, type Reservation } from './capacity.ts';
@@ -120,6 +122,13 @@ export interface AgentRun {
   worktreeRoot?: string | undefined;
   workspaceRef?: WorkspaceRef | undefined;
   workspaceClaimRef?: string | undefined;
+  /** 有效权限（只在准入时计算/继承，续跑不得扩大）。 */
+  access?: 'read' | 'write' | undefined;
+  /** 准入时 owner 控制世代；workspace claim 绑定真实 generation。 */
+  ownerGeneration?: number | undefined;
+  /** 有效扩展声明（续跑继承，避免重新解析获得新扩展）。 */
+  extensions?: readonly string[] | undefined;
+  extensionPaths?: readonly string[] | undefined;
   reusedFrom?: { runId: string | undefined; attemptId: string } | undefined;
   /** SDD 节点身份（仅受信 delivery 绑定使用）。 */
   nodeId?: string | undefined;
@@ -133,6 +142,8 @@ export interface AgentRun {
   verdict?: 'pass' | 'fail' | 'blocked' | undefined;
   /** 复用审计：源 attempt 与任务/schema/agent/node 摘要的稳定指纹。 */
   reuseKey?: string | undefined;
+  /** 终态时记录的工作区内容指纹；复用前必须重新核对。 */
+  workspaceFingerprint?: string | undefined;
   usage: RunUsage;
   cleanup: RunCleanup;
   revision: number;
@@ -150,6 +161,31 @@ export interface BackendResult {
   modelInfo?: AttemptModelInfo | undefined;
   /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
   observation?: ObservationBinding | undefined;
+  /** 后端验证过的资源清理结论；缺省表示无法证明（unknown）。 */
+  cleanup?: 'confirmed' | 'unknown' | undefined;
+}
+
+/** 计算工作区内容指纹：HEAD + diff + 未跟踪文件内容；不可验证返回 undefined。 */
+function workspaceContentFingerprint(root: string): string | undefined {
+  try {
+    const git = (args: readonly string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const head = git(['rev-parse', 'HEAD']).trim();
+    const diff = git(['diff', '--binary', 'HEAD']);
+    const untracked = git(['ls-files', '--others', '--exclude-standard', '--full-name']).split('\n').filter((line) => line.length > 0).sort();
+    const untrackedHashes = untracked.map((file) => {
+      const bytes = readFileSync(path.join(root, file));
+      return `${file}:${createHash('sha256').update(bytes).digest('hex')}`;
+    });
+    return digestOf({ head, diff, untrackedHashes });
+  } catch {
+    return undefined;
+  }
+}
+
+function cleanupFromError(error: unknown): 'confirmed' | 'unknown' | undefined {
+  if (error === null || typeof error !== 'object' || !('cleanup' in error)) return undefined;
+  const value = error.cleanup;
+  return value === 'confirmed' || value === 'unknown' ? value : undefined;
 }
 
 export type AttemptControlCommand = { commandId: string } & ({ kind: 'cancel' } | { kind: 'steer'; message: string });
@@ -215,6 +251,10 @@ export interface RunInput {
   worktreeLease?: string | undefined;
   worktreeRoot?: string | undefined;
   workspaceRef?: WorkspaceRef | undefined;
+  access?: 'read' | 'write' | undefined;
+  ownerGeneration?: number | undefined;
+  extensions?: readonly string[] | undefined;
+  extensionPaths?: readonly string[] | undefined;
   sessionPath?: string | undefined;
   /** 可选观测绑定：允许运行中按精确 Attempt 读取原生 Session。 */
   observation?: ObservationBinding | undefined;
@@ -247,15 +287,18 @@ export function isMutatingAgent(agent: AgentDefinition): boolean {
  * - 单条前台变更任务允许在父 cwd（父阻塞）
  * - worktree 路径必须绝对、存在、是目录、非 symlink，且成员之间不重复
  */
-export function assertWorkspacePolicy(items: ReadonlyArray<{ agent: AgentDefinition; mode: RunMode; worktreePath?: string | undefined }>): void {
+export function assertWorkspacePolicy(items: ReadonlyArray<{ agent: AgentDefinition; mode: RunMode; worktreePath?: string | undefined; workspaceRef?: WorkspaceRef | undefined }>): void {
   const mutating = items.filter((item) => isMutatingAgent(item.agent));
   if (mutating.length === 0) return;
+  // 已验证的 managed workspaceRef 与 worktree 同为独立工作区证据；互斥由 claim 保证。
   for (const item of mutating) {
-    if (item.mode === 'background' && item.worktreePath === undefined) {
-      throw new SubagentRuntimeError('WORKTREE_REQUIRED: background mutating tasks require an independent worktree', 'WORKTREE_REQUIRED');
-    }
-    if (items.length > 1 && item.worktreePath === undefined) {
-      throw new SubagentRuntimeError('WORKTREE_REQUIRED: mutating tasks cannot run in a batch on the parent cwd', 'WORKTREE_REQUIRED');
+    if (item.worktreePath === undefined && item.workspaceRef === undefined) {
+      if (item.mode === 'background') {
+        throw new SubagentRuntimeError('WORKTREE_REQUIRED: background mutating tasks require an independent worktree', 'WORKTREE_REQUIRED');
+      }
+      if (items.length > 1) {
+        throw new SubagentRuntimeError('WORKTREE_REQUIRED: mutating tasks cannot run in a batch on the parent cwd', 'WORKTREE_REQUIRED');
+      }
     }
   }
   const paths = mutating.map((item) => item.worktreePath).filter((value): value is string => value !== undefined);
@@ -432,7 +475,7 @@ export class SubagentService {
   }
 
   create(input: RunInput, onCreate?: (run: AgentRun) => void): AgentRun {
-    assertWorkspacePolicy([{ agent: input.agent, mode: input.mode, ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }) }]);
+    assertWorkspacePolicy([{ agent: input.agent, mode: input.mode, ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }), ...(input.workspaceRef === undefined ? {} : { workspaceRef: input.workspaceRef }) }]);
     if (this.queuedTotal() + 1 > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const run = this.buildRun(input);
     const { promise, resolve, reject } = Promise.withResolvers<AgentRun>();
@@ -490,7 +533,10 @@ export class SubagentService {
       }
     }
     if (this.admissions !== undefined) {
-      const existing = this.admissions.findByRequest(request.requestId)[0];
+      const requestOwnerSession = request.owner?.sessionId;
+    const existing = this.admissions.findByRequest(request.requestId).find((record) => (
+      requestOwnerSession === undefined || record.owner.sessionId === undefined || record.owner.sessionId === requestOwnerSession
+    ));
       if (existing !== undefined) {
         if (existing.requestDigest !== request.requestDigest) {
           throw new SubagentRuntimeError('ADMISSION_CONFLICT: same requestId with a different request digest', 'PERSISTENCE_FAILED', 'ADMISSION_CONFLICT');
@@ -506,30 +552,34 @@ export class SubagentService {
         return { admission: existing, runs: this.replayAdmission(existing), created: false };
       }
     }
-    assertWorkspacePolicy(request.items.map((item) => ({ agent: item.agent, mode: item.mode, ...(item.worktreePath === undefined ? {} : { worktreePath: item.worktreePath }) })));
+    assertWorkspacePolicy(request.items.map((item) => ({ agent: item.agent, mode: item.mode, ...(item.worktreePath === undefined ? {} : { worktreePath: item.worktreePath }), ...(item.workspaceRef === undefined ? {} : { workspaceRef: item.workspaceRef }) })));
     if (this.queuedTotal() + request.items.length > this.maxQueued) throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
     const refs = operationEnabled && operationId !== undefined
       ? this.deriveOperationRefs(ownerRef, operationId, request.items.length)
       : undefined;
     const genericSchema = request.genericSchema ?? (request.operationId !== undefined && request.items.every((item) => !isMutatingAgent(item.agent)));
-    const runs = request.items.map((item, index) => this.buildRun({
-      ...item,
-      ...(genericSchema ? { genericSchema: true } : {}),
-      ...(request.inputPaths === undefined ? {} : { inputPaths: request.inputPaths }),
-      ...(refs?.[index] === undefined ? {} : { runId: refs[index].runId, attemptId: refs[index].attemptId }),
-    }));
-    if (genericSchema) {
-      for (const [index, run] of runs.entries()) {
-        const inputs = request.items[index]?.inputs ?? request.inputs ?? [];
-        if (inputs.length === 0) continue;
-        if (this.agentDir === undefined) throw new SubagentRuntimeError('PERSISTENCE_FAILED: input staging requires agentDir', 'PERSISTENCE_FAILED', 'INPUT_STAGING_UNAVAILABLE');
-        try {
-          const staged = stageInputs({ agentDir: this.agentDir, runId: run.runId, attemptId: run.attemptId, allowedRoot: request.inputRoots !== undefined && request.inputRoots.length > 0 ? request.inputRoots : run.cwd, inputs });
-          if (staged.length > 0) run.inputPaths = staged.map((item) => item.staged);
-        } catch (error) {
-          if (error instanceof InputStagingError) throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error.message}`, 'PERSISTENCE_FAILED', error.code);
-          throw error;
-        }
+    const runs = request.items.map((item, index) => {
+      const ref = refs?.[index];
+      return this.buildRun({
+        ...item,
+        ...(item.sessionId === undefined && request.owner?.sessionId !== undefined ? { sessionId: request.owner.sessionId } : {}),
+        ...(item.branchId === undefined && request.owner?.branchId !== undefined ? { branchId: request.owner.branchId } : {}),
+        ...(genericSchema ? { genericSchema: true } : {}),
+        ...(request.inputPaths === undefined ? {} : { inputPaths: request.inputPaths }),
+        // 续跑保留源 runId，只由本次 operation 派生新的 attemptId。
+        ...(ref === undefined ? {} : { runId: item.runId ?? ref.runId, attemptId: item.attemptId ?? ref.attemptId }),
+      });
+    });
+    for (const [index, run] of runs.entries()) {
+      const inputs = request.items[index]?.inputs ?? request.inputs ?? [];
+      if (inputs.length === 0) continue;
+      if (this.agentDir === undefined) throw new SubagentRuntimeError('PERSISTENCE_FAILED: input staging requires agentDir', 'PERSISTENCE_FAILED', 'INPUT_STAGING_UNAVAILABLE');
+      try {
+        const staged = stageInputs({ agentDir: this.agentDir, runId: run.runId, attemptId: run.attemptId, allowedRoot: request.inputRoots !== undefined && request.inputRoots.length > 0 ? request.inputRoots : run.cwd, inputs });
+        if (staged.length > 0) run.inputPaths = staged.map((item) => item.staged);
+      } catch (error) {
+        if (error instanceof InputStagingError) throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error.message}`, 'PERSISTENCE_FAILED', error.code);
+        throw error;
       }
     }
     const resolvedDigest = digestOf({
@@ -583,6 +633,7 @@ export class SubagentService {
         tools: [...run.tools],
         ...(run.inputPaths === undefined ? {} : { inputPaths: [...run.inputPaths] }),
         ...(run.workspaceRef === undefined ? {} : { workspaceRef: run.workspaceRef }),
+        ...(run.access === undefined ? {} : { access: run.access }),
         ...(request.items[index]?.name === undefined ? {} : { name: request.items[index]?.name as string }),
         ...(request.items[index]?.nodeId === undefined ? {} : { nodeId: request.items[index]?.nodeId as string }),
         ...(request.items[index]?.agentDigest === undefined ? {} : { agentDigest: request.items[index]?.agentDigest as string }),
@@ -604,8 +655,9 @@ export class SubagentService {
     let committedAdmission: CommitResult | undefined;
     if (this.admissions !== undefined) {
       try {
-        committedAdmission = this.admissions.commit(record);
+        committedAdmission = this.admissions.commitWithQuota(record, { limit: this.maxQueued, used: () => this.queuedTotal() });
       } catch (error) {
+        if (error instanceof StorageError && error.code === 'QUEUE_FULL') throw new SubagentRuntimeError('subagent queue is full', 'QUEUE_FULL');
         const causeCode = error instanceof StorageError || error instanceof SubagentRuntimeError ? (error as { code?: string }).code : undefined;
         throw new SubagentRuntimeError(`PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'PERSISTENCE_FAILED', causeCode);
       }
@@ -686,6 +738,7 @@ export class SubagentService {
       tools: [...member.tools],
       ...(member.inputPaths === undefined ? {} : { inputPaths: [...member.inputPaths] }),
       ...(member.workspaceRef === undefined ? {} : { workspaceRef: member.workspaceRef }),
+      ...(member.access === undefined ? {} : { access: member.access }),
       queuedAt: admission.createdAt,
       endedAt: admission.createdAt,
       availability: 'unknown',
@@ -776,14 +829,20 @@ export class SubagentService {
   }
 
   private applyRemoteEvent(job: Job, event: unknown): void {
+    if (this.isTerminal(job)) return;
     if (event === null || typeof event !== 'object' || !('type' in event)) return;
-    const type = (event as { type?: unknown }).type;
-    if ((type === 'tool_start' || type === 'tool_end') && typeof (event as { toolName?: unknown }).toolName === 'string') {
-      job.run.lastTool = (event as unknown as { toolName: string }).toolName;
+    const type = 'type' in event ? event.type : undefined;
+    if ((type === 'tool_start' || type === 'tool_end') && 'toolName' in event && typeof event.toolName === 'string') {
+      job.run.lastTool = event.toolName;
     } else if (type === 'state' || type === 'snapshot') {
-      const state = (event as { state?: unknown }).state;
-      if (state === 'cancelling' || (job.cancelTimer === undefined && (state === 'starting' || state === 'running'))) job.run.state = state;
-      const lastTool = (event as { lastTool?: unknown }).lastTool;
+      const state = 'state' in event ? event.state : undefined;
+      if (state === 'cancelling') {
+        job.run.state = 'cancelling';
+      } else if ((state === 'starting' || state === 'running') && job.cancelTimer === undefined && job.run.state !== 'cancelling') {
+        // 只允许向前推进状态：running 不能回退成 starting。
+        if (state === 'running' || job.run.state === 'starting' || job.run.state === 'queued') job.run.state = state;
+      }
+      const lastTool = 'lastTool' in event ? event.lastTool : undefined;
       if (typeof lastTool === 'string') job.run.lastTool = lastTool;
     } else if (type === 'observation') {
       const record = event as { sessionPath?: unknown; nativeSessionId?: unknown; startAnchor?: unknown; endAnchor?: unknown; currentAnchor?: unknown; genesis?: unknown; coverage?: unknown };
@@ -810,7 +869,7 @@ export class SubagentService {
         return;
       }
     } else if (type === 'usage') {
-      const usage = (event as { usage?: unknown }).usage;
+      const usage = 'usage' in event ? event.usage : undefined;
       if (usage !== null && typeof usage === 'object') {
         const record = usage as { input?: unknown; output?: unknown; modelRequests?: unknown };
         const next: { input?: number; output?: number; modelRequests?: number } = {};
@@ -831,21 +890,27 @@ export class SubagentService {
     void (async () => {
       try {
         const result = await handle.result;
+        if (this.isTerminal(job)) return;
         if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
         if (job.legacyCancel && result.error !== 'interrupted') {
-          this.terminal(job, 'cancelled');
+          this.terminal(job, 'cancelled', undefined, result.cleanup);
+          return;
+        }
+        if (job.run.state === 'cancelling' && result.error === undefined) {
+          this.terminal(job, 'cancelled', undefined, result.cleanup);
           return;
         }
         if (result.error === 'interrupted') {
-          this.terminal(job, 'interrupted', result.error);
+          this.terminal(job, 'interrupted', result.error, result.cleanup);
           return;
         }
         job.run.output = result.output;
         if (result.structured !== undefined) job.run.structured = result.structured;
         if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
-        this.terminal(job, result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error);
+        this.terminal(job, result.error === undefined ? 'succeeded' : result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error, result.cleanup);
       } catch (error) {
-        this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
+        const cleanup = cleanupFromError(error);
+        this.terminal(job, 'failed', error instanceof Error ? error.message : String(error), cleanup);
       } finally {
         this.releaseSlot(job);
       }
@@ -969,6 +1034,22 @@ export class SubagentService {
       const worktree = source.worktreePath === undefined ? undefined : path.resolve(source.worktreePath);
       if (worktree === undefined || !existsSync(worktree) || (worktree !== root && !worktree.startsWith(`${root}${path.sep}`))) {
         throw new SubagentRuntimeError('run worktree evidence is invalid', 'NOT_REUSABLE');
+      }
+    }
+    if (source.worktreePath !== undefined || source.workspaceRef !== undefined) {
+      if (source.workspaceFingerprint === undefined) throw new SubagentRuntimeError('source workspace has no verifiable content fingerprint', 'NOT_REUSABLE');
+      const current = workspaceContentFingerprint(source.cwd);
+      if (current === undefined || current !== source.workspaceFingerprint) {
+        throw new SubagentRuntimeError('workspace content changed since the source attempt', 'NOT_REUSABLE');
+      }
+    }
+    if (source.outputSchema !== undefined) {
+      let payload: unknown = source.structured;
+      if (payload === undefined && source.output !== undefined) {
+        try { payload = JSON.parse(source.output) as unknown; } catch { payload = undefined; }
+      }
+      if (payload === undefined || !sdkCheckSchema(source.outputSchema, payload)) {
+        throw new SubagentRuntimeError('source result does not satisfy its admitted schema', 'NOT_REUSABLE');
       }
     }
     const now = Date.now();
@@ -1264,7 +1345,7 @@ export class SubagentService {
   private settleCancelledBeforeStart(job: Job): void {
     job.run.startedAt = undefined;
     this.releaseWorkspace(job, true);
-    if (!this.isTerminal(job)) this.terminal(job, 'cancelled');
+    if (!this.isTerminal(job)) this.terminal(job, 'cancelled', undefined, 'confirmed');
   }
 
   private async releaseSlot(job: Job, fromRetry = false): Promise<void> {
@@ -1303,10 +1384,23 @@ export class SubagentService {
   }
 
   private releaseWorkspace(job: Job, force = false): void {
-    if (job.workspaceClaim === undefined || this.workspaces === undefined || job.run.workspaceRef === undefined) return;
+    if (this.workspaces === undefined || job.run.workspaceRef === undefined) return;
     if (!force && job.run.cleanup !== 'confirmed') return;
     try {
-      this.workspaces.releaseAccess({ operationId: `${job.run.runId}-${job.run.attemptId}-workspace-release`, ref: job.run.workspaceRef, claimToken: job.workspaceClaim.token });
+      if (job.workspaceClaim !== undefined) {
+        this.workspaces.releaseAccess({ operationId: `${job.run.runId}-${job.run.attemptId}-workspace-release`, ref: job.run.workspaceRef, claimToken: job.workspaceClaim.token });
+        return;
+      }
+      // 重新附着/恢复的 attempt 没有内存 token：仅在终态且清理已证实时按精确 attempt 证据回收。
+      if (job.run.workspaceClaimRef === undefined || job.run.sessionId === undefined) return;
+      if (!['succeeded', 'failed', 'cancelled', 'interrupted'].includes(job.run.state) || job.run.cleanup !== 'confirmed') return;
+      this.workspaces.recoverClaim({
+        operationId: `${job.run.runId}-${job.run.attemptId}-workspace-recover`,
+        ref: job.run.workspaceRef,
+        claimRef: job.run.workspaceClaimRef,
+        ownerRef: job.run.sessionId,
+        evidence: { runId: job.run.runId, attemptId: job.run.attemptId, terminal: true, cleanup: 'confirmed' },
+      });
     } catch {
       // 释放失败保留 claim；离线 repair 负责对账。
     }
@@ -1410,27 +1504,15 @@ export class SubagentService {
     if (job.revalidateAgent !== undefined) {
       let currentDigest: string;
       try { currentDigest = job.revalidateAgent(); } catch (error) {
-        job.run.state = 'failed';
-        job.run.endedAt = Date.now();
-        job.run.error = `ROLE_DRIFT: ${error instanceof Error ? error.message : String(error)}`;
-        job.run.cleanup = 'confirmed';
+        job.run.startedAt = undefined;
         job.run.usage = { completeness: 'unknown' };
-        job.run.revision += 1;
-        job.resolve(copyRun(job.run));
-        this.emit(job);
-        this.onSettled?.(copyRun(job.run));
+        this.terminal(job, 'failed', `ROLE_DRIFT: ${error instanceof Error ? error.message : String(error)}`, 'confirmed');
         return;
       }
       if (job.run.agentDigest !== undefined && currentDigest !== job.run.agentDigest) {
-        job.run.state = 'failed';
-        job.run.endedAt = Date.now();
-        job.run.error = 'ROLE_DRIFT: agent digest changed after admission';
-        job.run.cleanup = 'confirmed';
+        job.run.startedAt = undefined;
         job.run.usage = { completeness: 'unknown' };
-        job.run.revision += 1;
-        job.resolve(copyRun(job.run));
-        this.emit(job);
-        this.onSettled?.(copyRun(job.run));
+        this.terminal(job, 'failed', 'ROLE_DRIFT: agent digest changed after admission', 'confirmed');
         return;
       }
     }
@@ -1443,15 +1525,18 @@ export class SubagentService {
         const claim = this.workspaces.acquireAccess({
           operationId: `${job.run.runId}-${job.run.attemptId}-workspace`,
           ref: job.run.workspaceRef,
-          access,
+          access: job.run.access ?? access,
           ownerRef: job.run.sessionId ?? 'unknown-session',
-          controllerGeneration: 1,
+          controllerGeneration: job.run.ownerGeneration ?? 1,
           subjectRef: `${job.run.runId}/${job.run.attemptId}`,
         });
         job.workspaceClaim = claim;
         job.run.workspaceClaimRef = claim.claim.claimRef;
       } catch (error) {
-        this.terminal(job, 'failed', `WORKSPACE_CLAIM_FAILED: ${error instanceof Error ? error.message : String(error)}`);
+        job.run.startedAt = undefined;
+        job.run.cleanup = 'confirmed';
+        this.releaseWorkspace(job, true);
+        this.terminal(job, 'failed', `WORKSPACE_CLAIM_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'confirmed');
         return;
       }
     }
@@ -1461,7 +1546,7 @@ export class SubagentService {
     } catch (error) {
       job.run.startedAt = undefined;
       this.releaseWorkspace(job, true);
-      this.terminal(job, 'failed', `PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`);
+      this.terminal(job, 'failed', `PERSISTENCE_FAILED: ${error instanceof Error ? error.message : String(error)}`, 'confirmed');
       return;
     }
     const fence = this.verifySlotFenceOnce(job);
@@ -1475,7 +1560,7 @@ export class SubagentService {
         // 尚未启动执行：按未执行事实处理容量与工作区资源。
         job.run.startedAt = undefined;
         this.releaseWorkspace(job, true);
-        this.terminal(job, 'failed', settledFence.error);
+        this.terminal(job, 'failed', settledFence.error, 'confirmed');
         return;
       }
     }
@@ -1536,16 +1621,21 @@ export class SubagentService {
         this.emit(job);
       }
       const result = await handle.result;
+      if (this.isTerminal(job)) return;
       if (result.sessionPath !== undefined) job.run.sessionPath = result.sessionPath;
       if (result.modelInfo !== undefined) job.run.modelInfo = mergeModelInfo(job.run.modelInfo, result.modelInfo);
       if (job.legacyCancel && result.error !== 'interrupted') {
-        this.terminal(job, 'cancelled');
+        this.terminal(job, 'cancelled', undefined, result.cleanup);
+        return;
+      }
+      if ((job.run.state as RunState) === 'cancelling' && result.error === undefined) {
+        this.terminal(job, 'cancelled', undefined, result.cleanup);
         return;
       }
       if (result.error !== undefined) {
         job.run.output = result.output;
         if (result.structured !== undefined) job.run.structured = result.structured;
-        this.terminal(job, result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error);
+        this.terminal(job, result.error === 'cancelled' ? 'cancelled' : result.error === 'interrupted' ? 'interrupted' : 'failed', result.error, result.cleanup);
         return;
       }
       job.run.output = result.output;
@@ -1559,21 +1649,25 @@ export class SubagentService {
         if (verdict !== undefined) job.run.verdict = verdict;
       }
       if (result.usage !== undefined) job.run.usage = { completeness: 'partial', ...result.usage };
-      this.terminal(job, 'succeeded');
+      this.terminal(job, 'succeeded', undefined, result.cleanup);
     } catch (error) {
-      if (job.legacyCancel) this.terminal(job, 'cancelled');
-      else this.terminal(job, 'failed', error instanceof Error ? error.message : String(error));
+      const cleanup = cleanupFromError(error);
+      if (job.legacyCancel) this.terminal(job, 'cancelled', undefined, cleanup);
+      else this.terminal(job, 'failed', error instanceof Error ? error.message : String(error), cleanup);
     }
   }
 
-  private terminal(job: Job, state: RunState, error?: string): void {
+  private terminal(job: Job, state: RunState, error?: string, cleanup?: RunCleanup): void {
     if (this.isTerminal(job)) return;
     this.capacityContention.delete(job.run.runId);
     if (job.cancelTimer !== undefined) clearTimeout(job.cancelTimer);
     job.run.state = state;
     job.run.endedAt = Date.now();
-    job.run.cleanup = state === 'succeeded' ? 'confirmed' : 'unknown';
+    job.run.cleanup = cleanup ?? (state === 'succeeded' ? 'confirmed' : 'unknown');
     if (error !== undefined) job.run.error = error;
+    if (state === 'succeeded' && (job.run.worktreePath !== undefined || job.run.workspaceRef !== undefined)) {
+      job.run.workspaceFingerprint = workspaceContentFingerprint(job.run.cwd);
+    }
     job.run.revision += 1;
     let snapshot = copyRun(job.run);
     try {

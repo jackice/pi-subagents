@@ -9,12 +9,28 @@ export function isTerminalRunState(state: RunState): boolean {
   return TERMINAL_RUN_STATES.includes(state);
 }
 
-/** 只读副本：usage 与 modelInfo 归一化，避免调用方修改内部状态。 */
+/** 深拷贝并冻结 JSON 值：已冻结则直接复用，避免每个 UI tick 都复制大 payload。 */
+export function freezeJsonClone<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (Object.isFrozen(value)) return value;
+  const source = value as unknown;
+  if (Array.isArray(source)) {
+    return Object.freeze(source.map((item) => freezeJsonClone(item))) as T;
+  }
+  const clone: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(source as Record<string, unknown>)) {
+    clone[key] = freezeJsonClone(item);
+  }
+  return Object.freeze(clone) as T;
+}
+
+/** 只读副本：usage、modelInfo 与 structured 归一化，避免调用方修改内部状态。 */
 export function copyRun(run: AgentRun): AgentRun {
-  const { modelInfo: rawModelInfo, ...rest } = run;
+  const { modelInfo: rawModelInfo, structured, ...rest } = run;
   const modelInfo = normalizeModelInfo(rawModelInfo);
   return {
     ...rest,
+    ...(structured === undefined ? {} : { structured: freezeJsonClone(structured) }),
     usage: { ...run.usage },
     ...(modelInfo === undefined ? {} : { modelInfo }),
   };
@@ -42,6 +58,10 @@ export function buildRunRecord(input: RunInput): AgentRun {
     ...(input.worktreeLease === undefined ? {} : { worktreeLease: input.worktreeLease }),
     ...(input.worktreeRoot === undefined ? {} : { worktreeRoot: input.worktreeRoot }),
     ...(input.workspaceRef === undefined ? {} : { workspaceRef: input.workspaceRef }),
+    ...(input.access === undefined ? {} : { access: input.access }),
+    ...(input.ownerGeneration === undefined ? {} : { ownerGeneration: input.ownerGeneration }),
+    ...(input.extensions === undefined ? {} : { extensions: [...input.extensions] }),
+    ...(input.extensionPaths === undefined ? {} : { extensionPaths: [...input.extensionPaths] }),
     ...(input.reusedFrom === undefined ? {} : { reusedFrom: input.reusedFrom }),
     ...(input.nodeId === undefined ? {} : { nodeId: input.nodeId }),
     ...(input.agentDigest === undefined ? {} : { agentDigest: input.agentDigest }),

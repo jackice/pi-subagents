@@ -190,3 +190,31 @@ test('[F02-Q19] rebinding during an in-flight load does not cache stale anchors'
   assert.doesNotMatch(assistant, /checking/);
   assert.match(assistant, /done/);
 });
+
+test('[DR-10] older attempt remains readable after a later branch grows far beyond the tail window', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'transcript-dr10-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sessions = path.join(dir, 'subagents', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const file = path.join(sessions, 'child.jsonl');
+  const row = (value: unknown) => JSON.stringify(value);
+  const lines: string[] = [
+    row({ type: 'session', id: 'sess', timestamp: '2026-01-01T00:00:00Z', cwd: '/tmp' }),
+    row({ type: 'message', id: 'pre', parentId: null, message: { role: 'user', content: 'start' } }),
+    row({ type: 'message', id: 'a1', parentId: 'pre', message: { role: 'assistant', content: 'A_ONE' } }),
+    row({ type: 'message', id: 'a2', parentId: 'a1', message: { role: 'assistant', content: 'A_TWO' } }),
+  ];
+  // 同一 native session 后来追加的分支记录，远大于尾部窗口
+  const huge = 'B'.repeat(512 * 1024);
+  for (let index = 0; index < 6; index += 1) {
+    lines.push(row({ type: 'message', id: `b${index}`, parentId: index === 0 ? 'a2' : `b${index - 1}`, message: { role: 'assistant', content: `${index}:${huge}` } }));
+  }
+  await writeFile(file, `${lines.join('\n')}\n`, 'utf8');
+  const page = await readAttemptTranscript({
+    sessionPath: file, agentDir: dir, startAnchor: 'pre', endAnchor: 'a2', nativeSessionId: 'sess',
+    maxBytes: 64 * 1024,
+  });
+  assert.equal(page.coverage, 'exact', JSON.stringify(page.warnings));
+  assert.deepEqual(page.entries.map((entry) => entry.kind === 'assistant' ? entry.text : ''), ['A_ONE', 'A_TWO']);
+  assert.equal(page.completeness, 'exact');
+});
